@@ -1,0 +1,96 @@
+<!doctype html><html lang="nl"><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1"><title>ModLab · Forza Horizon 6</title>
+<script src="/i18n.js"></script>
+<style>
+:root{--bg:#14121a;--pnl:#1d1a26;--ln:#332f40;--ac:#ff7a3c}
+body{font:15px system-ui,sans-serif;background:var(--bg);color:#eee;margin:0;padding:1.5rem;max-width:1400px}
+h1{font-size:1.5rem;margin:0}a{color:var(--ac)}
+.top{display:flex;justify-content:space-between;align-items:center;gap:1rem;flex-wrap:wrap;margin-bottom:.4rem}
+.sub{color:#b9b3c6;margin:0 0 1.2rem}
+.plugin-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:1rem}
+.plugin-card{background:var(--pnl);border:1px solid var(--ln);border-radius:8px;padding:1.2rem;cursor:pointer;transition:border-color .2s;text-decoration:none;color:inherit;display:block}
+.plugin-card:hover{border-color:var(--ac)}
+.plugin-card h3{margin:0 0 .5rem;font-size:1.1rem}
+.plugin-card p{margin:0;color:#b9b3c6;font-size:.9rem}
+.new{font-size:.7rem;background:var(--ac);color:#1a1010;border-radius:9px;padding:1px 7px;margin-left:6px;vertical-align:middle;font-weight:700}
+button{font:inherit;padding:.3rem .6rem;background:#26222f;color:#eee;border:1px solid var(--ln);border-radius:5px;cursor:pointer}
+h2.more{font-size:1.1rem;color:var(--ac);margin:1.8rem 0 .3rem}.plugin-card.old{opacity:.9}
+</style>
+<div class="top"><h1>🏁 Forza Horizon 6 modding tool</h1><div style="display:flex;gap:1rem;align-items:center"><a href="/" data-i18n="back"></a><span id="langsw"></span></div></div>
+<p class="sub" data-i18n="sub"></p>
+<div class="plugin-grid">
+ <a class="plugin-card" href="/fh6-audio.html"><h3>🎵 <span data-i18n="audioT"></span></h3><p data-i18n="audioD"></p></a>
+ <a class="plugin-card" href="/fh6-autoaudio.html"><h3>🤖 <span data-i18n="autoT"></span><span class="new" data-i18n="new"></span></h3><p data-i18n="autoD"></p></a>
+ <a class="plugin-card" href="/fh6-audiosim.html"><h3>🎛️ <span data-i18n="simT"></span><span class="new" data-i18n="new"></span></h3><p data-i18n="simD"></p></a>
+ <a class="plugin-card" href="/fh6-sounds.html"><h3>🔊 <span data-i18n="soundsT"></span></h3><p data-i18n="soundsD"></p></a>
+ <a class="plugin-card" href="/fh6-handling.html"><h3>🏎️ <span data-i18n="handlingT"></span></h3><p data-i18n="handlingD"></p></a>
+ <a class="plugin-card" href="/fh6-settings.html"><h3>⚙️ <span data-i18n="settingsT"></span></h3><p data-i18n="settingsD"></p></a>
+ <a class="plugin-card" href="/fh6-textures.html"><h3>🖼️ <span data-i18n="texT"></span></h3><p data-i18n="texD"></p></a>
+ <a class="plugin-card" href="/fh6-addon.html"><h3>🧩 <span data-i18n="addonT"></span><span class="new" data-i18n="new"></span></h3><p data-i18n="addonD"></p></a>
+ <a class="plugin-card" href="/fh6-parts.html"><h3>🔧 <span data-i18n="partsT"></span><span class="new" data-i18n="new"></span></h3><p data-i18n="partsD"></p></a>
+ <a class="plugin-card" href="/fh6-radio.html"><h3>📻 <span data-i18n="radioT"></span><span class="new" data-i18n="new"></span></h3><p data-i18n="radioD"></p></a>
+ <a class="plugin-card" href="/fh6-lights.html"><h3>💡 <span data-i18n="lightsT"></span><span class="new" data-i18n="new"></span></h3><p data-i18n="lightsD"></p></a>
+ <a class="plugin-card" href="/fh6-weergod.html"><h3>⛈️ <span data-i18n="weergodT"></span><span class="new" data-i18n="new"></span></h3><p data-i18n="weergodD"></p></a>
+ <a class="plugin-card" href="/fh6-fxsounds.html"><h3>📯 <span data-i18n="fxsT"></span><span class="new" data-i18n="new"></span></h3><p data-i18n="fxsD"></p></a>
+ <a class="plugin-card" href="/fh6-fxvalues.html"><h3>🔥 <span data-i18n="fxvT"></span><span class="new" data-i18n="new"></span></h3><p data-i18n="fxvD"></p></a>
+ <a class="plugin-card" href="/fh6-branding.html"><h3>🏷️ <span data-i18n="brandT"></span><span class="new" data-i18n="new"></span></h3><p data-i18n="brandD"></p></a>
+ <a class="plugin-card" href="/fh6-tirefx.html"><h3>💨 <span data-i18n="tirefxT"></span><span class="new" data-i18n="new"></span></h3><p data-i18n="tirefxD"></p></a>
+ <a class="plugin-card" href="/fh6-quickstart.html"><h3>⚡ <span data-i18n="quickT"></span><span class="new" data-i18n="new"></span></h3><p data-i18n="quickD"></p></a>
+ <a class="plugin-card" href="/fh6-hud.html"><h3>🎮 <span data-i18n="hudT"></span><span class="new" data-i18n="new"></span></h3><p data-i18n="hudD"></p></a>
+ <a class="plugin-card" href="/fh6-livery.html"><h3>🖌️ <span data-i18n="liveryT"></span></h3><p data-i18n="liveryD"></p></a>
+ <a class="plugin-card" href="/fh6-map.html"><h3>🗺️ <span data-i18n="mapT"></span><span class="new" data-i18n="new"></span></h3><p data-i18n="mapD"></p></a>
+ <a class="plugin-card" href="/fh6-mods.html"><h3>🩺 <span data-i18n="modsT"></span><span class="new" data-i18n="new"></span></h3><p data-i18n="modsD"></p></a>
+ <a class="plugin-card" href="/fh6-telemetry.html"><h3>⏱️ <span data-i18n="teleT"></span><span class="new" data-i18n="new"></span></h3><p data-i18n="teleD"></p></a>
+ <a class="plugin-card" href="/fh6-lucht.html"><h3>🌅 <span data-i18n="luchtT"></span><span class="new" data-i18n="new"></span></h3><p data-i18n="luchtD"></p></a>
+ <a class="plugin-card" href="/fh6-crashlog.html"><h3>💥 <span data-i18n="crashT"></span><span class="new" data-i18n="new"></span></h3><p data-i18n="crashD"></p></a>
+ <a class="plugin-card" href="/fh6-mycopies.html"><h3>🗂️ <span data-i18n="copiesT"></span><span class="new" data-i18n="new"></span></h3><p data-i18n="copiesD"></p></a>
+ <a class="plugin-card" href="/fh6-backup.html"><h3>💾 <span data-i18n="backupT"></span></h3><p data-i18n="backupD"></p></a>
+</div>
+<!-- webronde 3 punt 14: oudere audiotools ook vanaf de hub -->
+<h2 class="more" data-i18n="moreT"></h2>
+<p class="sub" data-i18n="moreD"></p>
+<div class="plugin-grid">
+ <a class="plugin-card old" href="/engine-workbench.html"><h3>🛠️ <span data-i18n="ewT"></span></h3><p data-i18n="ewD"></p></a>
+ <a class="plugin-card old" href="/review.html"><h3>🔍 <span data-i18n="revT"></span></h3><p data-i18n="revD"></p></a>
+ <a class="plugin-card old" href="/automod.html"><h3>✂️ <span data-i18n="amT"></span></h3><p data-i18n="amD"></p></a>
+ <a class="plugin-card old" href="/audio-library.html"><h3>🎧 <span data-i18n="libT"></span></h3><p data-i18n="libD"></p></a>
+</div>
+<script>
+I18N.add({
+ back:{nl:'← ModLab',en:'← ModLab'},new:{nl:'nieuw',en:'new'},
+ sub:{nl:'Alle Forza Horizon 6-tools. Ze delen dezelfde game-bron (ingesteld bij FH6 Audio → Bron) en maken een back-up op de game-pc voordat ze iets schrijven.',en:'All Forza Horizon 6 tools. They share the same game source (set in FH6 Audio → Source) and make a backup on the game PC before writing anything.'},
+ audioT:{nl:'FH6 Audio',en:'FH6 Audio'},audioD:{nl:'Complete audiomod-werkplaats: bestaande EngineSynth-bank, Freesound, Python RPM-analyse, WAV-generatie, XML en export',en:'Complete audio mod workshop: existing EngineSynth bank, Freesound, Python RPM analysis, WAV generation, XML and export'},
+ soundsT:{nl:'FH6 Geluid per auto',en:'FH6 Sound per car'},soundsD:{nl:'Per auto het motorgeluid zien en aanpassen, elke auto een unieke combinatie geven, CSV export/import',en:'See and change the engine sound per car, give every car a unique combination, CSV export/import'},
+ handlingT:{nl:'FH6 Handling',en:'FH6 Handling'},handlingD:{nl:'Live telemetrie (Data Out) met tuning-advies, grip per ondergrond en force feedback',en:'Live telemetry (Data Out) with tuning advice, grip per surface and force feedback'},
+ settingsT:{nl:'FH6 Game-instellingen',en:'FH6 Game settings'},settingsD:{nl:'Grafisch menu en verborgen waarden (FOV, spiegels), weer, tijd en rendering aanpassen, met back-up op de game-pc',en:'Graphics menu and hidden values (FOV, mirrors), weather, time and rendering, with backup on the game PC'},
+ texT:{nl:'FH6 Textures',en:'FH6 Textures'},texD:{nl:'Texturen van auto\'s bekijken, als PNG exporteren, vervangen door een eigen PNG of 2x/4x opschalen (Lanczos, of AI via een GPU-container), en in mediapc zetten',en:'View car textures, export as PNG, replace with your own PNG or upscale 2x/4x (Lanczos, or AI via a GPU container), and put them in mediapc'},
+ liveryT:{nl:'FH6 Paint jobs',en:'FH6 Paint jobs'},liveryD:{nl:'Vinyl- en decal-bibliotheek bekijken, afbeelding omzetten naar vinyl-vormen, eigen decals (experimenteel)',en:'Browse the vinyl and decal library, turn an image into vinyl shapes, custom decals (experimental)'},
+ addonT:{nl:'FH6 Addon',en:'FH6 Addon'},addonD:{nl:'Eigen tab en pauzepagina\'s in het pauzemenu: seizoenen, weer & tijd, snelkoppelingen. Bouwt op de Season Changer-mod, installeert met back-up via de share',en:'Your own tab and pause pages in the pause menu: seasons, weather & time, shortcuts. Builds on the Season Changer mod, installs with backup over the share'},
+ partsT:{nl:'FH6 Onderdelen & tuning',en:'FH6 Parts & tuning'},partsD:{nl:'Velgen omwisselen (experimenteel), onderdelen per auto bekijken en een tune-calculator met startwaarden voor het tuningmenu',en:'Swap wheels (experimental), view parts per car and a tune calculator with starting values for the tuning menu'},
+ radioT:{nl:'FH6 Radio',en:'FH6 Radio'},radioD:{nl:'Installeert de mod Universal Radio (Nexus 215): eigen radiozender met YouTube, internetradio en eigen muziek. Met back-up via de share',en:'Installs the Universal Radio mod (Nexus 215): your own radio station with YouTube, internet radio and your own music. With backup over the share'},
+ fxvT:{nl:'Effecten (PopcornFX)',en:'Effects (PopcornFX)'},fxvD:{nl:'Experiment: getallen in uitlaatvlammen, backfire, vonken, bandenrook en regen aanpassen of een effect vervangen door een ander effect uit de game. Los bestand in mediapc met back-up',en:'Experiment: change numbers in exhaust flames, backfire, sparks, tyre smoke and rain, or replace an effect with another effect from the game. Loose file in mediapc with backup'},
+ fxsT:{nl:'Effectgeluiden',en:'Effect sounds'},fxsD:{nl:'Eigen claxon, blow-off valve, backfire, gearcrack en limiter per set (FMOD-banks): eigen opname of geluid uit een andere bank. Eigen kopie in mediapc met back-up',en:'Your own horn, blow-off valve, backfire, gear crack and limiter per set (FMOD banks): own recording or a sound from another bank. Own copy in mediapc with backup'},
+ lightsT:{nl:'FH6 Lichten',en:'FH6 Lights'},lightsD:{nl:'Koplampen, remlichten en knipperlichten van alle auto\'s: helderheid per lampgroep, LED of gloeilamp, knippertempo en noodremlicht (ook op alle remlichten). Eigen kopie in mediapc met back-up',en:'Headlights, brake lights and indicators of all cars: brightness per lamp group, LED or bulb, blink rate and emergency brake light (also on all brake lights). Own copy in mediapc with backup'},
+ weergodT:{nl:'Weergod',en:'Weather God'},weergodD:{nl:'Zichtbare bliksemschichten, meer onweer, regen en wind, en speciale stormen (zand, sneeuw/ijs, kersenbloesem, bladeren) met effecten uit de game. Eigen kopie in mediapc met back-up',en:'Visible lightning bolts, more thunderstorms, rain and wind, and special storms (sand, snow/ice, cherry blossom, leaves) using effects from the game. Own copy in mediapc with backup'},
+ brandT:{nl:'FH6 Logo\'s & laadschermen',en:'FH6 Logos & loading screens'},brandD:{nl:'Splash, logo\'s, UI-afbeeldingen en laadvideo\'s vervangen door eigen uploads of zoekresultaten (Openverse, Wikimedia Commons, Google/Brave met eigen sleutel), met back-up',en:'Replace splash, logos, UI images and loading videos with your own uploads or search results (Openverse, Wikimedia Commons, Google/Brave with your own key), with backup'},
+ simT:{nl:'Audiomod-simulator',en:'Audio mod simulator'},simD:{nl:'Speelt een gebouwde motorbank af over het toerentalverloop van de echte opname, vergelijkt niveau, klank en harmonischen en stuurt de build automatisch bij. A/B-luisteren, zonder de game.',en:'Plays a built engine bank through the rpm course of the real recording, compares level, tone and harmonics and tunes the build automatically. A/B listening, without the game.'},
+ autoT:{nl:'Automatische audiomod',en:'Automatic audio mod'},autoD:{nl:'Kies een auto: ModLab zoekt opnames (lokale AI beoordeelt titels), scoort, knipt, bouwt en zet een proefrun klaar. Installeren blijft één klik van jou.',en:'Pick a car: ModLab finds recordings (local AI judges titles), scores, cuts, builds and prepares a dry run. Installing stays one click of yours.'},
+ crashT:{nl:'Crashlog',en:'Crash log'},crashD:{nl:'Crashes van de game met foutcode en module, gekoppeld aan wat ModLab vlak ervoor veranderde, en alles sinds een tijdstip in één keer terugzetten',en:'Game crashes with error code and module, linked to what ModLab changed just before, and roll back everything since a moment in one go'},
+ mapT:{nl:'Kaart',en:'Map'},mapD:{nl:'Wereldkaart in satelliet-stijl (per seizoen) en het spelersicoon op de minimap vervangen door een auto van bovenaf',en:'World map in satellite style (per season) and replace the player icon on the minimap with a top-down car'},
+ modsT:{nl:'Modbeheer & gezondheidscheck',en:'Mod manager & health check'},modsD:{nl:'Vindt kapotte XML, foute of ontbrekende zipmanifest-regels en conflicten in mediapc (crash-jacht), en installeert community-mods ongewijzigd met back-up, aan/uit',en:'Finds broken XML, wrong or missing zipmanifest lines and conflicts in mediapc (crash hunting), and installs community mods unchanged with backup, on/off'},
+ teleT:{nl:'Telemetrie 2.0',en:'Telemetry 2.0'},teleD:{nl:'Live dashboard voor je telefoon (toeren, schakellicht, banden, G-krachten), rondetijden met delta, ritten en je rijlijn op de kaart. Raakt geen gamebestanden',en:'Live dashboard for your phone (RPM, shift light, tyres, G-forces), lap times with delta, drives and your driving line on the map. Touches no game files'},
+ luchtT:{nl:'Lucht & tijd',en:'Sky & time'},luchtD:{nl:'Mist, lucht, zon, donkere nachten, gouden uur, wolken en sterren bijregelen (TimeOfDay_Brio.ppr). Eigen kopie in mediapc met back-up',en:'Adjust fog, sky, sun, dark nights, golden hour, clouds and stars (TimeOfDay_Brio.ppr). Own copy in mediapc with backup'},
+ tirefxT:{nl:'Bandenrook & spray',en:'Tyre smoke & spray'},tirefxD:{nl:'Meer of minder bandenrook, stof, opspattend water, sneeuw en brokstukken, langer of groter, of gekleurde drift-rook. Presets en fijnregelen, eigen kopie in mediapc',en:'More or less tyre smoke, dust, water spray, snow and debris, longer or bigger, or coloured drift smoke. Presets and fine-tuning, own copy in mediapc'},
+ quickT:{nl:'Snelstart',en:'Quick start'},quickD:{nl:'De logo-video\'s bij het opstarten overslaan door ze te vervangen door een leeg filmpje, met één knop terug',en:'Skip the logo videos at start-up by replacing them with an empty clip, back with one click'},
+ hudT:{nl:'HUD- en knop-iconen',en:'HUD and button icons'},hudD:{nl:'PlayStation-knoppen in plaats van Xbox, en tellers en HUD in een andere kleur of minder fel',en:'PlayStation buttons instead of Xbox, and gauges and HUD in another colour or less bright'},
+ copiesT:{nl:'Mijn eigen kopieën',en:'My own copies'},copiesD:{nl:'Alle eigen kopieën van ModLab (geluid, texturen, decals, velgen, instellingen, video\'s) per auto: grootte, datum, terug naar origineel of verwijderen',en:'All ModLab own copies (audio, textures, decals, wheels, settings, videos) per car: size, date, back to original or delete'},
+ moreT:{nl:'Meer audiotools (ouder)',en:'More audio tools (older)'},
+ moreD:{nl:'De voorlopers van FH6 Audio. Ze werken nog en zijn handig om banken te vergelijken, loops na te kijken of bestanden te bewaren; voor een nieuwe mod is FH6 Audio de snelste weg.',en:'The predecessors of FH6 Audio. They still work and are handy to compare banks, check loops or keep files; for a new mod FH6 Audio is the quickest route.'},
+ ewT:{nl:'Motorgeluid-werkbank',en:'Engine audio workbench'},ewD:{nl:'EngineSynth-banken importeren, vergelijken en A/B beluisteren, opnames analyseren en een build starten. Ook: dubbele banken opruimen',en:'Import EngineSynth banks, compare them and listen A/B, analyse recordings and start a build. Also: clean up duplicate banks'},
+ revT:{nl:'Bank nakijken',en:'Bank review'},revD:{nl:'Alle loops van een bank: golfvorm, loop-klikken en stilte, buren vergelijken, en fixes (declick, loop-fix, inkorten) als aparte versie naast het origineel',en:'All loops of a bank: waveform, loop clicks and silence, compare neighbours, and fixes (declick, loop fix, trim) as a separate version next to the original'},
+ amT:{nl:'Auto-mod',en:'Auto-mod'},amD:{nl:'Freesound doorzoeken, één opname knippen in idle, Acc en Dec op basis van het toerental, en een mod bouwen',en:'Search Freesound, cut one recording into idle, Acc and Dec based on rpm, and build a mod'},
+ libT:{nl:'Audiobibliotheek',en:'Audio library'},libD:{nl:'Originele en gemodde bestanden per auto of motor bewaren op de server, beluisteren en vergelijken (ook XML-verschillen)',en:'Keep original and modded files per car or engine on the server, listen and compare (including XML differences)'},
+ backupT:{nl:'FH6 Back-up alles',en:'FH6 Backup all'},backupD:{nl:'Volledige back-up van EngineSynth, ModularCars en zipmanifest op de game-pc, met sha256 en herstel',en:'Full backup of EngineSynth, ModularCars and zipmanifest on the game PC, with sha256 and restore'},
+});
+document.getElementById('langsw').innerHTML=I18N.switcher();
+</script></html>

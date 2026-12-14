@@ -1,0 +1,276 @@
+<!doctype html>
+<html lang="nl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>ModLab · FH6 Geluid per auto</title><script src="/i18n.js" data-auto></script><script src="/carsearch.js"></script>
+<style>
+:root{color-scheme:dark;--bg:#111018;--panel:#1b1924;--panel2:#242130;--line:#393447;--ac:#ff7a3c;--muted:#a9a2b6;--ok:#78d16b;--warn:#ffc45e;--bad:#ff6b6b}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:#eee;font:14px/1.5 system-ui,Segoe UI,sans-serif}
+main{max-width:1700px;margin:auto;padding:20px}a{color:#ffad83}
+h1{font-size:23px;margin:0}h2{font-size:17px;margin:0 0 6px}h3{font-size:14px;margin:12px 0 6px;color:var(--ac)}
+.top{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:14px}
+button,input,select{font:inherit;color:inherit;background:var(--panel2);border:1px solid var(--line);border-radius:7px;padding:7px 10px}
+button{cursor:pointer}button:hover{border-color:var(--ac)}button.pri{background:var(--ac);border-color:var(--ac);color:#1a1010;font-weight:700}button:disabled{opacity:.5;cursor:default}
+.section{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:16px;margin:12px 0}
+.muted,small{color:var(--muted)}.ok{color:var(--ok)}.warn{color:var(--warn)}.bad{color:var(--bad)}
+.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}.chk{display:inline-flex;gap:5px;align-items:center}
+.tbl{overflow:auto}table{border-collapse:collapse;width:100%;font-size:12px}th,td{text-align:left;padding:4px 6px;border-bottom:1px solid var(--line);vertical-align:top;white-space:nowrap}
+th{color:var(--muted);font-weight:600;position:sticky;top:0;background:var(--panel)}tbody tr{cursor:pointer}tbody tr:hover{background:#221f2c}tbody tr.sel{background:#2b2236}
+td.chg{color:var(--ac);font-weight:700}td.chg small{display:block;font-weight:400;color:var(--muted);text-decoration:line-through}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(330px,1fr));gap:8px 14px}.grid label{display:block;font-size:12px;color:var(--muted)}.grid select{width:100%}
+select.chg{border-color:var(--ac)}
+pre{background:#0d0b12;border:1px solid var(--line);border-radius:7px;padding:10px;white-space:pre;max-height:360px;overflow:auto;font-size:12px}
+pre .a{color:var(--ok)}pre .d{color:var(--bad)}pre .h{color:var(--muted)}
+.status{min-height:20px;margin:8px 0}.tip{border-left:3px solid var(--ac);padding:6px 10px;margin:8px 0;background:#211e2b;border-radius:0 8px 8px 0}
+.pill{font-size:12px;border:1px solid var(--line);border-radius:20px;padding:3px 9px;color:var(--muted);background:var(--panel2)}
+</style></head><body><main>
+<div class="top"><div><h1>🔊 FH6 Geluid per auto</h1><div class="muted">Welk motorgeluid elke auto gebruikt, en elke auto een eigen combinatie geven</div></div>
+<div class="row"><a href="/fh6-backup.html">💾 Back-up alles</a><a href="/fh6-audio.html">🎵 FH6 Audio</a><a href="/fh6.html">← Forza Horizon 6</a></div></div>
+
+<div class="section">
+ <div id="info" class="muted">laden…</div>
+ <div class="tip">De lijst komt uit <a href="/fh6-audio.html">FH6 Audio → Scan autolijst</a>. Na een game-update: opnieuw scannen,
+  dan je toewijzing via <b>CSV importeren</b> en opnieuw toepassen. Tip: maak vóór het toepassen een <a href="/fh6-backup.html">volledige back-up</a>.</div>
+</div>
+
+<div class="section">
+ <h2>Uniek toewijzen</h2>
+ <p class="muted">Geeft elke auto een combinatie van Engine/Exhaust/Intake die geen andere auto heeft, met geluiden van <b>hetzelfde motortype</b>
+  (V8 krijgt V8-geluid, enz.). Met dezelfde seed krijg je altijd dezelfde uitkomst. Auto's die je met de hand aanpast worden <b>vast</b> en blijven staan.</p>
+ <div class="row">
+  <label class="chk">seed <input id="seed" type="number" value="1" style="width:90px"></label>
+  <span class="muted">levels:</span>
+  <label class="chk"><input type="checkbox" class="lv" value="Stock" checked>Stock</label>
+  <label class="chk"><input type="checkbox" class="lv" value="Street">Street</label>
+  <label class="chk"><input type="checkbox" class="lv" value="Sport">Sport</label>
+  <label class="chk"><input type="checkbox" class="lv" value="Race" checked>Race</label>
+  <select id="onlyType"><option value="">alle motortypes</option></select>
+  <button class="pri" onclick="assign()">Uniek toewijzen</button>
+  <button onclick="resetAll()">Toewijzing wissen</button>
+ </div>
+ <div class="row" style="margin-top:6px"><label class="chk"><input type="checkbox" id="allSynth" onchange="setAllSynth()">ook EngineSynth-geluiden uit de game die nog door geen enkele auto gebruikt worden</label></div>
+ <div id="assignOut" class="status"></div>
+</div>
+
+<div class="section">
+ <div class="row" style="justify-content:space-between"><h2>Auto's</h2>
+  <div class="row"><input id="q" placeholder="zoek code of geluid" oninput="page=1;render()">
+   <select id="fType" onchange="page=1;render()"><option value="">alle types</option></select>
+   <label class="chk"><input type="checkbox" id="fChg" onchange="page=1;render()">alleen gewijzigd</label>
+   <label class="chk" title="auto's waarvan de auto-xml in mediapc staat"><input type="checkbox" id="fMod" onchange="page=1;render()">alleen met mod</label>
+   <span id="pager"></span></div></div>
+ <div class="tbl"><table><thead><tr><th>auto</th><th>type</th>
+  <th>Engine Stock</th><th>Engine Race</th><th>Exhaust Stock</th><th>Exhaust Race</th><th>Intake Stock</th><th>Intake Race</th>
+  <th>Backfire</th><th>TurboBOV</th><th>GearCrack</th><th>Limiter</th><th>Turbo</th><th></th></tr></thead><tbody id="rows"></tbody></table></div>
+ <small>Oranje = anders dan nu in de game (doorgestreept = huidige waarde). Klik een auto om hem aan te passen.</small>
+</div>
+
+<div class="section" id="edit" style="display:none"></div>
+
+<div class="section">
+ <h2>Preview en toepassen</h2>
+ <p class="muted">Alleen auto-xml's met een wijziging worden geschreven, naar <code>mediapc/Audio/ModularCars</code>. Eerst gaat het huidige bestand
+  naar een back-up op de server, en naast het bestand komt een <code>.bak</code> (alleen als die er nog niet is: dat blijft het origineel).
+  Opmaak en provenance-comments blijven staan; alleen de waarden veranderen.</p>
+ <div class="tip warn">Let op: <code>mediapc/Audio/ModularCars</code> wordt beheerd door Vortex. Als Vortex opnieuw 'deployt', kan het deze
+  bestanden terugzetten of melden dat ze extern gewijzigd zijn. Pas dan gewoon opnieuw toe (of importeer eerst de CSV).</div>
+ <div class="row"><button onclick="preview()">Preview (eerste 20)</button><button class="pri" onclick="applyAll()">Toepassen…</button></div>
+ <div id="applyOut" class="status"></div>
+ <div id="diffs"></div>
+</div>
+
+<div class="section" id="owncopy">
+ <h2>Eigen kopie per auto</h2><p class="muted" style="margin:0 0 6px"><a href="/fh6-mycopies.html">Mijn eigen kopieën</a>: alle kopieën per auto bekijken, terugzetten of verwijderen.</p>
+ <p class="muted">Kopieert elke geluidsbank waar de auto naar verwijst (Engine, Exhaust en Intake, alle levels) naar een eigen naam in
+  <code>mediapc/Audio/EngineSynth</code> en laat de auto-xml naar die kopieën wijzen. De originele bestanden (media/ en bestaande banken) worden nooit gewijzigd.</p>
+ <p class="muted"><span>Namen</span>: <code>&lt;autocode&gt;_Eng</code> <span>voor Stock/Street</span>, <code>…S_Eng</code> <span>voor Sport</span>, <code>…R_Eng</code> <span>voor Race</span>; <span>hetzelfde voor _Exh en _Int</span>.
+  <span>Bestaat een naam al als originele bank, dan wordt die auto overgeslagen. Opnieuw uitvoeren maakt niets dubbel.</span></p>
+ <div class="tip warn">Versleutelde banken (alleen in media/, de meeste originele game-banken) kunnen alleen 1-op-1 gekopieerd worden; of de game zo'n
+  kopie onder een andere naam laadt, is nog niet bewezen. Daarom staan ze standaard uit. Backfire, TurboBOV, GearCrack en Limiter zijn geen EngineSynth-banken
+  en worden niet gekopieerd.</div>
+ <div class="row">
+  <select id="ocScope" onchange="ocScopeUi()"><option value="codes">1 of meer auto's</option><option value="make">per merk</option><option value="all">alle auto's</option></select>
+  <input id="ocCodes" placeholder="autocode(s), bv. BMW_M3_21, AUD_R8_20" style="min-width:300px">
+  <select id="ocMake" style="display:none"></select>
+  <label class="chk"><input type="checkbox" id="ocEnc">ook versleutelde banken (experimenteel)</label>
+ </div>
+ <div class="row" style="margin-top:6px"><button onclick="ocPreview()">Preview (hoeveel GB)</button><button onclick="ocApply(true)">Dry-run</button>
+  <button class="pri" onclick="ocApply(false)">Kopiëren…</button><button onclick="ocCancel()">Stop</button></div>
+ <div id="ocOut" class="status"></div>
+ <div id="ocList" class="tbl"></div>
+ <h3>Back-ups van eigen kopieën</h3>
+ <table><thead><tr><th>id</th><th>omschrijving</th><th>overschreven</th><th>nieuw</th><th>status</th><th></th></tr></thead><tbody id="ocBak"></tbody></table>
+ <small>Terugzetten verwijdert de kopieën en zet de auto-xml's en zipmanifest.user.xml terug. Daarna wordt de autolijst opnieuw gescand.</small>
+</div>
+
+<div class="section">
+ <h2>CSV export / import</h2>
+ <p class="muted">Bewaar je toewijzing als CSV (puntkomma's, opent in Excel). Na een game-update importeer je hem opnieuw; namen die niet meer in de game
+  bestaan worden overgeslagen en gemeld.</p>
+ <div class="row"><a href="/api/sounds/export"><button>CSV downloaden</button></a>
+  <input type="file" id="csvFile" accept=".csv,text/csv"><button onclick="importCsv()">CSV importeren</button></div>
+ <div id="csvOut" class="status"></div>
+</div>
+
+<div class="section">
+ <div class="row" style="justify-content:space-between"><h2>Back-ups van toepassen</h2><button onclick="backups()">Ververs</button></div>
+ <table><thead><tr><th>id</th><th>omschrijving</th><th>overschreven</th><th>nieuw</th><th>status</th><th></th></tr></thead><tbody id="bak"></tbody></table>
+ <small>Terugzetten zet de xml's van vóór dat moment terug en verwijdert bestanden die toen nieuw waren (ook de .bak).</small>
+</div>
+</main>
+<script>
+const $=i=>document.getElementById(i);
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const CH=['Engine','Exhaust','Intake'],LV=['Stock','Street','Sport','Race'],PROPS=['Backfire','TurboBOV','GearCrack','Limiter'];
+// ronde 9 (1.11): profielen uit ModularCarConfig (turbo, compressor, transmissie): alleen kiezen, geen eigen geluid
+const PROFILES=['Turbo','SuperCSC','SuperDSC','Transmission'];
+const COLS=['Engine_Stock','Engine_Race','Exhaust_Stock','Exhaust_Race','Intake_Stock','Intake_Race',...PROPS,'Turbo'];
+let S=null,page=1,cur=null;const PER=50;
+CarSearch.attach('q',()=>{page=1;render()});
+async function api(url,body){const r=await fetch(url,body===undefined?{}:{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
+ const j=await r.json().catch(()=>({detail:r.statusText}));if(!r.ok)throw new Error(j.detail||r.statusText);return j}
+const msg=(id,t,cls='muted')=>{$(id).className='status '+cls;$(id).innerHTML=t};
+async function load(){
+ try{S=await api('/api/sounds/state')}catch(e){$('info').innerHTML=`<span class="bad">${esc(e.message)}</span>`;$('rows').innerHTML='';return}
+ const types=Object.entries(S.types).map(([t,n])=>`<span class="pill">${esc(t)}: ${n}</span>`).join(' ');
+ // webronde 3 punt 6: geïnstalleerde mods (auto-xml in mediapc) apart van geplande wijzigingen, en wanneer de lijst bijgewerkt is
+ const upd=S.updated&&S.scanned&&S.updated>S.scanned?` · <span>bijgewerkt</span> ${I18N.date(S.updated)}`:'';
+ $('info').innerHTML=`<b>${S.cars.length} auto's</b> · <span title="auto's waarvan de auto-xml in mediapc staat (RST, Vortex, ModLab-installaties)">${S.modded_cars||0} met een mod in mediapc</span> · <span>${S.changed_cars} met een geplande wijziging (nog niet toegepast)</span> · <span>bron</span> ${esc(S.source||'')} · <span>gescand</span> ${S.scanned?I18N.date(S.scanned):'?'}${upd} · <span>${S.extra_xmls} extra xml's uit uploads/cars</span><div id="refreshOut" class="muted" style="font-size:12px">${esc(refreshNote)}</div><div class="row" style="margin-top:6px">${types}</div>`;
+ $('seed').value=S.seed;document.querySelectorAll('.lv').forEach(x=>x.checked=S.levels.includes(x.value));$('allSynth').checked=S.all_synth;
+ for(const sel of [$('onlyType'),$('fType')]){const v=sel.value;sel.length=1;Object.keys(S.types).forEach(t=>sel.add(new Option(t,t)));sel.value=v}
+ render();if(cur)edit(cur)}
+function filtered(){
+ const q=$('q').value.trim().toLowerCase(),ft=$('fType').value,fc=$('fChg').checked,fm=$('fMod').checked;
+ return S.cars.filter(c=>(!ft||(c.type||'onbekend')===ft)&&(!fc||c.changed.length)&&(!fm||c.source==='mediapc')&&CarSearch.test(q,c.code,Object.values(c.target).join(' ')))}
+// webronde 3 punt 6: na installaties (ook via Vortex of met de hand) de autolijst bijwerken zonder volledige scan
+let refreshNote='';
+async function refreshIndex(){
+ try{const r=await api('/api/cars/refresh',{});if(r.skipped)return;
+  if(r.changed_cars||r.changed_files){refreshNote=`Autolijst bijgewerkt: ${r.changed_cars} auto('s) en ${r.changed_files} motorbestand(en) in mediapc veranderd sinds de vorige scan.`;await load()}
+  else{refreshNote=`Game-map gecontroleerd: niets veranderd sinds de vorige scan (${I18N.date(r.checked)}).`;const o=$('refreshOut');if(o)o.textContent=refreshNote}}
+ catch(e){refreshNote='Game-map niet gecontroleerd: '+e.message;const o=$('refreshOut');if(o)o.textContent=refreshNote}}
+function cell(c,k){const t=c.target[k]||'',n=c.current[k]||'';
+ return c.changed.includes(k)?`<td class="chg" title="nu: ${esc(n)}">${esc(t)}<small>${esc(n)}</small></td>`:`<td>${esc(t)}</td>`}
+function render(){
+ if(!S)return;const list=filtered(),pages=Math.max(1,Math.ceil(list.length/PER));page=Math.min(page,pages);
+ $('pager').innerHTML=`<button onclick="page=Math.max(1,page-1);render()">‹</button> ${page}/${pages} (${list.length}) <button onclick="page=Math.min(${pages},page+1);render()">›</button>`;
+ $('rows').innerHTML=list.slice((page-1)*PER,page*PER).map(c=>`<tr onclick="edit('${c.code}')" class="${c.code===cur?'sel':''}"><td><b>${esc(c.code)}</b>${c.source==='media'?' <small>(media)</small>':''}</td><td>${esc(c.type||'?')}</td>${COLS.map(k=>cell(c,k)).join('')}<td>${c.locked?'🔒':''}</td></tr>`).join('')||'<tr><td colspan="14" class="muted">geen auto\'s</td></tr>'}
+function opts(c,k){
+ const ch=k.split('_')[0],pool=((S.pools[c.type]||{})[PROPS.includes(k)||PROFILES.includes(k)?k:ch])||[];const t=c.target[k]||'',n=c.current[k]||'';
+ const vals=[...new Set([n,t,...pool].filter(Boolean))];
+ return vals.map(v=>`<option value="${esc(v)}" ${v===t?'selected':''}>${esc(v)}${v===n?' (nu)':''}</option>`).join('')}
+function edit(code){
+ cur=code;const c=S.cars.find(x=>x.code===code);if(!c)return;render();
+ const sel=k=>`<label>${k.replace('_',' ')}<select class="${c.changed.includes(k)?'chg':''}" onchange="setVal('${c.code}','${k}',this.value)">${opts(c,k)}</select></label>`;
+ $('edit').style.display='block';
+ $('edit').innerHTML=`<div class="row" style="justify-content:space-between"><h2>${esc(c.code)} <small>${esc(c.type||'onbekend type')} · xml uit ${esc(c.source||'?')}</small></h2>
+  <div class="row"><label class="chk"><input type="checkbox" ${c.locked?'checked':''} onchange="lockCar('${c.code}',this.checked)">vast (niet wijzigen bij 'Uniek toewijzen')</label>
+  <button onclick="resetCar('${c.code}')">Terug naar huidige game-waarden</button><button onclick="preview(['${c.code}'])">Preview diff</button><button onclick="$('edit').style.display='none';cur=null;render()">Sluiten</button></div></div>
+  ${CH.map(ch=>`<h3>${ch}</h3><div class="grid">${LV.map(lv=>sel(ch+'_'+lv)).join('')}</div>`).join('')}
+  <h3>Overig</h3><div class="grid">${PROPS.map(sel).join('')}</div>
+  <h3>Turbo, compressor en transmissie</h3>${profBlock(c,sel)}
+  <small>De lijst toont geluiden van hetzelfde motortype die in de game bestaan; "(nu)" is wat er nu in de game staat.</small>`}
+function profBlock(c,sel){
+ const have=PROFILES.filter(k=>c.current[k]||c.target[k]);
+ if(!c.profiles_known)return '<p class="muted">Profielen onbekend: scan de autolijst opnieuw bij <a href="/fh6-audio.html">FH6 Audio</a>.</p>';
+ if(!have.length)return '<p class="muted">Deze auto heeft geen turbo-, compressor- of transmissieprofiel in de xml (een kanaal toevoegen kan niet).</p>';
+ return `<div class="grid">${have.map(sel).join('')}</div><p class="muted">Kies het profiel van een andere auto met hetzelfde motortype: de turbo-, compressor- en transmissiegeluiden zelf zitten in versleutelde banken van de game, dus een eigen opname kan hier niet. Eigen blow-off- en knalgeluid: <a href="/fh6-fxsounds.html">Effectgeluiden</a>.</p>`}
+async function setVal(code,slot,value){
+ try{const r=await api('/api/sounds/set',{code,slot,value});const c=S.cars.find(x=>x.code===code);Object.assign(c,{target:r.target,changed:r.changed,locked:r.locked});
+  S.changed_cars=S.cars.filter(x=>x.changed.length).length;render();edit(code)}catch(e){alert(e.message)}}
+async function lockCar(code,locked){try{await api('/api/sounds/lock',{code,locked});S.cars.find(x=>x.code===code).locked=locked;render()}catch(e){alert(e.message)}}
+async function resetCar(code){try{await api('/api/sounds/reset',{codes:[code]});await load()}catch(e){alert(e.message)}}
+async function resetAll(){if(!confirm('De hele toewijzing wissen (ook vaste auto\'s)? De game zelf verandert niet.'))return;
+ try{await api('/api/sounds/reset',{all:true});msg('assignOut','toewijzing gewist');await load()}catch(e){msg('assignOut',esc(e.message),'bad')}}
+async function setAllSynth(){try{await api('/api/sounds/settings',{all_synth:$('allSynth').checked});await load()}catch(e){alert(e.message)}}
+async function assign(){
+ const levels=[...document.querySelectorAll('.lv:checked')].map(x=>x.value);if(!levels.length){msg('assignOut','kies minstens één level','bad');return}
+ msg('assignOut','bezig…');
+ try{const r=await api('/api/sounds/assign',{seed:+$('seed').value||1,levels,types:$('onlyType').value?[$('onlyType').value]:[]});
+  let t=`<span class="ok">${r.assigned} auto's toegewezen</span> (seed ${r.seed}, ${r.levels.join('+')}).`;
+  if(r.not_unique.length)t+=` <span class="warn">${r.not_unique.length} auto's konden geen eigen combinatie krijgen (te weinig geluiden voor dat type): ${esc(r.not_unique.slice(0,10).join(', '))}${r.not_unique.length>10?'…':''}</span>`;
+  if(r.skipped.length)t+=` <span class="muted">${r.skipped.length} zonder herkend motortype overgeslagen.</span>`;
+  msg('assignOut',t);await load()}catch(e){msg('assignOut',esc(e.message),'bad')}}
+function colorDiff(d){return d.replace(/\r/g,'').split('\n').map(l=>`<span class="${l.startsWith('+++')||l.startsWith('---')||l.startsWith('@@')?'h':l.startsWith('+')?'a':l.startsWith('-')?'d':''}">${esc(l)}</span>`).join('\n')}
+async function preview(codes){
+ msg('applyOut','xml\'s lezen…');$('diffs').innerHTML='';
+ try{const r=await api('/api/sounds/preview',codes?{codes}:{limit:20});
+  msg('applyOut',`${r.total} auto's met een wijziging, ${r.shown} getoond.`+(r.game_running?' <span class="bad">De game draait.</span>':''));
+  $('diffs').innerHTML=r.items.map(i=>`<h3>${esc(i.code)} <small>${esc(i.source)} → ${esc(i.target)}${i.target_exists?'':' (nieuw in mediapc)'}</small></h3><pre>${colorDiff(i.diff)}</pre>`).join('');
+  if(codes)$('diffs').scrollIntoView({behavior:'smooth'})}catch(e){msg('applyOut',esc(e.message),'bad')}}
+async function applyAll(){
+ try{const d=await api('/api/sounds/apply',{dry_run:true});
+  if(!d.cars){msg('applyOut','niets te doen: de game komt al overeen met de toewijzing');return}
+  if(d.game_running){msg('applyOut','Forza Horizon 6 draait: sluit de game eerst af.','bad');return}
+  if(!confirm(`${d.cars} auto-xml's (${d.slots} waarden) schrijven naar ${d.source}?${d.game_running==null?'\n\nLet op: niet te zien of de game draait — sluit hem eerst af.':''}\n\nEerst wordt elk bestand op de server bewaard (terug te zetten hieronder).`))return;
+  msg('applyOut','schrijven…');const r=await api('/api/sounds/apply',{dry_run:false});
+  msg('applyOut',`<span class="ok">${r.written} xml's geschreven</span>${r.unchanged?`, ${r.unchanged} waren al gelijk`:''}. Back-up: ${esc(r.backup)}.`);await load();backups()}
+ catch(e){msg('applyOut',esc(e.message),'bad');backups()}}
+async function importCsv(){
+ const f=$('csvFile').files[0];if(!f){msg('csvOut','kies eerst een csv-bestand','bad');return}
+ try{const r=await api('/api/sounds/import',{csv:await f.text()});
+  let t=`<span class="ok">${r.imported} auto's ingelezen</span> (als vast).`;
+  if(r.unknown_cars_total)t+=` <span class="warn">${r.unknown_cars_total} onbekende auto's: ${esc(r.unknown_cars.slice(0,10).join(', '))}</span>`;
+  if(r.rejected_total)t+=` <span class="warn">${r.rejected_total} waarden niet in de game gevonden en overgeslagen: ${esc(r.rejected.slice(0,8).join(', '))}</span>`;
+  msg('csvOut',t);await load()}catch(e){msg('csvOut',esc(e.message),'bad')}}
+async function backups(){
+ try{const l=await api('/api/sounds/backups');
+  $('bak').innerHTML=l.map(b=>`<tr><td>${esc(b.id)}</td><td>${esc(b.label)}</td><td>${b.written}</td><td>${b.added}</td>
+   <td>${b.error?`<span class="bad">${esc(b.error)}</span>`:b.restored?'<span class="muted">teruggezet</span>':'<span class="ok">ok</span>'}</td>
+   <td><button onclick="restoreBak('${b.id}')">Terugzetten</button></td></tr>`).join('')||'<tr><td colspan="6" class="muted">nog niets toegepast</td></tr>'}
+ catch(e){$('bak').innerHTML=`<tr><td colspan="6" class="bad">${esc(e.message)}</td></tr>`}}
+async function restoreBak(id){
+ if(!confirm(`De auto-xml's van back-up ${id} terugzetten in de game?`))return;
+ try{const r=await api('/api/game/restore',{id});await rescan(`Teruggezet: ${r.summary||r.actions.length+' acties'}.`);backups()}catch(e){alert(e.message)}}
+async function rescan(prefix){
+ // na terugzetten klopt de autolijst niet meer: opnieuw scannen zodat 'nu' weer de game-stand is
+ msg('applyOut',esc(prefix)+' Autolijst opnieuw scannen…');
+ try{await api('/api/cars/scan',{});let s;do{await new Promise(r=>setTimeout(r,1000));s=await api('/api/cars/scan')}while(s.state==='running');
+  msg('applyOut',esc(prefix)+' '+(s.state==='done'?`<span class="ok">${esc(s.message)}</span>`:`<span class="bad">${esc(s.error||'scan mislukt')}</span>`))}
+ catch(e){msg('applyOut',esc(prefix)+' scan: '+esc(e.message),'bad')}
+ await load()}
+load().then(refreshIndex);backups();
+
+// ---------------------------------------------------------------- eigen kopie per auto
+function ocBody(){const scope=$('ocScope').value;return {scope,codes:$('ocCodes').value.split(/[\s,;]+/).filter(Boolean),make:$('ocMake').value,include_encrypted:$('ocEnc').checked}}
+function ocScopeUi(){const s=$('ocScope').value;$('ocCodes').style.display=s==='codes'?'':'none';$('ocMake').style.display=s==='make'?'':'none'}
+const gb=b=>b>=1e9?(b/1e9).toFixed(2)+' GB':b>=1e6?Math.round(b/1e6)+' MB':b>0?Math.max(1,Math.round(b/1e3))+' KB':'0 MB';  // R4-5: kleine selecties niet als 0.00 GB
+const P=(nl,en)=>(window.I18N&&I18N.pick)?I18N.pick(nl,en):nl;
+const OC_WORD={'te doen':'to do','klaar':'done','overgeslagen':'skipped','niets':'nothing','kloon':'clone','kopie':'copy (1:1)','hergebruik':'reuse',
+ 'al eigen kopie':'already own copy','ontbreekt':'missing','naam bestaat al':'name exists','niet kopieerbaar':'not copyable'};
+const ocw=w=>P(w,OC_WORD[w]||w);
+function ocNote(n){if(!n)return '';const en=n.replace(/^versleutelde bank \(media\): alleen met .*$/,"encrypted bank (media): only with 'also encrypted banks (experimental)'")
+ .replace(/^zip van deze bank staat niet in de game$/,"this bank's zip is not in the game").replace(/ bestaat al in de game \(niet door ModLab gemaakt\)$/,' already exists in the game (not made by ModLab)');return P(n,en)}
+function ocSummary(s){const sk=s.skipped?`<span class="bad">${s.skipped} ${P('overgeslagen (naambotsing)','skipped (name collision)')}</span>`:`0 ${P('overgeslagen','skipped')}`;
+ return `<b>${s.cars} ${P("auto's",'cars')}</b> · <span class="ok">${s.todo} ${P('te doen','to do')}</span> · ${s.done} ${P('al eigen kopie','already own copy')} · ${sk} · ${s.nothing} ${P('niets kopieerbaar','nothing copyable')}<br>`+
+ `${s.copies} ${P('kopieën','copies')} (${s.encrypted} ${P('versleuteld, 1-op-1','encrypted, 1:1')}) · ${s.reuse} ${P('hergebruikt','reused')} · ${s.not_copyable} ${P('niet kopieerbaar','not copyable')} · <b>${gb(s.bytes)}</b> ${P('nieuw in de game','new in the game')}`+
+ (s.conflicts.length?`<br><span class="bad">${s.conflicts.slice(0,8).map(c=>esc(ocNote(c))).join('<br>')}${s.conflicts.length>8?'<br>…':''}</span>`:'')}
+async function ocPreview(){
+ try{msg('ocOut',P('Preview berekenen…','Calculating preview…'));const r=await api('/api/owncopy/preview',{...ocBody(),limit:200});
+  if($('ocMake').length<2){r.makes.forEach(m=>$('ocMake').add(new Option(m,m)))}
+  msg('ocOut',ocSummary(r.summary));
+  const H=[P('auto','car'),'status',P('kanaal','channel'),'levels',P('nu','now'),P('wordt','becomes'),P('actie','action'),P('grootte','size')];
+  $('ocList').innerHTML='<table data-no-i18n><thead><tr>'+H.map(h=>`<th>${h}</th>`).join('')+'</tr></thead><tbody>'+
+   r.items.flatMap(p=>p.banks.map((b,i)=>`<tr><td>${i?'':esc(p.code)}</td><td>${i?'':esc(ocw(p.status))}</td><td>${esc(b.channel)}</td><td>${esc(b.levels.join('/'))}</td><td>${esc(b.bank)}</td><td>${esc(b.target)}</td>`+
+   `<td class="${b.copyable?'ok':'warn'}">${esc(ocw(b.action))}${b.note?`<br><small>${esc(ocNote(b.note))}</small>`:''}</td><td>${b.bytes?Math.round(b.bytes/1024)+' KB':''}</td></tr>`)).join('')+'</tbody></table>'+
+   (r.items.length<r.summary.cars?`<small>${P(`eerste ${r.items.length} van ${r.summary.cars} auto's getoond`,`first ${r.items.length} of ${r.summary.cars} cars shown`)}</small>`:'');
+ }catch(e){msg('ocOut',esc(e.message),'bad')}}
+async function ocApply(dry){
+ try{const b=ocBody();const d=await api('/api/owncopy/apply',{...b,dry_run:true});
+  if(dry){msg('ocOut',P('Dry-run (er wordt niets geschreven)','Dry run (nothing is written)')+': '+ocSummary(d.summary)+(d.game_running?`<br><span class="bad">${P('De game draait: sluit hem eerst.','The game is running: close it first.')}</span>`:''));return}
+  if(!confirm(P(`Eigen kopieën maken voor ${d.summary.todo} auto's: ${d.summary.copies} banken, ${gb(d.summary.bytes)}.\nSluit eerst de game. Alles wordt eerst bewaard zodat je kunt terugzetten.\n\nTip: maak vooraf een volledige back-up (Back-up alles).`,
+   `Make own copies for ${d.summary.todo} cars: ${d.summary.copies} banks, ${gb(d.summary.bytes)}.\nClose the game first. Everything is saved first so you can restore it.\n\nTip: make a full backup first (Backup all).`)))return;
+  const r=await api('/api/owncopy/apply',{...b,dry_run:false});msg('ocOut',P(`Gestart (back-up ${esc(r.backup)})…`,`Started (backup ${esc(r.backup)})…`));ocPoll()}catch(e){msg('ocOut',esc(e.message),'bad')}}
+async function ocPoll(){try{const s=await api('/api/owncopy/status');
+  if(s.state==='running'){msg('ocOut',P(`Bezig: ${s.done||0}/${s.total||'?'} auto's · ${gb(s.bytes_done||0)} · nu ${esc(s.current||'')}`,`Working: ${s.done||0}/${s.total||'?'} cars · ${gb(s.bytes_done||0)} · now ${esc(s.current||'')}`));setTimeout(ocPoll,1500);return}
+  const err=s.error==='afgebroken'?P('afgebroken','cancelled'):(s.error||s.state);
+  msg('ocOut',s.state==='done'?`<span class="ok">${P(`Klaar: ${s.cars_done} auto's · back-up ${esc(s.backup)}`,`Done: ${s.cars_done} cars · backup ${esc(s.backup)}`)}</span>`
+   :`<span class="bad">${P('Gestopt','Stopped')}: ${esc(err)}</span> · ${s.cars_done||0} ${P("auto's klaar",'cars done')} · ${P('back-up','backup')} ${esc(s.backup||'')}`);
+  ocBackups();load()}catch(e){msg('ocOut',esc(e.message),'bad')}}
+async function ocCancel(){try{await api('/api/owncopy/cancel',{})}catch(e){}}
+async function ocBackups(){try{const l=(await api('/api/game/backups')).filter(b=>String(b.label||'').startsWith('eigen kopie'));
+  $('ocBak').innerHTML=l.map(b=>`<tr><td>${esc(b.id)}</td><td>${esc(P(b.label,String(b.label).replace(/^eigen kopie per auto: (\d+) auto's$/,'own copy per car: $1 cars')))}</td><td>${b.overwritten}</td><td>${b.added}</td><td>${b.error?`<span class="bad">${esc(b.error)}</span>`:b.restored?'<span class="muted">teruggezet</span>':'<span class="ok">ok</span>'}</td><td><button onclick="ocRestore('${b.id}')">Terugzetten</button></td></tr>`).join('')||`<tr><td colspan="6" class="muted">${P('nog geen eigen kopieën gemaakt','no own copies made yet')}</td></tr>`}
+ catch(e){$('ocBak').innerHTML=`<tr><td colspan="6" class="bad">${esc(e.message)}</td></tr>`}}
+async function ocRestore(id){if(!confirm(P(`Eigen kopieën van ${id} verwijderen en de auto-xml's terugzetten?`,`Remove the own copies of ${id} and restore the car xmls?`)))return;
+ try{const r=await api('/api/game/restore',{id});await rescan(`Teruggezet: ${r.summary}.`);ocBackups()}catch(e){alert(e.message)}}
+api('/api/owncopy/status').then(s=>{if(s.state==='running')ocPoll()}).catch(()=>{});ocBackups();
+{const c=new URLSearchParams(location.search).get('car');if(c){$('q').value=c;if(typeof page!=='undefined')page=1}}
+</script></body></html>

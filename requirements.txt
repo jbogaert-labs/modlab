@@ -1,0 +1,11 @@
+fastapi
+uvicorn[standard]
+python-multipart
+numpy
+scipy
+requests
+smbprotocol
+yt-dlp
+pillow
+etcpak
+cryptography

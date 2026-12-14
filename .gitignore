@@ -1,0 +1,52 @@
+# Runtime data
+data/
+uploads/
+jobs/
+*.db
+*.db-shm
+*.db-wal
+
+# Python
+__pycache__/
+*.py[cod]
+*.pyo
+.venv/
+venv/
+
+# Build artifacts
+dist/
+build/
+*.egg-info/
+
+# OS
+.DS_Store
+Thumbs.db
+desktop.ini
+*.swp
+*~
+
+# Secrets — NOOIT committen
+.env
+.env.local
+*.key
+*.pem
+
+# Logs
+*.log
+logs/
+
+# Editor / IDE
+.vscode/
+.idea/
+*.sublime-project
+*.sublime-workspace
+
+# ModLab-specifiek
+out/
+preview/
+
+# Shader-packs worden lokaal gekloond (zie README), niet meegecommit
+quintfx/
+reshade-shaders/
+sweetfx-shaders/
+prod80-shaders/
