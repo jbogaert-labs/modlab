@@ -18,8 +18,10 @@ import os
 import re
 import time
 
-from fastapi import HTTPException
+from fastapi import HTTPException, Request
 from fastapi.responses import HTMLResponse, Response
+
+from plugins import i18n_server as T
 
 ID = "fh6_tuning"
 NAME = "FH6 Tuning-blad"
@@ -278,8 +280,10 @@ def register(app, C):
         return {"deleted": True}
 
     @app.get("/api/tuning/sheet/{ordinal}/export")
-    def sheet_export(ordinal: str, fmt: str = "csv"):
+    def sheet_export(ordinal: str, request: Request, fmt: str = "csv"):
         s = full(ordinal)
+        lang = T.lang_of(request)
+        tr = lambda v: T.tr(v, lang)  # noqa: E731
         name = re.sub(r"[^A-Za-z0-9_.-]+", "_", s.get("name") or f"auto_{s['ordinal']}")
         if fmt == "json":
             body = json.dumps({k: s[k] for k in ("ordinal", "name", "code", "base", "own", "notes", "summary",
@@ -288,18 +292,22 @@ def register(app, C):
                             headers={"Content-Disposition": f'attachment; filename="tuning_{name}.json"'})
         buf = io.StringIO()
         w = csv.writer(buf, delimiter=";")
-        w.writerow(["groep", "instelling", "eenheid", "basis", "advies", "geadviseerd", "eigen waarde", "waarom"])
+        w.writerow(["groep", "instelling", "eenheid", "basis", "advies", "geadviseerd", "eigen waarde", "waarom"]
+                   if lang != "en" else
+                   ["group", "setting", "unit", "base", "advice", "advised", "own value", "why"])
         for r in s["rows"]:
-            w.writerow([r["group"], r["label"], r["unit"], r["base"] if r["base"] is not None else "", r["advice"],
-                        r["advised"] if r["advised"] is not None else "", r["own"] if r["own"] is not None else "",
-                        r["why"]])
+            w.writerow([tr(r["group"]), tr(r["label"]), tr(r["unit"]), r["base"] if r["base"] is not None else "",
+                        tr(r["advice"]), r["advised"] if r["advised"] is not None else "",
+                        r["own"] if r["own"] is not None else "", tr(r["why"])])
         return Response("﻿" + buf.getvalue(), media_type="text/csv; charset=utf-8",
                         headers={"Content-Disposition": f'attachment; filename="tuning_{name}.csv"'})
 
     @app.get("/api/tuning/sheet/{ordinal}/print", response_class=HTMLResponse)
-    def sheet_print(ordinal: str):
+    def sheet_print(ordinal: str, request: Request):
         s = full(ordinal)
-        e = html.escape
+        lang = T.lang_of(request)
+        e = lambda v: html.escape(T.tr(v, lang))  # noqa: E731
+        P = lambda nl, en: T.pick(nl, en, lang)  # noqa: E731
         car = s.get("summary_used", {}) or {}
         info = car.get("car") or {}
         rows, grp = [], None
@@ -312,15 +320,16 @@ def register(app, C):
                         f"<td><b>{fmt(r['own'])}</b></td><td>{e(r['advice'])} {fmt(r['advised'])}</td>"
                         f"<td><small>{e(r['why'])}</small></td></tr>")
         tips = "".join(f"<li><b>{e(t['title'])}</b> — {e(t['why'])}</li>" for t in s["tips"])
-        title = e(s.get("name") or f"Auto {s['ordinal']}")
-        return f"""<!doctype html><html lang="nl"><meta charset="utf-8"><title>Tuning-blad {title}</title>
+        title = html.escape(s.get("name") or f"{P('Auto', 'Car')} {s['ordinal']}")
+        notes = html.escape(s.get("notes") or "")
+        return f"""<!doctype html><html lang="{lang}"><meta charset="utf-8"><title>{P('Tuning-blad', 'Tuning sheet')} {title}</title>
 <style>body{{font:13px system-ui,sans-serif;margin:24px;color:#111}}h1{{font-size:20px;margin:0}}table{{border-collapse:collapse;width:100%;margin-top:12px}}
 td,th{{border-bottom:1px solid #ccc;padding:4px 6px;text-align:left;vertical-align:top}}tr.g td{{background:#eee;font-weight:700}}small{{color:#555}}
 @media print{{button{{display:none}}}}</style>
-<button onclick="print()">Afdrukken</button>
-<h1>Tuning-blad: {title}</h1>
-<div>auto-nummer {s['ordinal']}{(' · ' + e(s['code'])) if s.get('code') else ''} · klasse {e(str(info.get('class', '?')))} PI {e(str(info.get('pi', '?')))} · {e(str(info.get('drivetrain', '')))} · telemetrie: {car.get('samples', 0)} samples</div>
-<table><tr><th>instelling</th><th>basis</th><th>eigen</th><th>advies</th><th>waarom</th></tr>{''.join(rows)}</table>
-<h3>Advies uit de telemetrie</h3><ul>{tips or '<li>geen</li>'}</ul>
-<h3>Notities</h3><p>{e(s.get('notes') or '')}</p>
-<small>Gemaakt met ModLab. Heuristiek op basis van FH6 Data Out: een richting, geen exacte instelling.</small></html>"""
+<button onclick="print()">{P('Afdrukken', 'Print')}</button>
+<h1>{P('Tuning-blad', 'Tuning sheet')}: {title}</h1>
+<div>{P('auto-nummer', 'car number')} {s['ordinal']}{(' · ' + html.escape(s['code'])) if s.get('code') else ''} · {P('klasse', 'class')} {html.escape(str(info.get('class', '?')))} PI {html.escape(str(info.get('pi', '?')))} · {html.escape(str(info.get('drivetrain', '')))} · {P('telemetrie', 'telemetry')}: {car.get('samples', 0)} samples</div>
+<table><tr><th>{P('instelling', 'setting')}</th><th>{P('basis', 'base')}</th><th>{P('eigen', 'own')}</th><th>{P('advies', 'advice')}</th><th>{P('waarom', 'why')}</th></tr>{''.join(rows)}</table>
+<h3>{P('Advies uit de telemetrie', 'Advice from the telemetry')}</h3><ul>{tips or '<li>' + P('geen', 'none') + '</li>'}</ul>
+<h3>{P('Notities', 'Notes')}</h3><p>{notes}</p>
+<small>{P('Gemaakt met ModLab. Heuristiek op basis van FH6 Data Out: een richting, geen exacte instelling.', 'Made with ModLab. Heuristic based on FH6 Data Out: a direction, not an exact setting.')}</small></html>"""

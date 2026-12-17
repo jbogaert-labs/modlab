@@ -38,6 +38,7 @@ from plugins import fh6_radio, fh6_recsearch, ai_assistant, fh6_branding, fh6_we
 from plugins import fh6_mods, fh6_telemetry2, fh6_lucht  # noqa: E402
 from plugins import fh6_tirefx, fh6_quickstart, fh6_hud, fh6_lights  # noqa: E402
 from plugins import fh6_fxsounds, fh6_fxvalues  # noqa: E402
+from plugins import i18n_server  # noqa: E402
 from plugins import fh6_audiosim  # noqa: E402
 
 SAFE = re.compile(r"[^A-Za-z0-9._-]")
@@ -379,7 +380,7 @@ def artifact(jid: str, path: str, request: Request):
 
 
 @app.get("/api/jobs/{jid}/mediapc.zip")
-def job_mediapc_zip(jid: str):
+def job_mediapc_zip(jid: str, request: Request):
     """Alles wat de build voor de game maakt in één zip, met de mediapc-mapstructuur, klaar om te kopiëren."""
     import io
     d = C.job_dir(jid)
@@ -395,14 +396,20 @@ def job_mediapc_zip(jid: str):
         ri = d / "raw" / "index.json"
         if ri.is_file():
             try:
-                lines = ["Bronnen van deze mod (voor later opnieuw zoeken)", ""]
+                en = i18n_server.lang_of(request) == "en"
+                lines = ["Sources of this mod (to search again later)" if en else
+                         "Bronnen van deze mod (voor later opnieuw zoeken)", ""]
+                names = ((("kind", "type"), ("url", "link"), ("channel", "channel"), ("query", "searched for"),
+                          ("roles", "used for")) if en else
+                         (("kind", "type"), ("url", "link"), ("channel", "kanaal"), ("query", "gezocht op"),
+                          ("roles", "gebruikt voor")))
                 for e in json.loads(ri.read_text()):
                     lines.append(f"- {e.get('title') or e.get('label')}")
-                    for k, n in (("kind", "type"), ("url", "link"), ("channel", "kanaal"), ("query", "gezocht op"), ("roles", "gebruikt voor")):
+                    for k, n in names:
                         v = e.get(k)
                         if v:
                             lines.append(f"    {n}: {', '.join(v) if isinstance(v, list) else v}")
-                z.writestr("bronnen.txt", "\n".join(lines) + "\n")
+                z.writestr("sources.txt" if en else "bronnen.txt", "\n".join(lines) + "\n")
             except (ValueError, TypeError):
                 pass
         snip = base.parent / "zipmanifest_snippet.txt"

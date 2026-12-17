@@ -30,10 +30,11 @@ from collections import deque
 from pathlib import Path
 import xml.etree.ElementTree as ET
 
-from fastapi import HTTPException
+from fastapi import HTTPException, Request
 from fastapi.responses import Response
 
 from plugins import fh6_gamefiles as gf
+from plugins import i18n_server as T
 
 ID = "fh6_handling"
 NAME = "FH6 Handling"
@@ -822,7 +823,7 @@ def register(app, C):
     def view(files):
         return [{"target": x["target"], "size": len(x["data"]), "changes": x["changes"]} for x in files]
 
-    def diff_of(f, x):
+    def diff_of(f, x, lang="nl"):
         """Tekst-diff tussen wat de game nu gebruikt (mediapc-versie, anders het origineel) en het nieuwe bestand."""
         _, cur = read_rel(f, x["target"])
         old = _decode(cur if cur is not None else x["base"])
@@ -830,26 +831,32 @@ def register(app, C):
         name = x["target"].rsplit("/", 1)[-1]
         return "".join(difflib.unified_diff(old.replace("\r\n", "\n").splitlines(True),
                                             new.replace("\r\n", "\n").splitlines(True),
-                                            fromfile=f"{name} (nu in de game)", tofile=f"{name} (nieuw)", n=1))
+                                            fromfile=f"{name} ({T.pick('nu in de game', 'now in the game', lang)})",
+                                            tofile=f"{name} ({T.pick('nieuw', 'new', lang)})", n=1))
 
     @app.post("/api/handling/preview")
-    def preview(body: dict):
+    def preview(body: dict, request: Request):
         f, files = build(body)
         out = view(files)
+        lang = T.lang_of(request)
         for v, x in zip(out, files):
             v["exists"] = bool(f.find(x["target"]))
-            v["diff"] = diff_of(f, x)
+            v["diff"] = diff_of(f, x, lang)
         return {"source": f.desc, "files": out, "game_running": gf.game_running(f)}
 
     @app.post("/api/handling/download")
-    def download(body: dict):
+    def download(body: dict, request: Request):
         _, files = build(body)
+        lang = T.lang_of(request)
         buf = io.BytesIO()
         with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED) as z:
             for x in files:
                 z.writestr(x["target"], x["data"])
-            z.writestr("LEESMIJ.txt", "Kopieer de map 'mediapc' naar de FH6-map (naast forzahorizon6.exe).\n"
-                                      "Gemaakt met ModLab FH6 Handling. Wijzigingen:\n" +
+            z.writestr(T.pick("LEESMIJ.txt", "README.txt", lang),
+                       T.pick("Kopieer de map 'mediapc' naar de FH6-map (naast forzahorizon6.exe).\n"
+                              "Gemaakt met ModLab FH6 Handling. Wijzigingen:\n",
+                              "Copy the 'mediapc' folder to the FH6 folder (next to forzahorizon6.exe).\n"
+                              "Made with ModLab FH6 Handling. Changes:\n", lang) +
                        "\n".join(f"- {x['target']}: " + ", ".join(
                            f"{c.get('surface', '')}{'.' if c.get('surface') else ''}{c['param']} {c['old']} -> {c['new']}"
                            for c in x["changes"]) for x in files) + "\n")

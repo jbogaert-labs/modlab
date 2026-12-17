@@ -8,6 +8,9 @@
      <span data-i18n="save"></span>, <input data-i18n-ph="search">, <b data-i18n-title="tip">
      I18N.switcher()                -> HTML voor de NL | EN-knop; I18N.onchange(fn) om opnieuw te tekenen
      I18N.err(serverfout)          -> serverfout in de gekozen taal (laad i18n.js met data-phrases of data-auto)
+     <pre data-i18n-log>            -> een log van de server wordt ook vertaald (gewone <pre>'s niet)
+   Woordenboek: ui/i18n-en.js, Nederlandse zin -> Engelse zin; {} in een zin staat voor ingevulde tekst. Dezelfde
+   regels gelden aan de serverkant (plugins/i18n_server.py) en tests/test_i18n.py bewaakt dat alles vertaald is.
    De keuze staat in localStorage 'modlab-lang' en geldt voor alle ModLab-pagina's. */
 (function () {
   // webcheck 7: screenshotmodus (?mask=1 / ?mask=0) vóór de paginascripts laden, zie mask.js
@@ -20,6 +23,8 @@
     }
   } catch (e) { /* geen localStorage: geen screenshotmodus */ }
   const saved = localStorage.getItem('modlab-lang');
+  // de server leest de taal uit deze cookie voor bestanden die hij zelf maakt (CSV, afdrukpagina, LEESMIJ in een zip)
+  const setCookie = l => { try { document.cookie = 'modlab-lang=' + l + '; path=/; max-age=31536000; SameSite=Lax'; } catch (e) { /* geen cookies */ } };
   const I = {
     // testronde 2 punt 4: een verse installatie start in het Engels; NL blijft één klik (keuze wordt bewaard)
     lang: saved === 'en' || saved === 'nl' ? saved : 'en',
@@ -44,7 +49,7 @@
     },
     set(l) {
       if (l !== 'nl' && l !== 'en') return;
-      this.lang = l; localStorage.setItem('modlab-lang', l); this.apply(); this.cbs.forEach(f => { try { f(l); } catch (e) { console.error(e); } });
+      this.lang = l; localStorage.setItem('modlab-lang', l); setCookie(l); this.apply(); this.cbs.forEach(f => { try { f(l); } catch (e) { console.error(e); } });
     },
     onchange(f) { this.cbs.push(f); },
     // datum/tijd in de paginataal (NL: 13-12-2026 16:05, EN: 13/12/2026, 16:05); t = seconden, milliseconden of Date
@@ -66,17 +71,42 @@
   // data-phrases: alleen het woordenboek laden (voor I18N.err), zonder de pagina zelf te vertalen
   // webcheck ronde 2: het woordenboek laadt op elke pagina, zodat serverfouten overal vertaald kunnen worden
   const PHRASES = true;
+  setCookie(I.lang);
   const PH = {}, PHL = {}, frags = [], cache = new Map(), orig = new WeakMap(), oattr = new WeakMap();
   let fragRe = null;
   const NUM = /\d+(?:[.,]\d+)?/g;
+  const LOGPRE = /^\s*(?:\d{1,2}:\d{2}(?::\d{2})?(?:\s*[AP]M)?\s+)?(?:\[[^\]\n]{1,40}\]\s*)*(?:!\s+|-{2,}\s+|={2,}\s+)?/;
   const SKIP = new Set(['SCRIPT', 'STYLE', 'TEXTAREA', 'CODE', 'PRE', 'CANVAS', 'SVG']);
   const ATTRS = ['placeholder', 'title', 'aria-label'];
+  /* Sjablonen: een sleutel met {} staat voor willekeurige tekst (een naam, pad of een andere melding), zoals
+     '{} niet gevonden': '{} not found'. In de Engelse tekst mag {} ook {0}, {1} … zijn om de volgorde te wisselen.
+     Tekst op de plek van {} wordt zelf ook vertaald als het een zin is. */
+  const TPL = [];
+  // {}{} direct na elkaar wordt één groep (anders loopt de regex exponentieel uit); runs = aantal {} per groep
+  const tplRe = k => {
+    const parts = k.split(/((?:\{\})+)/), runs = [];
+    let src = '^';
+    parts.forEach((p, i) => {
+      if (i % 2) { runs.push(p.length / 2); src += '([\\s\\S]+?)'; } else src += p.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    });
+    const re = new RegExp(src + '$', 'i');
+    re.runs = runs;
+    return re;
+  };
   I.phrases = function (d) {
     for (const [k, v] of Object.entries(d)) {
+      if (k.includes('{}')) {
+        // vaste stukken van het sjabloon: alleen als die allemaal in de tekst staan, proberen we de (dure) regex
+        const lits = k.toLowerCase().split('{}').map(x => x.trim()).filter(Boolean);
+        TPL.push({ k, re: tplRe(k), v, lits });
+        continue;
+      }
       PH[k] = v; PHL[k.toLowerCase()] = v;
       if (/\s/.test(k.trim())) frags.push(k);
     }
+    TPL.sort((a, b) => b.k.replace(/\{\}/g, '').length - a.k.replace(/\{\}/g, '').length);
     frags.sort((a, b) => b.length - a.length);
+    nlOnly = null;
     const esc = frags.map(f => f.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'));
     fragRe = esc.length ? new RegExp('(?<![\\wÀ-ÿ])(' + esc.join('|') + ')(?![\\wÀ-ÿ])', 'g') : null;
     cache.clear();
@@ -90,20 +120,79 @@
     }
     return null;
   }
+  // tekst op de plek van {}: een zin vertalen we, één woord alleen als exacte sleutel (bv. 'voor' -> 'front')
+  function capTr(c) {
+    if (!/[A-Za-zÀ-ÿ]{2}/.test(c)) return c;
+    if (/\s/.test(c.trim())) return I.tr(c) ?? c;
+    const w = c.match(/^([^A-Za-zÀ-ÿ]*)([A-Za-zÀ-ÿ'-]+)([^A-Za-zÀ-ÿ]*)$/);
+    if (!w || EN_WORDS.has(w[2].toLowerCase())) return c;
+    const t = look(w[2]);
+    return t == null ? c : w[1] + t + w[3];
+  }
+  function trCore(core) {   // core: zonder voor- en achtertekens, getallen als '#'
+    let t = look(core);
+    if (t != null) return t;
+    const lc = core.toLowerCase();
+    for (const x of TPL) {
+      if (!x.lits.every(l => lc.includes(l))) continue;
+      const m = core.match(x.re);
+      if (!m) continue;
+      const caps = [];
+      m.slice(1).forEach((c, i) => { caps.push(capTr(c)); for (let r = 1; r < x.re.runs[i]; r++) caps.push(''); });
+      let i = 0;
+      t = x.v.replace(/\{(\d*)\}/g, (_, n) => caps[n === '' ? i++ : +n] ?? '');
+      if (x.k.startsWith('{}') || !t) return t;
+      return (core[0] !== core[0].toLowerCase() ? t[0].toUpperCase() : t[0].toLowerCase()) + t.slice(1);
+    }
+    return null;
+  }
+  // Lange meldingen bestaan vaak uit delen ('x: y; z'): vertaal elk deel apart als het geheel niet bekend is.
+  const SEG = /(: |; | — | · | \| |\. (?=[A-ZÀ-Ý]))/;
+  function trSegments(core) {
+    const parts = core.split(SEG);
+    if (parts.length < 3) return null;
+    let hit = false;
+    const outp = parts.map((p, i) => {
+      if (i % 2) return p;
+      const m = p.match(/^([^A-Za-zÀ-ÿ0-9]*)([\s\S]*?)([\s:.…!?,;·—–\-)\]]*)$/);
+      if (!m || !/[A-Za-zÀ-ÿ]{2}/.test(m[2])) return p;
+      const t = trCore(m[2]) ?? trSegments(m[2]);
+      if (t == null) return p;
+      hit = true; return m[1] + t + m[3];
+    });
+    return hit ? outp.join('') : null;
+  }
   // Vertaal één tekst (één tekstknoop of één regel), of geef null als er niets te vertalen viel.
   I.tr = function (text) {
     if (text == null) return null;
     text = String(text);
     if (cache.has(text)) return cache.get(text);
     let out = null;
+    // meerdere regels: per regel vertalen, zodat de regeleinden blijven staan
+    if (/\n/.test(text.trim())) {
+      const parts = text.split('\n').map(x => I.tr(x) ?? x);
+      const j = parts.join('\n');
+      out = j !== text ? j : null;
+      cache.set(text, out);
+      return out;
+    }
+    // logregels: tijd, '[onderdeel]', '!' of '---' vooraan blijven staan, de melding erachter wordt vertaald
+    const lp = text.match(LOGPRE);
+    if (lp && lp[0].trim() && lp[0].length < text.length) {
+      const r = I.tr(text.slice(lp[0].length));
+      out = r == null ? null : lp[0] + r;
+      cache.set(text, out);
+      return out;
+    }
     const m = text.match(/^([^A-Za-zÀ-ÿ0-9]*)([\s\S]*?)([\s:.…!?,;·—–\-)\]]*)$/);
     if (m && /[A-Za-zÀ-ÿ]{2}/.test(m[2])) {
       const nums = [];
       const core = m[2].replace(/\s+/g, ' ').replace(NUM, x => { nums.push(x); return '#'; });
-      let t = look(core);
+      let t = trCore(core);
       // sleutels mogen hun slot-')' wel of niet hebben: 'Uitlaat (Exh' en 'Map (optioneel)'
       const cl = m[3].match(/^[\s.…]*[)\]]+/);
-      if (t == null && cl) { t = look(core + cl[0].trim()); if (t != null) m[3] = m[3].slice(cl[0].length); }
+      if (t == null && cl) { t = trCore(core + cl[0].trim()); if (t != null) m[3] = m[3].slice(cl[0].length); }
+      if (t == null) t = trSegments(core);
       if (t == null && fragRe) {
         let hit = false;
         const fc = core + (cl ? cl[0].trim() : '');
@@ -122,6 +211,8 @@
   };
   function skipEl(el) {
     for (let e = el; e && e.nodeType === 1; e = e.parentElement) {
+      // <pre data-i18n-log>: logs van de server worden wel vertaald (andere <pre>'s, zoals diffs en JSON, niet)
+      if (e.tagName.toUpperCase() === 'PRE' && e.hasAttribute('data-i18n-log')) continue;
       if (SKIP.has(e.tagName.toUpperCase()) || e.isContentEditable || e.hasAttribute('data-no-i18n')) return true;
     }
     return false;
@@ -139,11 +230,28 @@
     }
     return enVals.has(v.trim().toLowerCase());
   }
+  /* Woorden die alleen in de Nederlandse sleutels voorkomen en nooit in de Engelse vertalingen (bv. 'achter',
+     'bandenspanning'): tekst met zo'n woord is zeker Nederlands, ook zonder lidwoord of werkwoord. */
+  let nlOnly = null;
+  const WORD = /[A-Za-zÀ-ÿ]{2,}/g;
+  function dutchWord(v) {
+    if (!nlOnly) {
+      const nl = new Set(), en = new Set();
+      const words = (s, into) => { for (const w of String(s).match(WORD) || []) into.add(w.toLowerCase()); };
+      for (const [k, x] of Object.entries(PH)) { words(k, nl); words(x, en); }
+      for (const x of TPL) { words(x.k, nl); words(x.v, en); }
+      for (const e of Object.values(I.dict)) if (e && typeof e.en === 'string') words(e.en, en);
+      for (const w of en) nl.delete(w);
+      for (const w of nl) if (w.length < 4) nl.delete(w);   // korte woorden ('ups', 'pad') zijn te dubbelzinnig
+      nlOnly = nl;
+    }
+    return (v.match(WORD) || []).some(w => nlOnly.has(w.toLowerCase()));
+  }
   I.trSafe = function (v) {
     if (v == null) return null;
     v = String(v);
     if (pageEnglish(v)) return null;
-    if (!NLW.test(v)) {
+    if (!NLW.test(v) && !dutchWord(v)) {
       const m = v.match(/^[^A-Za-zÀ-ÿ0-9]*([A-Za-zÀ-ÿ'-]+)[\s:.…!?,;·—–\-)\]]*$/);   // één woord: alleen exacte sleutel
       // Nederlandse sleutels die ook een gewoon Engels woord zijn (bv. 'Map' = folder) laten we hier met rust
       if (!m || !(m[1].toLowerCase() in PHL) || EN_WORDS.has(m[1].toLowerCase())) return null;
@@ -151,7 +259,7 @@
     return I.tr(v);
   };
   const add0 = I.add;
-  I.add = function (d) { enVals = null; return add0.call(this, d); };
+  I.add = function (d) { enVals = null; nlOnly = null; return add0.call(this, d); };
   function doText(n) {
     const rec = orig.get(n);
     if (rec && n.nodeValue === rec.tr) return;          // al vertaald door ons

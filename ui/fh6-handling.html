@@ -338,14 +338,14 @@ async function packCheck(){try{say('packOut','Controleren…','muted');const d=a
 async function packGo(){const d=await packCheck();if(!d||d.running||d.target_locked)return;
  if(!confirm(`${d.name}.zip maken en in ${d.target} zetten?`))return;
  try{say('packOut','Inpakken en schrijven…','muted');const r=await post('/api/handling/pack',{source:$('packSrc').value,dry_run:false});
- say('packOut','<span class="ok">Klaar.</span><pre>'+esc(r.log.join('\n'))+'</pre>')}catch(e){say('packOut',esc(e.message),'bad')}}
+ say('packOut','<span class="ok">Klaar.</span><pre data-i18n-log>'+esc(r.log.join('\n'))+'</pre>')}catch(e){say('packOut',esc(e.message),'bad')}}
 setInterval(()=>{if(tab==='pack'&&$('packSrc').value)packCheck()},10000);
 
 /* ------------------------------------------------------------------ back-ups */
 async function loadBackups(){try{const d=await api('/api/handling/backups');
  $('bakList').innerHTML=d.length?'<table><tr><th>id</th><th>waar</th><th>wat</th><th>overschreven</th><th>nieuw</th><th></th></tr>'+d.map(b=>`<tr><td>${esc(b.id)}</td><td>${b.where==='game-pc'?'game-pc':'server'}</td><td>${esc(b.label)}${b.error?' <span class="bad">'+esc(b.error)+'</span>':''}</td><td>${b.overwritten}</td><td>${b.added}</td>
  <td>${b.restored?'<small>teruggezet</small>':`<button onclick="restore('${esc(b.id)}','${b.where}')">Terugzetten</button>`}</td></tr>`).join('')+'</table>':'<span class="muted">nog geen back-ups</span>'}catch(e){say('bakOut',esc(e.message),'bad')}}
-async function restore(id,where){if(!confirm('Back-up '+id+' terugzetten?'))return;try{const r=await post('/api/handling/restore',{id,where});say('bakOut','<span class="ok">Teruggezet.</span><pre>'+esc(r.actions.join('\n'))+'</pre>');loadBackups()}catch(e){say('bakOut',esc(e.message),'bad')}}
+async function restore(id,where){if(!confirm('Back-up '+id+' terugzetten?'))return;try{const r=await post('/api/handling/restore',{id,where});say('bakOut','<span class="ok">Teruggezet.</span><pre data-i18n-log>'+esc(r.actions.join('\n'))+'</pre>');loadBackups()}catch(e){say('bakOut',esc(e.message),'bad')}}
 
 /* ------------------------------------------------------------------ per auto */
 let CARS=null;

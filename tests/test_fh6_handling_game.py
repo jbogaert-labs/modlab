@@ -163,12 +163,20 @@ def test_app():
     tel.reset()
     s = c.get("/api/tuning/sheet/1234").json()
     assert not s["live"] and s["advice_count"] >= 3
-    csv_text = c.get("/api/tuning/sheet/1234/export?fmt=csv").text
+    csv_text = c.get("/api/tuning/sheet/1234/export?fmt=csv&lang=nl").text
     assert csv_text.startswith("﻿groep;instelling") and "ARB voor;;20.0;−3;17" in csv_text, csv_text[:400]
+    # zonder taal: Engels, zoals de UI standaard (de pagina's zetten de cookie modlab-lang)
+    csv_en = c.get("/api/tuning/sheet/1234/export?fmt=csv").text
+    assert csv_en.startswith("﻿group;setting") and "ARB front;;20.0;−3;17" in csv_en, csv_en[:400]
+    c.cookies.set("modlab-lang", "nl")
+    assert c.get("/api/tuning/sheet/1234/export?fmt=csv").text.startswith("﻿groep;instelling")
+    c.cookies.clear()
     j = c.get("/api/tuning/sheet/1234/export?fmt=json").json()
     assert j["name"] == "BMW circuit" and j["base"]["arb_f"] == 20
-    pr = c.get("/api/tuning/sheet/1234/print").text
+    pr = c.get("/api/tuning/sheet/1234/print?lang=nl").text
     assert "Tuning-blad: BMW circuit" in pr and "<script" not in pr.replace("<button onclick", "")
+    pr_en = c.get("/api/tuning/sheet/1234/print?lang=en").text
+    assert "Tuning sheet: BMW circuit" in pr_en and "Tyre pressure front" in pr_en and 'lang="en"' in pr_en
     assert c.delete("/api/tuning/sheet/1234").json()["deleted"]
     assert not (tmp / "data/tuning/1234.json").exists()
     print("OK   app: back-up op game-pc, diff, herstel, overzicht, tuning-blad")

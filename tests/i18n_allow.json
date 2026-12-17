@@ -1,0 +1,54 @@
+{
+ "_uitleg": "Nederlandse tekst in de code die bewust geen vertaling in ui/i18n-en.js nodig heeft (zie tests/test_i18n.py). Precies zoals in de code, met {} voor wat ingevuld wordt. Een tekst die eindigt op … geldt voor alles wat zo begint.",
+ "zoekwoorden en patronen (regex) waarmee ModLab Nederlandse en Engelse invoer herkent": [
+  "contrastrijk|meer contrast|more contrast|punchy|krachtiger",
+  "mist|fog|haze|nevel|waas|atmosf|diepte|depth",
+  "bloom|gloed|glow|licht|light|verblind|blinding|tunnel",
+  "radiologo|radio_logo|/radio",
+  "(ref|voor|na)_(Acc|Dec|Idle)\\.wav"
+ ],
+ "interne codes, bestandsnamen en modelnamen": [
+  "page:tijd",
+  "eigen_{}",
+  "NA1/NA2",
+  "458 Speciale",
+  "cyclus+vuur",
+  "{}_{}_Sweep_GS.dat",
+  "blok {} {}",
+  "attachment; filename=\"vinyl_per_zijde.zip\"",
+  "attachment; filename=\"velg_{}_als_{}.zip\"",
+  "attachment; filename=\"modlab_geluid_per_auto.csv\""
+ ],
+ "al tweetalig: de code kiest zelf tussen een Nederlandse en een Engelse versie, of vult 'voor'/'achter' in waarvoor ui/i18n-en.js de volledige zinnen heeft": [
+  "klaar{}",
+  "van ~{}",
+  "Diff 'deceleration' lager{}",
+  "Diff 'deceleration' hoger{}",
+  "{} van de tijd zit de {}vering op de aanslag.",
+  "{}veren stijver",
+  "Rijhoogte {} iets omhoog",
+  "Bump-demping {} stijver",
+  "Acc {a[rpm][0]}→{a[rpm][1]} rpm ({a[usable]} cycli) · Dec {d[rpm][0]}→{d[rpm][1]} ({d[usable]})",
+  "--- {}: {} na {} s ---"
+ ],
+ "bestanden voor de game of andere programma's (PowerShell-script, ReShade-ini, uitleg in een zip met NL en EN)": [
+  "param(\n  [string]$SourceDir = (Join-Path $PSScriptRoot 'mediapc')…",
+  "FH6 velg omwisselen / wheel swap: {} -> {}\n\nNL\n…",
+  "; ModLab: DisplayDepth-test. Links/boven: diepte (dichtbij donker, ver licht), rechts: normalen.…"
+ ],
+ "fh6synth als losse command-line tool (ontwikkelaarsrapporten, niet in de webinterface)": [
+  "# Freesound-kandidaten (alleen CC0 / CC-BY)",
+  "# Vergelijking EngineSynth-zips",
+  "## Referenties",
+  "## Te testen",
+  "## Afwijkingen per test-zip (buiten p10-p90 van de referenties, met marge)",
+  "## EngineSynth-xml: parameters die afwijken van de meest voorkomende referentiewaarde",
+  "- {} {}: {} (referentie mediaan {}, p10-p90 {}..{})",
+  "- geen opvallende afwijkingen",
+  "### {} ({} verschillen t.o.v. {} referentie-xml's)",
+  "- `{}`: {} (ref meestal {}{}{})",
+  "Geen Freesound API-key. Maak er gratis een aan op https://freesound.org/apiv2/apply…",
+  "| zip | kan. | loops A/D | Acc rpm | cycli |…",
+  "LUFS = loudness per loop (K-gewogen, zonder gating).…"
+ ]
+}

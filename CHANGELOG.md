@@ -4,17 +4,33 @@ All notable changes to ModLab are listed here. Versions follow [Semantic Version
 
 ## [Unreleased]
 
+## [1.1.0] - 2026-12-17
+
 ### Fixed
+- English interface, everywhere: text from the server (errors, status lines, explanations and advice from all
+  plugins and the fh6synth audio builder) and text that pages build themselves was often still Dutch. About 1,600
+  sentences were added to `ui/i18n-en.js` (e.g. the tuning sheet, handling advice, surface parameters, audio build
+  warnings and the RPM analysis). Pages with their own word lists also translate server text that looks Dutch,
+  including short labels such as *Banden*, without touching text that is already English.
+- Job logs and other server logs (start page, audio build, Automatic audio mod, HUD, crash log, logos & loading
+  screens, handling) are now translated too; timestamps and `[part]` prefixes stay as they are.
+- Text with several lines (e.g. the build summary on the engine workbench) keeps its line breaks in English.
+- Files the server makes follow the chosen language: the printable tuning sheet and its CSV, the readme in the
+  handling zip (`README.txt` / `LEESMIJ.txt`), the source list in the mediapc zip and the diff headers in the handling
+  preview.
 - FH6 Map: the in-game map stayed black, even after switching back to *Original*. *Original* only removed what ModLab
   had recorded itself, so loose tiles from earlier attempts (or an empty `Map_Brio_<season>` folder), a map zip set
   from the Textures page and `zipmanifest.user.xml` lines pointing to a missing zip stayed behind, and the game kept
   loading them. *Original* now cleans up every map file in `mediapc` (with a backup on the game PC), and installing
   the map as a zip removes stray loose tiles first. The page warns when such leftovers are found.
-- English interface: text that comes from the server (logs, status messages, errors, explanations) and text that pages
-  build themselves was often still Dutch. About 700 missing sentences were added to `ui/i18n-en.js`, and pages with
-  their own word lists now also translate server text that looks Dutch, without touching text that is already English.
 
 ### Added
+- Sentence templates in the translation dictionary: a key with `{}` stands for any text (a name, path or another
+  message), e.g. `"{} niet gevonden": "{} not found"`; long messages are also translated part by part.
+- `plugins/i18n_server.py`: the same translation on the server side, for files the server makes. The language comes
+  from `?lang=` or the `modlab-lang` cookie that the pages now set.
+- `tests/test_i18n.py`: checks that every Dutch text in the server code has an English translation and that the
+  server and the browser translate exactly the same way.
 - FH6 Map: *Map black in the game? Find the problem*, with two tests that each need one game start: the original tiles
   byte for byte (tests the zip, the manifest and the loader) and the original tiles re-encoded without a style (tests
   the texture encoder).
