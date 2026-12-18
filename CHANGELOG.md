@@ -4,6 +4,22 @@ All notable changes to ModLab are listed here. Versions follow [Semantic Version
 
 ## [Unreleased]
 
+### Added
+- **GTA V automod** *(experimental, not yet tested in the game)*, a new part of GTA Trilogy DE: upload the `dlc.rpf`
+  of a GTA V add-on car (or the zip it comes in, or a loose `.awc` engine sound) and pick which car of the game it
+  replaces.
+  - ModLab reads the archive itself, without OpenIV: browse and extract the files, textures as PNG/DDS, sound as
+    WAV, the model as `.glb` with a preview image. Only archives without encryption (like add-on mods) and GTA V
+    Legacy.
+  - Applies the name and description (car list and mod menu) and the top speed and mass (handling), and rebuilds
+    the engine bank of the replaced car from the engine sound of the mod, sample by sample at the pitch and length
+    of the original. The handling and sound paks can be installed right away. Which engine bank belongs to the
+    replaced car is something you pick once; ModLab remembers it in the car list.
+  - The model is exported with textures, bones and materials for Blender and Unreal. Cooking it into a car pak is
+    not automated yet, so the model itself does not change in the game.
+  - The format readers (`plugins/gta5/`) follow CodeWalker (dexyfex, MIT) as the reference. Test:
+    `python tests/test_gta_automod.py` and `python tests/test_ui_gta_automod.py`.
+
 ## [1.6.0] - 2026-12-18
 
 ModLab 1.6.0: GTA Trilogy DE gets a map with a satellite look (**GTA Map**), made with the same game-independent

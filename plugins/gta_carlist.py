@@ -52,6 +52,10 @@ def register(app, C):
         tmp.write_text(json.dumps(obj, indent=1, ensure_ascii=False))
         tmp.replace(DESC)
 
+    C.gta_carlist = type("GtaCarlistApi", (), {})()
+    C.gta_carlist.info = lambda k: dict(load().get(k, {}))
+    C.gta_carlist.set_info = lambda k, body: set_info(k, body)
+
     @app.get("/api/gta/carlist/{k}")
     def carlist(k: str):
         T.game_key(k)

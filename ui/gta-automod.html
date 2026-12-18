@@ -1,0 +1,298 @@
+<!doctype html>
+<html lang="nl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>ModLab · GTA V-automod</title>
+<script src="/i18n.js" data-phrases></script>
+<style>
+:root{color-scheme:dark;--bg:#111018;--panel:#1b1924;--panel2:#242130;--line:#393447;--ac:#ff7a3c;--muted:#a9a2b6;--ok:#78d16b;--warn:#ffc45e;--bad:#ff6b6b}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:#eee;font:14px/1.5 system-ui,Segoe UI,sans-serif}
+main{max-width:1100px;margin:auto;padding:20px}a{color:#ffad83}
+h1{font-size:23px;margin:0}h2{font-size:17px;margin:0 0 8px}h3{font-size:14px;margin:12px 0 6px}
+.top{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:14px}
+button,input,select{font:inherit;color:inherit;background:var(--panel2);border:1px solid var(--line);border-radius:7px;padding:6px 9px}
+button{cursor:pointer}button:hover{border-color:var(--ac)}button.pri{background:var(--ac);border-color:var(--ac);color:#1a1010;font-weight:700}button.mini{padding:2px 8px;font-size:12px}
+button.on{background:var(--ac);border-color:var(--ac);color:#1a1010;font-weight:700}button:disabled{opacity:.5;cursor:default}
+.section{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:16px;margin:12px 0}
+.muted,small{color:var(--muted)}.ok{color:var(--ok)}.warn{color:var(--warn)}.bad{color:var(--bad)}
+.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}.hidden{display:none}
+table{border-collapse:collapse;width:100%;font-size:13px}th,td{text-align:left;padding:5px 6px;border-bottom:1px solid var(--line);vertical-align:top}th{color:var(--muted);font-weight:600}
+.note{border-left:3px solid var(--ac);padding:6px 10px;margin:8px 0;background:#211e2b;border-radius:0 8px 8px 0;font-size:13px}
+code{background:#0d0b12;padding:1px 5px;border-radius:4px}
+.cars{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:10px;margin-top:8px}
+.car{background:var(--panel2);border:1px solid var(--line);border-radius:10px;padding:10px;cursor:pointer}.car:hover,.car.sel{border-color:var(--ac)}
+.car img{width:100%;aspect-ratio:16/9;object-fit:contain;background:#15131c;border-radius:7px;display:block}
+.car .noimg{width:100%;aspect-ratio:16/9;display:flex;align-items:center;justify-content:center;background:#15131c;border-radius:7px;color:var(--muted);font-size:12px;text-align:center;padding:8px}
+.tag{display:inline-block;font-size:11px;padding:1px 7px;border-radius:9px;border:1px solid var(--line);margin:2px 4px 0 0}.tag.ok{border-color:var(--ok)}.tag.warn{border-color:var(--warn)}
+.big{width:100%;max-width:720px;aspect-ratio:16/9;object-fit:contain;background:#15131c;border-radius:9px;display:block}
+.grid2{display:grid;grid-template-columns:minmax(0,1.4fr) minmax(0,1fr);gap:14px}@media(max-width:800px){.grid2{grid-template-columns:1fr}}
+.part{border:1px solid var(--line);border-radius:10px;padding:10px 12px;margin:8px 0;background:#1f1c29}.part>label{font-weight:700}
+.part .in{margin:8px 0 0 24px}.part input[type=number]{width:90px}.part input[type=text]{width:260px;max-width:100%}
+.wrap{max-height:420px;overflow:auto;border:1px solid var(--line);border-radius:8px}
+.tex{display:grid;grid-template-columns:repeat(auto-fill,minmax(120px,1fr));gap:8px}.tex div{background:var(--panel2);border-radius:8px;padding:6px;font-size:11px;word-break:break-all}
+.tex img{width:100%;aspect-ratio:1;object-fit:contain;background:repeating-conic-gradient(#2a2733 0 25%,#1c1a24 0 50%) 0 0/16px 16px;border-radius:5px}
+audio{height:28px;vertical-align:middle;max-width:220px}pre{white-space:pre-wrap;background:#0d0b12;padding:10px;border-radius:8px;max-height:380px;overflow:auto;font-size:12px}
+progress{width:220px}
+</style></head><body><main>
+<div class="top"><div><h1>🏎️ <span data-i18n="title"></span></h1><div class="muted" data-i18n="sub"></div></div>
+<div class="row"><span id="langsw"></span><a href="/gta.html" data-i18n="back"></a></div></div>
+
+<div class="section"><div class="note" data-i18n-html="what"></div></div>
+
+<div class="section">
+ <h2>1 · <span data-i18n="pkgT"></span></h2>
+ <div class="row"><input type="file" id="file" accept=".rpf,.zip,.awc"><button class="pri" id="btnUp" data-i18n="upload"></button><progress id="prog" class="hidden" max="100" value="0"></progress><span id="upmsg" class="muted"></span></div>
+ <div id="pkgs" style="margin-top:10px"></div>
+</div>
+
+<div class="section hidden" id="secCar">
+ <h2>2 · <span id="carTitle"></span></h2>
+ <div class="grid2">
+  <div><img class="big" id="carImg" alt=""><div class="row" style="margin-top:6px" id="views"></div></div>
+  <div id="carInfo"></div>
+ </div>
+ <div id="carAudio"></div>
+</div>
+
+<div class="section hidden" id="secApply">
+ <h2>3 · <span data-i18n="applyT"></span></h2>
+ <div class="row" id="tabs"></div>
+ <div class="row" style="margin-top:8px"><label><span data-i18n="target"></span> <select id="target"></select></label><span id="targetInfo" class="muted"></span></div>
+ <div id="running" class="warn"></div>
+ <div class="part"><label><input type="checkbox" id="pInfo" checked> <span data-i18n="pInfo"></span></label>
+  <div class="in row"><label><span data-i18n="fLabel"></span><br><input type="text" id="iLabel" maxlength="60"></label><label><span data-i18n="fReal"></span><br><input type="text" id="iReal" maxlength="80"></label><label style="flex:1;min-width:260px"><span data-i18n="fDesc"></span><br><input type="text" id="iDesc" maxlength="300" style="width:100%"></label></div></div>
+ <div class="part"><label><input type="checkbox" id="pHand" checked> <span data-i18n="pHand"></span></label>
+  <div class="in"><div class="row" id="handFields"></div><div class="muted" id="handNote" style="margin-top:6px"></div></div></div>
+ <div class="part"><label><input type="checkbox" id="pAudio"> <span data-i18n="pAudio"></span></label>
+  <div class="in"><div id="audioNo" class="muted"></div>
+   <div id="audioYes"><div id="audioHint" class="warn"></div>
+    <div class="row"><label><span data-i18n="asrc"></span> <select id="asrc"></select></label></div>
+    <div class="row" style="margin-top:6px"><label><span data-i18n="bank"></span> <select id="bank"></select></label>
+    <label><span data-i18n="semi"></span> <input type="number" id="semi" value="0" step="1" min="-24" max="24"></label>
+    <label><span data-i18n="mix"></span> <select id="mix"><option value="both" data-i18n="mixBoth"></option><option value="engine" data-i18n="mixEngine"></option><option value="exhaust" data-i18n="mixExhaust"></option></select></label>
+    <button id="btnMeasure" data-i18n="measure"></button></div>
+    <div class="muted" style="margin-top:6px" data-i18n="audioHelp"></div><div id="fit" style="margin-top:8px"></div></div></div></div>
+ <div class="part"><label><input type="checkbox" id="pModel" checked> <span data-i18n="pModel"></span></label>
+  <div class="in"><div class="note" data-i18n-html="modelNote"></div><div id="assets" class="muted"></div></div></div>
+ <div class="row" style="margin-top:10px"><label class="row"><input type="checkbox" id="install" checked> <span data-i18n="install"></span></label></div>
+ <div class="row" style="margin-top:10px"><button id="btnPlan" data-i18n="plan"></button><button class="pri" id="btnApply" data-i18n="apply"></button></div>
+ <div id="msg" style="margin-top:10px"></div>
+</div>
+
+<div class="section hidden" id="secFiles">
+ <h2><span data-i18n="filesT"></span> <small id="filesName"></small></h2>
+ <div class="row"><input id="fq" data-i18n-ph="filter"><span id="fcount" class="muted"></span></div>
+ <div class="wrap" style="margin-top:8px"><table><thead><tr><th data-i18n="path"></th><th data-i18n="size"></th><th></th></tr></thead><tbody id="files"></tbody></table></div>
+ <div id="viewer" style="margin-top:10px"></div>
+</div>
+</main>
+<script>
+I18N.add({
+ title:{nl:'GTA V-automod',en:'GTA V automod'},back:{nl:'← GTA Trilogy',en:'← GTA Trilogy'},
+ sub:{nl:'Een add-on-auto van GTA V (dlc.rpf) inlezen en klaarzetten als vervanging van een auto in de Trilogy',en:'Read a GTA V add-on car (dlc.rpf) and prepare it as a replacement for a car in the Trilogy'},
+ what:{nl:'Upload de <code>dlc.rpf</code> van een add-on-auto voor GTA V (of de zip waar hij in zit; een los <code>.awc</code>-motorgeluid kan ook). ModLab leest het archief <b>zelf</b>, zonder OpenIV: je ziet de auto\'s die erin zitten, bladert door de bestanden en pakt uit wat je wilt (texturen als PNG/DDS, geluid als WAV, het model als <code>.glb</code> voor Blender). Kies daarna welke auto van de game hij vervangt: ModLab zet <b>naam en beschrijving</b> in de autolijst en het modmenu, neemt <b>topsnelheid en massa</b> over in de handling en bouwt de <b>motorbank</b> van die auto uit het motorgeluid van de mod. Het <b>model</b> wordt geëxporteerd met texturen, botten en materialen; de game leest alleen gecookte Unreal-bestanden, dus het laatste stuk (Blender → Unreal 4.26 → pak) doe je nu nog zelf en de pak installeer je bij <a href="/gta-cars.html">Auto\'s vervangen</a>. Alleen archieven zonder versleuteling (zoals add-on-mods) en GTA V Legacy. <b>Experimenteel:</b> nog niet in de game getest.',
+  en:'Upload the <code>dlc.rpf</code> of an add-on car for GTA V (or the zip it comes in; a loose <code>.awc</code> engine sound works too). ModLab reads the archive <b>itself</b>, without OpenIV: you see the cars inside, browse the files and extract what you want (textures as PNG/DDS, sound as WAV, the model as <code>.glb</code> for Blender). Then pick which car of the game it replaces: ModLab puts <b>name and description</b> into the car list and the mod menu, copies <b>top speed and mass</b> into the handling and builds that car\'s <b>engine bank</b> from the engine sound of the mod. The <b>model</b> is exported with textures, bones and materials; the game only reads cooked Unreal files, so the last part (Blender → Unreal 4.26 → pak) is still yours to do, and you install the pak under <a href="/gta-cars.html">Replace cars</a>. Only archives without encryption (like add-on mods) and GTA V Legacy. <b>Experimental:</b> not tested in the game yet.'},
+ pkgT:{nl:'Pakketten',en:'Packages'},upload:{nl:'Uploaden',en:'Upload'},uploading:{nl:'Uploaden… {p} %',en:'Uploading… {p} %'},reading:{nl:'Archief lezen…',en:'Reading archive…'},
+ uploaded:{nl:'Ingelezen: {n}',en:'Read: {n}'},noPkg:{nl:'Nog geen pakketten. Upload een dlc.rpf.',en:'No packages yet. Upload a dlc.rpf.'},
+ files:{nl:'{n} bestanden',en:'{n} files'},browse:{nl:'Bestanden',en:'Files'},del:{nl:'Wissen',en:'Delete'},confirmDel:{nl:'Pakket {n} van de server wissen?',en:'Delete package {n} from the server?'},
+ noCars:{nl:'Geen auto\'s in dit pakket (alleen geluid of andere bestanden).',en:'No cars in this package (only sound or other files).'},
+ tModel:{nl:'model',en:'model'},tNoModel:{nl:'geen model',en:'no model'},tSound:{nl:'eigen motorgeluid',en:'own engine sound'},tGameSound:{nl:'geluid van GTA V: {h}',en:'GTA V sound: {h}'},
+ noPreview:{nl:'geen model in dit pakket',en:'no model in this package'},
+ front:{nl:'Voor',en:'Front'},rear:{nl:'Achter',en:'Rear'},side:{nl:'Zijkant',en:'Side'},top:{nl:'Boven',en:'Top'},
+ specs:{nl:'Gegevens uit de mod',en:'Data from the mod'},kmh:{nl:'topsnelheid (schatting)',en:'top speed (estimate)'},mass:{nl:'massa',en:'mass'},drive:{nl:'aandrijving',en:'drivetrain'},gears:{nl:'versnellingen',en:'gears'},
+ dF:{nl:'voorwielen',en:'front wheels'},dR:{nl:'achterwielen',en:'rear wheels'},d4:{nl:'vier wielen',en:'all wheels'},
+ mdl:{nl:'Model',en:'Model'},tris:{nl:'{t} driehoeken, {p} onderdelen, {m} materialen',en:'{t} triangles, {p} parts, {m} materials'},dims:{nl:'{l} × {w} × {h} m (lengte × breedte × hoogte)',en:'{l} × {w} × {h} m (length × width × height)'},
+ texs:{nl:'{f} van {t} texturen gevonden in de mod',en:'{f} of {t} textures found in the mod'},texMiss:{nl:'ontbreken (zitten in de game zelf): {n}',en:'missing (they are in the game itself): {n}'},
+ dlGlb:{nl:'⬇ model.glb (Blender)',en:'⬇ model.glb (Blender)'},dlZip:{nl:'⬇ alles als zip (model, texturen, geluid, meta)',en:'⬇ everything as zip (model, textures, sound, meta)'},
+ sndT:{nl:'Motorgeluid in de mod',en:'Engine sound in the mod'},ch:{nl:'Kanaal',en:'Channel'},dur:{nl:'Duur',en:'Length'},rpmRange:{nl:'Toeren',en:'RPM'},listen:{nl:'Beluisteren',en:'Listen'},play:{nl:'▶ laden',en:'▶ load'},
+ applyT:{nl:'Vervangen in de game',en:'Replace in the game'},noGames:{nl:'Geen games gevonden: stel eerst de gedeelde map in op de GTA Trilogy-pagina.',en:'No games found: first set up the shared folder on the GTA Trilogy page.'},target:{nl:'Vervangt',en:'Replaces'},pick:{nl:'— kies een auto —',en:'— pick a car —'},
+ already:{nl:'nu: {r}',en:'now: {r}'},byMod:{nl:'al gekoppeld aan {m}',en:'already linked to {m}'},
+ pInfo:{nl:'Naam en beschrijving (autolijst en modmenu)',en:'Name and description (car list and mod menu)'},fLabel:{nl:'Naam in het menu',en:'Name in the menu'},fReal:{nl:'Lijkt op',en:'Looks like'},fDesc:{nl:'Beschrijving',en:'Description'},
+ pHand:{nl:'Handling',en:'Handling'},hKmh:{nl:'echte topsnelheid (km/u)',en:'real top speed (km/h)'},hMass:{nl:'massa (kg)',en:'mass (kg)'},hAccel:{nl:'acceleratie',en:'acceleration'},hBrake:{nl:'remmen',en:'brakes'},hSteer:{nl:'stuurhoek',en:'steering lock'},
+ handNote:{nl:'Topsnelheid en massa komen één op één uit de mod. Acceleratie, remmen en stuurhoek zijn schattingen op de schaal van handling.cfg: vink ze alleen aan als je ze wilt overnemen.',en:'Top speed and mass come straight from the mod. Acceleration, brakes and steering lock are estimates on the handling.cfg scale: tick them only if you want to copy them.'},
+ handNoCfg:{nl:'handling.cfg heeft geen regel met deze naam: pas deze auto aan op de handling-pagina.',en:'handling.cfg has no line with this name: change this car on the handling page.'},noHand:{nl:'Deze mod heeft geen handling voor deze auto.',en:'This mod has no handling for this car.'},
+ pAudio:{nl:'Motorgeluid → motorbank',en:'Engine sound → engine bank'},bank:{nl:'Motorbank van de auto die vervangen wordt',en:'Engine bank of the car being replaced'},
+ asrc:{nl:'Motorgeluid uit',en:'Engine sound from'},nSounds:{nl:'{n} geluiden',en:'{n} sounds'},srcOwn:{nl:'deze mod',en:'this mod'},
+ audioOther:{nl:'Deze mod gebruikt het geluid "{h}" van GTA V zelf. Hierboven staat een ander motorgeluid dat je geüpload hebt: vink dit onderdeel aan als je dat wilt gebruiken.',en:'This mod uses the sound "{h}" of GTA V itself. Above is another engine sound you uploaded: tick this part if you want to use it.'},
+ audioGuess:{nl:'De naam van dit geluid komt niet overeen met de auto, maar het is het enige motorgeluid in het pakket.',en:'The name of this sound does not match the car, but it is the only engine sound in the package.'},semi:{nl:'hoger/lager (halve tonen)',en:'higher/lower (semitones)'},mix:{nl:'bron',en:'source'},
+ mixBoth:{nl:'motor + uitlaat',en:'engine + exhaust'},mixEngine:{nl:'alleen motor',en:'engine only'},mixExhaust:{nl:'alleen uitlaat',en:'exhaust only'},measure:{nl:'Doormeten',en:'Measure'},pickBank:{nl:'— kies een bank —',en:'— pick a bank —'},
+ audioHelp:{nl:'Elk sample van de bank wordt nagebouwd uit de opnames van de mod, op de toonhoogte en lengte van het origineel. Klinkt alles te hoog of te laag: schuif met de halve tonen. Klinkt één sample verkeerd: vul bij dat sample zelf het toerental in.',en:'Every sample of the bank is rebuilt from the recordings of the mod, at the pitch and length of the original. Everything too high or too low: shift the semitones. One sample wrong: enter the RPM for that sample yourself.'},
+ audioNone:{nl:'Deze mod heeft geen eigen motorgeluid: hij gebruikt het geluid "{h}" van GTA V zelf, en dat zit niet in de dlc.rpf. Heb je dat geluid als los .awc-bestand of in een ander pakket (een geluidsmod)? Upload het hierboven: dan kun je het hier kiezen.',en:'This mod has no engine sound of its own: it uses the sound "{h}" of GTA V itself, which is not in the dlc.rpf. Do you have that sound as a loose .awc file or in another package (a sound mod)? Upload it above: then you can pick it here.'},
+ sName:{nl:'Sample',en:'Sample'},sState:{nl:'Wordt',en:'Becomes'},sRpm:{nl:'Toeren',en:'RPM'},sOrig:{nl:'Origineel',en:'Original'},sNew:{nl:'Nieuw',en:'New'},
+ kSteady:{nl:'vaste toon',en:'steady tone'},kRamp:{nl:'helling',en:'ramp'},lAccel:{nl:'gas erop',en:'on throttle'},lDecel:{nl:'gas los',en:'off throttle'},lIdle:{nl:'stationair',en:'idle'},skip:{nl:'blijft origineel',en:'stays original'},auto:{nl:'auto',en:'auto'},
+ fitSum:{nl:'{r} van {t} samples worden vervangen.',en:'{r} of {t} samples will be replaced.'},
+ pModel:{nl:'Model en texturen exporteren (voor Blender / Unreal)',en:'Export model and textures (for Blender / Unreal)'},
+ modelNote:{nl:'ModLab schrijft <code>model.glb</code> (elk onderdeel los op zijn bot), alle texturen als PNG en een <code>manifest.json</code> met botten, materialen, lakplekken en de bestanden van de auto die vervangen wordt. Daarmee rig je het model in Blender op het skelet van de game en cook je het in Unreal 4.26. Dat laatste stuk automatiseert ModLab nog niet.',en:'ModLab writes <code>model.glb</code> (every part separate on its bone), all textures as PNG and a <code>manifest.json</code> with bones, materials, paint slots and the files of the car being replaced. With that you rig the model in Blender onto the game skeleton and cook it in Unreal 4.26. ModLab does not automate that last part yet.'},
+ assets:{nl:'Bestanden van deze auto in de game: {n}',en:'Files of this car in the game: {n}'},assetsNone:{nl:'De basis-pak van de game is niet gevonden: de lijst met bestanden van de doelauto ontbreekt.',en:'The base pak of the game was not found: the file list of the target car is missing.'},
+ install:{nl:'daarna meteen de handling- en geluid-pak in ~mods zetten (met back-up; de game moet dicht zijn)',en:'then put the handling and sound pak into ~mods right away (with backup; the game must be closed)'},
+ plan:{nl:'Plan bekijken',en:'Show plan'},apply:{nl:'Toepassen',en:'Apply'},busy:{nl:'Bezig…',en:'Working…'},needTarget:{nl:'Kies eerst de auto die vervangen wordt.',en:'First pick the car to replace.'},needPart:{nl:'Vink minstens één onderdeel aan.',en:'Tick at least one part.'},
+ planOk:{nl:'Plan klopt: er is nog niets veranderd. Klik op Toepassen om het uit te voeren.',en:'Plan checks out: nothing has changed yet. Click Apply to carry it out.'},
+ confirmApply:{nl:'{c} toepassen op {t} in {g}?',en:'Apply {c} to {t} in {g}?'},
+ dInfo:{nl:'Naam en beschrijving staan in de autolijst en het modmenu.',en:'Name and description are in the car list and the mod menu.'},dHand:{nl:'Handling klaargezet: {v}.',en:'Handling prepared: {v}.'},
+ dAudio:{nl:'Motorbank {b}: {r} samples vervangen, {s} gebleven.',en:'Engine bank {b}: {r} samples replaced, {s} kept.'},dModel:{nl:'Model geëxporteerd.',en:'Model exported.'},dlExport:{nl:'⬇ export downloaden',en:'⬇ download export'},
+ instOk:{nl:'{p}: geïnstalleerd in ~mods (back-up {b}).',en:'{p}: installed in ~mods (backup {b}).'},instBad:{nl:'{p}: niet geïnstalleerd: {e}',en:'{p}: not installed: {e}'},pHandS:{nl:'Handling-pak',en:'Handling pak'},pAudioS:{nl:'Geluid-pak',en:'Sound pak'},
+ notInst:{nl:'Nog niet geïnstalleerd: doe dat op de pagina Handling of Geluid, of vink "meteen installeren" aan.',en:'Not installed yet: do that on the Handling or Sound page, or tick "install right away".'},
+ next:{nl:'Verder: <a href="/gta-carlist.html">Autolijst</a> · <a href="/gta-handling.html">Handling</a> · <a href="/gta-audio.html?game={g}&q={q}">Geluid beluisteren en bijstellen</a> · <a href="/gta-cars.html">Auto-pak installeren</a>',en:'Next: <a href="/gta-carlist.html">Car list</a> · <a href="/gta-handling.html">Handling</a> · <a href="/gta-audio.html?game={g}&q={q}">Listen to and adjust the sound</a> · <a href="/gta-cars.html">Install car pak</a>'},
+ running:{nl:'De game draait: installeren is geblokkeerd.',en:'The game is running: installing is blocked.'},
+ filesT:{nl:'Bestanden in',en:'Files in'},filter:{nl:'filter (bv. .ytd, vehicles)…',en:'filter (e.g. .ytd, vehicles)…'},path:{nl:'Pad',en:'Path'},size:{nl:'Grootte',en:'Size'},fcount:{nl:'{n} van {t}',en:'{n} of {t}'},
+ dl:{nl:'⬇ uitpakken',en:'⬇ extract'},view:{nl:'bekijken',en:'view'},textures:{nl:'texturen',en:'textures'},sound:{nl:'geluid',en:'sound'},noTex:{nl:'Geen texturen in dit bestand.',en:'No textures in this file.'},unsupported:{nl:'formaat niet ondersteund',en:'format not supported'},
+ encrypted:{nl:'versleuteld',en:'encrypted'},
+});
+const T=(k,v)=>I18N.t(k,v);const $=id=>document.getElementById(id);
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const q=encodeURIComponent;const A='/api/gta/automod';
+async function api(u,o){const r=await fetch(u,o);const t=await r.text();let j;try{j=JSON.parse(t)}catch{j=t}if(!r.ok)throw new Error(I18N.err((j&&j.detail)||t||r.status));return j}
+const post=(u,b)=>api(u,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(b||{})});
+const L=o=>o?(o[I18N.lang]||o.nl||''):'';
+const mb=n=>n>=1048576?(n/1048576).toFixed(1)+' MB':(n/1024).toFixed(0)+' kB';
+const msg=(h,c)=>{$('msg').innerHTML=`<div class="${c||'muted'}">${h}</div>`};
+let S=null,sel=null,car=null,game=null,TG=null,fit=null,rpmSet={},tree=null,treePkg=null,view='front';
+const P=n=>`${A}/package/${q(n)}`;
+
+async function load(){S=await api(A+'/status');renderPkgs();
+ if(sel&&!S.packages.some(p=>p.name===sel.pkg)){sel=null;car=null;['secCar','secApply'].forEach(i=>$(i).classList.add('hidden'))}}
+function renderPkgs(){
+ if(!S.packages.length){$('pkgs').innerHTML=`<div class="muted">${T('noPkg')}</div>`;return}
+ $('pkgs').innerHTML=S.packages.map(p=>`<div style="margin-top:12px"><div class="row"><b>${esc(p.name)}</b><small>${mb(p.size||0)}${p.files?' · '+T('files',{n:p.files}):''}</small>
+   <button class="mini" data-browse="${esc(p.name)}">${T('browse')}</button><button class="mini" data-del="${esc(p.name)}">${T('del')}</button></div>
+  ${p.error?`<div class="bad">${esc(I18N.err(p.error))}</div>`:''}${(p.warnings||[]).map(w=>`<div class="warn">${esc(I18N.err(w))}</div>`).join('')}
+  ${!p.error&&!p.cars.length?`<div class="muted">${T('noCars')}</div><div>${(p.audio||[]).filter(a=>a.engine&&!a.npc).map(a=>`<span class="tag ok">🔊 ${esc(a.name)}</span>`).join('')}</div>`:''}
+  <div class="cars">${p.cars.map(c=>{const h=c.handling||{};return `<div class="car ${sel&&sel.pkg===p.name&&sel.model===c.model?'sel':''}" data-pkg="${esc(p.name)}" data-model="${esc(c.model)}">
+   ${c.has_model?`<img loading="lazy" alt="" src="${P(p.name)}/car/${q(c.model)}/preview.png">`:`<div class="noimg">${T('noPreview')}</div>`}
+   <div style="margin-top:6px"><b>${esc(c.label)}</b> <small>${esc(c.make||'')}</small></div><small><code>${esc(c.model)}</code>${h.real_kmh?' · '+h.real_kmh+' km/h':''}${h.values&&h.values.fMass?' · '+Math.round(h.values.fMass)+' kg':''}</small><br>
+   <span class="tag ${c.has_model?'ok':'warn'}">${T(c.has_model?'tModel':'tNoModel')}</span><span class="tag ${c.audio.own?'ok':''}">${c.audio.own?T('tSound'):T('tGameSound',{h:esc(c.audio.hash||'?')})}</span></div>`}).join('')}</div></div>`).join('')}
+$('pkgs').addEventListener('click',async ev=>{const d=ev.target.dataset;try{
+ if(d.del){if(!confirm(T('confirmDel',{n:d.del})))return;await post(A+'/package/delete',{name:d.del});if(treePkg===d.del)$('secFiles').classList.add('hidden');await load()}
+ else if(d.browse){await browse(d.browse)}
+ else{const c=ev.target.closest('.car');if(c)await pick(c.dataset.pkg,c.dataset.model)}}catch(e){$('upmsg').innerHTML=`<span class="bad">${esc(e.message)}</span>`}});
+
+$('btnUp').onclick=()=>{const f=$('file').files[0];if(!f)return;const fd=new FormData();fd.append('file',f);const x=new XMLHttpRequest();
+ $('prog').classList.remove('hidden');$('prog').value=0;$('btnUp').disabled=true;
+ x.upload.onprogress=e=>{if(e.lengthComputable){const p=Math.round(e.loaded/e.total*100);$('prog').value=p;$('upmsg').textContent=p<100?T('uploading',{p}):T('reading')}};
+ x.onloadend=async()=>{$('prog').classList.add('hidden');$('btnUp').disabled=false;let j;try{j=JSON.parse(x.responseText)}catch{j=null}
+  if(x.status!==200){$('upmsg').innerHTML=`<span class="bad">${esc(I18N.err((j&&j.detail)||x.statusText||x.status))}</span>`;return}
+  $('upmsg').innerHTML=`<span class="ok">${esc(T('uploaded',{n:j.saved.join(', ')}))}</span>`;$('file').value='';await load();
+  const p=j.packages[0];if(p&&p.cars.length)pick(p.name,p.cars[0].model);else if(car)fillSources(false)};
+ x.open('POST',A+'/upload');x.send(fd)};
+
+async function pick(pkg,model){sel={pkg,model};fit=null;rpmSet={};renderPkgs();
+ car=await api(`${P(pkg)}/car/${q(model)}`);renderCar();$('secCar').classList.remove('hidden');$('secApply').classList.remove('hidden');fillForm();
+ const ks=Object.keys(S.games||{});if(!ks.length){msg(esc(S.error?I18N.err(S.error):T('noGames')),'bad');return}
+ if(!game||!ks.includes(game))game=ks.includes('sa')?'sa':ks[0];
+ $('tabs').innerHTML=ks.map(k=>`<button data-g="${k}" class="${k===game?'on':''}">${esc(S.games[k].name)}</button>`).join('');
+ await loadTargets();$('secCar').scrollIntoView({behavior:'smooth',block:'start'})}
+function renderCar(){const c=car.car,h=c.handling||{},m=car.model;
+ $('carTitle').textContent=car.real+' ('+c.model+')';
+ const img=$('carImg');if(c.has_model){img.classList.remove('hidden');img.src=`${P(sel.pkg)}/car/${q(c.model)}/preview.png?view=${view}`}else img.classList.add('hidden');
+ $('views').innerHTML=c.has_model?['front','rear','side','top'].map(v=>`<button class="mini ${v===view?'on':''}" data-v="${v}">${T(v)}</button>`).join(''):'';
+ let h2=`<h3>${T('specs')}</h3><table>`;
+ if(h.real_kmh)h2+=`<tr><td>${T('kmh')}</td><td>${h.real_kmh} km/h</td></tr>`;
+ if(h.values&&h.values.fMass)h2+=`<tr><td>${T('mass')}</td><td>${Math.round(h.values.fMass)} kg</td></tr>`;
+ if(h.drive)h2+=`<tr><td>${T('drive')}</td><td>${T('d'+h.drive)}</td></tr>`;
+ if(h.gears)h2+=`<tr><td>${T('gears')}</td><td>${h.gears}</td></tr>`;
+ h2+='</table>';
+ if(m){const s=m.model,found=m.textures.filter(t=>t.found).length,miss=m.textures.filter(t=>!t.found).map(t=>t.name);
+  h2+=`<h3>${T('mdl')}</h3><div>${T('tris',{t:s.triangles.toLocaleString(),p:Object.keys(m.parts).length,m:s.materials})}</div>`+
+   (s.size?`<div>${T('dims',{l:s.size[1].toFixed(2),w:s.size[0].toFixed(2),h:s.size[2].toFixed(2)})}</div>`:'')+
+   `<div>${T('texs',{f:found,t:m.textures.length})}</div>`+(miss.length?`<small>${esc(T('texMiss',{n:miss.slice(0,12).join(', ')+(miss.length>12?' …':'')}))}</small>`:'')+
+   (s.warnings||[]).map(w=>`<div class="warn">${esc(I18N.err(w))}</div>`).join('')+
+   `<div class="row" style="margin-top:8px"><a href="${P(sel.pkg)}/car/${q(c.model)}/model.glb">${T('dlGlb')}</a><a href="${P(sel.pkg)}/car/${q(c.model)}/export.zip">${T('dlZip')}</a></div>`}
+ else if(car.model_error)h2+=`<div class="bad">${esc(I18N.err(car.model_error))}</div>`;
+ $('carInfo').innerHTML=h2;
+ $('carAudio').innerHTML='';if(c.audio.engine)api(`${P(sel.pkg)}/audio?path=${q(c.audio.engine)}`).then(a=>{
+  $('carAudio').innerHTML=`<h3>${T('sndT')} <small>${esc(c.audio.engine)}</small></h3><div class="wrap" style="max-height:240px"><table><thead><tr><th>${T('ch')}</th><th>${T('dur')}</th><th>${T('rpmRange')}</th><th>${T('listen')}</th></tr></thead><tbody>`+
+   a.streams.map((s,i)=>`<tr><td>${esc(s.name)}</td><td>${s.duration} s · ${s.rate} Hz</td><td>${s.rpm?s.rpm[0]+'–'+s.rpm[1]:''}</td><td id="sp${i}">${s.playable?`<button class="mini" data-wav="${esc(s.name)}" data-i="${i}">${T('play')}</button>`:''}</td></tr>`).join('')+'</tbody></table></div>'}).catch(()=>{})}
+$('views').onclick=ev=>{const v=ev.target.dataset.v;if(!v)return;view=v;renderCar()};
+$('carAudio').addEventListener('click',ev=>{const d=ev.target.dataset;if(!d.wav)return;
+ $('sp'+d.i).innerHTML=`<audio controls autoplay src="${P(sel.pkg)}/audio.wav?path=${q(car.car.audio.engine)}&stream=${q(d.wav)}"></audio>`});
+
+async function loadTargets(keep){const t0=$('target').value,b0=$('bank').value;TG=await api(`${A}/targets/${game}`);
+ $('target').innerHTML=`<option value="">${T('pick')}</option>`+TG.cars.map(c=>`<option value="${esc(c.model)}">${esc(c.label)} (${esc(c.model)})${c.real?' · '+esc(c.real):''}</option>`).join('');
+ const banks=Object.keys(TG.banks||{}).sort();
+ $('bank').innerHTML=`<option value="">${T('pickBank')}</option>`+banks.map(b=>`<option value="${esc(b)}">${esc(b)} (${esc(T('nSounds',{n:TG.banks[b].sounds}))})</option>`).join('');
+ $('running').textContent=TG.running?T('running'):'';
+ if(keep){$('target').value=t0;$('bank').value=b0;targetInfo()}else targetChanged()}
+function fillForm(){const c=car.car,h=(c.handling||{}).trilogy||{};
+ $('iLabel').value=c.label||'';$('iReal').value=car.real||'';$('iDesc').value=L(car.description);
+ const fs=[['real_kmh','hKmh',true,1],['mass','hMass',true,1],['accel','hAccel',false,0.1],['brake','hBrake',false,0.1],['steer','hSteer',false,0.1]];
+ const have=fs.filter(f=>h[f[0]]!=null);
+ $('handFields').innerHTML=have.map(f=>`<label class="row"><input type="checkbox" data-hc="${f[0]}" ${f[2]?'checked':''}> ${T(f[1])} <input type="number" data-hv="${f[0]}" value="${h[f[0]]}" step="${f[3]}"></label>`).join('');
+ $('pHand').checked=have.length>0;$('pHand').disabled=!have.length;$('handNote').textContent=have.length?T('handNote'):T('noHand');
+ fillSources(true);$('pModel').checked=c.has_model;$('pModel').disabled=!c.has_model;$('fit').innerHTML='';msg('')}
+// Motorgeluiden om uit te kiezen: dat van de mod zelf, of een geluid met dezelfde naam uit een ander geüpload pakket
+function fillSources(reset){const c=car.car,srcs=[],keep=$('asrc').value;
+ for(const p of S.packages)for(const a of (p.audio||[]))if(a.engine&&!a.npc&&!a.error)srcs.push({pkg:p.name,path:a.path,name:a.name});
+ const mine=srcs.find(x=>x.pkg===sel.pkg&&x.path===c.audio.engine),same=srcs.find(x=>x.name===c.audio.hash);
+ const kept=reset?null:srcs.find(x=>x.pkg+'|'+x.path===keep),pickd=kept||mine||same||srcs[0];
+ $('asrc').innerHTML=srcs.map(x=>`<option value="${esc(x.pkg+'|'+x.path)}" ${x===pickd?'selected':''}>${esc(x.name)} · ${esc(x.pkg===sel.pkg?T('srcOwn'):x.pkg)}</option>`).join('');
+ const has=srcs.length>0,sure=!!(mine||same);$('audioYes').classList.toggle('hidden',!has);$('audioNo').textContent=has?'':T('audioNone',{h:c.audio.hash||'?'});
+ $('audioHint').textContent=!has?'':(mine&&c.audio.guess)?T('audioGuess'):sure?'':T('audioOther',{h:c.audio.hash||'?'});
+ if(reset||!has)$('pAudio').checked=sure;$('pAudio').disabled=!has}
+function targetInfo(){const t=TG&&TG.cars.find(c=>c.model===$('target').value);
+ $('targetInfo').textContent=t?[t.real?T('already',{r:t.real}):'',t.automod?T('byMod',{m:t.automod.real||t.automod.model}):''].filter(Boolean).join(' · '):'';return t}
+function noFit(){fit=null;rpmSet={};$('fit').innerHTML=''}
+function targetChanged(){const t=targetInfo();noFit();if(t&&t.audio_bank)$('bank').value=t.audio_bank;$('assets').textContent=''}
+$('target').onchange=targetChanged;$('asrc').onchange=$('bank').onchange=noFit;
+// een zelf ingevuld toerental blijft staan als de tabel opnieuw getekend wordt
+$('fit').addEventListener('input',ev=>{const k=ev.target.dataset.rpm;if(k===undefined)return;const v=parseFloat(ev.target.value);if(isFinite(v)&&v>0)rpmSet[k]=v;else delete rpmSet[k]});
+$('tabs').onclick=async ev=>{const g=ev.target.dataset.g;if(!g)return;game=g;document.querySelectorAll('#tabs button').forEach(b=>b.classList.toggle('on',b.dataset.g===g));try{await loadTargets()}catch(e){msg(esc(e.message),'bad')}};
+
+function body(extra){const parts={};
+ if($('pInfo').checked)parts.info={label:$('iLabel').value,real:$('iReal').value,description:$('iDesc').value};
+ if($('pHand').checked&&!$('pHand').disabled){const h={};document.querySelectorAll('[data-hc]').forEach(c=>{if(c.checked){const v=parseFloat(document.querySelector(`[data-hv="${c.dataset.hc}"]`).value);if(isFinite(v))h[c.dataset.hc]=v}});if(Object.keys(h).length)parts.handling=h}
+ if($('pAudio').checked&&!$('pAudio').disabled){const [sp,...rest]=$('asrc').value.split('|');
+  parts.audio={bank:$('bank').value,semitones:parseFloat($('semi').value)||0,mix:$('mix').value,rpm:rpmSet,source_package:sp,source:rest.join('|')}}
+ if($('pModel').checked&&!$('pModel').disabled)parts.model=true;
+ return Object.assign({package:sel.pkg,model:sel.model,game,target:$('target').value,lang:I18N.lang,parts},extra||{})}
+function showPlan(p){
+ const a=p.model.target_assets;$('assets').innerHTML=a==null?esc(T('assetsNone')):`${esc(T('assets',{n:a.length}))}${a.length?`<div class="wrap" style="max-height:140px;margin-top:4px"><table>${a.map(x=>`<tr><td><code>${esc(x)}</code></td></tr>`).join('')}</table></div>`:''}`;
+ if(p.audio.fit){fit=p.audio.fit;renderFit(false)}
+ return (p.errors||[]).map(e=>`<div class="bad">${esc(I18N.err(e))}</div>`).join('')+(p.warnings||[]).map(w=>`<div class="warn">${esc(I18N.err(w))}</div>`).join('')}
+let fitDone=false;
+function renderFit(done){fitDone=!!done;const f=fit,u=(k,p)=>`/api/gta/audio/${game}/${k}.ogg?path=${q(p)}&t=${Date.now()}`;
+ $('fit').innerHTML=`<div>${esc(T('fitSum',{r:f.replaced,t:f.sounds.length}))}</div><div class="wrap" style="max-height:300px;margin-top:6px"><table><thead><tr><th>${T('sName')}</th><th>${T('dur')}</th><th>${T('sState')}</th><th>${T('sRpm')}</th><th>${T('listen')}</th></tr></thead><tbody>`+
+  f.sounds.map((s,i)=>`<tr><td>${esc(s.name)}</td><td>${s.duration??''} s</td><td>${s.status==='ok'?`${T(s.kind==='ramp'?'kRamp':'kSteady')} · ${T({accel:'lAccel',decel:'lDecel',idle:'lIdle'}[s.layer]||'lAccel')}`:`<span class="muted">${T('skip')}: ${esc(I18N.err(s.reason||''))}</span>`}</td>
+   <td><input type="number" data-rpm="${esc(s.path)}" value="${rpmSet[s.path]??''}" placeholder="${s.rpm||T('auto')}" min="300" max="12000" step="50" style="width:90px"></td>
+   <td id="fp${i}"><button class="mini" data-fo="${i}">${T('sOrig')}</button>${done&&s.status==='ok'?` <button class="mini" data-fn="${i}">${T('sNew')}</button>`:''}</td></tr>`).join('')+'</tbody></table></div>';
+ $('fit').onclick=ev=>{const d=ev.target.dataset,i=d.fo??d.fn;if(i==null)return;const s=f.sounds[+i];
+  $('fp'+i).innerHTML=`<small>${T(d.fo!=null?'sOrig':'sNew')}</small> <audio controls autoplay src="${u(d.fo!=null?'original':'replacement',s.path)}"></audio>`}}
+async function run(apply){if(!sel)return;if(!$('target').value){msg(esc(T('needTarget')),'warn');return}
+ const b=body(apply?{install:$('install').checked}:{analyse:$('pAudio').checked&&!$('pAudio').disabled});
+ if(apply&&!Object.keys(b.parts).length){msg(esc(T('needPart')),'warn');return}
+ if(apply&&!confirm(T('confirmApply',{c:car.real,t:$('target').value,g:S.games[game].name})))return;
+ msg(esc(T('busy')));$('btnPlan').disabled=$('btnApply').disabled=true;
+ try{const p=await post(`${A}/${apply?'apply':'plan'}`,b);let h=showPlan(p);
+  if(!apply){msg(h+(p.errors.length?'':`<div class="ok">${esc(T('planOk'))}</div>`));return}
+  const d=p.done;
+  if(d.info)h+=`<div class="ok">${esc(T('dInfo'))}</div>`;
+  if(d.handling)h+=`<div class="ok">${esc(T('dHand',{v:Object.entries(d.handling).map(([k,v])=>k+' '+v).join(', ')}))}</div>`;
+  if(d.audio){h+=`<div class="ok">${esc(T('dAudio',{b:d.audio.bank,r:d.audio.replaced,s:d.audio.skipped}))}</div>`;renderFit(true)}
+  if(d.model)h+=`<div class="ok">${esc(T('dModel'))} <a href="${esc(d.model)}">${T('dlExport')}</a></div>`;
+  const inst=p.installed;
+  if(inst)for(const [k,v] of Object.entries(inst))h+=v.ok?`<div class="ok">${esc(T('instOk',{p:T(k==='audio'?'pAudioS':'pHandS'),b:v.backup||'–'}))}</div>`:`<div class="warn">${esc(T('instBad',{p:T(k==='audio'?'pAudioS':'pHandS'),e:I18N.err(v.error)}))}</div>`;
+  else if(d.handling||d.audio)h+=`<div class="muted">${esc(T('notInst'))}</div>`;
+  h+=`<div style="margin-top:6px">${T('next',{g:game,q:q((d.audio&&d.audio.bank||'').split('/').pop())})}</div>`;
+  msg(h);await loadTargets(true).catch(()=>{})}
+ catch(e){msg(esc(e.message),'bad')}finally{$('btnPlan').disabled=$('btnApply').disabled=false}}
+$('btnPlan').onclick=()=>run(false);$('btnApply').onclick=()=>run(true);
+$('btnMeasure').onclick=async()=>{if(!$('target').value){msg(esc(T('needTarget')),'warn');return}
+ msg(esc(T('busy')));try{const p=await post(A+'/plan',body({analyse:true}));msg(showPlan(p))}catch(e){msg(esc(e.message),'bad')}};
+
+async function browse(name){const d=await api(P(name));tree=d.tree;treePkg=name;$('filesName').textContent=name;$('secFiles').classList.remove('hidden');$('viewer').innerHTML='';renderTree();$('secFiles').scrollIntoView({behavior:'smooth',block:'start'})}
+function renderTree(){const f=$('fq').value.toLowerCase();const rows=tree.filter(e=>e.kind!=='dir'&&(!f||e.path.toLowerCase().includes(f)));
+ $('fcount').textContent=T('fcount',{n:rows.length,t:tree.filter(e=>e.kind!=='dir').length});
+ $('files').innerHTML=rows.slice(0,800).map(e=>{const u=`${P(treePkg)}/file?path=${q(e.path)}`,x=e.ext;let acts=e.encrypted?`<span class="muted">${T('encrypted')}</span>`:`<a href="${u}">${T('dl')}</a>`;
+  if(!e.encrypted){if(['meta','xml','txt','dat','ini','cfg'].includes(x))acts+=` <button class="mini" data-text="${esc(e.path)}">${T('view')}</button>`;
+   if(['ytd','yft','ydr'].includes(x))acts+=` <button class="mini" data-tex="${esc(e.path)}">${T('textures')}</button>`;
+   if(x==='awc')acts+=` <button class="mini" data-awc="${esc(e.path)}">${T('sound')}</button>`}
+  return `<tr><td><code>${esc(e.path)}</code>${e.error?` <span class="warn">${esc(I18N.err(e.error))}</span>`:''}</td><td>${mb(e.size)}</td><td>${acts}</td></tr>`}).join('')}
+$('fq').oninput=()=>{if(tree)renderTree()};
+$('files').addEventListener('click',async ev=>{const d=ev.target.dataset,V=$('viewer');try{
+ if(d.text){const r=await api(`${P(treePkg)}/text?path=${q(d.text)}`);V.innerHTML=`<h3>${esc(r.path)}</h3><pre>${esc(r.text)}</pre>`}
+ else if(d.tex){const r=await api(`${P(treePkg)}/textures?path=${q(d.tex)}`);const u=(n,f)=>`${P(treePkg)}/texture?path=${q(d.tex)}&texture_name=${q(n)}&fmt=${f}`;
+  V.innerHTML=`<h3>${esc(d.tex)}</h3>`+(r.textures.length?`<div class="tex">${r.textures.map(t=>`<div>${t.supported?`<a href="${u(t.name,'png')}" target="_blank"><img loading="lazy" alt="" src="${u(t.name,'png')}&size=160"></a>`:`<span class="muted">${T('unsupported')}</span>`}<b>${esc(t.name)}</b><br>${t.width}×${t.height} ${esc(t.format)}${t.supported?`<br><a href="${u(t.name,'png')}" download="${esc(t.name)}.png">PNG</a> · <a href="${u(t.name,'dds')}">DDS</a>`:''}</div>`).join('')}</div>`:`<div class="muted">${T('noTex')}</div>`)}
+ else if(d.awc){const r=await api(`${P(treePkg)}/audio?path=${q(d.awc)}`);
+  V.innerHTML=`<h3>${esc(r.path)}</h3><table><thead><tr><th>${T('ch')}</th><th>${T('dur')}</th><th>${T('rpmRange')}</th><th>${T('listen')}</th></tr></thead><tbody>`+r.streams.map(s=>`<tr><td>${esc(s.name)}</td><td>${s.duration} s · ${s.rate} Hz · ${esc(s.codec)}</td><td>${s.rpm?s.rpm[0]+'–'+s.rpm[1]:''}</td><td>${s.playable?`<audio controls preload="none" src="${P(treePkg)}/audio.wav?path=${q(d.awc)}&stream=${q(s.name)}"></audio> <a href="${P(treePkg)}/audio.wav?path=${q(d.awc)}&stream=${q(s.name)}" download="${esc(s.name)}.wav">WAV</a>`:''}</td></tr>`).join('')+'</tbody></table>'}
+ if(d.text||d.tex||d.awc)V.scrollIntoView({behavior:'smooth',block:'nearest'})}catch(e){V.innerHTML=`<div class="bad">${esc(e.message)}</div>`}});
+
+$('langsw').innerHTML=I18N.switcher();I18N.apply();I18N.onchange(()=>{if(S)renderPkgs();if(car){renderCar();fillSources(false);if(TG)loadTargets(true).catch(()=>{});if(fit)renderFit(fitDone)}if(tree)renderTree()});
+load().catch(e=>{$('pkgs').innerHTML=`<div class="bad">${esc(e.message)}</div>`});
+</script></body></html>

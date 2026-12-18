@@ -282,10 +282,55 @@ def register(app, C):
                 b["readable"] += it["readable"]
         return out
 
+    def save_replacement(k, path, u, w, x, source, extra=None):
+        """Bewaar x (float32 [samples, kanalen] op de samplerate van het origineel, al geknipt en op volume) als
+        vervanging van dit geluid: coderen binnen de grootte van het origineel, .uexp maken, status bijwerken."""
+        ogg, qual = encode_fit(x, w["rate"], w["size"])
+        new = replace_wave(u, ogg)
+        rid = hashlib.sha1(path.encode()).hexdigest()[:16]
+        d = gdir(k) / "repl"
+        (d / (rid + ".ogg")).write_bytes(ogg)
+        (d / (rid + ".uexp")).write_bytes(new)
+        with lock:
+            st = state(k)
+            st["replaced"][path] = {"id": rid, "source": str(source or "")[:120], "quality": qual,
+                                    "bytes": len(ogg), "max": w["size"],
+                                    "duration": round(ogg_info(ogg)[2] / w["rate"], 3), "at": time.time(),
+                                    **(extra or {})}
+            save_json(gdir(k) / "state.json", st)
+        return {"path": path, **st["replaced"][path], "rate": w["rate"], "channels": w["channels"]}
+
+    def original_audio(k, path):
+        """(samples float32 [n, kanalen], samplerate, kanalen) van het originele geluid."""
+        u = original_uexp(k, path)
+        w = wrap(lambda: parse_wave(u))
+        return wrap(lambda: decode(u[w["start"]:w["start"] + w["size"]], w["rate"], w["channels"])), w["rate"], \
+            w["channels"]
+
+    def replace_samples(k, path, x, source, match=True, gain_db=0.0, extra=None):
+        """Voor andere plugins (GTA V-automod): vervang dit geluid door samples die al op de samplerate van het
+        origineel staan (mono of [n, kanalen]). Volume gelijk aan het origineel als match aan staat."""
+        u = original_uexp(k, path)
+
+        def go():
+            w = parse_wave(u)
+            y = np.asarray(x, dtype=np.float32)
+            if y.ndim == 1:
+                y = np.repeat(y[:, None], w["channels"], axis=1)
+            if y.shape[1] != w["channels"]:
+                raise WaveError(f"geluid moet {w['channels']} kanaal/kanalen hebben")
+            ref = decode(u[w["start"]:w["start"] + w["size"]], w["rate"], w["channels"]) if match else None
+            return save_replacement(k, path, u, w, prepare(y, w["rate"], 0.0, 0.0, 0.0, ref, gain_db), source, extra)
+        return wrap(go)
+
     C.gta_audio = type("GtaAudioApi", (), {})()
     C.gta_audio.engine_banks = engine_banks
     C.gta_audio.replaced = lambda k: dict(state(k)["replaced"])
     C.gta_audio.mod_state = mod_state
+    C.gta_audio.bank_sounds = lambda k, bank: [it for it in index(k) if it["group"] == bank]
+    C.gta_audio.original_audio = original_audio
+    C.gta_audio.replace_samples = replace_samples
+    C.gta_audio.install = lambda k, dry_run=True: install(k, {"dry_run": dry_run})
 
     # ------------------------------------------------------------------ endpoints
     @app.get("/api/gta/audio/{k}/sounds")
@@ -347,21 +392,8 @@ def register(app, C):
             w = parse_wave(u)
             ref = decode(u[w["start"]:w["start"] + w["size"]], w["rate"], w["channels"]) if match else None
             x = prepare(decode(data, w["rate"], w["channels"]), w["rate"], start, end, loop_ms, ref, gain_db)
-            ogg, qual = encode_fit(x, w["rate"], w["size"])
-            new = replace_wave(u, ogg)
-            return w, ogg, qual, new
-        w, ogg, qual, new = wrap(go)
-        rid = hashlib.sha1(path.encode()).hexdigest()[:16]
-        d = gdir(k) / "repl"
-        (d / (rid + ".ogg")).write_bytes(ogg)
-        (d / (rid + ".uexp")).write_bytes(new)
-        with lock:
-            st = state(k)
-            st["replaced"][path] = {"id": rid, "source": (file.filename or "")[:120], "quality": qual,
-                                    "bytes": len(ogg), "max": w["size"],
-                                    "duration": round(ogg_info(ogg)[2] / w["rate"], 3), "at": time.time()}
-            save_json(gdir(k) / "state.json", st)
-        return {"path": path, **st["replaced"][path], "rate": w["rate"], "channels": w["channels"]}
+            return save_replacement(k, path, u, w, x, file.filename)
+        return wrap(go)
 
     @app.post("/api/gta/audio/{k}/restore")
     def restore_one(k: str, body: dict):
