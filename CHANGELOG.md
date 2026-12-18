@@ -4,6 +4,20 @@ All notable changes to ModLab are listed here. Versions follow [Semantic Version
 
 ## [Unreleased]
 
+### Fixed
+- **FH6 Audio: engine sound in high gears (4th-6th).** Slow RPM rise sounded worse the higher the gear (1st best,
+  5th/6th bad). In a high gear the game stays around the same few sweep granules and jumps between them at random.
+  Two causes, both fixed in the build (`ingame.py`), for every new build:
+  - granules from different recording parts started at a different crank angle, so those jumps did not join up:
+    all granules now start at the same crank angle, with the seam at the quietest point of the cycle;
+  - a short pull has only a handful of cycles per RPM range, which then repeated over and over: every real cycle is
+    used once, the sweep is denser (0.1 % RPM per granule, max. 1200), and where the recording runs out of
+    different cycles ModLab adds new ones from a sound model measured from the real cycles around them. Loops get
+    the same filling.
+  Measured with the emulator (`tests/test_slow_gear.py`): repetition 5th gear 80 % → 20 %, 6th 89 % → 31 %;
+  cycle-to-cycle coherence 0.67 → 0.90 (recording itself ~0.95). Old behaviour: `ingame_opts`
+  `{"align": false, "sweep_fill": false, "sweep_step": 0.0025}`. Rebuild existing mods to get this.
+
 ### Added
 - **FH6 Audio: Resynthesis** *(experimental)*, in *Analyse & cut*. Instead of cutting, ModLab measures the recording:
   per RPM the sound of one engine cycle (level and phase per engine order) and how much cycles differ from each other.

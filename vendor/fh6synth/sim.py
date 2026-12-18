@@ -128,11 +128,13 @@ def _interp_curve(pts, x):
     return float(np.interp(x, k, v))
 
 
-def render(bank, t_ctl, rpm_ctl, thr_ctl, adj=None, seed=0):
+def render(bank, t_ctl, rpm_ctl, thr_ctl, adj=None, seed=0, trace=None):
     """Speel de bank af over een traject (t in s, rpm, gas 0..1). Geeft (y, info) met y float32 op 48 kHz.
 
     adj: bijsturing {'tilt_acc', 'tilt_dec', 'dec_db', 'idle_db', 'slope'} (zie KNOBS); niveau en helling worden per
-    stroom (Acc/Dec/Idle) toegepast, klankhelling op de stromen afzonderlijk."""
+    stroom (Acc/Dec/Idle) toegepast, klankhelling op de stromen afzonderlijk.
+    trace (optioneel, lijst): krijgt per cyclus (stroom, granule-index) van de gespeelde granules (voor metingen
+    van herhaling bij traag optrekken)."""
     adj = adj or {}
     x = bank['xml']
     rng = np.random.default_rng(seed)
@@ -178,6 +180,8 @@ def render(bank, t_ctl, rpm_ctl, thr_ctl, adj=None, seed=0):
                 i = int(np.argmin(np.abs(rr - r)))
                 if walk:
                     i = int(np.clip(i + rng.integers(-walk, walk + 1), 0, len(rr) - 1))
+                if trace is not None:
+                    trace.append((key, i))
                 src = bank['gran'][key][i][0]   # granule ligt al dicht bij r: lineair herbemonsteren volstaat
                 gpcm = np.interp(np.arange(n0) * (len(src) / n0), np.arange(len(src)), src).astype(np.float32)
                 seg = np.concatenate([gpcm, gpcm[:xf]])

@@ -73,7 +73,9 @@ class IngameError(ValueError):
     """Bronmateriaal onbruikbaar voor de in-game afwerking (melding is bedoeld voor de gebruiker)."""
 
 DEFAULTS = {
-    'sweep_step': 0.0025,     # rpm-stap per granule in de nieuwe sweep (0,25 % ~ RST-dichtheid)
+    'sweep_step': 0.001,      # rpm-stap per granule in de nieuwe sweep (RST ~0,25 %; dichter = minder herhaling bij
+                              # traag optrekken in een hoge versnelling, max. 1200 granules)
+    'sweep_fill': True,       # doelen zonder eigen cyclus: nieuwe cyclus uit het klankmodel i.p.v. herhalen
     'loop_tol': 0.02,         # granules binnen ±2 % van het loop-toerental (wordt verbreed als er te weinig zijn)
     'cycle_even': 0.7,        # 0 = niveau per cyclus laten, 1 = elke cyclus even luid
     'tilt_target': 'range',   # 'range': alleen bijsturen als de helling buiten het RST-bereik valt (naar de
@@ -90,6 +92,7 @@ DEFAULTS = {
     'q_min': 0.5,             # granule-kwaliteit (correlatie met buren) waaronder een granule niet gebruikt wordt
     'tilt_extra': None,       # stap 7 (sim.py): extra klankhelling dB/oct bovenop de correctie, per 'Acc'/'Dec'/'Idle'
     'slope_extra': 0.0,       # stap 7 (sim.py): extra niveau-helling dB per 1000 rpm bovenop het doel
+    'align': True,            # granules op dezelfde krukashoek laten beginnen, naad op het stilste punt (align_table)
 }
 
 
@@ -107,6 +110,91 @@ def _shape(x, s, e, m=512):
     y = resample(g, m)
     n = np.linalg.norm(y)
     return y / n if n > 0 else y
+
+
+AS = 2048                 # punten per cyclus voor de uitlijning
+
+
+def _cycle_spectra(x, s, e, S=AS):
+    """Cycli (s..e) herbemonsterd op S punten -> rfft per cyclus (lineaire interpolatie; voor fase van lage ordes)."""
+    out = np.empty((len(s), S // 2 + 1), complex)
+    u = np.arange(S) / S
+    for i, (a, b) in enumerate(zip(s, e)):
+        pos = a + u * (b - a)
+        i0 = np.minimum(pos.astype(np.int64), len(x) - 2)
+        f = pos - i0
+        seg = x[i0] * (1 - f) + x[i0 + 1] * f
+        out[i] = np.fft.rfft(seg - seg.mean())
+    return out
+
+
+def align_table(t, k_max=32, smooth=15, quiet=True):
+    """Laat elke bruikbare granule op dezelfde krukashoek beginnen (in place: t['s'], t['e'], t['sh']).
+
+    Waarom: bij traag optrekken (hoge versnelling) blijft de game rond dezelfde paar granules hangen en springt hij
+    er willekeurig tussen (GranularHoldWalk). Granules die naast elkaar in de sweep liggen maar uit verschillende
+    opnamestukken komen (of waarvan de cyclusgrens langzaam wegloopt) beginnen op een andere krukashoek; elke sprong
+    geeft dan een naad die niet aansluit: geraffel dat alleen bij traag optrekken opvalt.
+      1. de fase van de sterkste orde k_f per granule, per bron in tijdsvolgorde uitgepakt en gladgestreken
+         (ruis springt, een echte verschuiving loopt langzaam): verschuiving zodat die fase overal 0 is;
+      2. per bron één vaste keuze uit de k_f mogelijke posities (een V8 heeft er 4 die op elkaar lijken), tegen
+         het gemiddelde van de grootste bron bij hetzelfde toerental;
+      3. alles samen een vaste verschuiving zodat de grens op het stilste punt van de cyclus ligt (quiet).
+    Een granule verschuift hoogstens een halve cyclus binnen de opname; lukt dat niet (rand van de opname), dan
+    blijft hij zoals hij was. Geeft het aantal verschoven granules en de mediane verschuiving (fractie cyclus)."""
+    from scipy.ndimage import median_filter, uniform_filter1d
+    use = np.flatnonzero(t['use'])
+    if len(use) < 6:
+        return {'moved': 0}
+    x = t['x']
+    s0, e0 = t['s'][use].astype(float), t['e'][use].astype(float)
+    X = _cycle_spectra(x, s0, e0)
+    P = np.sum(np.abs(X[:, 1:k_max + 1]) ** 2, axis=0)
+    kf = int(np.argmax(P)) + 1
+    shift = np.zeros(len(use))               # in fracties van een cyclus: nieuwe start = oude + shift x lengte
+    src = t['src'][use]
+    for sid in np.unique(src):
+        m = np.flatnonzero(src == sid)
+        m = m[np.argsort(s0[m])]
+        ph = np.unwrap(np.angle(X[m, kf]))
+        if len(m) >= 3:
+            w = max(3, min(int(smooth) | 1, max(3, (len(m) // 2) * 2 - 1)))
+            ph = uniform_filter1d(median_filter(ph, size=w, mode='nearest'), max(1, w // 2), mode='nearest')
+        shift[m] = -ph / (2 * np.pi * kf)   # x[n] -> x[n + s]: fase van orde k_f naar 0
+    k = np.arange(X.shape[1])
+    rot = lambda Z, sh: Z * np.exp(2j * np.pi * k[None, :] * sh[:, None])
+    Xa = rot(X, shift)
+    rpm = t['rpm_s'][use]
+    sizes = {int(sid): int(np.sum(src == sid)) for sid in np.unique(src)}
+    ref = max(sizes, key=sizes.get)
+    rm = src == ref
+    for sid in sizes:
+        if sid == ref:
+            continue
+        m = src == sid
+        lo, hi = np.percentile(rpm[m], [5, 95])
+        near = rm & (rpm >= lo * 0.9) & (rpm <= hi * 1.1)
+        if near.sum() < 3:
+            near = rm & (np.abs(np.log(rpm / np.median(rpm[m]))) <= np.sort(np.abs(np.log(rpm[rm] / np.median(rpm[m]))))[min(19, rm.sum() - 1)])
+        T = Xa[near].mean(axis=0)
+        A = Xa[m].mean(axis=0)
+        cands = np.arange(kf) / kf
+        score = [float(np.real(np.sum(A * np.exp(2j * np.pi * k * c) * np.conj(T)))) for c in cands]
+        shift[m] += cands[int(np.argmax(score))]
+    if quiet:
+        Xa = rot(X, shift)
+        env = uniform_filter1d(np.abs(np.fft.irfft(Xa, n=AS)).mean(axis=0), AS // 32, mode='wrap')
+        shift += float(np.argmin(env)) / AS
+    shift = (shift + 0.5) % 1.0 - 0.5
+    L = e0 - s0
+    d = np.round(shift * L).astype(np.int64)
+    ns, ne = t['s'][use] + d, t['e'][use] + d
+    ok = (ns >= 0) & (ne + 4 < len(x)) & (np.abs(d) > 0)
+    g = use[ok]
+    t['s'][g], t['e'][g] = ns[ok], ne[ok]
+    for gi in g:
+        t['sh'][gi] = _shape(x, int(t['s'][gi]), int(t['e'][gi]))
+    return {'moved': int(ok.sum()), 'kf': kf, 'median_shift': round(float(np.median(np.abs(shift))), 3)}
 
 
 def granule_table(sources, q_min=0.5, loop_srcs=()):
@@ -250,8 +338,54 @@ def stitch(x, pieces, xf_ms=3.0):
     return y[2 * xf:2 * xf + total], dat
 
 
-def rebuild_sweep(t, rpm_lo=None, rpm_hi=None, step=0.0025, seed=0):
-    """Nieuwe, strikt oplopende sweep uit de bruikbare granules (gesorteerd op toerental)."""
+FS = 8192                 # punten per cyclus voor nieuwe (gesynthetiseerde) cycli
+
+
+class CycleModel:
+    """Nieuwe motorcycli op elk toerental, gemeten uit de echte (uitgelijnde) granules eromheen.
+
+    Per gevraagd toerental: de dichtstbijzijnde echte cycli (in log-rpm, Gauss-gewicht), herbemonsterd op FS punten
+    per cyclus. Het gewogen gemiddelde per orde is de vaste klank van een cyclus, de spreiding per orde de natuurlijke
+    variatie; een nieuwe cyclus = gemiddelde + spreiding x ruis (zoals resynth.py, maar lokaal en zonder curve). Omdat
+    de granules eerst uitgelijnd zijn (align_table), begint ook de nieuwe cyclus op dezelfde krukashoek."""
+
+    def __init__(self, t, idx, seed=0, nn=12):
+        self.t, self.idx = t, np.asarray(idx, int)
+        self.lr = np.log(t['rpm_s'][self.idx])
+        self.rng = np.random.default_rng(seed + 77)
+        self.nn = int(nn)
+        self.cache = {}
+
+    def _spec(self, g):
+        if g not in self.cache:
+            a, b = int(self.t['s'][g]), int(self.t['e'][g])
+            self.cache[g] = _cycle_spectra(self.t['x'], [a], [b], FS)[0] / FS
+        return self.cache[g]
+
+    def cycle(self, rpm, length):
+        d = np.abs(self.lr - math.log(rpm))
+        near = np.argsort(d)[:self.nn]
+        sig = max(0.01, float(np.sort(d[near])[min(len(near) - 1, self.nn // 2)]))
+        w = np.exp(-0.5 * (d[near] / sig) ** 2)
+        X = np.array([self._spec(int(self.idx[j])) for j in near])
+        M = (w[:, None] * X).sum(0) / w.sum()
+        SD = np.sqrt((w[:, None] * np.abs(X - M) ** 2).sum(0) / w.sum())
+        k = np.arange(len(M))
+        Y = M + SD * (self.rng.standard_normal(len(M)) + 1j * self.rng.standard_normal(len(M))) / math.sqrt(2)
+        Y = Y * np.clip((0.46 * SR - k * rpm / 120.0) / (0.04 * SR), 0.0, 1.0)
+        Y[0] = 0.0
+        c = np.fft.irfft(Y * FS, n=FS)
+        return resample(c, int(length))
+
+
+def rebuild_sweep(t, rpm_lo=None, rpm_hi=None, step=0.0025, seed=0, fill=True, tol=0.006, log=None):
+    """Nieuwe, strikt oplopende sweep uit de bruikbare granules (gesorteerd op toerental).
+
+    Elke echte cyclus wordt hoogstens één keer gebruikt, op het doel-toerental het dichtst bij zijn eigen toerental
+    (binnen tol). Doelen waar geen eigen cyclus meer voor over is: met fill een NIEUWE cyclus uit CycleModel (zelfde
+    klank en variatie als de echte cycli eromheen), anders zoals vroeger een nabije echte cyclus nog eens.
+    Waarom: bij traag optrekken blijft de game lang rond dezelfde granules; staat daar steeds dezelfde handvol
+    cycli, dan hoor je een mechanisch, herhalend patroon. Geeft (y, dat, doelen) en zet t['sweep_info']."""
     rng = np.random.default_rng(seed)
     idx = np.flatnonzero(t['use'])
     rs = t['rpm_s'][idx]
@@ -262,16 +396,53 @@ def rebuild_sweep(t, rpm_lo=None, rpm_hi=None, step=0.0025, seed=0):
     hi = min(hi, rpm_hi or hi)
     n = int(np.clip(np.log(hi / lo) / np.log(1 + step), 64, 1200))
     targets = lo * (hi / lo) ** (np.arange(n) / max(1, n - 1))
+    # strikt oplopend in hele samples: bij een fijne stap geven twee doelen hoog in het bereik soms dezelfde lengte
+    Ls = np.round(K / targets).astype(np.int64)
+    keep = np.concatenate([[True], np.diff(Ls) < 0])
+    targets = K / Ls[keep].astype(float)
+    n = len(targets)
+    lt = np.log(targets)
+    owner = np.full(n, -1)
+    # echte cycli eerst: elk op het dichtste vrije doel binnen tol (in volgorde van kwaliteit)
+    for j in np.argsort(-t['q'][idx], kind='stable'):
+        c = int(np.searchsorted(lt, math.log(rs[j])))
+        best = None
+        for cc in (c - 1, c, c + 1, c - 2, c + 2, c - 3, c + 3):
+            if 0 <= cc < n and owner[cc] < 0 and abs(lt[cc] - math.log(rs[j])) <= tol:
+                if best is None or abs(lt[cc] - math.log(rs[j])) < abs(lt[best] - math.log(rs[j])):
+                    best = cc
+        if best is not None:
+            owner[best] = j
+    x = t['x']
+    extra, pieces, base = [], [], len(x)
+    model = CycleModel(t, idx, seed=seed) if fill and len(idx) >= 4 else None
     pos = np.interp(targets, rs, np.arange(len(rs)))
-    pieces, prev = [], -1
-    for tr, p in zip(targets, pos):
+    prev, n_new, n_reuse = -1, 0, 0
+    for i, (tr, p) in enumerate(zip(targets, pos)):
+        L = int(round(K / tr))
+        if owner[i] >= 0:
+            g = int(idx[owner[i]])
+            pieces.append((t['s'][g], t['e'][g], L))
+            prev = owner[i]
+            continue
+        if model is not None:
+            c = model.cycle(tr, L)
+            # 3 x dezelfde cyclus als omgeving: stitch neemt er de aanloop en uitloop voor de crossfades uit
+            extra.append(np.concatenate([c, c, c]))
+            pieces.append((base + L, base + 2 * L, L))
+            base += 3 * L
+            n_new += 1
+            continue
         j = int(np.clip(round(p + rng.uniform(-1.0, 1.0)), 0, len(idx) - 1))
         if j == prev and len(idx) > 1:  # niet twee keer dezelfde granule achter elkaar
             j = j + 1 if j + 1 < len(idx) else j - 1
         prev = j
         g = int(idx[j])
-        pieces.append((t['s'][g], t['e'][g], int(round(K / tr))))
-    y, dat = stitch(t['x'], pieces)
+        pieces.append((t['s'][g], t['e'][g], L))
+        n_reuse += 1
+    xx = np.concatenate([x] + extra) if extra else x
+    y, dat = stitch(xx, pieces)
+    t['sweep_info'] = {'granules': n, 'echt': int((owner >= 0).sum()), 'nieuw': n_new, 'herhaald': n_reuse}
     return y, dat, targets
 
 
@@ -390,6 +561,35 @@ def walk_order(t, cand, cycles, rng, tries=60):
         if best_key is None or key < best_key:
             best, best_key = seq, key
     return [ch[i] for i in best]
+
+
+def loop_fill(t, seq, rpm, cycles, model, seed=0):
+    """Loop met te weinig verschillende echte cycli aanvullen met nieuwe cycli uit het klankmodel (CycleModel),
+    zodat elke cyclus in de loop anders is i.p.v. een wandeling over dezelfde handvol. Geeft (tabel, volgorde):
+    een kopie van de tabel waarin de nieuwe cycli achter de audio staan (3 x dezelfde cyclus als omgeving)."""
+    real = list(dict.fromkeys(int(g) for g in seq))
+    need = int(cycles) - len(real)
+    if need <= 0 or model is None:
+        return t, seq
+    L = int(round(K / rpm))
+    rng = np.random.default_rng(seed + 991)
+    xs, ss, es, shs = [t['x']], list(t['s']), list(t['e']), list(t['sh'])
+    base = len(t['x'])
+    new = []
+    for _ in range(need):
+        c = model.cycle(rpm, L)
+        xs.append(np.concatenate([c, c, c]))
+        ss.append(base + L); es.append(base + 2 * L)
+        g = np.concatenate([c, c, c])
+        shs.append(_shape(g, L, 2 * L))
+        new.append(len(ss) - 1)
+        base += 3 * L
+    t2 = {**t, 'x': np.concatenate(xs), 's': np.array(ss), 'e': np.array(es), 'sh': np.array(shs)}
+    # echte cycli in hun keten-volgorde, de nieuwe er gelijkmatig tussen
+    order = list(real)
+    for j, g in enumerate(new):
+        order.insert(int(round((j + 1) * len(order) / (len(new) + 1))) + int(rng.integers(0, 2)), g)
+    return t2, order[:cycles]
 
 
 def build_loop(t, seq, total_len, cycles, xf_ms=4.0):
@@ -543,6 +743,11 @@ def finish(ch, groups, idle=None, cyl=8, opts=None, log=print):
         # bron 0 en len(own) zijn de sweeps, de rest bestaande loops / constante opnames
         loop_srcs = set(range(1, len(own))) | set(range(len(own) + 1, len(own) + len(all_srcs[other])))
         t = granule_table(own + all_srcs[other], o['q_min'], loop_srcs)
+        if o.get('align', True):
+            al = align_table(t)
+            if al.get('moved'):
+                log(f'     {key}: {al["moved"]} granules op dezelfde krukashoek gezet (orde {al["kf"]}, '
+                    f'mediaan {al["median_shift"] * 100:.0f} % van een cyclus)')
         mine = t['src'] < len(own)
         tm = {**t, 'use': t['use'] & mine}
         # sweep-bereik uit de sweep-bron zelf; extra sweeps (andere Acc/Dec-stukken) verlengen het bereik zolang
@@ -554,9 +759,15 @@ def finish(ch, groups, idle=None, cyl=8, opts=None, log=print):
             if lo2 < lo - 1 or hi2 > hi + 1:
                 log(f'     {key}-sweep verlengd met de extra {key}-stukken: {lo:.0f}-{hi:.0f} -> {lo2:.0f}-{hi2:.0f} rpm')
             lo, hi = lo2, hi2
-        sweep, dat, trs = rebuild_sweep(tm, lo, hi, step=o['sweep_step'], seed=gi)
+        sweep, dat, trs = rebuild_sweep(tm, lo, hi, step=o['sweep_step'], seed=gi, fill=o.get('sweep_fill', True))
+        si = tm.get('sweep_info') or {}
+        if si.get('nieuw'):
+            log(f'     {key}-sweep: {si["echt"]} echte cycli, {si["nieuw"]} nieuwe uit het gemeten klankmodel '
+                f'(de opname had daar te weinig verschillende cycli)')
         lo, hi = usable_range(tm)
-        loops, borrowed = [], []
+        loops, borrowed, filled = [], [], []
+        fill_model = (CycleModel(tm, np.flatnonzero(tm['use']), seed=gi)
+                      if o.get('sweep_fill', True) and tm['use'].sum() >= 4 else None)
         for li, (rpm, cyc) in enumerate(groups[key]['loops']):
             seq, got, _ = pick_loop_granules(tm, rpm, cyc, o['loop_tol'], seed=1000 * gi + li)
             if len(set(seq)) < min(cyc, 12):
@@ -566,11 +777,17 @@ def finish(ch, groups, idle=None, cyl=8, opts=None, log=print):
                     seq, got = seq2, got2
                     borrowed.append(rpm)
             n = max(128, int(round(cyc * K / rpm / 128)) * 128)
-            y = build_loop(t, seq, n, cyc)
+            tl = t
+            if fill_model is not None and rpm not in borrowed and len(set(seq)) < cyc:
+                tl, seq = loop_fill(t, seq, rpm, cyc, fill_model, seed=1000 * gi + li)
+                filled.append(rpm)
+            y = build_loop(tl, seq, n, cyc)
             y = even_cycles(y, cyc, o['cycle_even'])
             loops.append([rpm, cyc, y, len(set(seq)), got])
         if borrowed:
             log(f'     {key}-loop(s) {borrowed} aangevuld met {other}-materiaal (te weinig eigen cycli)')
+        if filled:
+            log(f'     {key}-loop(s) {filled} aangevuld met nieuwe cycli uit het klankmodel (elke cyclus anders)')
         t = tm
         res[key] = {'sweep': sweep, 'dat': dat, 'rpms': trs, 'loops': loops}
         rep[key] = {'granules_bron': int(mine.sum()), 'bruikbaar': int(t['use'].sum()),
