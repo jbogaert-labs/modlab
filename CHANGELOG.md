@@ -4,6 +4,12 @@ All notable changes to ModLab are listed here. Versions follow [Semantic Version
 
 ## [Unreleased]
 
+## [1.7.0] - 2026-12-18
+
+ModLab 1.7.0: GTA Trilogy DE reads add-on cars of GTA V (**GTA V automod**). Upload a `dlc.rpf`, pick the car it
+replaces, and ModLab puts its name, handling and engine sound on that car. The model is exported for Blender and
+Unreal and is not converted yet. The new part is *experimental* and not yet tested in the game.
+
 ### Added
 - **GTA V automod** *(experimental, not yet tested in the game)*, a new part of GTA Trilogy DE: upload the `dlc.rpf`
   of a GTA V add-on car (or the zip it comes in, or a loose `.awc` engine sound) and pick which car of the game it
