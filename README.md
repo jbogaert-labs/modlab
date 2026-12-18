@@ -51,7 +51,7 @@
 - **Telemetry**: live data from the game while you drive.
 - **Backups** before every change, restore with one click.
 - **Optional AI** suggestions via a local Ollama server or a cloud API (see also [Lokale AI](https://github.com/jbogaert-labs/lokale-ai)).
-- **GTA Trilogy DE** (experimental): handling and top speed as a pak mod, trainers, car paks and an in-game mod menu (F1, ReShade add-on).
+- **GTA Trilogy DE** (experimental): handling and top speed as a pak mod, trainers, car paks, sound, a map with a satellite look and an in-game mod menu (F1, ReShade add-on).
 - **Unreal Engine** (optional, experimental): ModLab sets up its own Unreal container through Docker; the ModLab image stays light.
 - English and Dutch interface.
 

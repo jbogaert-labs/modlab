@@ -9,7 +9,8 @@ worden gelezen, nooit de hele pak (die is tot 20 GB). Compressie: geen of zlib. 
 uitgepakt (dan een duidelijke fout).
 
 Schrijven: versie 3, zonder compressie en zonder versleuteling, met de datamap als mount: hetzelfde formaat als
-bestaande werkende data-mods voor de Definitive Edition.
+bestaande werkende data-mods voor de Definitive Edition. Grote paks (bv. een kaart-texture van 100 MB) kunnen
+streamend naar een bestand: write_pak(files, out=bestand), met per bestand bytes of een functie die de bytes geeft.
 """
 from __future__ import annotations
 
@@ -233,11 +234,12 @@ class Pak:
             raise PakError(f"niet in pak: {path}")
         return e
 
-    def read(self, path) -> bytes:
+    def read(self, path, limit=64 << 20) -> bytes:
+        """limit = grootste bestand dat in één keer gelezen mag worden (standaard 64 MB; hoger voor grote textures)."""
         e = self.info(path)
         if e.encrypted:
             raise PakError(f"{e.path} is versleuteld (AES): niet ondersteund")
-        if e.usize > 64 << 20:
+        if e.usize > limit:
             raise PakError(f"{e.path} is te groot om in te lezen")
         if not e.method:
             self.f.seek(e.offset + e.header)
@@ -272,10 +274,13 @@ def _entry_v3(offset, data):
     return struct.pack("<qqqi", offset, len(data), len(data), 0) + hashlib.sha1(data).digest() + struct.pack("<BI", 0, 0)
 
 
-def write_pak(files: dict) -> bytes:
+def write_pak(files: dict, out=None):
     """files = {volledig pad zoals in de basis-pak: bytes}, bv. 'Gameface/Content/OriginalData/GTASA/data/handling.cfg'.
     Geeft een versie-3-pak zonder compressie, met de gemeenschappelijke map als mount ('../../../<map>/'): hetzelfde
-    formaat als bestaande, werkende data-mods voor de Definitive Edition (bv. weapon.dat-fixes)."""
+    formaat als bestaande, werkende data-mods voor de Definitive Edition (bv. weapon.dat-fixes).
+    Zonder out: de pak als bytes. Met out (bestand open in 'wb', leeg): de pak wordt daarheen geschreven en de grootte
+    komt terug; een waarde in files mag dan ook een functie zonder argumenten zijn die de bytes geeft, zodat er
+    maar één bestand tegelijk in het geheugen staat."""
     if not files:
         raise PakError("geen bestanden voor de pak")
     paths = {}
@@ -292,15 +297,19 @@ def write_pak(files: dict) -> bytes:
             n += 1
         common = common[:n]
     mount = "../../../" + "".join(c + "/" for c in common)
-    out = io.BytesIO()
+    buf = io.BytesIO() if out is None else out
     index = io.BytesIO()
+    pos = 0
     for p, data in paths.items():
-        off = out.tell()
-        out.write(_entry_v3(0, data))  # kop in het bestand met offset 0, zoals UnrealPak en de bestaande mods
-        out.write(data)
-        index.write(_fstr("/".join(p.split("/")[len(common):])) + _entry_v3(off, data))
+        if callable(data):
+            data = data()
+        head = _entry_v3(0, data)  # kop in het bestand met offset 0, zoals UnrealPak en de bestaande mods
+        buf.write(head)
+        buf.write(data)
+        index.write(_fstr("/".join(p.split("/")[len(common):])) + _entry_v3(pos, data))
+        pos += len(head) + len(data)
     idx = _fstr(mount) + struct.pack("<i", len(paths)) + index.getvalue()
-    io_ = out.tell()
-    out.write(idx)
-    out.write(struct.pack("<IIqq", MAGIC, 3, io_, len(idx)) + hashlib.sha1(idx).digest())
-    return out.getvalue()
+    foot = struct.pack("<IIqq", MAGIC, 3, pos, len(idx)) + hashlib.sha1(idx).digest()
+    buf.write(idx)
+    buf.write(foot)
+    return buf.getvalue() if out is None else pos + len(idx) + len(foot)

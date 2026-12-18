@@ -1,0 +1,929 @@
+"""Subplugin GTA Trilogy: kaart. De kaart en de radar een satellietlook geven (of je eigen kaartbeeld), als pak-mod.
+
+Hoe de kaart in de Definitive Edition zit (anders dan in FH6):
+  - Er is geen kaart-texture. De radar en de kaart in het pauzemenu zijn een camera die naar 3D-modellen van de kaart
+    kijkt; de kleuren komen uit materialen. (Bron: de makers van de kaart-mods voor de Definitive Edition op
+    GTAForums: "The radar is a camera just pointing at models of the map and uses materials".) Een afbeelding als
+    kaart kan dus alleen met een pak die die modellen en materialen vervangt door een vlak met een texture. Zulke paks
+    bestaan (HD-map-mods) en zijn met de Unreal Editor gecookt.
+  - ModLab kan zelf geen modellen of materialen cooken. Daarom werkt GTA Kaart met een DRAGER: een kaart-pak die je
+    uploadt (zelf gemaakt, of een mod die je mag gebruiken). ModLab zoekt de textures erin, toont ze en vervangt
+    alleen de pixels van de kaart-texture, op dezelfde grootte en in hetzelfde formaat (plugins/ue4tex.py). Modellen,
+    materialen en de .uasset van de texture blijven byte voor byte zoals in de drager.
+
+De nieuwe pixels komen uit satmap, dezelfde spelonafhankelijke module en luchtfoto-bibliotheek als de FH6-kaart:
+vorm, wegen en kust van de kaart uit de drager (of van je eigen kaartbeeld), fijne structuur uit echte luchtfoto's.
+'Eigen beeld' zet je eigen kaartbeeld er ongewijzigd in.
+
+Installeren: een eigen pak (970-ModLab-Map_P.pak) in ~mods met alle bestanden van de drager en de nieuwe texture.
+Andere paks in ~mods met dezelfde bestanden (de drager zelf, als die al geïnstalleerd was) zet ModLab uit (.off):
+anders is niet zeker welke van de twee de game laadt. 'Verwijderen' zet ze weer aan. Altijd met back-up, geweigerd
+als de game draait. Nog niet in de game getest: de eerste test moet bevestigen dat het zo werkt.
+"""
+from __future__ import annotations
+
+import asyncio
+import json
+import re
+import threading
+import time
+from pathlib import Path
+
+import numpy as np
+from fastapi import File, HTTPException, UploadFile
+from fastapi.responses import Response
+
+from plugins import fh6_gamefiles as G
+from plugins import gta_trilogy as T
+from plugins import satmap as S
+from plugins import ue4pak
+from plugins import ue4tex as X
+
+ID = "gta_map"
+NAME = "GTA Kaart"
+SCRIPT = ""
+OPS = []
+
+PAK_NAME = "970-ModLab-Map_P.pak"
+MAX_UPLOAD = 2 << 30
+MAX_FILE = 1 << 30            # grootste bestand in de drager dat ModLab inleest
+MAX_SIDE = 8192               # grootste kaart-texture (8192 x 8192)
+MAX_FILES = 2000              # een kaart-pak heeft een handvol bestanden; dit houdt een verkeerde upload tegen
+TILE, PAD = 1024, 32          # de kaart wordt in stukken gemaakt, met een rand die er weer af gaat (naadloos)
+SMALL = 1024                  # overzichtsbeeld voor 'hele kaart'
+CONTENT = {"GTA3": "gta3", "ViceCity": "vc", "SanAndreas": "sa"}
+PKG_RE = re.compile(r"[A-Za-z0-9~][A-Za-z0-9._~ ()+-]{0,120}\.pak(\.off)?", re.I)
+ROOT_RE = re.compile(r"^Gameface/Content/(GTA3|ViceCity|SanAndreas)/", re.I)
+# kaart en radar in de paks van de game: alles met 'radar' of 'minimap' in het pad, en onder een interface-map alles
+# met het woord Map (PauseMap, T_MapIcons, map_sa; niet 'Bitmap')
+SCAN_RE = re.compile(r"(?i:radar|minimap)|/(?i:ui|hud|frontend|menus?|widgets?)/.*(?:Map|MAP|(?<![A-Za-z])map)")
+SCAN_MAX = 400
+KINDS = (("T_", "texture"), ("SM_", "model"), ("SK_", "model"), ("MI_", "materiaal"), ("M_", "materiaal"),
+         ("MF_", "materiaal"), ("WBP_", "widget"), ("W_", "widget"), ("BP_", "blueprint"))
+DEEP = np.array([0.06, 0.15, 0.24], np.float32)   # diep zeewater op satellietbeelden
+
+# photo = fijne structuur uit echte luchtfoto's (satmap.render); grade = alleen de satellietkleuren (satmap.grade);
+# lines = hoe sterk wegen en randen van de getekende kaart blijven; water = zee donkerder, zoals op satellietbeelden;
+# variation = grote, zachte kleurverschillen in het land (een getekende GTA-kaart heeft egale vlakken, echt land niet)
+PRESETS = {
+    "satelliet-foto": {"photo": 1.0, "grade": 1.0, "lines": 1.0, "water": 0.6, "variation": 0.5, "saturation": 1.0,
+                       "contrast": 1.0, "brightness": 1.0},
+    "satelliet-kleur": {"photo": 0.0, "grade": 1.0, "lines": 1.0, "water": 0.6, "variation": 0.5, "saturation": 0.95,
+                        "contrast": 1.05, "brightness": 1.0},
+    "eigen-beeld": {"photo": 0.0, "grade": 0.0, "lines": 1.0, "water": 0.0, "variation": 0.0, "saturation": 1.0,
+                    "contrast": 1.0, "brightness": 1.0},
+}
+LIMITS = {"photo": (0, 2), "grade": (0, 1), "lines": (0, 2), "water": (0, 1), "variation": (0, 1),
+          "saturation": (0, 2), "contrast": (0.5, 2), "brightness": (0.3, 1.7)}
+
+
+def clamp(v, lo, hi, default):
+    try:
+        v = float(v)
+    except (TypeError, ValueError):
+        return default
+    return default if v != v else max(lo, min(hi, v))
+
+
+def style_opts(body):
+    """Stijl uit het verzoek: preset + losse schuiven (die overschrijven de preset)."""
+    body = body or {}
+    name = str(body.get("preset") or "satelliet-foto")
+    if name not in PRESETS:
+        raise HTTPException(400, "stijl: " + ", ".join(PRESETS))
+    o = dict(PRESETS[name])
+    for k, (lo, hi) in LIMITS.items():
+        if body.get(k) is not None:
+            o[k] = clamp(body.get(k), lo, hi, o[k])
+    o["preset"] = name
+    return o
+
+
+def map_scale(w, h):
+    """Luchtfoto-pixels per kaartpixel voor satmap. Een heel getal, zodat de stukken exact op elkaar aansluiten;
+    een kleine kaart-texture krijgt fijnere structuur."""
+    return 2.0 if max(w, h) <= 2048 else 1.0
+
+
+def _lattice(ix, iy, seed):
+    """Vast willekeurig getal (-1..1) per roosterpunt (ix, iy): zelfde punt = zelfde getal, waar je ook begint."""
+    n = ix.astype(np.uint32) * np.uint32(374761393) + iy.astype(np.uint32) * np.uint32(668265263) \
+        + np.uint32(seed * 2246822519 & 0xFFFFFFFF)
+    n = (n ^ (n >> np.uint32(13))) * np.uint32(1274126177)
+    n = n ^ (n >> np.uint32(16))
+    return (n & np.uint32(0xFFFF)).astype(np.float32) / 32767.5 - 1.0
+
+
+def mottle(h, w, x0, y0, seed=1, zoom=1.0, cells=(384, 96)):
+    """Zachte vlekken (-1..1, H,W) op globale kaartcoördinaten: grote en kleinere, vloeiend in elkaar over. Stukken
+    die naast elkaar liggen sluiten aan omdat alles van de globale positie afhangt. zoom = kaartpixels per pixel van
+    dit beeld (een verkleind overzicht toont zo dezelfde vlekken op dezelfde plek)."""
+    out = np.zeros((h, w), np.float32)
+    amp = 0.0
+    for k, cell in enumerate(c / zoom for c in cells):
+        gx = (x0 + np.arange(w, dtype=np.float64)) / cell
+        gy = (y0 + np.arange(h, dtype=np.float64)) / cell
+        ix, iy = np.floor(gx).astype(np.int64), np.floor(gy).astype(np.int64)
+        fx, fy = (gx - ix).astype(np.float32), (gy - iy).astype(np.float32)
+        sx, sy = (fx * fx * (3 - 2 * fx))[None, :], (fy * fy * (3 - 2 * fy))[:, None]
+        a = _lattice(ix[None, :], iy[:, None], seed + 7 * k)
+        b = _lattice(ix[None, :] + 1, iy[:, None], seed + 7 * k)
+        c = _lattice(ix[None, :], iy[:, None] + 1, seed + 7 * k)
+        d = _lattice(ix[None, :] + 1, iy[:, None] + 1, seed + 7 * k)
+        wgt = 1.0 / (k + 1)
+        out += wgt * ((a * (1 - sx) + b * sx) * (1 - sy) + (c * (1 - sx) + d * sx) * sy)
+        amp += wgt
+    return out / amp
+
+
+def look(rgb, x0, y0, lib, o, scale=1.0, zoom=1.0):
+    """Eén stuk kaart (uint8 H,W,3) op globale positie (x0, y0) in kaartpixels -> met de stijl (uint8 H,W,3).
+    Alles hier is per pixel of op globale coördinaten: stukken die naast elkaar liggen sluiten aan.
+    zoom > 1 = dit beeld is een verkleinde kaart (alleen voor het overzicht; zie mottle)."""
+    from PIL import Image
+    styled = o["photo"] > 0 or o["grade"] > 0
+    if o["photo"] > 0:
+        if lib is None:
+            raise HTTPException(503, "luchtfoto-bibliotheek niet beschikbaar")
+        out = S.render(rgb, x0, y0, lib, scale=scale, line_strength=o["lines"], detail=o["photo"])
+        out = out.astype(np.float32) / 255
+    elif o["grade"] > 0:
+        out = np.asarray(S.grade(Image.fromarray(rgb), o["grade"])).astype(np.float32) / 255
+    else:
+        out = rgb.astype(np.float32) / 255
+    if styled and (o["water"] > 0 or o["variation"] > 0):
+        sea = S.classify(rgb.astype(np.float32) / 255)["water"][..., None]
+        if o["variation"] > 0:
+            hh, ww = rgb.shape[:2]
+            land = (1 - sea) * o["variation"]
+            out = out * (1 + 0.11 * land * mottle(hh, ww, x0, y0, 1, zoom)[..., None])
+            tint = mottle(hh, ww, x0, y0, 2, zoom)[..., None] * land      # hier wat droger en geler, daar wat groener
+            out = out * (1 + tint * np.array([0.035, 0.0, -0.03], np.float32))
+        if o["water"] > 0:
+            lum = out.mean(-1, keepdims=True)
+            out = out + (DEEP * (0.55 + 0.9 * lum) - out) * (sea * o["water"])
+    if o["saturation"] != 1:
+        lum = (out * np.array([0.299, 0.587, 0.114], np.float32)).sum(-1, keepdims=True)
+        out = lum + (out - lum) * o["saturation"]
+    if o["contrast"] != 1:
+        out = (out - 0.5) * o["contrast"] + 0.5
+    if o["brightness"] != 1:
+        out = out * o["brightness"]
+    return (out.clip(0, 1) * 255 + 0.5).astype(np.uint8)
+
+
+def render_all(src, lib, o, scale=1.0, progress=None, out=None):
+    """Hele kaart (uint8 H,W,3 of 4; mag een memmap zijn) -> uint8 (H,W,3), stuk voor stuk. Met out (H,W,>=3) komt
+    het resultaat in de eerste drie kanalen daarvan (scheelt geheugen bij een grote kaart)."""
+    h, w = src.shape[:2]
+    if out is None:
+        out = np.empty((h, w, 3), np.uint8)
+    cells = [(ty, tx) for ty in range(0, h, TILE) for tx in range(0, w, TILE)]
+    for n, (ty, tx) in enumerate(cells):
+        y0, x0 = max(0, ty - PAD), max(0, tx - PAD)
+        y1, x1 = min(h, ty + TILE + PAD), min(w, tx + TILE + PAD)
+        t = look(np.ascontiguousarray(src[y0:y1, x0:x1, :3]), x0, y0, lib, o, scale)
+        th, tw = min(TILE, h - ty), min(TILE, w - tx)
+        out[ty:ty + th, tx:tx + tw, :3] = t[ty - y0:ty - y0 + th, tx - x0:tx - x0 + tw]
+        if progress:
+            progress(n + 1, len(cells))
+    return out
+
+
+def crop_window(frac, size, win=TILE):
+    """(begin, lengte) van een uitsnede van hooguit win pixels rond het punt frac (0..1) op een as van size pixels."""
+    n = min(win, size)
+    return int(round(min(max(frac * size - n / 2, 0), size - n))), n
+
+
+def overview_opts(o):
+    """Stijl voor het overzicht van de hele kaart: op die afstand is de fijne luchtfoto-structuur niet te zien (de
+    kleine mips middelen hem uit), dus alleen de kleuren. Scheelt ook veel rekenwerk."""
+    return {**o, "photo": 0.0, "grade": max(o["grade"], 1.0)} if o["photo"] > 0 else o
+
+
+def fit_image(img, w, h):
+    """Eigen kaartbeeld op de maat van de texture (zelfde verhouding vereist, anders liggen wegen en iconen scheef)."""
+    from PIL import Image
+    if abs(img.width * h - img.height * w) > 0.01 * img.height * w:
+        raise HTTPException(400, f"kaartbeeld moet dezelfde verhouding hebben als de kaart-texture ({w}x{h}), "
+                                 f"dit beeld is {img.width}x{img.height}")
+    img = img.convert("RGBA")
+    return img if img.size == (w, h) else img.resize((w, h), Image.LANCZOS)
+
+
+def png_bytes(img, max_side=None):
+    import io
+
+    from PIL import Image
+    if max_side and max(img.size) > max_side:
+        f = max_side / max(img.size)
+        img = img.resize((max(1, round(img.width * f)), max(1, round(img.height * f))), Image.LANCZOS)
+    b = io.BytesIO()
+    img.save(b, "PNG")
+    return b.getvalue()
+
+
+def kind_of(path):
+    name = path.rsplit("/", 1)[-1]
+    for pre, kind in KINDS:
+        if name.startswith(pre):
+            return kind
+    return "anders"
+
+
+def read_carrier(f, size=None):
+    """Wat zit er in een kaart-pak? -> {'files', 'paths', 'games', 'textures': [...], 'usable', 'reason'}.
+    textures: elke .uexp die een gecookte Texture2D is, met formaat, afmetingen en of ModLab hem kan herschrijven."""
+    p = ue4pak.Pak(f, size)
+    ents = sorted(p.entries.values(), key=lambda e: e.offset)
+    out = {"files": len(ents), "paths": [e.path for e in ents], "textures": [], "usable": True, "reason": ""}
+    out["games"] = sorted({CONTENT[next(k for k in CONTENT if k.lower() == m.group(1).lower())]
+                           for m in (ROOT_RE.match(e.path) for e in ents) if m})
+    if len(ents) > MAX_FILES:
+        return {**out, "usable": False, "reason": f"deze pak heeft {len(ents)} bestanden: dat is geen kaart-pak"}
+    bad = {e for e in ents if e.encrypted or e.method.lower() not in ("", "zlib")}
+    big = {e for e in ents if e.usize > MAX_FILE}
+    if bad:
+        first = min(bad, key=lambda e: e.offset)
+        if first.encrypted:
+            out.update(usable=False, reason=f"{len(bad)} bestand(en) in deze pak zijn versleuteld: ModLab kan ze niet "
+                                            f"lezen.")
+        else:
+            out.update(usable=False, reason=f"{len(bad)} bestand(en) in deze pak zijn gecomprimeerd met {first.method}: "
+                                            f"ModLab kan ze niet lezen. Pak de mod opnieuw in zonder compressie of met "
+                                            f"zlib.")
+    elif big:
+        out.update(usable=False, reason=f"{min(big, key=lambda e: e.offset).path} is te groot om in te lezen")
+    by_low = {e.path.lower(): e for e in ents}
+    for e in ents:
+        if not e.path.lower().endswith(".uexp") or e in bad or e in big or e.usize < 80:
+            continue
+        try:
+            uexp = p.read(e.path, limit=MAX_FILE)
+        except ue4pak.PakError:
+            continue
+        if not X.looks_like_texture(uexp):
+            continue
+        bulk = by_low.get(e.path[:-5].lower() + ".ubulk")
+        try:
+            info = X.parse(uexp, bulk.usize if bulk else None)
+        except X.TexError:
+            continue
+        t = {"path": e.path, "name": e.path.rsplit("/", 1)[-1][:-5], "ubulk": bulk.path if bulk else None,
+             "format": info["format"], "width": info["width"], "height": info["height"], "mips": len(info["mips"]),
+             "bytes": e.usize + (bulk.usize if bulk else 0), "writable": info["writable"], "reason": info["reason"]}
+        if info["ubulk_bytes"] and (not bulk or bulk in bad or bulk in big):
+            t.update(writable=False, reason="de grote mips staan in een .ubulk die niet (leesbaar) in de pak zit")
+        elif t["writable"] and max(info["width"], info["height"]) > MAX_SIDE:
+            t.update(writable=False, reason=f"texture is groter dan {MAX_SIDE} pixels per zijde")
+        out["textures"].append(t)
+    return out
+
+
+def pick_texture(textures):
+    """De kaart is de grootste texture die ModLab kan herschrijven."""
+    ok = [t for t in textures if t["writable"]]
+    return max(ok, key=lambda t: t["width"] * t["height"])["path"] if ok else None
+
+
+def scan_index(entries):
+    """Kaart- en radarbestanden uit een pak-index: per pakket (zonder extensie) soort, grootte en compressie."""
+    groups = {}
+    for e in entries:
+        stem, _, ext = e.path.rpartition(".")
+        if not SCAN_RE.search(stem):
+            continue
+        g = groups.setdefault(stem, {"path": stem, "kind": kind_of(stem), "size": 0, "ext": [], "method": ""})
+        g["size"] += e.usize
+        g["ext"].append(ext.lower())
+        if e.method and e.method not in g["method"].split("+"):
+            g["method"] = (g["method"] + "+" + e.method).strip("+")
+    items = sorted(groups.values(), key=lambda g: g["path"].lower())
+    kinds = {}
+    for g in items:
+        g["ext"] = sorted(g["ext"])
+        kinds[g["kind"]] = kinds.get(g["kind"], 0) + 1
+    return {"count": len(items), "kinds": kinds, "items": items[:SCAN_MAX], "truncated": len(items) > SCAN_MAX}
+
+
+class _LocalFile:
+    """Kleine adapter zodat G.copy een lokaal bestand als bron kan gebruiken."""
+
+    def __init__(self, path):
+        self.path = path
+
+    def open(self, rel):
+        return open(self.path, "rb")
+
+
+def register(app, C):
+    root = C.DATA / "gta" / "map"
+    root.mkdir(parents=True, exist_ok=True)
+    lock = threading.Lock()
+    job = {"running": False}
+    libs = {}
+
+    def api():
+        if not getattr(C, "gta", None):
+            raise HTTPException(503, "GTA Trilogy-plugin niet geladen")
+        return C.gta
+
+    def gdir(k):
+        d = root / T.game_key(k)
+        (d / "staged").mkdir(parents=True, exist_ok=True)
+        return d
+
+    def load_json(p, default):
+        try:
+            return json.loads(p.read_text())
+        except (OSError, ValueError):
+            return default
+
+    def save_json(p, obj):
+        tmp = p.with_suffix(".part")
+        tmp.write_text(json.dumps(obj, indent=1))
+        tmp.replace(p)
+
+    def busy(k=None):
+        if job.get("running") and (k is None or job.get("game") == k):
+            raise HTTPException(409, "er loopt al een kaarttaak")
+
+    # ------------------------------------------------------------------ drager
+    def carrier(k, need=False):
+        d = gdir(k)
+        c = load_json(d / "carrier.json", None)
+        if c and not (d / "carrier.pak").is_file():
+            c = None
+        if need and not c:
+            raise HTTPException(409, "nog geen drager: upload eerst een kaart-pak")
+        return c
+
+    def selected(k, c=None, path=None):
+        """Gekozen kaart-texture (of de texture met dit pad) uit de drager."""
+        c = c or carrier(k, need=True)
+        want = path or c.get("selected")
+        t = next((x for x in c["textures"] if x["path"] == want), None)
+        if not t:
+            raise HTTPException(404 if path else 409, "texture niet gevonden in de drager")
+        return t
+
+    def tex_files(k, t, need_ubulk=True):
+        """(.uexp, .ubulk of None) van een texture uit de drager."""
+        with open(gdir(k) / "carrier.pak", "rb") as h:
+            p = ue4pak.Pak(h)
+            try:
+                uexp = p.read(t["path"], limit=MAX_FILE)
+                ubulk = p.read(t["ubulk"], limit=MAX_FILE) if (t.get("ubulk") and need_ubulk) else None
+            except ue4pak.PakError as e:
+                raise HTTPException(409, str(e))
+        return uexp, ubulk
+
+    def tex_info(uexp, ubulk_size=None):
+        try:
+            return X.parse(uexp, ubulk_size)
+        except X.TexError as e:
+            raise HTTPException(409, str(e))
+
+    def forget(k, what=("staged", "source")):
+        d = gdir(k)
+        if "staged" in what:
+            for n in ("tex.uexp", "tex.ubulk", "state.json"):
+                (d / "staged" / n).unlink(missing_ok=True)
+        if "source" in what:
+            for n in ("src.npy", "src.json", "src.part.npy"):
+                (d / n).unlink(missing_ok=True)
+
+    def set_carrier(k, tmp: Path, name):
+        """Geüploade of gekopieerde pak controleren en als drager bewaren. tmp verdwijnt (hernoemd of gewist)."""
+        d = gdir(k)
+        try:
+            with open(tmp, "rb") as h:
+                info = read_carrier(h)
+        except ue4pak.PakError as e:
+            tmp.unlink(missing_ok=True)
+            raise HTTPException(400, f"geen bruikbare pak: {e}")
+        if not info["usable"]:
+            tmp.unlink(missing_ok=True)
+            raise HTTPException(400, info["reason"])
+        if not info["textures"]:
+            tmp.unlink(missing_ok=True)
+            raise HTTPException(400, "in deze pak zit geen texture die ModLab kan lezen: dit is geen kaart-pak met een "
+                                     "afbeelding")
+        if info["games"] and k not in info["games"]:
+            tmp.unlink(missing_ok=True)
+            raise HTTPException(400, f"deze pak is voor {', '.join(T.GAMES[x]['name'] for x in info['games'])}, "
+                                     f"niet voor {T.GAMES[k]['name']}")
+        with lock:
+            forget(k)
+            tmp.replace(d / "carrier.pak")
+            c = {"name": name, "size": (d / "carrier.pak").stat().st_size, "at": time.time(), "files": info["files"],
+                 "paths": info["paths"], "games": info["games"], "textures": info["textures"],
+                 "selected": pick_texture(info["textures"])}
+            save_json(d / "carrier.json", c)
+        return c
+
+    def carrier_view(c):
+        return None if not c else {x: c[x] for x in ("name", "size", "at", "files", "games", "textures", "selected")}
+
+    # ------------------------------------------------------------------ bron (de kaart waar de stijl op komt)
+    def source(k, t, image=None):
+        """De kaart als array (uint8 H,W,4, memmap op schijf): de texture uit de drager, of je eigen kaartbeeld op
+        dezelfde maat. Eén keer decoderen en bewaren, zodat voorbeelden snel zijn."""
+        from PIL import Image
+        d = gdir(k)
+        c = carrier(k, need=True)
+        ip = Path(image) if image else None
+        key = {"texture": t["path"], "carrier": [c["size"], c["at"]],
+               "image": [str(ip), ip.stat().st_size, ip.stat().st_mtime] if ip else None}
+
+        def cached():
+            if load_json(d / "src.json", None) == key and (d / "src.npy").is_file():
+                return np.load(d / "src.npy", mmap_mode="r")
+            return None
+        hit = cached()
+        if hit is not None:
+            return hit
+        with lock:
+            hit = cached()      # een ander verzoek (twee voorbeelden tegelijk) kan hem net gemaakt hebben
+            if hit is not None:
+                return hit
+            if ip:
+                Image.MAX_IMAGE_PIXELS = MAX_SIDE * MAX_SIDE * 4
+                try:
+                    img = Image.open(ip)
+                    img.load()
+                except Exception as e:
+                    raise HTTPException(400, f"kaartbeeld niet te openen: {type(e).__name__}")
+                img = fit_image(img, t["width"], t["height"])
+            else:
+                uexp, ubulk = tex_files(k, t)
+                try:
+                    img = X.decode(uexp, tex_info(uexp, len(ubulk) if ubulk else None), ubulk, 0)
+                except X.TexError as e:
+                    raise HTTPException(409, str(e))
+            # eerst naast het oude bestand schrijven en dan vervangen: wie het oude nog open heeft, houdt zijn beeld
+            part = d / "src.part.npy"
+            arr = np.lib.format.open_memmap(part, mode="w+", dtype=np.uint8, shape=(img.height, img.width, 4))
+            arr[:] = np.asarray(img.convert("RGBA"))
+            arr.flush()
+            del arr
+            (d / "src.json").unlink(missing_ok=True)
+            part.replace(d / "src.npy")
+            save_json(d / "src.json", key)
+        return np.load(d / "src.npy", mmap_mode="r")
+
+    def image_path(body_or_str):
+        v = body_or_str.get("image") if isinstance(body_or_str, dict) else body_or_str
+        if not v:
+            return None
+        try:
+            return C.safe_path(str(v))
+        except Exception:
+            raise HTTPException(400, "kaartbeeld niet gevonden")
+
+    def satlib(o):
+        """Bibliotheek met echte luchtfoto-stukjes (satmap), gedeeld met de FH6-kaart; alleen nodig voor 'foto'."""
+        if o["photo"] <= 0:
+            return None
+        if libs.get("lib") is not None:
+            return libs["lib"]
+        lib = S.Library(C.DATA / "satmap" / "gsi")
+        if not lib.ready():
+            job["current"] = "luchtfoto-textuur ophalen (GSI Japan)"
+        try:
+            lib.ensure()
+        except Exception as e:
+            raise HTTPException(502, f"luchtfoto-textuur ophalen mislukt: {type(e).__name__}: {e}")
+        libs["lib"] = lib       # geladen stukjes bewaren: elk voorbeeld opnieuw inladen kost tijd
+        return lib
+
+    def png_response(img, mx=None):
+        return Response(png_bytes(img, mx), media_type="image/png", headers={"Cache-Control": "no-store"})
+
+    # ------------------------------------------------------------------ game: mod in ~mods
+    def mods_dir(g):
+        return g.get("mods") or G.join(g["path"], T.MODS)
+
+    def mod_files(f, g):
+        """[(naam, grootte)] van alle paks (.pak en .pak.off) in ~mods."""
+        if not g.get("mods"):
+            return []
+        return [(e.name, e.size) for e in f.listdir(g["mods"])
+                if not e.is_dir and e.name.lower().endswith((".pak", ".pak.off"))]
+
+    def mod_state(files):
+        low = {n.lower(): n for n, _ in files}
+        on, off = low.get(PAK_NAME.lower()), low.get((PAK_NAME + ".off").lower())
+        return {"installed": bool(on or off), "enabled": bool(on), "file": on or off}
+
+    def conflicts(f, g, files, paths):
+        """Andere paks in ~mods die aan staan en dezelfde bestanden bevatten als de drager."""
+        want = {p.lower() for p in paths}
+        out = []
+        for name, size in files:
+            if not name.lower().endswith(".pak") or name.lower() == PAK_NAME.lower():
+                continue
+            try:
+                with f.open(G.join(g["mods"], name)) as h:
+                    shared = len(want & set(ue4pak.Pak(h, size).entries))
+            except Exception:
+                continue
+            if shared:
+                out.append({"file": name, "shared": shared, "size": size})
+        return out
+
+    def state(k):
+        return load_json(gdir(k) / "state.json", {})
+
+    def staged(k, c=None):
+        """Klaargezette texture, als die nog bij de huidige drager hoort."""
+        c = c or carrier(k)
+        st = load_json(gdir(k) / "staged" / "state.json", None)
+        if not c or not st or st.get("carrier") != [c["size"], c["at"]]:
+            return None
+        return st if (gdir(k) / "staged" / "tex.uexp").is_file() else None
+
+    # ------------------------------------------------------------------ status en drager-endpoints
+    @app.get("/api/gta/map/{k}/status")
+    def status(k: str):
+        T.game_key(k)
+        c = carrier(k)
+        lib = S.Library(C.DATA / "satmap" / "gsi")
+        out = {"key": k, "game": T.GAMES[k]["name"], "error": None, "running": None, "carrier": carrier_view(c),
+               "staged": staged(k, c), "mod": {"installed": False, "enabled": False, "file": None}, "mods": [],
+               "presets": PRESETS, "limits": LIMITS, "pak": PAK_NAME, "library_ready": lib.ready(),
+               "attribution": S.ATTRIBUTION, "job": dict(job), "installed": state(k).get("installed"),
+               "max_side": MAX_SIDE}
+        try:
+            a = api()
+            f = a.fs()
+            g = a.game(k, f)
+            files = mod_files(f, g)
+            out["running"] = a.running(f, g)
+            out["mod"] = mod_state(files)
+            out["mods"] = [{"name": n, "size": s, "enabled": n.lower().endswith(".pak")} for n, s in files
+                           if n.lower() not in (PAK_NAME.lower(), PAK_NAME.lower() + ".off")]
+        except HTTPException as e:
+            out["error"] = e.detail
+        return out
+
+    @app.post("/api/gta/map/{k}/carrier")
+    async def carrier_upload(k: str, file: UploadFile = File(...)):
+        """Kaart-pak uploaden als drager."""
+        T.game_key(k)
+        busy(k)
+        name = (file.filename or "").replace("\\", "/").rsplit("/", 1)[-1]
+        if not PKG_RE.fullmatch(name):
+            raise HTTPException(400, "bestandsnaam moet op .pak eindigen")
+        tmp = gdir(k) / "carrier.upload"
+        n = 0
+        with open(tmp, "wb") as out:
+            while True:
+                b = await file.read(1 << 20)
+                if not b:
+                    break
+                n += len(b)
+                if n > MAX_UPLOAD:
+                    out.close()
+                    tmp.unlink()
+                    raise HTTPException(400, "pak is groter dan 2 GB")
+                out.write(b)
+        # de pak doorzoeken (alle textures lezen) buiten de event loop, zodat andere verzoeken doorlopen
+        c = await asyncio.get_running_loop().run_in_executor(None, set_carrier, k, tmp, name)
+        return carrier_view(c)
+
+    @app.post("/api/gta/map/{k}/carrier/from-mod")
+    def carrier_from_mod(k: str, body: dict):
+        """Een pak die al in ~mods staat als drager gebruiken (wordt naar de server gekopieerd)."""
+        T.game_key(k)
+        busy(k)
+        name = str(body.get("file") or "")
+        if not PKG_RE.fullmatch(name):
+            raise HTTPException(400, "ongeldige bestandsnaam")
+        a = api()
+        f = a.fs()
+        g = a.game(k, f)
+        real = f.find(G.join(g["mods"], name)) if g.get("mods") else None
+        if not real:
+            raise HTTPException(404, "bestand niet gevonden in ~mods")
+        if (f.size(real) or 0) > MAX_UPLOAD:
+            raise HTTPException(400, "pak is groter dan 2 GB")
+        tmp = gdir(k) / "carrier.upload"
+        with f.open(real) as src, open(tmp, "wb") as out:
+            while True:
+                b = src.read(G.CHUNK)
+                if not b:
+                    break
+                out.write(b)
+        return carrier_view(set_carrier(k, tmp, name))
+
+    @app.post("/api/gta/map/{k}/carrier/select")
+    def carrier_select(k: str, body: dict):
+        T.game_key(k)
+        busy(k)
+        c = carrier(k, need=True)
+        t = selected(k, c, str(body.get("path") or ""))
+        if not t["writable"]:
+            raise HTTPException(400, f"deze texture kan ModLab niet vervangen: {t['reason']}")
+        with lock:
+            c["selected"] = t["path"]
+            save_json(gdir(k) / "carrier.json", c)
+            forget(k)
+        return carrier_view(c)
+
+    @app.post("/api/gta/map/{k}/carrier/delete")
+    def carrier_delete(k: str):
+        T.game_key(k)
+        busy(k)
+        with lock:
+            forget(k)
+            for n in ("carrier.pak", "carrier.json"):
+                (gdir(k) / n).unlink(missing_ok=True)
+        return {"deleted": True}
+
+    # ------------------------------------------------------------------ voorbeelden
+    @app.get("/api/gta/map/{k}/texture.png")
+    def texture_png(k: str, path: str = "", max: int = 768):
+        """Een texture uit de drager zoals hij nu is (zonder path: de gekozen kaart-texture)."""
+        T.game_key(k)
+        t = selected(k, None, path or None)
+        mx = int(clamp(max, 16, 4096, 768))
+        uexp, _ = tex_files(k, t, need_ubulk=False)
+        info = tex_info(uexp)
+        try:
+            m = X.pick_mip(info, mx, have_ubulk=bool(t.get("ubulk")))
+            ubulk = tex_files(k, t)[1] if info["mips"][m]["where"] == "ubulk" else None
+            return png_response(X.decode(uexp, info, ubulk, m), mx)
+        except X.TexError as e:
+            raise HTTPException(409, str(e))
+
+    @app.get("/api/gta/map/{k}/preview.png")
+    def preview_png(k: str, view: str = "all", style: str = "", image: str = "", max: int = 768):
+        """Voorbeeld van de kaart. view = 'all' (hele kaart, verkleind) of 'x,y' (0..1: midden van een uitsnede van
+        1024 px op ware grootte). style = JSON met de stijl; leeg = de bron zonder stijl."""
+        from PIL import Image
+        T.game_key(k)
+        t = selected(k)
+        src = source(k, t, image_path(image))
+        h, w = src.shape[:2]
+        mx = int(clamp(max, 64, 2048, 768))
+        o = None
+        if style:
+            try:
+                o = style_opts(json.loads(style))
+            except ValueError:
+                raise HTTPException(400, "stijl is geen geldige JSON")
+        if view == "all":
+            small = Image.fromarray(np.ascontiguousarray(src[::_step(h, w), ::_step(h, w), :3]))
+            small.thumbnail((SMALL, SMALL), Image.LANCZOS)
+            rgb = np.asarray(small)
+            if o:
+                rgb = look(rgb, 0, 0, None, overview_opts(o), 1.0, zoom=w / small.width)
+            return png_response(Image.fromarray(rgb), mx)
+        m = re.fullmatch(r"(0(?:\.\d+)?|1(?:\.0+)?),(0(?:\.\d+)?|1(?:\.0+)?)", view)
+        if not m:
+            raise HTTPException(400, "view: all of x,y (elk 0 tot 1)")
+        x0, cw = crop_window(float(m.group(1)), w)
+        y0, ch = crop_window(float(m.group(2)), h)
+        rgb = np.ascontiguousarray(src[y0:y0 + ch, x0:x0 + cw, :3])
+        if o:
+            rgb = look(rgb, x0, y0, satlib(o), o, map_scale(w, h))
+        return png_response(Image.fromarray(rgb), mx)
+
+    def _step(h, w):
+        return max(1, min(h, w) // (SMALL * 2))
+
+    @app.get("/api/gta/map/{k}/staged.png")
+    def staged_png(k: str, max: int = 768):
+        """De klaargezette texture, gedecodeerd uit de bestanden die in de pak gaan (dus met de compressie erbij)."""
+        T.game_key(k)
+        if not staged(k):
+            raise HTTPException(404, "nog niets klaargezet")
+        d = gdir(k) / "staged"
+        mx = int(clamp(max, 16, 4096, 768))
+        uexp = (d / "tex.uexp").read_bytes()
+        info = tex_info(uexp)
+        try:
+            m = X.pick_mip(info, mx, have_ubulk=(d / "tex.ubulk").is_file())
+            ubulk = (d / "tex.ubulk").read_bytes() if info["mips"][m]["where"] == "ubulk" else None
+            return png_response(X.decode(uexp, info, ubulk, m), mx)
+        except X.TexError as e:
+            raise HTTPException(409, str(e))
+
+    # ------------------------------------------------------------------ klaarzetten (achtergrondtaak)
+    def run_stage(k, t, o, image):
+        from PIL import Image
+        try:
+            d = gdir(k)
+            c = carrier(k, need=True)
+            job["current"] = "kaart inlezen"
+            src = source(k, t, image)
+            h, w = src.shape[:2]
+            lib = satlib(o)
+            cells = len(range(0, h, TILE)) * len(range(0, w, TILE))
+            job.update(total=cells + t["mips"], done=0, current="stijl toepassen")
+
+            def step(n, _total):
+                job["done"] = n
+            rgba = np.empty((h, w, 4), np.uint8)
+            rgba[..., 3] = src[..., 3]
+            render_all(src, lib, o, map_scale(w, h), step, out=rgba)
+            img = Image.fromarray(rgba)
+            uexp, ubulk = tex_files(k, t)
+            info = tex_info(uexp, len(ubulk) if ubulk else None)
+            job["current"] = "texture coderen"
+            try:
+                nx, nb = X.replace(uexp, info, img, ubulk, lambda n, _t: job.update(done=cells + n))
+            except X.TexError as e:
+                raise HTTPException(409, str(e))
+            with lock:
+                forget(k, ("staged",))
+                (d / "staged" / "tex.uexp").write_bytes(nx)
+                if nb is not None:
+                    (d / "staged" / "tex.ubulk").write_bytes(nb)
+                save_json(d / "staged" / "state.json", {
+                    "texture": t["path"], "ubulk": t.get("ubulk"), "carrier": [c["size"], c["at"]], "style": o,
+                    "source": "image" if image else "carrier", "format": t["format"], "width": w, "height": h,
+                    "bytes": len(nx) + (len(nb) if nb else 0), "at": time.time()})
+            job.update(state="klaar", finished=time.time())
+        except HTTPException as e:
+            job.update(state="fout", error=str(e.detail))
+        except Exception as e:  # noqa: BLE001
+            job.update(state="fout", error=f"{type(e).__name__}: {e}")
+        finally:
+            job["running"] = False
+
+    @app.post("/api/gta/map/{k}/stage")
+    def stage(k: str, body: dict):
+        """Maakt de nieuwe kaart-texture met de gekozen stijl (optioneel uit je eigen kaartbeeld: 'image' = pad van
+        een upload). Er wordt nog niets naar de game geschreven."""
+        T.game_key(k)
+        t = selected(k)
+        if not t["writable"]:
+            raise HTTPException(400, f"deze texture kan ModLab niet vervangen: {t['reason']}")
+        o = style_opts(body)
+        image = image_path(body)
+        with lock:
+            if job.get("running"):
+                raise HTTPException(409, "er loopt al een kaarttaak")
+            job.clear()
+            job.update(running=True, state="bezig", game=k, started=time.time(), total=0, done=0)
+        threading.Thread(target=run_stage, args=(k, t, o, image), daemon=True).start()
+        return {"started": True, "texture": t["path"], "width": t["width"], "height": t["height"]}
+
+    @app.get("/api/gta/map/job")
+    def job_status():
+        return dict(job)
+
+    # ------------------------------------------------------------------ installeren / aan-uit / verwijderen
+    @app.post("/api/gta/map/{k}/install")
+    def install(k: str, body: dict):
+        """dry_run (standaard true) = het plan. disable_conflicts (standaard true): andere paks in ~mods met dezelfde
+        bestanden uitzetten (.off)."""
+        T.game_key(k)
+        busy(k)
+        c = carrier(k, need=True)
+        st = staged(k, c)
+        if not st:
+            raise HTTPException(409, "nog niets klaargezet: eerst 'Klaarzetten'")
+        d = gdir(k)
+        a = api()
+        f = a.fs()
+        g = a.game(k, f)
+        files = mod_files(f, g)
+        ms = mod_state(files)
+        clash = conflicts(f, g, files, c["paths"])
+        off = bool(body.get("disable_conflicts", True))
+        low = {n.lower() for n, _ in files}
+        blocked = [x["file"] for x in clash if off and (x["file"] + ".off").lower() in low]
+        plan = {"pak": PAK_NAME, "files": c["files"], "bytes": c["size"], "texture": st["texture"],
+                "size": f"{st['width']}x{st['height']}", "format": st["format"], "conflicts": clash,
+                "disable": [x["file"] for x in clash] if off else [], "mod": ms, "running": a.running(f, g)}
+        if body.get("dry_run", True):
+            return {"dry_run": True, **plan}
+        if blocked:
+            raise HTTPException(409, f"{blocked[0]} kan niet uitgezet worden: {blocked[0]}.off bestaat al in ~mods")
+        rt = a.root(f)
+        mods = mods_dir(g)
+        rel_mods = mods[len(rt):].lstrip("/")
+        tmp = d / "build.pak"
+        with lock:
+            a.refuse_if_running(f, g)
+            man = a.backup([G.join(rel_mods, PAK_NAME), G.join(rel_mods, PAK_NAME + ".off")],
+                           f"{g['name']}: kaart installeren")
+            try:
+                with open(d / "carrier.pak", "rb") as h, open(tmp, "wb") as out:
+                    p = ue4pak.Pak(h)
+                    repl = {st["texture"].lower(): d / "staged" / "tex.uexp"}
+                    if st.get("ubulk"):
+                        repl[st["ubulk"].lower()] = d / "staged" / "tex.ubulk"
+                    todo = {}
+                    for path in c["paths"]:
+                        e = p.info(path)
+                        new = repl.get(path.lower())
+                        if new is not None and new.stat().st_size != e.usize:
+                            raise HTTPException(409, "de klaargezette texture hoort niet meer bij de drager: zet "
+                                                     "opnieuw klaar")
+                        todo[path] = (lambda q=new: q.read_bytes()) if new is not None else \
+                            (lambda q=path: p.read(q, limit=MAX_FILE))
+                    n = ue4pak.write_pak(todo, out=out)
+                target = G.join(mods, PAK_NAME)
+                G.copy(_LocalFile(tmp), "", f, target)
+            except ue4pak.PakError as e:
+                raise HTTPException(409, str(e))
+            finally:
+                tmp.unlink(missing_ok=True)
+            if ms["file"] and ms["file"].lower().endswith(".off"):
+                f.remove(G.join(mods, ms["file"]))
+            disabled = []
+            for name in plan["disable"]:
+                f.rename(G.join(mods, name), G.join(mods, name + ".off"))
+                disabled.append(name)
+            s = state(k)
+            prev = (s.get("installed") or {}).get("disabled", [])
+            s["installed"] = {"at": time.time(), "texture": st["texture"], "style": st["style"], "backup": man["id"],
+                              "carrier": c["name"], "bytes": n, "disabled": sorted(set(prev) | set(disabled))}
+            save_json(d / "state.json", s)
+        return {"dry_run": False, **plan, "backup": man["id"], "bytes": n, "disabled": disabled}
+
+    @app.post("/api/gta/map/{k}/toggle")
+    def toggle(k: str, body: dict):
+        T.game_key(k)
+        a = api()
+        f = a.fs()
+        g = a.game(k, f)
+        ms = mod_state(mod_files(f, g))
+        if not ms["installed"]:
+            raise HTTPException(404, "kaart-mod is niet geïnstalleerd")
+        want = bool(body.get("enabled"))
+        if want != ms["enabled"]:
+            a.refuse_if_running(f, g)
+            f.rename(G.join(g["mods"], ms["file"]), G.join(g["mods"], PAK_NAME if want else PAK_NAME + ".off"))
+        return mod_state(mod_files(f, g))
+
+    @app.post("/api/gta/map/{k}/uninstall")
+    def uninstall(k: str, body: dict):
+        """Haalt de kaart-pak van ModLab weg (met back-up) en zet de paks die ModLab uitzette weer aan."""
+        T.game_key(k)
+        a = api()
+        f = a.fs()
+        g = a.game(k, f)
+        files = mod_files(f, g)
+        ms = mod_state(files)
+        low = {n.lower(): n for n, _ in files}
+        s = state(k)
+        back = [n for n in (s.get("installed") or {}).get("disabled", [])
+                if (n + ".off").lower() in low and n.lower() not in low]
+        plan = {"remove": ms["file"], "enable": back, "running": a.running(f, g)}
+        if body.get("dry_run", True):
+            return {"dry_run": True, **plan}
+        if not ms["installed"] and not back:
+            return {"dry_run": False, **plan, "removed": None}
+        with lock:
+            a.refuse_if_running(f, g)
+            bid = None
+            if ms["file"]:
+                rt = a.root(f)
+                rel = G.join(g["mods"][len(rt):].lstrip("/"), ms["file"])
+                bid = a.backup([rel], f"{g['name']}: kaart verwijderen")["id"]
+                f.remove(G.join(g["mods"], ms["file"]))
+            for n in back:
+                f.rename(G.join(g["mods"], low[(n + ".off").lower()]), G.join(g["mods"], n))
+            s.pop("installed", None)
+            save_json(gdir(k) / "state.json", s)
+        return {"dry_run": False, **plan, "removed": ms["file"], "backup": bid}
+
+    # ------------------------------------------------------------------ hoe zit de kaart in deze game?
+    @app.get("/api/gta/map/{k}/scan")
+    def scan(k: str):
+        """Kaart- en radarbestanden in de paks van de game zelf (uit de index, gecachet per pakgrootte). Laat zien hoe
+        de game de kaart opbouwt: modellen, materialen, textures. Alle .pak-bestanden in Content/Paks tellen mee
+        (niet ~mods), voor het geval de game zijn data over meer dan één pak verdeelt."""
+        T.game_key(k)
+        a = api()
+        f = a.fs()
+        g = a.game(k, f)
+        pdir = f.find(G.join(g["path"], T.PAKS))
+        paks = sorted(((e.name, e.size) for e in (f.listdir(pdir) if pdir else [])
+                       if not e.is_dir and e.name.lower().endswith(".pak")), key=lambda x: x[0].lower())
+        if not paks:
+            raise HTTPException(404, "basis-pak niet gevonden")
+        key = [[n, s] for n, s in paks]
+        cache = gdir(k) / "scan.json"
+        hit = load_json(cache, {})
+        if hit.get("paks_key") == key and "items" in hit:
+            return hit
+        entries, seen = [], []
+        for name, size in paks:
+            try:
+                with f.open(G.join(pdir, name)) as h:
+                    entries += list(ue4pak.Pak(h, size).entries.values())
+                seen.append({"name": name, "size": size, "error": None})
+            except ue4pak.PakError as e:
+                seen.append({"name": name, "size": size, "error": str(e)})
+        if not any(x["error"] is None for x in seen):
+            raise HTTPException(409, f"basis-pak niet leesbaar: {seen[0]['error']}")
+        res = {"game": g["name"], "paks_key": key, "paks": seen, **scan_index(entries)}
+        save_json(cache, res)
+        return res
