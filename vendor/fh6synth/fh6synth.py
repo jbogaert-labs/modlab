@@ -8,6 +8,11 @@ Commando's:
   extract <motor.zip> <map>                      pak uit en decodeer alle wav's naar PCM16 (om te beluisteren)
   identify <zip|xml>...                          herken onderdeel: Eng/Exh/Int/Trn/Tbo/DSC/CSC
   synth-test <map> [--cyl 8]                     maak een synthetische testmotor (sweeps + idle) + config
+  resynth <audio> <map> --cyl N [--start S --end E] [--dec-start/--dec-end] [--idle-start/--idle-end]
+          [--rpm-lo R --rpm-hi R --idle R]
+                                                 hersynthese: meet de klank per toerental uit een opname en maak
+                                                 schone Acc/Dec-sweeps + idle over het hele bereik + config
+                                                 (zie resynth.py)
   roundtrip <motor.zip> --cyl N [--out MAP]      herbouw een bestaande motor uit zijn eigen sweeps en vergelijk
   ingame <motor.zip>... --cyl N [--xml X] [--out MAP]   bestaande (eigen) mod-zip in-game klaar maken:
                                                  sweep opnieuw opbouwen, loops zonder herhaling, niveau en klank
@@ -34,6 +39,7 @@ import carindex  # noqa: E402
 import freesound  # noqa: E402
 import ziputil  # noqa: E402
 import ingame  # noqa: E402
+import resynth  # noqa: E402
 
 # Uitvoer naar de game-map of een netwerkshare wordt geweigerd (Linux, Windows en UNC-paden).
 _BLOCK = ('forza horizon', 'forzahorizon', '/gvfs/', 'smb-share:', '/mnt/smb', '\\\\')
@@ -293,6 +299,41 @@ def cmd_synth_test(a):
     print(f'Testopnames + config.json in {d}. Ware curve: Acc 1500->7200, Dec 7200->1300, idle 850 rpm.')
 
 
+# ----------------------------------------------------------------------------- resynth
+def cmd_resynth(a):
+    """Hersynthese: model uit de opname (Acc-stuk, optioneel Dec-stuk), daarna acc/dec/idle-wav's + config.json."""
+    d = _guard(a.dir)
+    os.makedirs(d, exist_ok=True)
+    x = core.load_audio(a.audio, a.start, a.end) / 32768.0
+    m = resynth.analyze(x, a.cyl, engine=a.engine, rpm_max=a.rpm_max, log=print)
+    dm = None
+    if a.dec_start is not None and a.dec_end is not None:
+        dm = resynth.analyze(core.load_audio(a.audio, a.dec_start, a.dec_end) / 32768.0, a.cyl, engine=a.engine,
+                             rpm_max=a.rpm_max, log=print)
+    if a.idle_start is not None and a.idle_end is not None:
+        mi = resynth.analyze(core.load_audio(a.audio, a.idle_start, a.idle_end) / 32768.0, a.cyl, engine=a.engine,
+                             rpm_max=a.rpm_max, rpm_start=a.idle, rpm_end=a.idle, log=print)
+        m = resynth.merge([m, mi])
+    lo, hi = m['rpm_range']
+    rlo = max(a.rpm_lo or lo * 0.8, lo * resynth.EXTRAP_LO)
+    rhi = min(a.rpm_hi or hi * 1.15, hi * resynth.EXTRAP_HI)
+    idle = max(a.idle or min(rlo, 1000.0), lo * resynth.EXTRAP_LO)
+    out = resynth.render_set(m, rlo, rhi, idle, dec_model=dm, roughness=a.roughness)
+    for k in ('acc', 'dec', 'idle'):
+        write_pcm_wav(os.path.join(d, f'{k}.wav'), out[k] * 32767.0)
+    resynth.save(m, os.path.join(d, 'model.npz'))
+    ck = resynth.selfcheck(m, out['acc'], resynth.sweep_curve(*out['acc_curve'], len(out['acc']) / 48000))
+    cfg = {"_beschrijving": f"Hersynthese uit {os.path.basename(a.audio)}.",
+           "name": a.name, "cylinders": a.cyl, "peak_db": -3.0, "out": "out",
+           "channels": {"Exh": {
+               "Acc": {"sweep": "acc.wav", "rpm_start": round(rlo), "rpm_end": round(rhi), "num_loops": 13},
+               "Dec": {"sweep": "dec.wav", "rpm_start": round(rhi), "rpm_end": round(rlo), "num_loops": 13},
+               "Idle": {"file": "idle.wav", "rpm": round(idle), "cycles": 32}}}}
+    json.dump(cfg, open(os.path.join(d, 'config.json'), 'w'), indent=2)
+    print(f'Hersynthese in {d}: gemeten {lo:.0f}-{hi:.0f} rpm, gemaakt {rlo:.0f}-{rhi:.0f} rpm, idle {idle:.0f}; '
+          f'zelfcontrole {ck["score"]}/100. Bouwen: fh6synth.py build {os.path.join(d, "config.json")}')
+
+
 # ----------------------------------------------------------------------------- roundtrip
 def cmd_roundtrip(a):
     """Herbouw een bestaande motor uit zijn eigen sweeps/idle (zelfde loop-rpm's en cycli) en vergelijk."""
@@ -546,6 +587,14 @@ def main():
     e = s.add_parser('extract'); e.add_argument('zip'); e.add_argument('dir'); e.set_defaults(f=cmd_extract)
     t = s.add_parser('synth-test'); t.add_argument('dir'); t.add_argument('--cyl', type=int, default=8)
     t.add_argument('--template'); t.set_defaults(f=cmd_synth_test)
+    rs = s.add_parser('resynth'); rs.add_argument('audio'); rs.add_argument('dir'); rs.add_argument('--cyl', type=int, required=True)
+    rs.add_argument('--start', type=float); rs.add_argument('--end', type=float)
+    rs.add_argument('--dec-start', type=float); rs.add_argument('--dec-end', type=float)
+    rs.add_argument('--idle-start', type=float); rs.add_argument('--idle-end', type=float)
+    rs.add_argument('--rpm-lo', type=float); rs.add_argument('--rpm-hi', type=float); rs.add_argument('--idle', type=float)
+    rs.add_argument('--rpm-max', type=int); rs.add_argument('--engine', default='petrol', choices=['petrol', 'diesel', 'highrev'])
+    rs.add_argument('--roughness', type=float, default=1.0); rs.add_argument('--name', default='G_V8NM_Resynth_Race_1')
+    rs.set_defaults(f=cmd_resynth)
     r = s.add_parser('roundtrip'); r.add_argument('zip'); r.add_argument('--cyl', type=float, required=True)
     r.add_argument('--out', default='out/roundtrip'); r.set_defaults(f=cmd_roundtrip)
     g = s.add_parser('ingame'); g.add_argument('zip', nargs='+'); g.add_argument('--cyl', type=int, required=True)

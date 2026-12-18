@@ -10,17 +10,23 @@ ModLab bundelt een reeks modding-tools achter één webpagina. Op de startpagina
 modding tool** (`ui/fh6.html`, alle FH6-tools hieronder) en **ReShade**. De pagina's zijn NL/EN (`ui/i18n.js`).
 
 
-- **FH6 Engine Audio** (`plugins/fh6_audio.py`, `plugins/audio_workbench.py`, `plugins/fh6_cars.py`):
+- **FH6 Audio** is één plugin (`plugins/fh6audio/`) met één menu bovenaan elke audiopagina (`ui/fh6-audio-menu.js`,
+  `/api/fh6audio/menu`): *Mod maken* (stap voor stap, automatisch, simulator), *Per auto & effecten* (geluid per auto,
+  effectgeluiden, radio) en *Banken & bestanden* (werkbank, review, automod (oud), bibliotheek). Het rekenwerk dat
+  niet aan FH6 vastzit (toerental, cyclusanalyse, hersynthese, granules, wav, MS-ADPCM, FMOD-banks, Freesound) staat in
+  `audiocore/` (zie `audiocore/README.md`, brug `plugins/audio_core.py`), zodat andere games (bv. GTA) het kunnen
+  hergebruiken. De oude modulenamen (`plugins/fh6_audio.py`, ...) verwijzen door. Onderdelen:
+- **FH6 Engine Audio** (`plugins/fh6audio/workshop.py`, `plugins/fh6audio/workbench.py`, `plugins/fh6_cars.py`):
   eigen motorgeluid maken voor Forza Horizon 6. Opname kiezen (eigen wav, Freesound of YouTube), toerentalcurve
   analyseren, Idle/Acc/Dec-stukken knippen, loops en granules bouwen, MS-ADPCM-zip + EngineSynth-xml maken,
   vergelijken met het origineel en (met back-up) in de game-map zetten inclusief `zipmanifest.user.xml`.
   Onder de motorkap draait de CLI-tool `vendor/fh6synth`. "Dec luider (dB)" in stap 04 (standaard +6) zet gas los
   luider dan de in-game maatstaf (Dec ~3 dB onder Acc), omdat Dec in-game anders nauwelijks hoorbaar was; 0 = maatstaf.
   Een bestaande build kan dat ook via "Herbouwen met nieuwe instellingen" (Dec-niveau dB).
-- **FH6 Opname zoeken** (`plugins/fh6_recsearch.py`, stap 03 van FH6 Audio): zoektermen per rol (Acc/Idle/Dec)
+- **FH6 Opname zoeken** (`plugins/fh6audio/recsearch.py`, stap 03 van FH6 Audio): zoektermen per rol (Acc/Idle/Dec)
   met het model van de auto (standaard met "stock"), een voor-score op titel, kanaal en duur met badges (onboard,
   muziek, praten, aftermarket-uitlaat, Doppler), de kaart "Aanbevolen voor deze auto" (startlijst
-  `plugins/fh6_recsearch_known.json` met beoordeelde video's, alleen metadata, plus de opnames uit eerdere builds) met
+  `plugins/fh6audio/recsearch_known.json` met beoordeelde video's, alleen metadata, plus de opnames uit eerdere builds) met
   instelbare voorkeurskanalen, en na het downloaden een score per rol met het beste stuk als voorstel.
   Knop "rustig optrekken 1000–3500 rpm" (uitgelicht bij turbo's: volgas-opnames zijn daar vaak pas vanaf ~3700 rpm
   bruikbaar): zoekt ook "POV drive", score "Acc laag" na download, en zo'n stuk gaat met het vinkje "als extra stuk
@@ -54,7 +60,7 @@ modding tool** (`ui/fh6.html`, alle FH6-tools hieronder) en **ReShade**. De pagi
   eigen waarden en export als CSV/JSON/afdrukbare pagina; raakt geen game-bestanden. De echte rij-eigenschappen per
   auto staan in de versleutelde `gamedbRC.slt` en zijn dus niet als bestand te bewerken.
   Test: `python tests/test_fh6_handling_game.py`.
-- **FH6 Geluid per auto** (`plugins/fh6_sounds.py`, `ui/fh6-sounds.html`): tabel van alle auto's met hun huidige
+- **FH6 Geluid per auto** (`plugins/fh6audio/sounds.py`, `ui/fh6-sounds.html`): tabel van alle auto's met hun huidige
   Engine/Exhaust/Intake (per level), Backfire, TurboBOV, GearCrack en Limiter uit de ModularCar-xml. "Uniek toewijzen"
   geeft elke auto een eigen combinatie binnen hetzelfde motortype (afgeleid uit de naam, bv. `G_V8TTM_…` → V8), met
   vaste seed zodat het herhaalbaar is; per auto met de hand aan te passen (wordt dan "vast"). Pool = namen uit alle
@@ -97,7 +103,7 @@ modding tool** (`ui/fh6.html`, alle FH6-tools hieronder) en **ReShade**. De pagi
   niets). Tot 9 kaarten per pagina. **Menu-mod uit een zip**: een zelf gedownloade menu-mod (bv. Endgame Mod Menu)
   ongewijzigd in `mediapc` zetten en weer verwijderen, met back-up; alleen XML/XAML/swatchbin, dll/exe geweigerd.
   Test: `python tests/test_fh6_addon.py`.
-- **FH6 Radio** (`plugins/fh6_radio.py`, `ui/fh6-radio.html`): installeert de mod **FH6 Universal Radio** (g0ldyy,
+- **FH6 Radio** (`plugins/fh6audio/radio.py`, `ui/fh6-radio.html`): installeert de mod **FH6 Universal Radio** (g0ldyy,
   Nexus 215, GPLv3): eigen radiozender via Streamer Mode met YouTube-links, internetradio, eigen muziek, Spotify en
   Jellyfin (dashboard op poort 8420 van de game-pc). Versie 1.1.10 zit ongewijzigd in `vendor/universal-radio/` met
   licentie en bronlink; een nieuwere release-zip upload je op de pagina. Zet `version.dll` en `fh6-radio/` naast
@@ -242,25 +248,30 @@ Gewone zip-methodes (Stored, Deflate, Deflate64, BZip2, LZMA, Zstandard) worden 
 /srv/modlab/
 ├── app.py              # FastAPI: jobs, uploads, plugin-registratie, statische UI
 ├── plugins/
-│   ├── fh6_audio.py        # audio-analyse, review-banks, Freesound, YouTube, automod
-│   ├── audio_workbench.py  # stap-voor-stap werkbank (importeren, bouwen, vergelijken)
-│   ├── fh6_recsearch.py    # opname zoeken: zoektermen, voor-score, aanbevolen opnames, score per rol
+│   ├── fh6audio/           # plugin FH6 Audio: alles voor geluid in FH6, één menu (ui/fh6-audio-menu.js)
+│   │   ├── workshop.py     # stap voor stap: opname, toerentalcurve, knippen/hersynthese, bouwen, installeren
+│   │   ├── workbench.py    # werkbank, review, automod (oud), bibliotheek
+│   │   ├── recsearch.py    # opname zoeken: zoektermen, voor-score, aanbevolen opnames, score per rol
+│   │   ├── autoaudio.py    # automatische audiomod;  audiosim.py: simulator
+│   │   ├── sounds.py       # geluid per auto: overzicht, uniek toewijzen, toepassen met back-up, csv
+│   │   ├── fxsounds.py     # effectgeluiden (FMOD-banks)
+│   │   └── radio.py        # Universal Radio-mod installeren/verwijderen (version.dll + fh6-radio/), met back-up
+│   ├── audio_core.py       # brug naar audiocore/ (spelonafhankelijk, ook voor andere games)
 │   ├── fh6_cars.py         # game-koppeling (SMB/lokaal), autolijst, installeren met back-up
 │   ├── fh6_handling.py     # telemetrie + tuning-advies, ondergrond/FFB-editor, auto inpakken
-│   ├── fh6_sounds.py       # geluid per auto: overzicht, uniek toewijzen, toepassen met back-up, csv
 │   ├── fh6_backup.py       # back-up alles van de audio-mappen (op de game-pc) + herstel
 │   ├── fh6_gamefiles.py    # gedeeld: streamend kopiëren met sha256, vrije ruimte, 'draait de game?'
 │   ├── fh6_handling_overview.py  # per auto: eigen car-zips/motor-xml's in mediapc (alleen lezen)
 │   ├── fh6_tuning.py       # tuning-blad per auto uit de telemetrie (geen game-bestanden)
 │   ├── fh6_settings.py     # game-instellingen: grafisch menu/FOV, weer, tijd, rendering (met back-up)
 │   ├── fh6_addon.py        # eigen pauzetab en pauzepagina's (op de Season Changer), met back-up
-│   ├── fh6_radio.py        # Universal Radio-mod installeren/verwijderen (version.dll + fh6-radio/), met back-up
 │   ├── fh6_livery*.py      # paint jobs: bibliotheek (Grub-bundles), vinyl-planner, eigen decals
 │   ├── fh6_parts.py        # onderdelen & tuning: velgen-wisselaar, onderdelen per auto, tune-calculator
 │   ├── ai_*.py            # AI-assistent: providers, wachtrij/GPU-venster, ReShade-generator, audio-voorstel
 │   └── reshade.py
 ├── ui/                 # statische frontend (fh6-audio.html is de hoofdpagina voor audio)
-├── vendor/fh6synth/    # CLI-tool, in de container gekopieerd naar /app/tools/fh6synth
+├── audiocore/          # spelonafhankelijke audiokern: toerental, hersynthese, granules, wav, MS-ADPCM, FMOD (/app/audiocore)
+├── vendor/fh6synth/    # FH6-audio-CLI (EngineSynth, in-game afwerking, emulator), in de container /app/tools/fh6synth
 ├── vendor/universal-radio/ # release-zip FH6 Universal Radio 1.1.10 (GPLv3, LICENSE + SOURCE.md)
 ├── tests/              # rooktest (python tests/smoke_test.py)
 ├── Dockerfile

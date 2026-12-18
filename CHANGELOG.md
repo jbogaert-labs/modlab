@@ -4,6 +4,50 @@ All notable changes to ModLab are listed here. Versions follow [Semantic Version
 
 ## [Unreleased]
 
+## [1.5.0] - 2026-12-18
+
+ModLab 1.5.0: FH6 Audio makes its own engine sound from measured recordings (resynthesis), sounds better in high
+gears, and is now one plugin with one menu on top of a game-independent audio core. New parts are *experimental* and
+not yet tested in the game.
+
+### Changed
+- **FH6 Audio is one plugin with one menu.** On the Forza Horizon 6 page there is one *FH6 Audio* card (instead of six
+  cards and a separate "more audio tools (older)" block), and every audio page has the same menu at the top:
+  *Make a mod* (step by step, automatic, simulator), *Per car & effects* (sound per car, effect sounds, radio) and
+  *Banks & files* (workbench, review, automod (old), library). In the code all FH6 audio parts are in
+  `plugins/fh6audio/` and `app.py` loads one plugin; API paths, plugin IDs and saved builds stay the same, and the
+  old module names (`plugins/fh6_audio.py`, `audio_workbench.py`, ...) still work.
+- **New `audiocore/`: the game-independent audio core**, so other games (e.g. GTA) can reuse it: RPM tracking,
+  cycle analysis, resynthesis, granules (`granular.py`: crank alignment, sound model, sweeps, loops, split off from
+  `fh6synth/ingame.py`), wav i/o, MS-ADPCM, FMOD/FSB5 banks and Freesound. Plugins use it through
+  `plugins/audio_core.py`; the fh6synth CLI finds it by itself (`/app/audiocore` in the container,
+  `MODLAB_AUDIOCORE` elsewhere). `vendor/fh6synth/` keeps what is FH6-specific (EngineSynth zip and xml, in-game
+  finish, game emulator). Test: `tests/test_fh6audio_plugin.py`.
+
+### Fixed
+- **FH6 Audio: engine sound in high gears (4th-6th).** Slow RPM rise sounded worse the higher the gear (1st best,
+  5th/6th bad). In a high gear the game stays around the same few sweep granules and jumps between them at random.
+  Two causes, both fixed in the build (`ingame.py`), for every new build:
+  - granules from different recording parts started at a different crank angle, so those jumps did not join up:
+    all granules now start at the same crank angle, with the seam at the quietest point of the cycle;
+  - a short pull has only a handful of cycles per RPM range, which then repeated over and over: every real cycle is
+    used once, the sweep is denser (0.1 % RPM per granule, max. 1200), and where the recording runs out of
+    different cycles ModLab adds new ones from a sound model measured from the real cycles around them. Loops get
+    the same filling.
+  Measured with the emulator (`tests/test_slow_gear.py`): repetition 5th gear 80 % → 20 %, 6th 89 % → 31 %;
+  cycle-to-cycle coherence 0.67 → 0.90 (recording itself ~0.95). Old behaviour: `ingame_opts`
+  `{"align": false, "sweep_fill": false, "sweep_step": 0.0025}`. Rebuild existing mods to get this.
+
+### Added
+- **FH6 Audio: Resynthesis** *(experimental)*, in *Analyse & cut*. Instead of cutting, ModLab measures the recording:
+  per RPM the sound of one engine cycle (level and phase per engine order) and how much cycles differ from each other.
+  With that model it makes new, clean Acc and Dec sweeps and an idle over the RPM range you choose. Wind, voices and
+  music average out, the RPM curve is refined phase-locked (errors of a few percent), RPMs the recording does not reach
+  are filled in (up to ×1.6 above, ×0.6 below) while keeping the engine's order pattern and the exhaust/intake
+  resonances in place, and an idle part of the recording is measured and merged. A self-check re-measures the result
+  (score 0–100). The wavs go into the build as regular cuts. Also as `fh6synth resynth` and `POST /api/audio/resynth`
+  (`vendor/fh6synth/resynth.py`, test `tests/test_resynth.py`).
+
 ## [1.4.0] - 2026-12-18
 
 ### Added

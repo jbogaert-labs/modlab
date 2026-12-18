@@ -10,6 +10,10 @@
 6. Optioneel past het een **kopie** van een auto-xml aan, zodat die auto je nieuwe motor gebruikt.
 
 Het formaat zelf staat in `../FORMAT.md`.
+
+Het spelonafhankelijke rekenwerk (toerental, cyclusanalyse, hersynthese, granules, MS-ADPCM) staat in `audiocore/` van ModLab
+(`_audiocore.py` zoekt die map: twee mappen hoger, `/app/audiocore` of `MODLAB_AUDIOCORE`). Losse kopie van fh6synth?
+Zet de map `audiocore` ernaast of wijs er met `MODLAB_AUDIOCORE` naar.
 **Veiligheid:** de tool schrijft nooit in de game-map of op een netwerkshare. Paden met "Forza Horizon", `\\server\…`, `//server/…` of een gvfs/SMB-mount worden geweigerd. Alles komt in een lokale `out/`-map en kopiëren doe je zelf. Een netwerkschijf met een stationsletter (bv. `Z:`) kan de tool niet herkennen, dus gebruik daarvoor zelf een lokale map.
 
 ---
@@ -87,6 +91,7 @@ Tips: houd rijwind, muziek en praten weg. Een vaste microfoonpositie (achter de 
 | `synth-test <map> [--cyl N] [--template xml]` | maakt een synthetische testmotor + config | zie hierboven |
 | `roundtrip <zip> --cyl N [--out MAP]` | herbouwt een bestaande motor uit zijn eigen sweeps en vergelijkt (zelftest) | `PY fh6synth/fh6synth.py roundtrip samples/zips/G_V8RST_FOR_Coyote_Race_1_Exh.zip --cyl 8` |
 | `ingame <zip>... --cyl N [--out MAP] [--keep-xml] [--idle-db dB]` | maakt een bestaande eigen mod-zip in-game klaar (zie hieronder); de xml met dezelfde naam ernaast gaat mee | `PY fh6synth/fh6synth.py ingame G_V8TTM_BMW_M8_20_Mod_2_Exh.zip --cyl 8` |
+| `resynth <audio> <map> --cyl N [--start s --end s] [--dec-start s --dec-end s] [--idle-start s --idle-end s] [--rpm-lo R --rpm-hi R --idle R] [--roughness x]` | hersynthese: meet de klank per toerental uit een opname en maakt schone `acc.wav`, `dec.wav`, `idle.wav` + `config.json` over het hele bereik (zie hieronder) | `PY fh6synth/fh6synth.py resynth video.wav mijnv8rs --cyl 8 --start 12 --end 24 --rpm-lo 1200 --rpm-hi 7500 --idle 800` |
 
 `extract` en `roundtrip` werken alleen op Deflate-zips, zoals die van mods. De originele game-zips gebruiken een eigen Forza-compressie.
 
@@ -242,3 +247,33 @@ Dec-/idle-niveau, niveau-helling; grenzen blijven in het RST-bereik). Vertaling 
 (pagina Audiomod-simulator, vinkje "7." op Automatische audiomod). Test: `python tests/test_fh6_audiosim.py`.
 Aannames die een ijkrit in de game kan verfijnen: RPMSmoothing (tijdconstante in ms), de Throttle-volumecurve
 (Dec klinkt daardoor in-game zachter), overgang idle-loop/granules.
+
+---
+
+## Hersynthese: zelf geluid maken uit een opname (`resynth.py`)
+
+Knippen levert alleen wat er letterlijk in een opname zit: een video haalt zelden het hele toerentalbereik, en
+wind, stemmen of muziek gaan mee in elke granule. `resynth` knipt niet maar **meet**, en maakt daarmee nieuw geluid:
+
+1. **Curve**: `rpmtrack.curve2` volgt het toerental (en als je RPM invult, wordt een vaste schaalfout x1/4..x4
+   rechtgezet). Daarna wordt de curve **fasevergrendeld bijgesteld**: klopt hij op (1 + e) na, dan schuift de fase
+   van orde k elke cyclus 2 pi k e op; uit die fase volgt het echte toerental (fouten tot ~6 % weg).
+2. **Cycli**: elke motorcyclus (720 graden) wordt herbemonsterd op 8192 punten, zodat alles wat met de krukas
+   meedraait op een vaste orde valt (orde 1 = rpm/120 Hz).
+3. **Model per toerentalvak** (~6 %, buren wegen mee): coherent gemiddelde M[k] (amplitude + fase per orde: de
+   klank van één cyclus) en de spreiding sd[k] tussen cycli (ruwheid, ontstekingsspreiding). Wat niet met de krukas
+   meedraait (stem, muziek, wind) middelt weg.
+4. **Synthese**: per cyclus M(rpm) + sd(rpm) x ruis, overlap-add (Hann over 2 cycli) langs elk gewenst
+   toerentalverloop. Tussen vakken interpolatie; buiten het gemeten bereik (tot x1,6 erboven en x0,6 eronder)
+   blijft het **ordepatroon** (karakter, bij de orde) en blijft de **omhullende** (resonanties, bij de frequentie)
+   op zijn plek. Een stationair stuk wordt apart gemeten en samengevoegd.
+5. **Dec**: uit een eigen Dec-stuk, of afgeleid uit Acc (zachter, doffer, onregelmatiger).
+6. **Zelfcontrole**: de gesynthetiseerde sweep wordt opnieuw gemeten en per vak met het model vergeleken
+   (score 0-100, gemiddelde afwijking per orde in dB).
+
+De wav's gaan als gewone opnames door `build` (core.Channel knipt en bouwt ze). In ModLab: *FH6 Audio → 04 ·
+Analyseren & knippen → Hersynthese*, of `POST /api/audio/resynth`. Test: `python tests/test_resynth.py`.
+Beperkingen: een stuk met veel minder dan ~10 cycli per toerentalvak geeft een ruwer model; heel luid
+achtergrondgeluid telt mee in de ruwheid (zet *Ruwheid* dan lager); het aanvullen buiten het gemeten bereik is een
+schatting, geen opname.
+

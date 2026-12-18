@@ -31,15 +31,15 @@ for p in (DATA, JOBS, UPLOAD):
     p.mkdir(parents=True, exist_ok=True)
 
 sys.path.insert(0, str(HERE))
-from plugins import fh6_audio, reshade, audio_workbench, fh6_handling, fh6_backup, fh6_sounds, fh6_owncopy, reshade_ingame  # noqa: E402
+from plugins import reshade, fh6_handling, fh6_backup, fh6_owncopy, reshade_ingame  # noqa: E402
 from plugins import fh6_mycopies  # noqa: E402
 from plugins import fh6_handling_overview, fh6_tuning, fh6_livery, fh6_settings, fh6_textures, fh6_addon, fh6_parts  # noqa: E402
-from plugins import fh6_radio, fh6_recsearch, ai_assistant, fh6_branding, fh6_weergod, fh6_map, fh6_crashlog, fh6_autoaudio  # noqa: E402
+from plugins import ai_assistant, fh6_branding, fh6_weergod, fh6_map, fh6_crashlog  # noqa: E402
 from plugins import fh6_mods, fh6_telemetry2, fh6_lucht  # noqa: E402
 from plugins import fh6_tirefx, fh6_quickstart, fh6_hud, fh6_lights  # noqa: E402
-from plugins import fh6_fxsounds, fh6_fxvalues  # noqa: E402
+from plugins import fh6_fxvalues  # noqa: E402
 from plugins import i18n_server  # noqa: E402
-from plugins import fh6_audiosim  # noqa: E402
+from plugins import fh6audio  # noqa: E402  FH6 Audio: alle audio-onderdelen in één plugin (plugins/fh6audio/)
 from plugins import gta_trilogy, gta_handling, gta_trainer, gta_cars, gta_menu, gta_audio, gta_carlist, gta_prereq, unreal_engine, source_health  # noqa: E402
 
 SAFE = re.compile(r"[^A-Za-z0-9._-]")
@@ -421,12 +421,15 @@ def job_mediapc_zip(jid: str, request: Request):
                     headers={"Content-Disposition": f'attachment; filename="modlab_{name}_mediapc.zip"'})
 
 
-# fh6_backup en fh6_sounds na fh6_audio: zij gebruiken de game-bron (C.game_fs) die fh6_audio/fh6_cars zet
-for _mod in (fh6_mycopies, fh6_audio, audio_workbench, fh6_recsearch, reshade, fh6_handling, fh6_backup, fh6_sounds, fh6_owncopy, fh6_handling_overview,
-             fh6_tuning, fh6_livery, fh6_settings, fh6_tirefx, fh6_textures, fh6_branding, fh6_quickstart, fh6_hud, fh6_map, fh6_crashlog, fh6_autoaudio, fh6_audiosim, fh6_addon, fh6_parts, fh6_radio, reshade_ingame,
-             fh6_weergod, fh6_lights, fh6_lucht, fh6_mods, fh6_telemetry2, fh6_fxsounds, fh6_fxvalues, ai_assistant,
-             gta_trilogy, gta_handling, gta_trainer, gta_cars, gta_menu, gta_audio, gta_carlist, gta_prereq, unreal_engine, source_health):
+# fh6_backup en FH6 Audio-onderdelen na fh6audio.workshop: zij gebruiken de game-bron (C.game_fs) die workshop/fh6_cars zet;
+# fh6audio registreert zijn onderdelen zelf en zet ze elk in C.plugins
+for _mod in (fh6_mycopies, fh6audio, reshade, fh6_handling, fh6_backup, fh6_owncopy, fh6_handling_overview,
+             fh6_tuning, fh6_livery, fh6_settings, fh6_tirefx, fh6_textures, fh6_branding, fh6_quickstart, fh6_hud,
+             fh6_map, fh6_crashlog, fh6_addon, fh6_parts, reshade_ingame, fh6_weergod, fh6_lights, fh6_lucht,
+             fh6_mods, fh6_telemetry2, fh6_fxvalues, ai_assistant, gta_trilogy, gta_handling, gta_trainer,
+             gta_cars, gta_menu, gta_audio, gta_carlist, gta_prereq, unreal_engine, source_health):
     _mod.register(app, C)
-    C.plugins.append(_mod)
+    if _mod not in C.plugins:
+        C.plugins.append(_mod)
 
 app.mount("/", StaticFiles(directory=str(HERE / "ui"), html=True), name="ui")

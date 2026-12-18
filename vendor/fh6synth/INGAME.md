@@ -28,8 +28,19 @@ Verder (alle kanalen):
   dichtstbijzijnde grens, maximaal 2,5 dB/oct en alleen tussen 100 Hz en 8 kHz. Zo blijft het karakter van de opname
   en wordt ruis/codec-rommel van YouTube-bronnen niet opgeblazen. Blijft het daarna nog ver buiten het bereik, dan
   meldt de build-log dat een betere opname meer helpt dan EQ;
-- sweep: strikt oplopend, 0,25 % rpm per granule (RST: 85-98 % oplopend, jitter 0,1-0,4 %);
-- loops: zoveel mogelijk verschillende cycli binnen ±2 % (verbreed tot 8 %, en tot 15 % als er anders minder dan
+- sweep: strikt oplopend, 0,1 % rpm per granule (max. 1200; RST ~0,25 %, 85-98 % oplopend, jitter 0,1-0,4 %).
+  Dichter dan RST omdat de game bij traag optrekken (4e-6e versnelling) lang rond dezelfde granules blijft en er
+  willekeurig tussen springt (GranularHoldWalk): elke echte cyclus komt hoogstens één keer in de sweep, en waar de
+  opname te weinig verschillende cycli heeft komt een NIEUWE cyclus uit een klankmodel van de echte cycli eromheen
+  (`CycleModel`: gemiddelde per motororde + gemeten spreiding x ruis; `sweep_fill`). Gemeten met de emulator op drie
+  korte trekjes (`tests/test_slow_gear.py`): herhaling binnen 12 cycli 5e 80 % -> 20 %, 6e 89 % -> 31 %;
+- uitlijning (`align_table`, `align`): alle granules beginnen op dezelfde krukashoek (fase van de sterkste orde,
+  per opnamestuk gladgestreken, één vaste keuze per stuk tegen het grootste stuk), met de grens op het stilste punt
+  van de cyclus. Granules uit verschillende opnamestukken lagen eerst op willekeurige hoeken naast elkaar; bij de
+  sprongen in een hoge versnelling gaf dat naden die niet aansluiten (samenhang van cyclus tot cyclus in de render
+  5e/6e 0,67 -> 0,90, opname zelf ~0,95);
+- loops: met `sweep_fill` aangevuld met nieuwe cycli uit hetzelfde klankmodel als er te weinig verschillende echte
+  zijn (elke cyclus in de loop anders, i.p.v. een wandeling over dezelfde handvol). Verder: zoveel mogelijk verschillende cycli binnen ±2 % (verbreed tot 8 %, en tot 15 % als er anders minder dan
   4 verschillende zijn: een loop uit 1-3 cycli klinkt statisch), geordend als vloeiende keten. Zijn er minder
   verschillende cycli dan de loop lang is, dan een willekeurige wandeling over die keten (elke stap naar een
   gelijkende buur) in plaats van heen-en-terug, want dat gaf een vast patroon (bij een ruisige test met 4-6 cycli:
@@ -58,9 +69,9 @@ Verder (alle kanalen):
 - `peak_db` in de config: in de in-game afwerking een niveauverschuiving t.o.v. de standaard -3
   (bv. -1,5 = alles 1,5 dB luider), want er wordt niet meer op piek genormaliseerd.
 - `"ingame_opts"` per kanaal, standaardwaarden:
-  `{"target_lufs": -15, "sweep_step": 0.0025, "loop_tol": 0.02, "cycle_even": 0.7, "tilt_target": "range",
+  `{"target_lufs": -15, "sweep_step": 0.001, "sweep_fill": true, "align": true, "loop_tol": 0.02, "cycle_even": 0.7, "tilt_target": "range",
   "tilt_strength": 1.0, "tilt_max": 2.5, "slope_target": "auto", "hp_factor": 0.45, "hp_max": 50, "hp_order": 4,
-  "q_min": 0.5}` (`tilt_strength: 0` = geen klankcorrectie, `tilt_target: "median"` = altijd naar de RST-mediaan,
+  "q_min": 0.5}` (`tilt_strength: 0` = geen klankcorrectie, `sweep_fill: false` / `align: false` / `sweep_step: 0.0025` = de vorige bouw, `tilt_target: "median"` = altijd naar de RST-mediaan,
   `slope_target`: `"median"` altijd de RST-mediaan, `"clamp"` naar de dichtste grens).
 - ModLab-werkbank: vinkje "In-game afwerking" bij stap 06 en een keuze bij "Herbouwen" (of `"ingame": false` in de aanvraag).
 

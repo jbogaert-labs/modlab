@@ -6,6 +6,8 @@ WORKDIR /app
 COPY requirements.txt .
 RUN pip install -r requirements.txt
 COPY vendor/fh6synth/ /app/tools/fh6synth/
+# spelonafhankelijke audiokern (fh6synth en plugins/audio_core.py vinden hem in /app/audiocore)
+COPY audiocore/ /app/audiocore/
 COPY vendor/universal-radio/ /app/vendor/universal-radio/
 COPY vendor/python_fsb5/ /app/vendor/python_fsb5/
 # ModLab GTA-modmenu (ReShade-add-on, gebouwd uit addons/gta-menu met build.sh)
