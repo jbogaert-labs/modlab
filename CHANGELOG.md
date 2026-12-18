@@ -4,6 +4,12 @@ All notable changes to ModLab are listed here. Versions follow [Semantic Version
 
 ## [Unreleased]
 
+## [1.5.0] - 2026-12-18
+
+ModLab 1.5.0: FH6 Audio makes its own engine sound from measured recordings (resynthesis), sounds better in high
+gears, and is now one plugin with one menu on top of a game-independent audio core. New parts are *experimental* and
+not yet tested in the game.
+
 ### Changed
 - **FH6 Audio is one plugin with one menu.** On the Forza Horizon 6 page there is one *FH6 Audio* card (instead of six
   cards and a separate "more audio tools (older)" block), and every audio page has the same menu at the top:
