@@ -1382,6 +1382,99 @@ def register(app, C):
         except Exception as e:
             raise HTTPException(400, f"idle samenstellen mislukt ({type(e).__name__}): {e}")
 
+    @app.post("/api/audio/resynth")
+    def audio_resynth(body: dict):
+        """Hersynthese (vendor/fh6synth/resynth.py): meet uit het Acc-stuk (en, als aangevinkt, het Dec-stuk) van
+        een opname per toerental de klank van één motorcyclus en de variatie tussen cycli, en maakt daarmee nieuwe,
+        schone Acc- en Dec-sweeps en een idle over het gevraagde toerentalbereik. Wind, stemmen en muziek middelen
+        weg; toerentallen die de opname niet haalt worden aangevuld (max. x1,6 erboven, x0,6 eronder). De wav's
+        gaan als gewone knipsels de bouwketen in. Schrijft niets in de game."""
+        import resynth as RS
+        try:
+            path = C.safe_path(body.get("path", ""))
+            cyl = int(body.get("cyl", 8))
+            if not 1 <= cyl <= 16:
+                raise ValueError("cilinders moet tussen 1 en 16 liggen")
+            engine = str(body.get("engine") or "petrol")
+            if engine not in rt.ENGINE_TYPES:
+                engine = "petrol"
+            rpm_max = int(body.get("rpm_max") or 0) or None
+            octave = str(body.get("octave") or "auto")
+            rough = max(0.0, min(float(body.get("roughness", 1.0)), 2.0))
+            seed = int(body.get("seed") or 1)
+            segs = body.get("segments") or {}
+            acc = segs.get("Acc") or {}
+            if acc.get("end") in (None, "") or float(acc["end"]) - float(acc.get("start") or 0) < 1.0:
+                raise ValueError("kies een Acc-stuk van minstens 1 seconde (vol gas, liefst over een groot toerentalbereik)")
+            notes, notes_en = [], []
+
+            def model_of(sg, label):
+                a, b = float(sg.get("start") or 0), float(sg["end"])
+                if b - a > RS.MAX_SECONDS:
+                    raise ValueError(f"{label}-stuk langer dan {RS.MAX_SECONDS:.0f} s; kies een korter stuk")
+                x = core.load_audio(path, a, b) / 32768.0
+                m = RS.analyze(x, cyl, engine=engine, rpm_max=rpm_max, octave=octave,
+                               rpm_start=sg.get("rpm_start"), rpm_end=sg.get("rpm_end"))
+                if m["curve"].get("rescaled"):
+                    f = m["curve"]["rescaled"]
+                    notes.append(f"{label}: curve x{f:g} geschaald naar de ingevulde RPM")
+                    notes_en.append(f"{label}: curve scaled x{f:g} to the RPM you entered")
+                return m
+
+            m_acc = model_of(acc, "Acc")
+            dec = segs.get("Dec") or {}
+            m_dec = None
+            if dec.get("end") not in (None, "") and float(dec["end"]) - float(dec.get("start") or 0) >= 1.0:
+                try:
+                    m_dec = model_of(dec, "Dec")
+                except (RS.ResynthError, ValueError) as e:
+                    notes.append(f"Dec-stuk niet bruikbaar ({e}); Dec afgeleid uit Acc")
+                    notes_en.append(f"Dec part not usable ({e}); Dec derived from Acc")
+            idl = segs.get("Idle") or {}
+            if idl.get("end") not in (None, "") and float(idl["end"]) - float(idl.get("start") or 0) >= 1.5:
+                try:
+                    m_idle = model_of(dict(idl, rpm_start=idl.get("rpm"), rpm_end=idl.get("rpm")), "Idle")
+                    if m_idle["rpm_range"][1] < m_acc["rpm_range"][0] * 0.95:
+                        m_acc = RS.merge([m_acc, m_idle])
+                        notes.append("Idle-stuk gemeten en met Acc samengevoegd")
+                        notes_en.append("Idle part measured and merged with Acc")
+                except (RS.ResynthError, ValueError) as e:
+                    notes.append(f"Idle-stuk niet bruikbaar ({e})")
+                    notes_en.append(f"Idle part not usable ({e})")
+            if m_dec is None:
+                m_dec = RS.derive_dec(m_acc)
+            lo_m, hi_m = m_acc["rpm_range"]
+            rpm_lo = float(body.get("rpm_lo") or 0) or max(600.0, lo_m * 0.8)
+            rpm_hi = float(body.get("rpm_hi") or 0) or hi_m * 1.15
+            idle_rpm = float(body.get("idle_rpm") or 0) or max(600.0, min(rpm_lo, 1000.0))
+            rpm_lo = max(rpm_lo, lo_m * RS.EXTRAP_LO, 300.0)
+            rpm_hi = min(rpm_hi, hi_m * RS.EXTRAP_HI, 16000.0)
+            idle_rpm = max(idle_rpm, lo_m * RS.EXTRAP_LO, 300.0)
+            if not rpm_lo < rpm_hi:
+                raise ValueError("toerentalbereik ongeldig (RPM laag moet onder RPM hoog liggen)")
+            if rpm_hi > hi_m * 1.02 or rpm_lo < lo_m * 0.98:
+                notes.append(f"gemeten {lo_m:.0f}-{hi_m:.0f} rpm; daarbuiten aangevuld met de klank van de rand")
+                notes_en.append(f"measured {lo_m:.0f}-{hi_m:.0f} rpm; outside that filled in from the edge timbre")
+            out = RS.render_set(m_acc, rpm_lo, rpm_hi, idle_rpm, dec_model=m_dec, roughness=rough, seed=seed)
+            check = RS.selfcheck(m_acc, out["acc"], RS.sweep_curve(*out["acc_curve"], len(out["acc"]) / SR))
+            tag = uuid.uuid4().hex[:8]
+            res = {}
+            for k, role in (("acc", "Acc"), ("dec", "Dec"), ("idle", "Idle")):
+                dest = C.UPLOAD / f"resynth_{tag}_{role}.wav"
+                write_pcm16(dest, out[k])
+                res[role] = {"path": str(dest), "dur": round(len(out[k]) / SR, 2), "metrics": wav_metrics(dest)}
+            res["Acc"].update(rpm_start=round(out["acc_rpm"][0]), rpm_end=round(out["acc_rpm"][1]))
+            res["Dec"].update(rpm_start=round(out["dec_rpm"][0]), rpm_end=round(out["dec_rpm"][1]))
+            res["Idle"]["rpm"] = round(out["idle_rpm"])
+            mp = C.UPLOAD / f"resynth_{tag}_model.npz"
+            RS.save(m_acc, mp)
+            return {"parts": res, "model": RS.summary(m_acc), "dec_model": RS.summary(m_dec), "check": check,
+                    "model_path": str(mp), "notes": notes, "notes_en": notes_en}
+        except HTTPException:
+            raise
+        except Exception as e:
+            raise HTTPException(400, f"hersynthese mislukt ({type(e).__name__}): {e}")
+
     # ---------------------------------------------------------- freesound
     @app.get("/api/freesound/status")
     def fs_status():

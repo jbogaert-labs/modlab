@@ -4,6 +4,16 @@ All notable changes to ModLab are listed here. Versions follow [Semantic Version
 
 ## [Unreleased]
 
+### Added
+- **FH6 Audio: Resynthesis** *(experimental)*, in *Analyse & cut*. Instead of cutting, ModLab measures the recording:
+  per RPM the sound of one engine cycle (level and phase per engine order) and how much cycles differ from each other.
+  With that model it makes new, clean Acc and Dec sweeps and an idle over the RPM range you choose. Wind, voices and
+  music average out, the RPM curve is refined phase-locked (errors of a few percent), RPMs the recording does not reach
+  are filled in (up to ×1.6 above, ×0.6 below) while keeping the engine's order pattern and the exhaust/intake
+  resonances in place, and an idle part of the recording is measured and merged. A self-check re-measures the result
+  (score 0–100). The wavs go into the build as regular cuts. Also as `fh6synth resynth` and `POST /api/audio/resynth`
+  (`vendor/fh6synth/resynth.py`, test `tests/test_resynth.py`).
+
 ## [1.3.1] - 2026-12-18
 
 ### Fixed

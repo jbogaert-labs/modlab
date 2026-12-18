@@ -23,6 +23,9 @@ opnieuw installeren zonder opnieuw te knippen.
 - **Geluid per auto**: geef elke auto een eigen motorgeluid, met CSV-export/-import.
 - **Automatische audiomod** *(Experimenteel)*: zoekt, scoort, knipt en bouwt in één keer een volledige geluidsset.
 - **Audiomod-simulator** *(Experimenteel)*: speelt een bank offline af naast de opname.
+- **Hersynthese** *(Experimenteel)*, in *Analyseren & knippen*: ModLab meet per toerental de klank van één
+  motorcyclus uit de opname en maakt daarmee nieuwe, schone Acc/Dec-sweeps en een idle. Wind, stemmen en muziek vallen
+  weg, en toerentallen die de opname niet haalt worden aangevuld. Het resultaat gaat als gewoon knipsel de build in.
 - **AI-bewerking** (optioneel): haalt stemmen en achtergrondruis uit opnames via de AI-worker.
 
 ModLab weigert te installeren zolang de game draait. Sluit eerst de game.

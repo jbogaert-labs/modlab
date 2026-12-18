@@ -23,6 +23,9 @@ again.
 - **Sound per car**: give each car its own engine sound, with CSV export/import.
 - **Automatic audio mod** *(Experimental)*: searches, scores, cuts and builds a complete sound set in one go.
 - **Audio mod simulator** *(Experimental)*: plays a bank offline next to the recording.
+- **Resynthesis** *(Experimental)*, in *Analyse & cut*: ModLab measures the sound of one engine cycle per RPM from
+  the recording and makes new, clean Acc/Dec sweeps and an idle with it. Wind, voices and music drop out, and RPMs
+  the recording does not reach are filled in. The result goes into the build like a normal cut.
 - **AI processing** (optional): removes voices and background noise from recordings through the AI worker.
 
 ModLab refuses to install while the game is running. Close the game first.
