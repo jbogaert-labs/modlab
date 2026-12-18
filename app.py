@@ -31,7 +31,7 @@ for p in (DATA, JOBS, UPLOAD):
     p.mkdir(parents=True, exist_ok=True)
 
 sys.path.insert(0, str(HERE))
-from plugins import reshade, fh6_handling, fh6_backup, fh6_owncopy, reshade_ingame  # noqa: E402
+from plugins import reshade, fh6_handling, fh6_backup, fh6_owncopy, reshade_ingame, reshade_packs  # noqa: E402
 from plugins import fh6_mycopies  # noqa: E402
 from plugins import fh6_handling_overview, fh6_tuning, fh6_livery, fh6_settings, fh6_textures, fh6_addon, fh6_parts  # noqa: E402
 from plugins import ai_assistant, fh6_branding, fh6_weergod, fh6_map, fh6_crashlog  # noqa: E402
@@ -425,7 +425,7 @@ def job_mediapc_zip(jid: str, request: Request):
 # fh6audio registreert zijn onderdelen zelf en zet ze elk in C.plugins
 for _mod in (fh6_mycopies, fh6audio, reshade, fh6_handling, fh6_backup, fh6_owncopy, fh6_handling_overview,
              fh6_tuning, fh6_livery, fh6_settings, fh6_tirefx, fh6_textures, fh6_branding, fh6_quickstart, fh6_hud,
-             fh6_map, fh6_crashlog, fh6_addon, fh6_parts, reshade_ingame, fh6_weergod, fh6_lights, fh6_lucht,
+             fh6_map, fh6_crashlog, fh6_addon, fh6_parts, reshade_ingame, reshade_packs, fh6_weergod, fh6_lights, fh6_lucht,
              fh6_mods, fh6_telemetry2, fh6_fxvalues, ai_assistant, gta_trilogy, gta_handling, gta_trainer,
              gta_cars, gta_menu, gta_audio, gta_carlist, gta_prereq, gta_map, gta_automod, unreal_engine, source_health):
     _mod.register(app, C)
