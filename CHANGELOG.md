@@ -4,6 +4,20 @@ All notable changes to ModLab are listed here. Versions follow [Semantic Version
 
 ## [Unreleased]
 
+### Changed
+- **FH6 Audio is one plugin with one menu.** On the Forza Horizon 6 page there is one *FH6 Audio* card (instead of six
+  cards and a separate "more audio tools (older)" block), and every audio page has the same menu at the top:
+  *Make a mod* (step by step, automatic, simulator), *Per car & effects* (sound per car, effect sounds, radio) and
+  *Banks & files* (workbench, review, automod (old), library). In the code all FH6 audio parts are in
+  `plugins/fh6audio/` and `app.py` loads one plugin; API paths, plugin IDs and saved builds stay the same, and the
+  old module names (`plugins/fh6_audio.py`, `audio_workbench.py`, ...) still work.
+- **New `audiocore/`: the game-independent audio core**, so other games (e.g. GTA) can reuse it: RPM tracking,
+  cycle analysis, resynthesis, granules (`granular.py`: crank alignment, sound model, sweeps, loops, split off from
+  `fh6synth/ingame.py`), wav i/o, MS-ADPCM, FMOD/FSB5 banks and Freesound. Plugins use it through
+  `plugins/audio_core.py`; the fh6synth CLI finds it by itself (`/app/audiocore` in the container,
+  `MODLAB_AUDIOCORE` elsewhere). `vendor/fh6synth/` keeps what is FH6-specific (EngineSynth zip and xml, in-game
+  finish, game emulator). Test: `tests/test_fh6audio_plugin.py`.
+
 ### Fixed
 - **FH6 Audio: engine sound in high gears (4th-6th).** Slow RPM rise sounded worse the higher the gear (1st best,
   5th/6th bad). In a high gear the game stays around the same few sweep granules and jumps between them at random.

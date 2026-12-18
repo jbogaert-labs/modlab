@@ -1,7 +1,7 @@
 """Tweetaligheid NL/EN: python tests/test_i18n.py
 
 1. plugins/i18n_server.py vertaalt zoals ui/i18n.js (sjablonen met {}, getallen als '#', delen, regels, logregels).
-2. Elke Nederlandse tekst in app.py, plugins/ en vendor/fh6synth/ die bij de gebruiker kan komen, heeft een Engelse
+2. Elke Nederlandse tekst in app.py, plugins/ (ook plugins/fh6audio/), vendor/fh6synth/ en audiocore/ die bij de gebruiker kan komen, heeft een Engelse
    vertaling: via ui/i18n-en.js, of omdat de code zelf al een Engelse tegenhanger heeft (nl/en-paren). Wat bewust
    Nederlands mag blijven (zoekwoorden voor de AI, regex, bestandsnamen) staat in tests/i18n_allow.json.
 3. Als node er is: de Python-vertaler geeft exact hetzelfde als I18N.tr in de browser.
@@ -112,7 +112,8 @@ if allow_f.is_file():
         if isinstance(_v, list):
             ALLOW |= {x.strip() for x in _v}
 
-files = [ROOT / "app.py", *sorted((ROOT / "plugins").glob("*.py")), *sorted((ROOT / "vendor" / "fh6synth").glob("*.py"))]
+files = [ROOT / "app.py", *sorted((ROOT / "plugins").rglob("*.py")), *sorted((ROOT / "vendor" / "fh6synth").glob("*.py")),
+         *sorted((ROOT / "audiocore").glob("*.py"))]
 missing = []
 for f in files:
     tree = ast.parse(f.read_text(encoding="utf-8"))

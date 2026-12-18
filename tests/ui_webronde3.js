@@ -104,9 +104,10 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
   const h = await ctx.newPage();
   h.on('pageerror', e => errors.push('fh6: ' + e));
   await h.goto(BASE + '/fh6.html');
+  // FH6 Audio is één kaart op de hub (plugin fh6audio); de oudere audiotools staan erin onder 'Banken & bestanden'
   for (const href of ['/engine-workbench.html', '/review.html', '/automod.html', '/audio-library.html'])
-    check('14: hub linkt naar ' + href, await h.locator(`a.plugin-card[href="${href}"]`).count() === 1);
-  check('14: hub-sectie in het Nederlands', /Meer audiotools \(ouder\)/.test(await h.textContent('body')));
+    check('14: hub linkt naar ' + href, await h.locator(`.audio-hub a[href="${href}"]`).count() === 1);
+  check('14: hub-sectie in het Nederlands', /Banken & bestanden/.test(await h.textContent('.audio-hub')));
   const NL = { '/review.html': 'Bank nakijken', '/automod.html': 'Auto-mod: zoeken, knippen, bouwen', '/audio-library.html': 'Audiobibliotheek' };
   for (const [u, t] of Object.entries(NL)) {
     const q = await ctx.newPage(); q.on('pageerror', e => errors.push(u + ': ' + e));
@@ -119,7 +120,7 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
   await en.addInitScript(() => localStorage.setItem('modlab-lang', 'en'));
   const EN = { '/engine-workbench.html': ['h1', 'Engine audio workbench'], '/review.html': ['h1', 'Bank review'],
     '/automod.html': ['h1', 'Auto-mod: search, cut, build'], '/audio-library.html': ['button.primary', 'Upload file'],
-    '/fh6.html': ['h2.more', 'More audio tools (older)'] };
+    '/fh6.html': ['.audio-hub', 'Banks & files'] };
   for (const [u, [sel, t]] of Object.entries(EN)) {
     const q = await en.newPage(); q.on('pageerror', e => errors.push('EN ' + u + ': ' + e));
     await q.goto(BASE + u); await sleep(900);

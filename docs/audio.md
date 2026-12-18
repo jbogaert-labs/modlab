@@ -2,7 +2,13 @@
 
 *English · [Nederlands](audio.nl.md)*
 
-ModLab builds engine sound mods for Forza Horizon 6. All audio tools are under **Forza Horizon 6** in ModLab.
+ModLab builds engine sound mods for Forza Horizon 6. Everything for sound is one plugin, **FH6 Audio**: one card on
+the Forza Horizon 6 page, and the same menu at the top of every audio page:
+
+| Make a mod | Per car & effects | Banks & files |
+|---|---|---|
+| Step by step · Automatic · Simulator | Sound per car · Effect sounds · Radio | Workbench · Review · Automod (old) · Library |
+
 First set the game source (SMB share or local folder): see [Windows & SMB](windows.md).
 
 ## FH6 Audio (step by step)
@@ -18,7 +24,7 @@ First set the game source (SMB share or local folder): see [Windows & SMB](windo
 Built mods stay under *Saved mods & sources*: compare, rebuild with other settings or install again without cutting
 again.
 
-## Other audio tools
+## The other parts
 
 - **Sound per car**: give each car its own engine sound, with CSV export/import.
 - **Automatic audio mod** *(Experimental)*: searches, scores, cuts and builds a complete sound set in one go.
@@ -29,3 +35,6 @@ again.
 - **AI processing** (optional): removes voices and background noise from recordings through the AI worker.
 
 ModLab refuses to install while the game is running. Close the game first.
+
+For developers: the game-independent part (RPM tracking, resynthesis, granules, wav, MS-ADPCM, FMOD banks) is in
+`audiocore/`, so other games can reuse it; FH6 Audio itself is `plugins/fh6audio/` + `vendor/fh6synth/`.

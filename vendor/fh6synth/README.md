@@ -10,6 +10,10 @@
 6. Optioneel past het een **kopie** van een auto-xml aan, zodat die auto je nieuwe motor gebruikt.
 
 Het formaat zelf staat in `../FORMAT.md`.
+
+Het spelonafhankelijke rekenwerk (toerental, cyclusanalyse, hersynthese, granules, MS-ADPCM) staat in `audiocore/` van ModLab
+(`_audiocore.py` zoekt die map: twee mappen hoger, `/app/audiocore` of `MODLAB_AUDIOCORE`). Losse kopie van fh6synth?
+Zet de map `audiocore` ernaast of wijs er met `MODLAB_AUDIOCORE` naar.
 **Veiligheid:** de tool schrijft nooit in de game-map of op een netwerkshare. Paden met "Forza Horizon", `\\server\…`, `//server/…` of een gvfs/SMB-mount worden geweigerd. Alles komt in een lokale `out/`-map en kopiëren doe je zelf. Een netwerkschijf met een stationsletter (bv. `Z:`) kan de tool niet herkennen, dus gebruik daarvoor zelf een lokale map.
 
 ---

@@ -12,20 +12,22 @@ NL/EN button at the top right (the choice is stored per browser in `localStorage
 
 The detailed feature descriptions are in the [Dutch reference](reference.nl.md#wat-het-doet). In short:
 
-- **FH6 Engine Audio** (`plugins/fh6_audio.py`, `plugins/audio_workbench.py`, `plugins/fh6_cars.py`): make your own
-  engine sound for Forza Horizon 6. Pick a recording (own wav, Freesound or YouTube), analyse the RPM curve, cut
-  Idle/Acc/Dec pieces, build loops and granules, create the MS-ADPCM zip + EngineSynth xml, compare with the original
-  and install it into the game folder (with a backup) including `zipmanifest.user.xml`. Under the hood this uses the
-  CLI tool `vendor/fh6synth`.
-- **Recording search** (`plugins/fh6_recsearch.py`), **Automatic audio mod** (`plugins/fh6_autoaudio.py`) and the
-  **audio mod simulator** (`plugins/fh6_audiosim.py`): find, score and cut YouTube recordings, build a complete sound
-  set in one go and play a bank offline next to the recording.
-- **Sound per car** (`plugins/fh6_sounds.py`), **Back up everything** (`plugins/fh6_backup.py`), **Crash log /
+- **FH6 Audio** (one plugin: `plugins/fh6audio/`, page `ui/fh6-audio.html` with the same menu on every audio page,
+  `ui/fh6-audio-menu.js`): everything for sound in FH6. *Make a mod*: step by step (`workshop.py`: recording, RPM
+  curve, cut Idle/Acc/Dec or resynthesis, build the MS-ADPCM zip + EngineSynth xml, install with a backup including
+  `zipmanifest.user.xml`), automatic (`autoaudio.py`, with recording search `recsearch.py`) and the simulator
+  (`audiosim.py`). *Per car & effects*: sound per car (`sounds.py`), effect sounds in FMOD banks (`fxsounds.py`),
+  radio (`radio.py`). *Banks & files*: workbench, review, old automod and library (`workbench.py`). The FH6-specific
+  build (EngineSynth, in-game finish, game emulator) is the CLI tool `vendor/fh6synth`.
+- **audiocore** (`audiocore/`, bridge `plugins/audio_core.py`): the game-independent audio core that FH6 Audio uses
+  and other games can reuse: RPM tracking, cycle analysis, resynthesis, granules (alignment, sound model, sweeps,
+  loops), wav i/o, MS-ADPCM, FMOD/FSB5 banks, Freesound. See `audiocore/README.md`.
+- **Back up everything** (`plugins/fh6_backup.py`), **Crash log /
   roll back** (`plugins/fh6_crashlog.py`) and **Mod manager & health check** (`plugins/fh6_mods.py`).
 - **Handling** (`plugins/fh6_handling.py`): live telemetry and tuning advice, surface grip and force feedback editor,
   pack a car.
 - **Game settings, weather, sky & time, lights, tyre smoke, HUD, quick start, map, liveries, textures, logos &
-  loading screens, parts, pause menu addon, radio**: one plugin each in `plugins/fh6_*.py` with a page in `ui/`.
+  loading screens, parts, pause menu addon**: one plugin each in `plugins/fh6_*.py` with a page in `ui/`.
 - **ReShade** (`plugins/reshade.py`, `plugins/reshade_ingame.py`): preset builder, INI editor, live preview and
   in-game testing.
 - **AI assistant** (`plugins/ai_*.py`): Ollama or a cloud API on the AI server, with a queue and a GPU window.
@@ -54,9 +56,10 @@ Ordinary zip methods (Stored, Deflate, Deflate64, BZip2, LZMA, Zstandard) are re
 ```
 /srv/modlab/
 ├── app.py              # FastAPI: jobs, uploads, plugin registration, security headers, static UI
-├── plugins/            # one module per tool (register(app, C))
+├── plugins/            # one module per tool (register(app, C)); plugins/fh6audio/ = FH6 Audio in one plugin
+├── audiocore/          # game-independent audio core (RPM, resynthesis, granules, codecs), /app/audiocore
 ├── ui/                 # static frontend; i18n.js + i18n-en.js = Dutch/English
-├── vendor/fh6synth/    # CLI tool, copied into the container as /app/tools/fh6synth
+├── vendor/fh6synth/    # FH6 audio CLI tool (EngineSynth), copied into the container as /app/tools/fh6synth
 ├── tests/              # python tests/smoke_test.py and tests/test_*.py
 ├── Dockerfile
 ├── compose.yaml        # also used by the one-line installers (prebuilt image)

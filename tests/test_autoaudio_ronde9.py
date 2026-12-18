@@ -1084,7 +1084,7 @@ def real_app():
           and bl[v2]["rebuilt_from"]["root"] == orig and bl[v3]["rebuilt_from"]["how"] == "simulator"
           and bl[old]["rebuilt_from"] == {"job": orig, "root": orig, "how": "rebuild", "changes": []},
           "Bewaarde mods: elke build zegt van welke build hij een versie is (ook oude herbouw via het log)")
-    sim = (ROOT / "plugins" / "fh6_audiosim.py").read_text()
+    sim = (ROOT / "plugins" / "fh6audio" / "audiosim.py").read_text()
     check('"how": "simulator"' in sim, "simulator markeert zijn herbouw")
 
 

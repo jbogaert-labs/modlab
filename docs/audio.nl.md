@@ -2,7 +2,13 @@
 
 *[English](audio.md) · Nederlands*
 
-ModLab bouwt motorgeluid-mods voor Forza Horizon 6. Alle audiotools staan onder **Forza Horizon 6** in ModLab.
+ModLab bouwt motorgeluid-mods voor Forza Horizon 6. Alles voor geluid is één plugin, **FH6 Audio**: één kaart op de
+Forza Horizon 6-pagina, en bovenaan elke audiopagina hetzelfde menu:
+
+| Mod maken | Per auto & effecten | Banken & bestanden |
+|---|---|---|
+| Stap voor stap · Automatisch · Simulator | Geluid per auto · Effectgeluiden · Radio | Werkbank · Review · Automod (oud) · Bibliotheek |
+
 Stel eerst de game-bron in (SMB-share of lokale map): zie [Windows & SMB](windows.nl.md).
 
 ## FH6 Audio (stap voor stap)
@@ -18,7 +24,7 @@ Stel eerst de game-bron in (SMB-share of lokale map): zie [Windows & SMB](window
 Gebouwde mods blijven bewaard onder *Bewaarde mods & bronnen*: vergelijken, herbouwen met andere instellingen of
 opnieuw installeren zonder opnieuw te knippen.
 
-## Andere audiotools
+## De andere onderdelen
 
 - **Geluid per auto**: geef elke auto een eigen motorgeluid, met CSV-export/-import.
 - **Automatische audiomod** *(Experimenteel)*: zoekt, scoort, knipt en bouwt in één keer een volledige geluidsset.
@@ -29,3 +35,6 @@ opnieuw installeren zonder opnieuw te knippen.
 - **AI-bewerking** (optioneel): haalt stemmen en achtergrondruis uit opnames via de AI-worker.
 
 ModLab weigert te installeren zolang de game draait. Sluit eerst de game.
+
+Voor ontwikkelaars: het spelonafhankelijke deel (toerental, hersynthese, granules, wav, MS-ADPCM, FMOD-banks) staat in
+`audiocore/`, zodat andere games het kunnen hergebruiken; FH6 Audio zelf is `plugins/fh6audio/` + `vendor/fh6synth/`.

@@ -3542,6 +3542,7 @@ I18N.phrases({
 "rpm_lo moet lager zijn dan rpm_hi": "rpm_lo must be lower than rpm_hi",
 "Hersynthese: zelf geluid maken uit deze opname (experimenteel)": "Resynthesis: make your own sound from this recording (experimental)",
 "muziek": "music",
+"audiocore niet gevonden (zet MODLAB_AUDIOCORE naar de map audiocore van ModLab)": "audiocore not found (set MODLAB_AUDIOCORE to the audiocore folder of ModLab)",
 "{}: {} granules op dezelfde krukashoek gezet (orde {}, mediaan {} % van een cyclus)": "{}: {} granules set to the same crank angle (order {}, median {} % of a cycle)",
 "{}-sweep: {} echte cycli, {} nieuwe uit het gemeten klankmodel (de opname had daar te weinig verschillende cycli)": "{} sweep: {} real cycles, {} new ones from the measured sound model (the recording had too few different cycles there)",
 "{}-loop(s) {} aangevuld met nieuwe cycli uit het klankmodel (elke cyclus anders)": "{} loop(s) {} filled in with new cycles from the sound model (every cycle different)",
