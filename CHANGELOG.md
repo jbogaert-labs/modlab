@@ -4,6 +4,12 @@ All notable changes to ModLab are listed here. Versions follow [Semantic Version
 
 ## [Unreleased]
 
+## [1.6.0] - 2026-12-18
+
+ModLab 1.6.0: GTA Trilogy DE gets a map with a satellite look (**GTA Map**), made with the same game-independent
+satellite module as the FH6 map. It works with a map pak as a carrier. The new part is *experimental* and not yet
+tested in the game.
+
 ### Added
 - **GTA Map** *(experimental, not yet tested in the game)*, a new part of GTA Trilogy DE: give the map and the radar
   a satellite look, or put in your own map image. In the Definitive Edition the map is not a texture: the radar and
