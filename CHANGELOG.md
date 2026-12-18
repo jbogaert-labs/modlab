@@ -4,6 +4,38 @@ All notable changes to ModLab are listed here. Versions follow [Semantic Version
 
 ## [Unreleased]
 
+### Added
+- **ReShade editor: download all effects.** The new button *Download all effects* shows the same list as the
+  ReShade installer ("Select effect packages to install": `EffectPackages.ini` in the `list` branch of
+  crosire/reshade-shaders) and downloads the ticked packages from GitHub to the server, into
+  `data/reshade/shaders/<package>/`, so the editor knows every effect without cloning repositories by hand. Nothing
+  changes on the game PC.
+  - Per package ModLab follows the rules of the installer: the `Shaders` folder (found in the installer's search
+    order), the `Textures` folder, `DenyEffectFiles` left out, no add-ons. Deliberately different: without a `Textures`
+    folder no loose images are taken, executable files are skipped, and one failing package does not stop the others.
+  - If the branch in the list no longer exists (HTTP 404), ModLab tries the default branch of the repository and says
+    so. In today's list 5 of the 46 packages point to a `master` branch that their repository no longer has.
+  - Progress per package, stop, download again to update, remove a downloaded package. The list is kept on the server,
+    so it still shows without internet. Each package gets a `modlab-package.json` (source, sha256 of the zip, date,
+    effects); only folders with that file are replaced or removed, your own folders in `shaders/` are left alone.
+  - Downloads only go to public https addresses, are limited in size, and are unpacked with checks on paths, links
+    and size. Test: `tests/test_reshade_packs.py`.
+  - With today's list: 46 packages, 514 effects, about 140 MB to download and 94 MB on the server.
+
+### Changed
+- **The ReShade editor recognises many more effects.** The `.fx` reader dropped an effect when a limit was written as
+  `0.0f`, `1u` or `BUFFER_WIDTH`, when a tooltip contained `>` (qUINT), or when a preprocessor line stood between a
+  technique and its annotation (OtisFX). Of the 514 effects in the installer's packages, 507 now show up in the editor
+  instead of 382, including all of qUINT and nearly all of prod80. Labels and limits after a macro such as `__UNIFORM_SLIDER_INT1`
+  and choice lists written as several strings are read correctly too.
+- ReShade editor: the same `.fx` file in two folders is shown once (it also ended up twice in the preset), the pack
+  filter applies as soon as you pick a pack, and texts from shader files are no longer inserted as HTML.
+
+### Fixed
+- ReShade editor: the default of a vector parameter was read wrong: `float3(1.0, 0.5, 0.25)` became `3, 1.0, 0.5`
+  (the digit of `float3` counted as a value), and `.5` became `5`. An effect added in the editor therefore got wrong
+  colours and positions in the preset until you changed them.
+
 ## [1.7.0] - 2026-12-18
 
 ModLab 1.7.0: GTA Trilogy DE reads add-on cars of GTA V (**GTA V automod**). Upload a `dlc.rpf`, pick the car it

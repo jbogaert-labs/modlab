@@ -29,7 +29,9 @@ The detailed feature descriptions are in the [Dutch reference](reference.nl.md#w
 - **Game settings, weather, sky & time, lights, tyre smoke, HUD, quick start, map, liveries, textures, logos &
   loading screens, parts, pause menu addon**: one plugin each in `plugins/fh6_*.py` with a page in `ui/`.
 - **ReShade** (`plugins/reshade.py`, `plugins/reshade_ingame.py`): preset builder, INI editor, live preview and
-  in-game testing.
+  in-game testing. *Download all effects* in the editor (`plugins/reshade_packs.py`) shows the list from the
+  ReShade installer ("Select effect packages to install") and downloads the ticked packages from GitHub to
+  `data/reshade/shaders/<package>/`, so the editor knows every effect. Nothing changes on the game PC.
 - **AI assistant** (`plugins/ai_*.py`): Ollama or a cloud API on the AI server, with a queue and a GPU window.
 
 ModLab never writes game files without a backup first, and refuses to install while `forzahorizon6.exe` is running.
@@ -77,19 +79,16 @@ A `data` folder that Docker created as root therefore works without a manual `ch
 echo 'FREESOUND_API_KEY=your_key' > /srv/modlab/.env
 chmod 600 /srv/modlab/.env
 
-# 2. ReShade shader packs (optional, for the effect list)
-mkdir -p /srv/modlab/data/reshade/shaders && cd /srv/modlab/data/reshade/shaders
-git clone --depth 1 https://github.com/crosire/reshade-shaders
-git clone --depth 1 https://github.com/martymcmodding/qUINT quintfx
-git clone --depth 1 https://github.com/prod80/prod80-ReShade-Shaders prod80-shaders
-
-# 3. Build & start
+# 2. Build & start
 cd /srv/modlab
 MODLAB_VERSION=$(git describe --always --dirty) docker compose up -d --build
 docker compose logs --tail 20
 ```
 
 Optional: `MODLAB_GAME_REF=/path/to/game` (read-only) if the game folder is mounted locally instead of via SMB.
+
+ReShade effects for the effect list: open the ReShade editor and click *Download all effects*. Shader folders
+you put in `data/reshade/shaders/<name>/` yourself keep working next to the downloaded packages.
 
 ## Running locally without Docker
 

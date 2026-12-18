@@ -13,35 +13,51 @@ NAME = "ReShade Presets"
 SCRIPT = ""
 OPS = []
 
+# Een tekst tussen aanhalingstekens telt als één geheel: in een annotatie <...> kan '>' of ';' in een tooltip staan
+# (qUINT: ui_tooltip = ">> qUINT::MXAO <<") en '//' in een link. Zonder dat verdwenen zulke effecten uit de lijst.
+_STR = r'"(?:[^"\\\n]|\\.)*"'
+_ANN = r'(?:[^>"]|' + _STR + r')*'
+# tussen de naam, de annotatie en de { mag een preprocessorregel staan (OtisFX: #if __RESHADE__ >= 40000)
+_GAP = r'(?:\s|#[^\n]*)*'
 UNIFORM_RE = re.compile(
     r'uniform\s+(?P<type>bool|int|uint|float|float2|float3|float4)\s+(?P<name>\w+)\s*'
-    r'(?:<(?P<ann>[^>]*)>\s*)?=\s*(?P<init>[^;]+);', re.S)
-TECH_RE = re.compile(r'\btechnique\s+(?P<name>\w+)\s*(?:<[^>]*>)?\s*\{')
+    r'(?:<(?P<ann>' + _ANN + r')>\s*)?=\s*(?P<init>[^;]+);', re.S)
+TECH_RE = re.compile(r'\btechnique\s+(?P<name>\w+)' + _GAP + r'(?:<' + _ANN + r'>' + _GAP + r')?\{')
+_COMMENT_RE = re.compile(_STR + r'|/\*.*?\*/|//[^\n]*', re.S)
+_ANN_ITEM_RE = re.compile(r'(?P<k>\w+)\s*=\s*(?P<v>(?:[^;"]|' + _STR + r')*)')
+_NUM_RE = re.compile(r'\(?\s*([-+]?(?:\d+\.?\d*|\.\d+)(?:[eE][-+]?\d+)?)\s*[fFuUdDlL]?\s*\)?')
 _cache = {}
 
 
 def strip_comments(s: str) -> str:
-    s = re.sub(r'/\*.*?\*/', '', s, flags=re.S)
-    return re.sub(r'//[^\n]*', '', s)
+    """Haalt /* */ en // weg, maar niet binnen een tekst tussen aanhalingstekens ("https://...")."""
+    return _COMMENT_RE.sub(lambda m: m.group(0) if m.group(0)[0] == '"' else '', s)
 
 
 def _parse_ann(ann: str) -> dict:
+    """'ui_label = "X"; ui_min = 0.0;' -> {ui_label: X, ui_min: 0.0}. Losse teksten achter elkaar ("a" "b") horen bij
+    elkaar; een macro of type vóór de naam (__UNIFORM_SLIDER_INT1 ui_min = 1, string ui_label = ...) telt niet mee."""
     out = {}
-    if not ann:
-        return out
-    for part in ann.split(';'):
-        if '=' not in part:
-            continue
-        k, _, v = part.partition('=')
-        k, v = k.strip(), v.strip()
-        if v.startswith('"') and v.endswith('"'):
-            v = v[1:-1]
-        out[k] = v
+    for m in _ANN_ITEM_RE.finditer(ann or ''):
+        v = m.group('v').strip()
+        if v.startswith('"'):
+            parts = re.findall(_STR, v)
+            v = ''.join(p[1:-1] for p in parts) if parts else v
+        out[m.group('k')] = v
     return out
 
 
+def _num(v):
+    """Getal uit een annotatie: 0.5, 0.0f, 1u, -150.0f, .5, (5). Iets anders (BUFFER_WIDTH, 1.0 / 200.0) geeft None:
+    dan kent de editor geen grens, maar het effect blijft wel in de lijst."""
+    m = _NUM_RE.fullmatch(str(v).strip()) if v is not None else None
+    return float(m.group(1)) if m else None
+
+
 def _nums(s: str):
-    return [float(x) for x in re.findall(r'-?\d+\.?\d*(?:[eE][-+]?\d+)?', s)]
+    """Getallen uit een beginwaarde. Cijfers in een naam tellen niet mee: 'float3(1.0, 0.5, 0.25)' is 1.0, 0.5, 0.25
+    (en niet 3, 1.0, 0.5), en '.5' is 0.5."""
+    return [float(x) for x in re.findall(r'(?<![\w.])-?(?:\d+\.?\d*|\.\d+)(?:[eE][-+]?\d+)?', s)]
 
 
 def _parse_init(typ: str, init: str):
@@ -84,9 +100,7 @@ def parse_fx(path: Path) -> dict:
             "name": m.group('name'), "type": typ, "default": default,
             "label": ann.get('ui_label') or m.group('name'),
             "category": ann.get('ui_category') or '',
-            "min": float(ann['ui_min']) if 'ui_min' in ann else None,
-            "max": float(ann['ui_max']) if 'ui_max' in ann else None,
-            "step": float(ann['ui_step']) if 'ui_step' in ann else None,
+            "min": _num(ann.get('ui_min')), "max": _num(ann.get('ui_max')), "step": _num(ann.get('ui_step')),
             "items": items})
     res = {"file": path.name, "techniques": techs, "uniforms": uniforms}
     _cache[key] = res

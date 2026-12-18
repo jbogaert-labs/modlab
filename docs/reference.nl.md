@@ -224,7 +224,14 @@ modding tool** (`ui/fh6.html`, alle FH6-tools hieronder) en **ReShade**. De pagi
   Vóór een worker-taak controleert de wachtrij het vrije VRAM (standaard 2500 MB): te weinig = wachten, niet falen.
   Test: `python tests/test_ai_assistant.py`. Uitrol op de AI-server: `upscaler/DEPLOY.md` (ook zonder
   nvidia-container-toolkit: `upscaler/docker-compose.nodriver.yaml`).
-- **ReShade** (`plugins/reshade.py`): preset-builder met INI-editor en bestandsbeheer.
+- **ReShade** (`plugins/reshade.py`): preset-builder met INI-editor en bestandsbeheer. **Alle effecten downloaden**
+  (`plugins/reshade_packs.py`, knop in de editor): toont de lijst uit de ReShade-installer ("Select effect
+  packages to install", `EffectPackages.ini` in de tak `list` van crosire/reshade-shaders) en downloadt de aangevinkte
+  pakketten van GitHub naar `data/reshade/shaders/<pakket>/` (`Shaders/`, `Textures/` en een `modlab-package.json` met
+  bron, sha256 en datum), zodat de editor alle effecten kent. Per pakket dezelfde regels als de installer (de map
+  `Shaders`, `DenyEffectFiles`, geen add-ons); een pakket dat mislukt houdt de rest niet tegen, eigen mappen in
+  `shaders/` blijven staan en op de game-pc verandert niets. Hetzelfde `.fx`-bestand in twee mappen toont de editor
+  één keer. Test: `python tests/test_reshade_packs.py`.
 - **Audio-bibliotheek**: originele en gemodde bestanden naast elkaar bewaren en vergelijken.
 
 ### FH6 telemetrie aanzetten
@@ -289,19 +296,16 @@ daarna root los. Een `data`-map die Docker als root aanmaakte werkt dus zonder h
 echo 'FREESOUND_API_KEY=jouw_key' > /srv/modlab/.env
 chmod 600 /srv/modlab/.env
 
-# 2. ReShade shader-packs (optioneel, voor de effect-lijst)
-mkdir -p /srv/modlab/data/reshade/shaders && cd /srv/modlab/data/reshade/shaders
-git clone --depth 1 https://github.com/crosire/reshade-shaders
-git clone --depth 1 https://github.com/martymcmodding/qUINT quintfx
-git clone --depth 1 https://github.com/prod80/prod80-ReShade-Shaders prod80-shaders
-
-# 3. Bouwen & starten
+# 2. Bouwen & starten
 cd /srv/modlab
 docker compose up -d --build
 docker compose logs --tail 20
 ```
 
 Optioneel: `MODLAB_GAME_REF=/pad/naar/game` (alleen lezen) als de game-map lokaal gemount is in plaats van via SMB.
+
+ReShade-effecten voor de effectenlijst: open de ReShade-editor en klik op *Alle effecten downloaden*.
+Shadermappen die je zelf in `data/reshade/shaders/<naam>/` zet, blijven werken naast de gedownloade pakketten.
 
 ## Lokaal draaien zonder Docker
 

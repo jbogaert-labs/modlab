@@ -31,14 +31,24 @@ a{color:var(--ac)}small{color:#8d869c}#msg{color:var(--ac)}
 .tabs button.on{background:var(--ac);color:#1a1010;border-color:var(--ac)}
 textarea{width:100%;font-family:monospace;font-size:.75rem;resize:vertical}
 #vseek{flex:1;min-width:120px}
+#pack{max-width:130px}
+dialog{background:var(--pnl);color:#eee;border:1px solid var(--ln);border-radius:8px;padding:.9rem;width:min(980px,96vw);max-height:94vh}
+dialog::backdrop{background:rgba(0,0,0,.6)}
+#packlist{max-height:52vh;overflow:auto;border:1px solid var(--ln);border-radius:5px;margin:.5rem 0}
+.pk{display:grid;grid-template-columns:22px 1fr 250px 34px;gap:.5rem;align-items:start;padding:.35rem .5rem;border-bottom:1px solid var(--ln);font-size:.82rem}
+.pk label{display:inline;margin:0 .4rem 0 0;font-size:.85rem;color:#eee;cursor:pointer}.pk small{display:block}
+.pk .st{font-size:.76rem;color:#8d869c}.ok{color:var(--ok)}.bad{color:var(--bad)}.warn{color:#ffcf5c}
+#packbar{width:100%;height:10px;margin-top:.4rem}#packnow,#packsum{font-size:.82rem;margin:.3rem 0}
+@media (max-width:760px){.pk{grid-template-columns:22px 1fr 34px}.pk .st{grid-column:2/4}}
 @media (max-width:900px){.cols{grid-template-columns:1fr;height:auto}.panel{max-height:none}}
 </style>
 <h1>ReShade-editor <small>— effecten uit .fx-bestanden op de server; de voorbeeldweergave is een benadering in de browser</small></h1>
 <div class="row"><a href="/">← ModLab</a><span id="msg"></span>
  <a href="/reshade-ingame.html">🎮 In-game testen (diepte, bloom, beweging)</a>
  <button onclick="loadEffects()">⟳ Effecten laden</button>
+ <button onclick="openPacks()" title="Download de effectpakketten uit de lijst van de ReShade-installer naar de server">📦 Alle effecten downloaden</button>
  <button onclick="loadActive(false)" title="Laad de preset die ReShade in de game nu gebruikt (PresetPath in ReShade.ini)">⬇ Actieve preset uit de game</button>
- <select id="pack"><option value="">alle packs</option></select>
+ <select id="pack" onchange="renderCatalog()"><option value="">alle packs</option></select>
  <input id="q" placeholder="zoek effect…" style="width:150px" oninput="renderCatalog()">
 </div>
 <div class="cols">
@@ -96,8 +106,27 @@ textarea{width:100%;font-family:monospace;font-size:.75rem;resize:vertical}
   </div>
  </div>
 </div>
+<!-- effectpakketten uit de lijst van de ReShade-installer -->
+<dialog id="packdlg">
+ <div class="row" style="justify-content:space-between"><h2 style="margin:0">Effectpakketten van de ReShade-installer</h2>
+  <button onclick="$('packdlg').close()">✕ Sluiten</button></div>
+ <small>Dit is de lijst die de ReShade-installer toont bij "Select effect packages to install". ModLab downloadt de aangevinkte pakketten van GitHub naar de server (data/reshade/shaders), zodat de editor alle effecten kent. Op de game-pc verandert niets.</small>
+ <div class="row" style="margin:.6rem 0 0">
+  <button class="pri" id="packgo" onclick="startPacks()">⬇ Aangevinkte pakketten downloaden</button>
+  <button id="packstop" onclick="stopPacks()" style="display:none">■ Stoppen</button>
+  <button onclick="tickPacks(true)">Alles aanvinken</button>
+  <button onclick="tickPacks(false)">Alles uitvinken</button>
+  <button onclick="loadPacks(true)" title="Haal de lijst opnieuw op bij de ReShade-installer">⟳ Lijst vernieuwen</button>
+ </div>
+ <div id="packsum"></div>
+ <progress id="packbar" style="display:none"></progress>
+ <div id="packnow"></div>
+ <div id="packlist"></div>
+ <div id="packnote"></div>
+</dialog>
 <script>
 const $=i=>document.getElementById(i);const say=t=>$('msg').textContent=t;
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 let EFFECTS=[],ACTIVE=[],manual=false,curPath='';
 /* ---- media state ---- */
 let MEDIA=null, ORIGC=document.createElement('canvas'), OCTX=ORIGC.getContext('2d',{willReadFrequently:true});
@@ -185,11 +214,19 @@ function tick(){
 }
 requestAnimationFrame(tick);
 
-/* ================= effecten (ongewijzigd) ================= */
+/* ================= effecten ================= */
 async function loadEffects(){
- EFFECTS=await (await fetch('/api/reshade/effects')).json();
+ const all=await (await fetch('/api/reshade/effects')).json();
+ /* hetzelfde .fx-bestand in twee packs (een eigen map naast een gedownload pakket) is voor ReShade één effect:
+    toon het één keer, anders komt het ook dubbel in de preset */
+ const seen=new Map();EFFECTS=[];
+ for(const e of all){const k=e.file.toLowerCase(),f=seen.get(k);
+  if(!f){e.also=[];seen.set(k,e);EFFECTS.push(e)}
+  else if(e.pack!==f.pack&&!f.also.includes(e.pack))f.also.push(e.pack)}
+ const cur=$('pack').value,packs=[...new Set(all.map(e=>e.pack))];
  $('pack').innerHTML='<option value="">alle packs</option>'+
-  [...new Set(EFFECTS.map(e=>e.pack))].map(p=>`<option>${p}</option>`).join('');
+  packs.map(p=>`<option value="${esc(p)}" data-no-i18n>${esc(p)}</option>`).join('');
+ if(packs.includes(cur))$('pack').value=cur;
  renderCatalog();say(`${EFFECTS.length} effecten geladen`);
 }
 /* effecten die de browserpreview niet kan tonen: diepte of beweging nodig -> in-game testen */
@@ -201,13 +238,13 @@ function fxKind(e){const s=e.file+' '+e.techniques.join(' ');
  return '';}
 function renderCatalog(){
  const q=$('q').value.toLowerCase(),pk=$('pack').value;
- const list=EFFECTS.filter(e=>(!pk||e.pack===pk)&&(!q||e.file.toLowerCase().includes(q)||
+ const list=EFFECTS.filter(e=>(!pk||e.pack===pk||e.also.includes(pk))&&(!q||e.file.toLowerCase().includes(q)||
   e.techniques.join(' ').toLowerCase().includes(q)));
  $('catalog').innerHTML=list.map((e)=>{
   const idx=EFFECTS.indexOf(e);
   const on=ACTIVE.some(a=>a.file===e.file);
   return `<div class="fx ${on?'act':''}"><div class="hd">
-   <b>${e.file}</b><small>${e.pack} · ${e.techniques.length} tech · ${e.uniforms.length} par${fxKind(e)}</small>
+   <b>${esc(e.file)}</b><small><span data-no-i18n title="${esc([e.pack,...e.also].join(', '))}">${esc(e.pack.replace(/_by_.+$/,'')||e.pack)}${e.also.length?' +'+e.also.length:''}</span> · ${e.techniques.length} tech · ${e.uniforms.length} par${fxKind(e)}</small>
    <button onclick="addFx(${idx})">${on?'−':'+'}</button></div></div>`;
  }).join('')||'<small>geen treffers</small>';
 }
@@ -225,7 +262,7 @@ function renderActive(){
  $('ncount').textContent=ACTIVE.length;
  $('active').innerHTML=ACTIVE.map((a,i)=>`<div class="fx ${a.open?'open':''}">
   <div class="hd" onclick="ACTIVE[${i}].open=!ACTIVE[${i}].open;renderActive()">
-   <b>${a.file}</b><small>${a.techniques.join(', ')}</small>
+   <b>${esc(a.file)}</b><small>${esc(a.techniques.join(', '))}</small>
    <span><button onclick="event.stopPropagation();mv(${i},-1)">↑</button>
    <button onclick="event.stopPropagation();mv(${i},1)">↓</button>
    <button onclick="event.stopPropagation();addFx(${EFFECTS.findIndex(e=>e.file===a.file)})">×</button></span></div>
@@ -237,15 +274,16 @@ function mv(i,d){const j=i+d;if(j<0||j>=ACTIVE.length)return;
 function parRow(i,u){
  const v=ACTIVE[i].params[u.name];
  const set=`oninput="setPar(${i},'${u.name}',this)"`;
- if(u.type==='bool')return `<div class="par"><label title="${u.name}">${u.label}</label>
+ const lbl=esc(u.label);
+ if(u.type==='bool')return `<div class="par"><label title="${u.name}">${lbl}</label>
   <input type="checkbox" ${v?'checked':''} ${set}><span></span></div>`;
- if(u.items&&u.items.length)return `<div class="par"><label title="${u.name}">${u.label}</label>
-  <select ${set}>${u.items.map((it,k)=>`<option value="${k}" ${k===(v|0)?'selected':''}>${it}</option>`).join('')}</select><span></span></div>`;
+ if(u.items&&u.items.length)return `<div class="par"><label title="${u.name}">${lbl}</label>
+  <select ${set}>${u.items.map((it,k)=>`<option value="${k}" ${k===(v|0)?'selected':''}>${esc(it)}</option>`).join('')}</select><span></span></div>`;
  if(Array.isArray(v))
-  return v.map((x,k)=>`<div class="par"><label title="${u.name}">${u.label}${v.length>1?' '+['R','G','B','A'][k]:''}</label>
+  return v.map((x,k)=>`<div class="par"><label title="${u.name}">${lbl}${v.length>1?' '+['R','G','B','A'][k]:''}</label>
    <input type="number" step="0.01" value="${x}" oninput="setParVec(${i},'${u.name}',${k},this)"><span></span></div>`).join('');
  const mn=u.min??0,mx=u.max??(u.type==='int'?10:1),st=u.step??(u.type==='int'?1:0.01);
- return `<div class="par"><label title="${u.name}">${u.label}</label>
+ return `<div class="par"><label title="${u.name}">${lbl}</label>
   <input type="range" min="${mn}" max="${mx}" step="${st}" value="${v}" ${set}>
   <input type="number" step="${st}" value="${v}" ${set} style="width:60px"></div>`;
 }
@@ -436,5 +474,102 @@ async function loadActive(auto){
   applyINI(j.content);$('ini').value=j.content;manual=true;say('Actieve preset uit de game geladen: '+n);
  }catch(e){if(!auto)say(I18N.err(e.message))}
 }
+/* ================= effectpakketten: de lijst van de ReShade-installer naar de server ================= */
+let PACKS=null,PACKSEL=null,packBusy=false;
+const mb=b=>(b/1048576).toFixed(b<10485760?1:0)+' MB';
+const httpsUrl=u=>/^https:\/\//i.test(u||'')?u:'';
+const plural=(n,one,many)=>n+' '+(n===1?one:many);
+function packSay(t,cls){$('packnow').innerHTML=t?`<span class="${cls||''}">${esc(t)}</span>`:''}
+async function openPacks(){$('packdlg').showModal();await loadPacks(false)}
+async function loadPacks(refresh){
+ if(!PACKS)$('packsum').textContent='Lijst ophalen…';
+ let r,j;
+ try{r=await fetch('/api/reshade/packages'+(refresh?'?refresh=true':''));j=await r.json()}
+ catch(e){$('packsum').innerHTML=`<span class="bad">${esc(I18N.err(e.message))}</span>`;return}
+ if(!r.ok){$('packsum').innerHTML=`<span class="bad">${esc(I18N.err(j.detail))}</span>`;return}
+ PACKS=j;
+ // bij openen en na 'Lijst vernieuwen': alles wat nog niet op de server staat is aangevinkt (dus alles, als er nog niets staat)
+ if(!PACKSEL||refresh)PACKSEL=new Set(j.packages.filter(p=>!p.downloaded&&!p.blocked).map(p=>p.id));
+ renderPacks();showJob(j.job);
+ if(j.job.state==='running')watchPacks();
+}
+function packStatus(p,res){
+ const err=res&&!res.ok?`<small class="bad">✖ ${esc(I18N.err(res.error))}</small>`:'';
+ if(p.blocked)return `<span class="warn">eigen map met deze naam in shaders: wordt overgeslagen</span>`;
+ const d=p.downloaded;
+ if(!d)return err||`<span>nog niet gedownload</span>`;
+ return `<span class="ok">✓ op de server</span><small><span>${plural(d.effects,'effect','effecten')}</span> · <span data-no-i18n>${mb(d.bytes)} · ${esc(I18N.date(d.at,{dateStyle:'short'}))}</span></small>`+
+  (d.default_branch?`<small class="warn">de tak uit de lijst bestaat niet meer: standaardtak gebruikt</small>`:'')+err;
+}
+function renderPacks(){
+ const j=PACKS;if(!j)return;
+ const t=j.totals,last={};for(const r of j.job.results||[])last[r.id]=r;
+ $('packsum').innerHTML=`<span>${plural(t.packages,'pakket','pakketten')} in de lijst</span> · <span>${t.downloaded} op de server</span>`+
+  (t.downloaded?` · <span>${plural(t.effects,'effect','effecten')}</span> · <span data-no-i18n>${mb(t.bytes)}</span>`:'')+
+  (j.stale?`<div class="warn"><span>De lijst kon nu niet opgehaald worden; dit is de bewaarde lijst van</span> <span data-no-i18n>${esc(I18N.date(j.fetched))}</span> <small>${esc(I18N.err(j.error||''))}</small></div>`:'');
+ const row=(p,inList)=>{const repo=httpsUrl(p.repository),safe=/^[A-Za-z0-9._-]+$/.test(p.id);
+  if(!safe)return '';
+  return `<div class="pk">
+   ${inList?`<input type="checkbox" id="pk_${p.id}" ${PACKSEL.has(p.id)?'checked':''} ${p.blocked?'disabled':''} onchange="tickPack('${p.id}',this.checked)">`:'<span></span>'}
+   <div><label for="pk_${p.id}" data-no-i18n><b>${esc(p.name)}</b></label>
+    ${repo?` <a href="${esc(repo)}" target="_blank" rel="noopener noreferrer" data-no-i18n>GitHub ↗</a>`:''}
+    <small data-no-i18n>${esc(p.description||'')}</small>${inList?'':'<small class="warn">staat niet meer in de lijst van de installer</small>'}</div>
+   <div class="st">${packStatus(p,last[p.id])}</div>
+   <span>${p.downloaded?`<button title="Verwijder dit pakket van de server" onclick="removePack('${p.id}')">🗑</button>`:''}</span></div>`};
+ $('packlist').innerHTML=j.packages.map(p=>row(p,true)).join('')+(j.orphans||[]).map(p=>row(p,false)).join('');
+ const d=j.duplicates||[];
+ $('packnote').innerHTML=d.length?`<details><summary><span>${plural(d.length,'effect staat','effecten staan')} in meer dan één map op de server</span></summary>
+  <small>De editor toont elk effect één keer. Staat een effect ook in een eigen map van vroeger, dan mag die eigen map weg.</small>
+  <small data-no-i18n>${d.map(x=>esc(x.file)+': '+x.packs.map(esc).join(', ')).join('<br>')}</small></details>`:'';
+}
+function tickPack(id,on){on?PACKSEL.add(id):PACKSEL.delete(id)}
+function tickPacks(on){if(!PACKS)return;PACKSEL=new Set(on?PACKS.packages.filter(p=>!p.blocked).map(p=>p.id):[]);renderPacks()}
+async function startPacks(){
+ if(!PACKS)return;
+ const ids=PACKS.packages.filter(p=>PACKSEL.has(p.id)&&!p.blocked).map(p=>p.id);
+ if(!ids.length)return packSay('Vink eerst minstens één pakket aan.','warn');
+ const r=await fetch('/api/reshade/packages/download',{method:'POST',headers:{'Content-Type':'application/json'},
+  body:JSON.stringify({ids})});const j=await r.json();
+ if(!r.ok)return packSay(I18N.err(j.detail),'bad');
+ watchPacks();
+}
+async function stopPacks(){await fetch('/api/reshade/packages/cancel',{method:'POST'});packSay('Stoppen na het huidige bestand…','warn')}
+const PHASE={download:'bezig met downloaden',extract:'bezig met uitpakken',install:'op zijn plaats zetten'};
+function showJob(j){
+ const run=j.state==='running';
+ $('packgo').style.display=run?'none':'';$('packstop').style.display=run?'':'none';
+ const bar=$('packbar');bar.style.display=run?'':'none';
+ if(!run)return;
+ bar.max=j.total||1;bar.value=j.done;
+ $('packnow').innerHTML=`<span data-no-i18n>${j.done} / ${j.total}</span>`+(j.current?` · <b data-no-i18n>${esc(j.current)}</b> · <span>${PHASE[j.phase]||''}</span>`+
+  (j.phase==='download'&&j.bytes?` <span data-no-i18n>${mb(j.bytes)}</span>`:''):'')+(j.cancel?` · <span class="warn">wordt gestopt…</span>`:'');
+}
+function packDone(j){
+ const ok=j.results.filter(r=>r.ok),bad=j.results.length-ok.length,fx=ok.reduce((n,r)=>n+(r.effects||0),0);
+ $('packnow').innerHTML=`<span class="${bad||j.state==='cancelled'?'warn':'ok'}"><span>${j.state==='cancelled'?'Gestopt':'Klaar'}</span>: `+
+  `<span>${plural(ok.length,'pakket','pakketten')} gedownload</span> (<span>${plural(fx,'effect','effecten')}</span>)`+
+  (bad?`, <span>${bad} mislukt: zie de lijst</span>`:'')+`</span>`;
+ for(const r of ok)PACKSEL.delete(r.id);   // wat gelukt is, hoeft niet nog eens
+ renderPacks();
+}
+async function watchPacks(){
+ if(packBusy)return;packBusy=true;
+ try{
+  for(;;){
+   const j=await (await fetch('/api/reshade/packages/job')).json();
+   showJob(j);
+   if(j.state!=='running'){await loadPacks(false);await loadEffects();packDone(j);break}
+   await new Promise(ok=>setTimeout(ok,600));
+  }
+ }catch(e){packSay(I18N.err(e.message),'bad')}
+ finally{packBusy=false}
+}
+async function removePack(id){
+ if(!confirm('Dit pakket van de server verwijderen? De effecten ervan verdwijnen uit de lijst; presets die je al maakte blijven staan.'))return;
+ const r=await fetch('/api/reshade/packages/'+encodeURIComponent(id),{method:'DELETE'});const j=await r.json();
+ if(!r.ok)return packSay(I18N.err(j.detail),'bad');
+ await loadPacks(false);packSay('Pakket verwijderd.','ok');loadEffects();
+}
+
 loadEffects().then(()=>{if(!ACTIVE.length)loadActive(true)});refreshTree();
 </script></html>
