@@ -3565,5 +3565,9 @@ I18N.phrases({
 "Hoeveel de motorcycli onderling verschillen, zoals gemeten (#). Lager = gladder en schoner (handig bij een opname met veel wind of praten), hoger = rauwer.": "How much the engine cycles differ from each other, as measured (#). Lower = smoother and cleaner (useful for a recording with a lot of wind or talking), higher = rawer.",
 "Hersynthese maken": "Make resynthesis",
 "Meet het Acc-stuk (en Dec) en maakt nieuwe Acc, Dec en Idle over het gekozen toerentalbereik": "Measures the Acc part (and Dec) and makes new Acc, Dec and Idle over the chosen RPM range",
-"meteen als Acc, Dec en Idle voor de build gebruiken": "use right away as Acc, Dec and Idle for the build"
+"meteen als Acc, Dec en Idle voor de build gebruiken": "use right away as Acc, Dec and Idle for the build",
+"luchtfoto-textuur ophalen (GSI Japan)": "fetching aerial texture (GSI Japan)",
+"Luchtfoto-textuur: 国土地理院 (GSI Japan), seamlessphoto": "Aerial texture: 国土地理院 (GSI Japan), seamlessphoto",
+"geen bruikbare luchtfoto-stukjes gevonden voor {}": "no usable aerial pieces found for {}",
+"{}: {} stukjes": "{}: {} pieces"
 });

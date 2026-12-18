@@ -38,11 +38,14 @@ import threading
 import time
 import uuid
 
+import numpy as np
 from fastapi import HTTPException
 from fastapi.responses import Response
+from PIL import Image
 
 from plugins import fh6_gamefiles as G
 from plugins import fh6_textures_format as T
+from plugins import satmap as S
 
 ID = "fh6_map"
 NAME = "FH6 Kaart"
@@ -146,7 +149,14 @@ def manifest_drop(raw: bytes, paths):
 
 # 'satelliet': minder verzadigd en iets meer contrast, zoals echte (Sentinel-2/Landsat) true-colour beelden;
 # 'origineel' laat de kleuren zoals ze zijn (handig met een eigen referentiebeeld)
+# 'satelliet-echt' (18-12-2026): de getekende look weg. Felle geelgroene rijstvelden en lichtgroen worden gedempt
+# olijf/grijsgroen, bos donkerder diepgroen, cyaan water donker blauwgroen, steden grijzer, plus lichte waas en fijne
+# korrel zoals in Sentinel-2-beelden. Per kleur (HSV), voor elke tegel hetzelfde: de tegels blijven aansluiten.
 PRESETS = {
+    "satelliet-foto": {"saturation": 1.0, "contrast": 1.0, "brightness": 1.0, "warmth": 0, "sharpen": 0.0,
+                       "photo": 1.0},
+    "satelliet-echt": {"saturation": 0.85, "contrast": 1.06, "brightness": 0.96, "warmth": 4, "sharpen": 0.5,
+                       "realism": 1.0},
     "satelliet": {"saturation": 0.78, "contrast": 1.10, "brightness": 0.97, "warmth": 6, "sharpen": 0.6},
     "zomer-helder": {"saturation": 1.15, "contrast": 1.05, "brightness": 1.03, "warmth": 0, "sharpen": 0.4},
     "nacht": {"saturation": 0.35, "contrast": 1.15, "brightness": 0.55, "warmth": -18, "sharpen": 0.0},
@@ -180,12 +190,14 @@ def clamp(v, lo, hi, default):
 def style_opts(body):
     """Stijl uit het verzoek: preset + losse schuiven (overschrijven de preset) + optioneel referentiebeeld."""
     body = body or {}
-    name = str(body.get("preset") or "satelliet")
+    name = str(body.get("preset") or "satelliet-foto")
     if name not in PRESETS:
         raise HTTPException(400, "preset: " + ", ".join(PRESETS))
     o = dict(PRESETS[name])
+    o.setdefault("realism", 0.0)
+    o.setdefault("photo", 0.0)
     for k, lo, hi in (("saturation", 0, 2), ("contrast", 0.5, 2), ("brightness", 0.3, 1.7), ("warmth", -40, 40),
-                      ("sharpen", 0, 2)):
+                      ("sharpen", 0, 2), ("realism", 0, 1), ("photo", 0, 2)):
         if body.get(k) is not None:
             o[k] = clamp(body.get(k), lo, hi, o[k])
     o["preset"] = name
@@ -209,6 +221,43 @@ def match_lut(src_img, ref_img):
     return lut
 
 
+def realistic(rgb, k=1.0):
+    """Satellietlook per kleurgroep (HSV). k = sterkte 0..1. Zelfde formule voor elke tegel."""
+    import numpy as np
+    from PIL import Image
+    x = np.asarray(rgb).astype(np.float32) / 255.0
+    hsv = np.asarray(rgb.convert("HSV")).astype(np.float32) / 255.0
+    h, sat, v = hsv[..., 0] * 360.0, hsv[..., 1], hsv[..., 2]
+
+    def band(c, w):   # zachte weging rond tint c (graden), breedte w
+        d = np.abs((h - c + 180.0) % 360.0 - 180.0)
+        return np.clip(1.0 - d / w, 0.0, 1.0)
+
+    lime = band(70, 30) * np.clip((sat - 0.25) / 0.35, 0, 1) * np.clip((v - 0.35) / 0.3, 0, 1)   # rijstvelden, gras
+    green = band(105, 40)                                                                       # bos
+    cyan = band(190, 35) * np.clip((sat - 0.15) / 0.3, 0, 1)                                    # water
+    grey = np.clip((0.18 - sat) / 0.18, 0, 1) * np.clip((v - 0.55) / 0.3, 0, 1)                # steden, beton
+    out = x.copy()
+    # rijstvelden: naar gedempt olijf/grijsgroen
+    olive = np.stack([0.45, 0.48, 0.33]) * (0.55 + 0.6 * v[..., None])
+    out = out + (olive - out) * (0.75 * k * lime)[..., None]
+    # bos: donkerder en minder geel
+    dk = np.stack([0.17, 0.27, 0.16]) * (0.6 + 0.9 * v[..., None])
+    out = out + (dk - out) * (0.45 * k * green * (1 - lime))[..., None]
+    # water: donker blauwgroen in plaats van cyaan
+    wt = np.stack([0.10, 0.20, 0.27]) * (0.7 + 0.6 * v[..., None])
+    out = out + (wt - out) * (0.7 * k * cyan)[..., None]
+    # steden: iets donkerder grijs-beige
+    ct = np.stack([0.62, 0.60, 0.56]) * (0.7 + 0.35 * v[..., None])
+    out = out + (ct - out) * (0.4 * k * grey)[..., None]
+    # lichte atmosferische waas + vaste korrel (deterministisch, zelfde patroon per tegelgrootte)
+    out = out * (1 - 0.06 * k) + np.array([0.55, 0.58, 0.62]) * (0.06 * k)
+    rng = np.random.default_rng(7)
+    grain = rng.standard_normal(out.shape[:2]).astype(np.float32)[..., None] * (0.012 * k)
+    out = out + grain
+    return Image.fromarray((out.clip(0, 1) * 255 + 0.5).astype(np.uint8), "RGB")
+
+
 def apply_style(img, o, lut=None):
     """Zelfde bewerking op elke tegel (geen eigen histogram per tegel: dan zouden de tegels niet meer aansluiten)."""
     import numpy as np
@@ -220,6 +269,8 @@ def apply_style(img, o, lut=None):
         m = np.stack([lut[ch][x[..., ch].astype(np.uint8)] for ch in range(3)], -1)
         x = x + (m - x) * o["ref_strength"]
         rgb = Image.fromarray(x.clip(0, 255).astype(np.uint8), "RGB")
+    if o.get("realism"):
+        rgb = realistic(rgb, o["realism"])
     if o["saturation"] != 1:
         rgb = ImageEnhance.Color(rgb).enhance(o["saturation"])
     if o["contrast"] != 1:
@@ -348,8 +399,31 @@ def register(app, C):
         tmp.write_text(json.dumps(s, indent=1))
         tmp.replace(state_file)
 
+    orig_zips = {}
+
+    def original_copy(src):
+        """Pad van de bewaarde originele zip op de server (of None)."""
+        for b in reversed(load_state().get("orig_backups", [])):
+            p = root / "originals" / b["id"] / src
+            if src in b.get("srcs", []) and p.is_file():
+                return p
+        return None
+
+    def read_tile(src, member):
+        """Tegel uit het ORIGINEEL: staat de kaart 'in plaats' geïnstalleerd, dan is media/ al bewerkt en zou een
+        nieuwe stijl bovenop de oude komen. Dan lezen we uit de kopie op de server."""
+        import zipfile
+        if (load_state().get("zips", {}).get(src) or {}).get("mode") == "inplace":
+            p = original_copy(src)
+            if p:
+                z = orig_zips.get(src)
+                if not z or z[0] != p:
+                    z = orig_zips[src] = (p, zipfile.ZipFile(p))
+                return z[1].read(member)
+        return tex("read")(src, member)
+
     def decode(src, member):
-        raw = tex("read")(src, member)
+        raw = read_tile(src, member)
         t = T.parse(raw)
         return T.decode(raw, t), t
 
@@ -454,7 +528,16 @@ def register(app, C):
                 o = style_opts(json.loads(style))
             except ValueError:
                 raise HTTPException(400, "stijl is geen geldige JSON")
-            img = apply_style(img, o, lut_for(season, o))
+            if o.get("photo"):
+                lv, r, c = (int(x) for x in tile.split("-"))
+                sc = 2 ** (LEVELS - 1 - lv)
+                a = img.getchannel("A") if img.mode == "RGBA" else None
+                img = Image.fromarray(S.render(np.asarray(img.convert("RGB")), c * TILE, r * TILE, satlib(),
+                                               scale=float(sc), season=season, detail=o["photo"])).convert("RGBA")
+                if a is not None:
+                    img.putalpha(a)
+            else:
+                img = apply_style(img, o, lut_for(season, o))
         return png_response(img, min(int(max or 1024), 1024))
 
     @app.get("/api/map/sheet.png")
@@ -469,6 +552,49 @@ def register(app, C):
         return png_response(img, max)
 
     # ------------------------------------------------------------------ kaart klaarzetten (achtergrondtaak)
+    def satlib():
+        """Bibliotheek met echte luchtfoto-stukjes (satmap); eerste keer ophalen bij GSI Japan (~45 s)."""
+        lib = S.Library(C.DATA / "satmap" / "gsi")
+        if not lib.ready():
+            job["current"] = "luchtfoto-textuur ophalen (GSI Japan)"
+        lib.ensure()
+        return lib
+
+    def photo_season(src, season, o, lib):
+        """Satelliet (foto): het fijnste niveau (8x8 tegels = 8192 px) met satmap opbouwen, de grovere niveaus daaruit
+        verkleinen. Zo sluiten alle niveaus en tegels op elkaar aan."""
+        from PIL import Image
+        n = 2 ** (LEVELS - 1)
+        fine = {}
+        for r in range(n):
+            for c in range(n):
+                name = f"{LEVELS - 1}-{r}-{c}.swatchbin"
+                img, _ = decode(src, name)
+                a = img.getchannel("A") if img.mode == "RGBA" else None
+                rgb = np.asarray(img.convert("RGB"))
+                out = Image.fromarray(S.render(rgb, c * TILE, r * TILE, lib, scale=1.0, season=season,
+                                               detail=o.get("photo", 1.0)))
+                out = out.convert("RGBA")
+                if a is not None:
+                    out.putalpha(a)
+                fine[(r, c)] = out
+                job["current"] = f"{season} {name} (foto)"
+        res = {f"{LEVELS - 1}-{r}-{c}.swatchbin": im for (r, c), im in fine.items()}
+        cur = fine
+        for lv in range(LEVELS - 2, -1, -1):
+            m = 2 ** lv
+            nxt = {}
+            for r in range(m):
+                for c in range(m):
+                    big = Image.new("RGBA", (TILE * 2, TILE * 2))
+                    for dy in range(2):
+                        for dx in range(2):
+                            big.paste(cur[(2 * r + dy, 2 * c + dx)], (dx * TILE, dy * TILE))
+                    nxt[(r, c)] = big.resize((TILE, TILE), Image.LANCZOS)
+                    res[f"{lv}-{r}-{c}.swatchbin"] = nxt[(r, c)]
+            cur = nxt
+        return res
+
     def run_map_job(seasons, o, big_path):
         try:
             big = None
@@ -480,11 +606,15 @@ def register(app, C):
                 cut = cut_tiles(big)
             names = [n for *_, n in tiles()]
             job.update(total=len(names) * len(seasons), done=0)
+            lib = satlib() if (o.get("photo") and big is None) else None
             for s in seasons:
                 src = season_src(s)
                 lut = None if big else lut_for(s, o)
+                photo = photo_season(src, s, o, lib) if lib else None
                 for name in names:
-                    if big is not None:
+                    if photo is not None:
+                        img = photo[name]
+                    elif big is not None:
                         img = apply_style(cut[name], o) if o["preset"] != "origineel" else cut[name]
                     else:
                         img, _ = decode(src, name)

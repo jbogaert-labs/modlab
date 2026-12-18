@@ -304,6 +304,7 @@ def main():
     check(not zt.exists() and (game / "zipmanifest.user.xml").read_bytes() == MF0, "zip weg, eigen regel weg, manifest als voorheen")
     # --- experiment 'in plaats' (18-12-2026): originele zip in media/ vervangen, eerst alles opruimen
     mz = game / "media/UI/Textures/Data_Bound/Map_Brio_Summer.zip"
+    t_orig = cl.get("/api/map/tile.png", params={"season": "Summer", "tile": "0-0-0", "max": 64}).content
     out.mkdir(parents=True, exist_ok=True)                  # lege tegelmap van een eerdere poging (zoals op de game-pc)
     cl.post("/api/map/install", json={"what": "map", "seasons": ["Summer"], "dry_run": False})   # overlay-zip erbij
     p = cl.post("/api/map/install", json={"what": "map", "seasons": ["Summer"], "mode": "inplace"}).json()
@@ -327,6 +328,8 @@ def main():
           "in plaats: eerst back-up van de media-zip op de game-pc")
     st = cl.get("/api/map/info").json()["parts"]["map"]
     check(st["installed_as"] == {"Summer": "inplace"}, "status: in plaats")
+    t_now = cl.get("/api/map/tile.png", params={"season": "Summer", "tile": "0-0-0", "max": 64}).content
+    check(t_now == t_orig, "in plaats: voorbeeld/klaarzetten leest het origineel, niet de bewerkte media-zip")
     r = cl.post("/api/map/install", json={"what": "map", "seasons": ["Summer"], "mode": "inplace", "dry_run": False,
                                           "test": "original"})
     check(r.status_code == 200
