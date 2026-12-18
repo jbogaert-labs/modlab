@@ -1,0 +1,86 @@
+/* ModLab: gedeelde bron (SMB-share) controleren en instellen vanaf de startpagina.
+   Gebruik: SourceSetup.panel(el) tekent de status met een knop 'Instellen'; opent vanzelf als er nog niets is
+   ingesteld of als de pagina met ?bron=1 geopend wordt. */
+(function () {
+  I18N.add({
+    ss_title: {nl: 'Gedeelde map op de game-pc (SMB)', en: 'Shared folder on the game PC (SMB)'},
+    ss_why: {nl: 'ModLab leest en schrijft de gamebestanden via een gedeelde map op de game-pc. Alle plugins gebruiken deze ene instelling.', en: 'ModLab reads and writes the game files through a shared folder on the game PC. All plugins use this one setting.'},
+    ss_ok: {nl: 'Verbonden', en: 'Connected'}, ss_none: {nl: 'Nog niet ingesteld', en: 'Not set up yet'}, ss_err: {nl: 'Geen verbinding', en: 'No connection'},
+    ss_fh6: {nl: 'Forza Horizon 6', en: 'Forza Horizon 6'}, ss_gta: {nl: 'GTA Trilogy DE', en: 'GTA Trilogy DE'},
+    ss_found: {nl: 'gevonden', en: 'found'}, ss_missing: {nl: 'niet gevonden', en: 'not found'},
+    ss_setup: {nl: 'Instellen', en: 'Set up'}, ss_change: {nl: 'Wijzigen', en: 'Change'},
+    ss_step1: {nl: '1. Gegevens van de gedeelde map', en: '1. Shared folder details'},
+    ss_help: {nl: 'Op de game-pc: rechtsklik op een schijf of map → Eigenschappen → Delen → Geavanceerd delen → "Deze map delen". Geef toegang aan een lokale gebruiker (geen Microsoft-account). Hier vul je het IP-adres of de naam van de game-pc, de naam van de share en die gebruiker in.', en: 'On the game PC: right-click a drive or folder → Properties → Sharing → Advanced Sharing → "Share this folder". Give access to a local user (not a Microsoft account). Here you fill in the IP address or name of the game PC, the share name and that user.'},
+    ss_server: {nl: 'Game-pc (IP of naam)', en: 'Game PC (IP or name)'}, ss_share: {nl: 'Share', en: 'Share'}, ss_user: {nl: 'Gebruiker', en: 'User'}, ss_pass: {nl: 'Wachtwoord', en: 'Password'},
+    ss_keep: {nl: 'opgeslagen (leeg laten om te houden)', en: 'saved (leave empty to keep)'},
+    ss_connect: {nl: 'Verbinden en games zoeken', en: 'Connect and find games'},
+    ss_step2: {nl: '2. Gevonden games', en: '2. Games found'},
+    ss_nofh6: {nl: 'Forza Horizon 6 niet gevonden (geen probleem als je het niet hebt).', en: 'Forza Horizon 6 not found (no problem if you do not have it).'},
+    ss_nogta: {nl: 'GTA Trilogy DE niet gevonden (geen probleem als je het niet hebt).', en: 'GTA Trilogy DE not found (no problem if you do not have it).'},
+    ss_save: {nl: 'Opslaan', en: 'Save'}, ss_close: {nl: 'Sluiten', en: 'Close'},
+    ss_busy: {nl: 'Verbinden en zoeken (kan even duren)…', en: 'Connecting and searching (may take a moment)…'},
+    ss_saved: {nl: 'Opgeslagen.', en: 'Saved.'}, ss_incomplete: {nl: 'Zoeken stopte na {n} mappen; staat je game dieper, kies hem dan op de pagina van die game.', en: 'Search stopped after {n} folders; if your game is deeper, pick it on that game\'s page.'},
+  });
+  const T = (k, v) => I18N.t(k, v);
+  const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;'}[c]));
+  async function api(u, o) { const r = await fetch(u, o); const t = await r.text(); let j; try { j = JSON.parse(t) } catch { j = t } if (!r.ok) throw new Error(I18N.err((j && j.detail) || t || r.status)); return j }
+  const post = (u, b) => api(u, {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(b || {})});
+  let H = null, host = null;
+  const dot = (ok, txt) => `<span style="color:${ok ? 'var(--ok,#6cc24a)' : '#ffc04d'}">${ok ? '●' : '○'} ${esc(txt)}</span>`;
+  function draw() {
+    const st = !H.configured ? `<b style="color:#ffc04d">${T('ss_none')}</b>` : H.ok ? `<b style="color:var(--ok,#6cc24a)">${T('ss_ok')}</b> <small>${esc(H.desc)}</small>` : `<b style="color:var(--bad,#ff5d5d)">${T('ss_err')}</b> <small>${esc(I18N.err(H.error || ''))}</small>`;
+    host.innerHTML = `<div class="row" style="justify-content:space-between"><div><b>🖧 ${T('ss_title')}</b>: ${st}</div>
+      <button class="${H.configured && H.ok ? '' : 'pri'}" id="ssOpen">${H.configured ? T('ss_change') : T('ss_setup')}</button></div>
+      ${H.ok ? `<div class="row" style="margin-top:.4rem">${dot(H.fh6.ok, T('ss_fh6') + ': ' + (H.fh6.ok ? (H.fh6.path || '/') : T('ss_missing')))} ${dot(H.gta.ok, T('ss_gta') + ': ' + (H.gta.ok ? H.gta.path : T('ss_missing')))}</div>` : `<div style="color:#b9b3c6;font-size:.85rem;margin-top:.3rem">${T('ss_why')}</div>`}`;
+    host.querySelector('#ssOpen').onclick = open;
+  }
+  let dlg = null;
+  function open() {
+    if (!dlg) { dlg = document.createElement('dialog'); dlg.style.cssText = 'background:#1d1a26;color:#eee;border:1px solid #332f40;border-radius:10px;max-width:640px;width:95%;padding:1.2rem'; document.body.appendChild(dlg) }
+    dlg.innerHTML = `<h3 style="margin-top:0">🖧 ${T('ss_title')}</h3><p style="color:#b9b3c6;font-size:.9rem">${T('ss_why')}</p>
+      <b>${T('ss_step1')}</b><p style="color:#b9b3c6;font-size:.85rem">${T('ss_help')}</p>
+      <div class="row"><label style="flex:2">${T('ss_server')}<input id="ssServer" style="width:100%" value="${esc(H.server)}" placeholder="GAME-PC"></label>
+      <label style="flex:1">${T('ss_share')}<input id="ssShare" style="width:100%" value="${esc(H.share)}" placeholder="C"></label></div>
+      <div class="row"><label style="flex:1">${T('ss_user')}<input id="ssUser" style="width:100%" value="${esc(H.username)}" autocomplete="off"></label>
+      <label style="flex:1">${T('ss_pass')}<input id="ssPass" type="password" style="width:100%" autocomplete="new-password" placeholder="${H.has_password ? esc(T('ss_keep')) : ''}"></label></div>
+      <div class="row" style="margin-top:.8rem"><button class="pri" id="ssGo">${T('ss_connect')}</button><span id="ssMsg" style="color:#b9b3c6"></span></div>
+      <div id="ssFound"></div>
+      <div class="row" style="margin-top:1rem;justify-content:flex-end"><button id="ssClose">${T('ss_close')}</button></div>`;
+    dlg.querySelector('#ssClose').onclick = () => dlg.close();
+    dlg.querySelector('#ssGo').onclick = connect;
+    dlg.showModal();
+  }
+  async function connect() {
+    const m = dlg.querySelector('#ssMsg');
+    m.textContent = T('ss_busy');
+    try {
+      const body = {mode: 'smb', server: dlg.querySelector('#ssServer').value.trim(), share: dlg.querySelector('#ssShare').value.trim(), username: dlg.querySelector('#ssUser').value.trim()};
+      const pw = dlg.querySelector('#ssPass').value; if (pw) body.password = pw;
+      await post('/api/source/test', body);
+      await post('/api/source', body);
+      dlg.querySelector('#ssPass').value = '';
+      const d = await post('/api/source/detect');
+      m.innerHTML = `<span style="color:var(--ok,#6cc24a)">${T('ss_ok')}</span>`;
+      const opt = (name, list, cur) => list.length ? list.map((p, i) => `<label class="chk" style="color:#eee"><input type="radio" name="${name}" value="${esc(p)}" ${(cur ? p === cur : i === 0) ? 'checked' : ''}> /${esc(p)}</label>`).join('') : '';
+      dlg.querySelector('#ssFound').innerHTML = `<div style="margin-top:1rem"><b>${T('ss_step2')}</b>
+        <div style="margin-top:.4rem"><b>${T('ss_fh6')}</b>${opt('ssF', d.fh6, H.fh6.path) || `<div style="color:#b9b3c6">${T('ss_nofh6')}</div>`}</div>
+        <div style="margin-top:.4rem"><b>${T('ss_gta')}</b>${opt('ssG', d.gta, H.gta.path) || `<div style="color:#b9b3c6">${T('ss_nogta')}</div>`}</div>
+        ${d.complete ? '' : `<div style="color:#ffc04d">${T('ss_incomplete', {n: d.searched})}</div>`}
+        <div class="row" style="margin-top:.6rem"><button class="pri" id="ssSave">${T('ss_save')}</button></div></div>`;
+      dlg.querySelector('#ssSave').onclick = async () => {
+        const f = dlg.querySelector('input[name=ssF]:checked'), g = dlg.querySelector('input[name=ssG]:checked');
+        if (f) await post('/api/source', {game_path: f.value});
+        if (g) await post('/api/gta/config', {path: g.value});
+        m.innerHTML = `<span style="color:var(--ok,#6cc24a)">${T('ss_saved')}</span>`;
+        await refresh(); setTimeout(() => dlg.close(), 600);
+      };
+    } catch (e) { m.innerHTML = `<span style="color:var(--bad,#ff5d5d)">${esc(e.message)}</span>` }
+  }
+  async function refresh() { try { H = await api('/api/source/health'); draw() } catch (e) { host.textContent = e.message } }
+  async function panel(el) {
+    host = el; await refresh();
+    if (!H.configured || new URLSearchParams(location.search).get('bron') === '1') open();
+  }
+  window.SourceSetup = {panel, refresh};
+  I18N.onchange(() => { if (H) draw() });
+})();

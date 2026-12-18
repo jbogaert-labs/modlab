@@ -2,6 +2,7 @@
 <html lang="nl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>ModLab · GTA Trainer</title>
 <script src="/i18n.js" data-phrases></script>
+<script src="/gta-prereq.js"></script>
 <style>
 :root{color-scheme:dark;--bg:#111018;--panel:#1b1924;--panel2:#242130;--line:#393447;--ac:#ff7a3c;--muted:#a9a2b6;--ok:#78d16b;--warn:#ffc45e;--bad:#ff6b6b}
 *{box-sizing:border-box}body{margin:0;background:var(--bg);color:#eee;font:14px/1.5 system-ui,Segoe UI,sans-serif}
@@ -23,6 +24,7 @@ code{background:#0d0b12;padding:1px 5px;border-radius:4px}.hidden{display:none}
 <div class="row"><span id="langsw"></span><a href="/gta.html" data-i18n="back"></a></div></div>
 
 <div class="section"><div class="note" data-i18n-html="what"></div>
+ <div id="pq" class="section" style="margin:8px 0;background:#211e2b"></div>
  <table><thead><tr><th>Game</th><th data-i18n="inst"></th><th>ASI-loader</th><th>.asi</th><th></th></tr></thead><tbody id="games"></tbody></table>
  <div id="trilogy" style="margin-top:8px"></div>
 </div>
@@ -113,5 +115,5 @@ document.body.addEventListener('click',async ev=>{const d=ev.target.dataset;
   else if(d.t){await post('/api/gta/trainer/toggle',{game:d.t,enabled:d.en==='1'});refresh()}
   else if(d.u){if(!confirm(T('confirmUn')))return;await post('/api/gta/trainer/uninstall',{game:d.u,dry_run:false});msg(T('removed'),'ok');refresh()}}catch(e){msg(e.message,'bad')}});
 $('langsw').innerHTML=I18N.switcher();I18N.apply();I18N.onchange(()=>{if(S)render();renderCheats()});
-refresh();api('/api/gta/trainer/cheats').then(c=>{CH=c;renderCheats()}).catch(()=>{});
+refresh();GtaPrereq.box($('pq'),'asi',{onDone:refresh});api('/api/gta/trainer/cheats').then(c=>{CH=c;renderCheats()}).catch(()=>{});
 </script></body></html>

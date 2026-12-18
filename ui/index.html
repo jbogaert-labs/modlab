@@ -1,6 +1,7 @@
 <!doctype html><html lang="nl"><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1"><title>ModLab</title>
 <script src="/i18n.js"></script>
+<script src="/source-setup.js"></script>
 <style>
 :root{--bg:#14121a;--pnl:#1d1a26;--ln:#332f40;--ac:#ff7a3c;--ok:#6cc24a;--bad:#ff5d5d}
 body{font:15px system-ui,sans-serif;background:var(--bg);color:#eee;margin:0;padding:1.5rem;max-width:1400px}
@@ -29,6 +30,7 @@ small{color:#8d869c}
 </style>
 <div style="display:flex;justify-content:space-between;align-items:center;gap:1rem;flex-wrap:wrap">
 <h1 data-i18n="title"></h1><span id="langsw"></span></div>
+<div class="panel" id="srcPanel"></div>
 <div class="plugin-grid">
  <div class="plugin-card big" onclick="location.href='/fh6.html'">
   <h3>🏁 Forza Horizon 6 modding tool</h3>
@@ -101,6 +103,7 @@ I18N.add({
  noJobs:{nl:'geen jobs',en:'no jobs'},showOld:{nl:'toon ook {n} mislukte job(s) ouder dan {d} dagen',en:'also show {n} failed job(s) older than {d} days'},st_queued:{nl:'in de wachtrij',en:'queued'},st_running:{nl:'bezig',en:'running'},st_done:{nl:'klaar',en:'done'},st_failed:{nl:'mislukt',en:'failed'},st_interrupted:{nl:'onderbroken',en:'interrupted'},empty:{nl:'(leeg)',en:'(empty)'},none:{nl:'geen',en:'none'},
 });
 document.getElementById('langsw').innerHTML=I18N.switcher();
+SourceSetup.panel(document.getElementById('srcPanel'));
 fetch('/api/version').then(r=>r.json()).then(j=>{document.getElementById('aboutVer').textContent=j.version||(I18N.lang==='en'?'unknown':'onbekend')}).catch(()=>{});
 let cur=null,timer=null;const $=i=>document.getElementById(i);
 // webcheck 5: mislukte/onderbroken jobs ouder dan 3 dagen standaard verborgen (niets wordt verwijderd)

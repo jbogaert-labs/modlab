@@ -73,8 +73,7 @@ def register(app, C):
 
     def fs():
         if not getattr(C, "share_fs", None):
-            raise HTTPException(503, "game-bron niet beschikbaar: stel eerst de bron in bij FH6 Audio → Bron "
-                                     "(dezelfde share wordt gebruikt)")
+            raise HTTPException(503, "gedeelde map nog niet ingesteld: stel hem in op de startpagina van ModLab")
         return C.share_fs()
 
     def root(f=None):
@@ -83,7 +82,7 @@ def register(app, C):
         want = clean_path(load_cfg().get("path") or DEFAULT_PATH)
         real = f.find(want) if want else ""
         if real is None:
-            raise HTTPException(404, f"map niet gevonden op de share: {want} (pas het pad aan bij GTA Trilogy → Bron)")
+            raise HTTPException(404, f"map niet gevonden op de share: {want} (zoek hem via de startpagina: Gedeelde map → Wijzigen)")
         return real
 
     def games(f=None, rt=None):

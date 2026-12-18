@@ -345,6 +345,8 @@ def register(app, C, carindex, fsmod):
             cfg = {"mode": "local", "local_path": C.GAME_REF or str(C.DATA / "ref")}
         return public_cfg(cfg)
 
+    C.source_public = source_get  # voor de startpagina (source_health)
+
     @app.post("/api/source")
     def source_set(body: dict):
         cfg = merged(body)

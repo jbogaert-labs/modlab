@@ -4,6 +4,32 @@ All notable changes to ModLab are listed here. Versions follow [Semantic Version
 
 ## [Unreleased]
 
+## [1.3.0] - 2026-12-18
+
+ModLab 1.3.0: the shared folder (SMB) is set up from the start page, ModLab installs what mods need by itself, and
+GTA Trilogy DE gets sound and a car list. New parts are *experimental* and not yet tested in the games.
+
+### Added
+- **Start page: shared folder on the game PC (SMB).** Status for all plugins (connected, Forza Horizon 6 found, GTA
+  Trilogy DE found) and a *Set up* dialog: fill in the game PC, share, user and password, and ModLab finds the game
+  folders on the share by itself (`/api/source/health`, `/api/source/detect`). Opens automatically when nothing is
+  set up yet; GTA pages link to it.
+- **GTA: requirements installed automatically** after a confirmation popup that shows file, source, size and
+  license: *ReShade 6.8.0 with full add-on support* (needed for the mod menu; the regular ReShade skips add-ons) and
+  *Ultimate ASI Loader* (MIT) as `version.dll`/`winmm.dll`/`dinput8.dll` next to ReShade's `dxgi.dll`. Downloaded from
+  the official sources on request, with a backup on the game PC; ReShade presets stay. The mod menu's *Install* button
+  installs the ReShade add-on build in the same step when it is missing.
+- **GTA Sound:** listen to engine sounds and effects (Ogg Vorbis inside the game's sound files) and replace them with
+  your own recording: trim, seamless loop, volume matched to the original, same sample rate, within the original size.
+  Installed as one pak mod with backup and on/off. Sounds stored with Oodle cannot be read or replaced.
+- **GTA Car list:** all cars of each game live from the share, with in-game name, *looks like* (real car), engine bank,
+  and per car whether model/textures, sound and handling are stock or modified (with a warning when two paks replace
+  the same car). Names are shared with the mod menu.
+
+### Fixed
+- The mod menu did not load: the regular ReShade build skips custom add-ons ("limited add-on functionality"). ModLab now
+  installs the add-on build (see above).
+
 ## [1.2.0] - 2026-12-18
 
 ModLab 1.2.0: a new main plugin for **GTA The Trilogy – The Definitive Edition**, an optional **Unreal Engine** plugin,

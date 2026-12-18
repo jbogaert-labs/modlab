@@ -190,7 +190,12 @@ def register(app, C):
             if not MODEL_RE.fullmatch(m):
                 raise HTTPException(400, f"ongeldige modelnaam: {m}")
             v = v or {}
-            entry = {kk: clean(v.get(kk), 60 if kk == "label" else 300) for kk in ("label", "description") if v.get(kk)}
+            entry = dict(cur.get(m, {}))   # andere velden (bv. 'lijkt op' en motorbank van de autolijst) blijven staan
+            for kk in ("label", "description"):
+                if v.get(kk):
+                    entry[kk] = clean(v.get(kk), 60 if kk == "label" else 300)
+                else:
+                    entry.pop(kk, None)
             if entry:
                 cur[m] = entry
             else:

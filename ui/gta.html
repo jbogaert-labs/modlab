@@ -24,9 +24,11 @@ code{background:#0d0b12;padding:1px 5px;border-radius:4px}
 <div class="row"><span id="langsw"></span><a href="/" data-i18n="back"></a></div></div>
 
 <div class="grid">
+ <a class="card" href="/gta-carlist.html"><h3>📋 <span data-i18n="lT"></span><span class="new" data-i18n="new"></span></h3><p data-i18n="lD"></p></a>
  <a class="card" href="/gta-menu.html"><h3>🕹️ <span data-i18n="mT"></span><span class="new" data-i18n="new"></span></h3><p data-i18n="mD"></p></a>
  <a class="card" href="/gta-handling.html"><h3>🏎️ <span data-i18n="hT"></span><span class="new" data-i18n="new"></span></h3><p data-i18n="hD"></p></a>
  <a class="card" href="/gta-trainer.html"><h3>🎮 <span data-i18n="tT"></span><span class="new" data-i18n="new"></span></h3><p data-i18n="tD"></p></a>
+ <a class="card" href="/gta-audio.html"><h3>🔊 <span data-i18n="aT"></span><span class="new" data-i18n="new"></span></h3><p data-i18n="aD"></p></a>
  <a class="card" href="/gta-cars.html"><h3>🚗 <span data-i18n="cT"></span><span class="new" data-i18n="new"></span></h3><p data-i18n="cD"></p></a>
  <a class="card" href="/reshade.html"><h3>🎨 ReShade</h3><p data-i18n="rD"></p></a>
 </div>
@@ -54,18 +56,22 @@ code{background:#0d0b12;padding:1px 5px;border-radius:4px}
 I18N.add({
  back:{nl:'← ModLab',en:'← ModLab'},new:{nl:'nieuw',en:'new'},
  sub:{nl:'GTA III, Vice City en San Andreas · The Definitive Edition (Unreal Engine 4)',en:'GTA III, Vice City and San Andreas · The Definitive Edition (Unreal Engine 4)'},
+ lT:{nl:'Autolijst',en:'Car list'},
+ lD:{nl:'Alle auto\'s van de game, live van de share: naam in de game, lijkt op (echte auto), en per auto of model/textures, geluid en handling stock of aangepast zijn.',en:'All cars of the game, live from the share: in-game name, looks like (real car), and per car whether model/textures, sound and handling are stock or modified.'},
  mT:{nl:'Modmenu (F1)',en:'Mod menu (F1)'},
  mD:{nl:'Eigen menu in de game via ReShade: F1 opent tabbladen met alle cheatcodes (klik = cheat aan) en alle auto\'s, met beschrijving, vervangen auto\'s en spawnen waar een cheat bestaat.',en:'Your own in-game menu through ReShade: F1 opens tabs with all cheat codes (click = cheat on) and all cars, with description, replaced cars and spawning where a cheat exists.'},
  hT:{nl:'Handling & topsnelheid',en:'Handling & top speed'},
  hD:{nl:'Per auto of voor alle auto\'s: topsnelheid (echte km/u), acceleratie, grip, remmen, sturen en massa. Niveaus van Beginner (arcade) tot Pro (sim). Als pak-mod in ~mods, met back-up en aan/uit.',en:'Per car or for all cars: top speed (real km/h), acceleration, grip, braking, steering and mass. Levels from Beginner (arcade) to Pro (sim). As a pak mod in ~mods, with backup and on/off.'},
  tT:{nl:'Trainer & modmenu',en:'Trainer & mod menu'},
  tD:{nl:'Een trainer of ASI-modmenu dat je uploadt op de juiste plek zetten, met back-up, aan/uit en versiecontrole. Plus de cheatcodes per game.',en:'Put a trainer or ASI mod menu you upload in the right place, with backup, on/off and a version check. Plus the cheat codes per game.'},
+ aT:{nl:'Geluid',en:'Sound'},
+ aD:{nl:'Motorgeluid en effecten beluisteren en vervangen door eigen opnames: knippen, naadloze loop, volume gelijk aan het origineel, zelfde samplerate. Als pak-mod met back-up.',en:'Listen to engine sounds and effects and replace them with your own recordings: trim, seamless loop, volume matched to the original, same sample rate. As a pak mod with backup.'},
  cT:{nl:'Auto\'s vervangen',en:'Replace cars'},
  cD:{nl:'Kant-en-klare auto-paks installeren: ModLab ziet welke auto vervangen wordt, controleert conflicten en zet de echte topsnelheid in de handling. Met back-up en aan/uit.',en:'Install ready-made car paks: ModLab sees which car is replaced, checks conflicts and puts the real top speed into handling. With backup and on/off.'},
  rD:{nl:'Presets bouwen en bewerken (ReShade staat al in de drie games als dxgi.dll)',en:'Build and edit presets (ReShade is already in all three games as dxgi.dll)'},
  srcT:{nl:'Bron',en:'Source'},
- srcD:{nl:'Dezelfde share als Forza Horizon 6 (ingesteld bij <a href="/fh6-audio.html">FH6 Audio → Bron</a>). Hier staat het pad naar de Trilogy-map vanaf de root van die share, bv. <code>Games/GTA - The Trilogy - DE</code>.',en:'The same share as Forza Horizon 6 (set in <a href="/fh6-audio.html">FH6 Audio → Source</a>). Here goes the path to the Trilogy folder from the root of that share, e.g. <code>Games/GTA - The Trilogy - DE</code>.'},
- save:{nl:'Opslaan',en:'Save'},gamesT:{nl:'Games',en:'Games'},state:{nl:'Status',en:'Status'},mods:{nl:'Pak-mods (~mods)',en:'Pak mods (~mods)'},
+ srcD:{nl:'De gedeelde map op de game-pc stel je in op de <a href="/?bron=1">startpagina</a>: daar zoekt ModLab ook vanzelf waar de Trilogy staat. Hier kun je het pad vanaf de root van de share nog aanpassen, bv. <code>Games/GTA - The Trilogy - DE</code>.',en:'You set up the shared folder on the game PC on the <a href="/?bron=1">start page</a>: ModLab also finds the Trilogy folder there by itself. Here you can still change the path from the root of the share, e.g. <code>Games/GTA - The Trilogy - DE</code>.'},
+ setSrc:{nl:'Gedeelde map instellen',en:'Set up shared folder'},save:{nl:'Opslaan',en:'Save'},gamesT:{nl:'Games',en:'Games'},state:{nl:'Status',en:'Status'},mods:{nl:'Pak-mods (~mods)',en:'Pak mods (~mods)'},
  bakT:{nl:'Back-ups op de game-pc',en:'Backups on the game PC'},
  bakD:{nl:'Elke schrijfactie van de GTA-tools maakt eerst een back-up in ModLab-backups/gta-trilogy naast de Trilogy-map. Terugzetten zet de bestanden terug zoals ze toen waren en haalt weg wat er toen nog niet stond.',en:'Every write by the GTA tools first makes a backup in ModLab-backups/gta-trilogy next to the Trilogy folder. Restoring puts files back as they were and removes what was not there yet.'},
  when:{nl:'Wanneer',en:'When'},what:{nl:'Wat',en:'What'},files:{nl:'Bestanden',en:'Files'},
@@ -83,7 +89,7 @@ const post=(u,b)=>api(u,{method:'POST',headers:{'Content-Type':'application/json
 const mb=n=>(n/1e6).toFixed(n<1e6?2:1)+' MB';
 async function load(){
  const st=await api('/api/gta/status');$('path').value=st.path;
- if(st.error){$('stat').innerHTML=`<span class="bad">${esc(I18N.err(st.error))}</span>`;$('games').innerHTML='';return}
+ if(st.error){$('stat').innerHTML=`<span class="bad">${esc(I18N.err(st.error))}</span> <a href="/?bron=1">${T('setSrc')}</a>`;$('games').innerHTML='';return}
  const keys=Object.keys(st.games);
  $('stat').innerHTML=keys.length?`<span class="ok">${esc(st.source)}/${esc(st.root)}</span>`:`<span class="warn">${T('notFound')}</span>`;
  $('games').innerHTML=keys.map(k=>{const g=st.games[k];

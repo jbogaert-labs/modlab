@@ -257,6 +257,7 @@ def register(app, C):
 
     C.gta_handling = type("GtaHandlingApi", (), {})()
     C.gta_handling.set_real_speeds = set_real_speeds
+    C.gta_handling.edits_of = edits_of
 
     # ------------------------------------------------------------------ endpoints
     @app.get("/api/gta/handling/{k}")

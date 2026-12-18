@@ -120,6 +120,21 @@ def test_package():
     print("OK   trainerpakket lezen")
 
 
+def synth_uexp(rate=15000, seconds=2.0, freq=220.0):
+    """Zelfgemaakte SoundWave-.uexp met dezelfde opbouw als in de game (geen echte game-audio in de tests)."""
+    import subprocess
+    import numpy as np
+    t = np.arange(int(rate * seconds)) / rate
+    pcm = (0.4 * np.sin(2 * np.pi * freq * t)).astype("<f4").tobytes()
+    ogg = subprocess.run(["ffmpeg", "-v", "error", "-f", "f32le", "-ar", str(rate), "-ac", "1", "-i", "-", "-c:a",
+                          "libvorbis", "-q:a", "8", "-f", "ogg", "-"], input=pcm, capture_output=True, check=True).stdout
+    head = bytearray(219)
+    struct.pack_into("<I", head, 80, rate)
+    struct.pack_into("<f", head, 138, int(rate * seconds) / rate)
+    struct.pack_into("<IIq", head, 203, len(ogg), len(ogg), 1188)
+    return bytes(head) + ogg + bytes(16) + b"\xc1\x83\x2a\x9e"
+
+
 def make_share(tmp):
     share = tmp / "share"
     tri = share / "Games" / "GTA - The Trilogy - DE"
@@ -133,11 +148,20 @@ def make_share(tmp):
         (win / "steam_api64.dll").write_bytes(b"steam")
         paks = tri / d / "Gameface/Content/Paks"
         (paks / "~mods").mkdir(parents=True)
+    fh = share / "Games/Forza Horizon 6"
+    (fh / "media/Audio").mkdir(parents=True)
+    (fh / "forzahorizon6.exe").write_bytes(b"MZ")
+    (tri / "GTA San Andreas - The Definitive Edition/Gameface/Binaries/Win64/ReShade.log").write_text(
+        "Initializing crosire's ReShade version '6.8.0'\nSearching for add-ons\nWARN | Skipped loading add-on from 'x' "
+        "because this build of ReShade has only limited add-on functionality.\n")
     sa_paks = tri / "GTA San Andreas - The Definitive Edition/Gameface/Content/Paks"
     veh = "Gameface/Content/SanAndreas/Vehicles/"
     (sa_paks / "pakchunk0-WindowsNoEditor.pak").write_bytes(zlib_pak_v3({
         INNER: CFG.encode(), veh + "SKR_infernus.uasset": b"u", veh + "SKR_infernus_skel.uasset": b"s",
-        veh + "SKR_admiral.uasset": b"u"}))
+        veh + "SKR_admiral.uasset": b"u",
+        "Gameface/Content/SanAndreas/Audio/SFX/GENRL/PORSCHE_P/S_000.uexp": synth_uexp(18000, 3.0),
+        "Gameface/Content/SanAndreas/Audio/SFX/GENRL/PORSCHE_P/S_002.uexp": synth_uexp(18000, 1.0, 330),
+        "Gameface/Content/SanAndreas/Audio/SFX/GENRL/WEAPONS/S_001.uexp": synth_uexp(22050, 0.5, 440)}))
     (sa_paks / "~mods/900-Other_p.pak").write_bytes(
         ue4pak.write_pak({"Gameface/Content/OriginalData/GTASA/data/weapon.dat": b"w"}))
     return share, tri
@@ -328,10 +352,150 @@ def test_app():
     assert (win / "dxgi.dll").read_bytes() == b"reshade"
     c.post("/api/gta/cars/uninstall", json={"game": "sa", "file": "800-ModLab-Car-ferrari_P.pak", "dry_run": False})
 
-    for page in ("/gta.html", "/gta-handling.html", "/gta-trainer.html", "/gta-cars.html", "/gta-menu.html"):
+    # ---------------- geluid
+    from plugins import gta_audio as AU
+    snd = c.get("/api/gta/audio/sa/sounds").json()
+    assert snd["total"] == 3 and snd["count"] == 2 and snd["readable"] == 2, snd   # alleen motorgeluid
+    assert c.get("/api/gta/audio/sa/sounds?engine=0").json()["count"] == 3
+    path = "Gameface/Content/SanAndreas/Audio/SFX/GENRL/PORSCHE_P/S_000.uexp"
+    inf = c.get("/api/gta/audio/sa/info", params={"path": path}).json()
+    assert inf["rate"] == 18000 and inf["channels"] == 1 and abs(inf["duration"] - 3.0) < 0.01, inf
+    o = c.get("/api/gta/audio/sa/original.ogg", params={"path": path})
+    assert o.status_code == 200 and o.content.startswith(b"OggS") and o.headers["content-type"] == "audio/ogg"
+    assert c.get("/api/gta/audio/sa/info", params={"path": "x/../y.uexp"}).status_code == 404
+    # eigen opname (stereo wav, 44,1 kHz) -> mono 18 kHz, geknipt, loop, binnen de grootte
+    import io as _io, wave as _wave
+    import numpy as np
+    buf = _io.BytesIO()
+    with _wave.open(buf, "wb") as wv:
+        wv.setnchannels(2); wv.setsampwidth(2); wv.setframerate(44100)
+        tt = np.arange(44100 * 4) / 44100
+        sig = (np.sin(2 * np.pi * 150 * tt) * 12000).astype("<i2")
+        wv.writeframes(np.stack([sig, sig], 1).tobytes())
+    r = c.post("/api/gta/audio/sa/replace", data={"path": path, "start": "0.5", "end": "2.5", "loop_ms": "40",
+                                                   "match": "true"}, files={"file": ("mijn.wav", buf.getvalue(), "audio/wav")})
+    assert r.status_code == 200, r.text
+    rr = r.json()
+    assert rr["bytes"] <= rr["max"] and 1.9 < rr["duration"] < 2.0 and rr["rate"] == 18000, rr
+    rep = c.get("/api/gta/audio/sa/replacement.ogg", params={"path": path})
+    assert rep.status_code == 200 and AU.ogg_info(rep.content)[:2] == (1, 18000)
+    assert c.get("/api/gta/audio/sa/sounds").json()["sounds"][0]["replaced"]
+    bad = c.post("/api/gta/audio/sa/replace", data={"path": path}, files={"file": ("x.wav", b"geen audio", "audio/wav")})
+    assert bad.status_code == 400
+    assert c.post("/api/gta/audio/sa/replace", data={"path": path, "loop_ms": "900"},
+                  files={"file": ("mijn.wav", buf.getvalue(), "audio/wav")}).status_code == 400
+    # installeren: pak met alleen de vervangen .uexp, zelfde grootte als het origineel, duur bijgewerkt
+    plan = c.post("/api/gta/audio/sa/install", json={}).json()
+    assert plan["dry_run"] and plan["count"] == 1 and plan["sounds"] == [path]
+    r = c.post("/api/gta/audio/sa/install", json={"dry_run": False})
+    assert r.status_code == 200, r.text
+    apak = sa / "Gameface/Content/Paks/~mods" / AU.PAK_NAME
+    pp = ue4pak.Pak(io.BytesIO(apak.read_bytes()))
+    new = pp.read(path)
+    orig = ue4pak.Pak(io.BytesIO((sa / "Gameface/Content/Paks/pakchunk0-WindowsNoEditor.pak").read_bytes())).read(path)
+    assert len(new) == len(orig) and new != orig and list(pp.entries) == [path.lower()]
+    w = AU.parse_wave(new)
+    assert w["rate"] == 18000 and 1.9 < w["duration"] < 2.0 and new[:w["duration_at"]] == orig[:w["duration_at"]]
+    assert c.post("/api/gta/audio/sa/toggle", json={"enabled": False}).json()["enabled"] is False
+    assert (apak.parent / (AU.PAK_NAME + ".off")).is_file()
+    # origineel terug + opnieuw installeren -> mod weg
+    assert c.post("/api/gta/audio/sa/restore", json={"path": path}).json()["removed"]
+    r = c.post("/api/gta/audio/sa/install", json={"dry_run": False}).json()
+    assert r["removed"] and not apak.exists() and not (apak.parent / (AU.PAK_NAME + ".off")).exists(), r
+    # te lang voor de beschikbare ruimte -> duidelijke fout
+    long = _io.BytesIO()
+    with _wave.open(long, "wb") as wv:
+        wv.setnchannels(1); wv.setsampwidth(2); wv.setframerate(44100)
+        wv.writeframes((np.random.default_rng(1).standard_normal(44100 * 60) * 8000).astype("<i2").tobytes())
+    r = c.post("/api/gta/audio/sa/replace", data={"path": "Gameface/Content/SanAndreas/Audio/SFX/GENRL/PORSCHE_P/S_002.uexp",
+                                                   "match": "false"}, files={"file": ("ruis.wav", long.getvalue(), "audio/wav")})
+    assert r.status_code == 400 and "korter" in r.json()["detail"], r.text
+
+    # ---------------- autolijst
+    cl0 = c.get("/api/gta/carlist/sa").json()
+    cars = {x["model"]: x for x in cl0["cars"]}
+    assert set(cars) == {"infernus", "admiral"} and "GENRL/PORSCHE_P" in cl0["banks"], cl0
+    assert cars["admiral"]["model_status"] == "stock" and cars["admiral"]["audio_status"] == "unknown"
+    assert cars["infernus"]["label"] == "Ferrari F40"            # gedeeld met het modmenu
+    assert cars["infernus"]["handling_status"] == "car" and cars["admiral"]["handling_status"] == "level"
+    assert c.post("/api/gta/carlist/sa", json={"Infernus!": {}}).status_code == 400
+    assert c.post("/api/gta/carlist/sa", json={"admiral": {"audio_bank": "x;rm"}}).status_code == 400
+    r = c.post("/api/gta/carlist/sa", json={"infernus": {"real": "Lamborghini Diablo", "audio_bank": "GENRL/PORSCHE_P"},
+                                            "admiral": {"audio_bank": "GENRL/PORSCHE_P"}})
+    assert r.status_code == 200
+    import json as _json
+    desc = _json.loads((Path(os.environ["MODLAB_DATA"]) / "gta/car-descriptions.json").read_text())["sa"]["infernus"]
+    assert desc["label"] == "Ferrari F40" and desc["description"].startswith("Twin-turbo") and desc["real"] == "Lamborghini Diablo"
+    # geluid in de bank vervangen, auto-pak erbij -> statussen
+    r = c.post("/api/gta/audio/sa/replace", data={"path": path, "end": "1.5"}, files={"file": ("mijn.wav", buf.getvalue(), "audio/wav")})
+    assert r.status_code == 200, r.text
+    cars = {x["model"]: x for x in c.get("/api/gta/carlist/sa").json()["cars"]}
+    assert cars["infernus"]["audio_status"] == "ready" and cars["infernus"]["audio_replaced"] == 1
+    assert c.post("/api/gta/audio/sa/install", json={"dry_run": False}).status_code == 200
+    assert c.post("/api/gta/cars/install", json={"package": "ferrari.pak", "game": "sa", "dry_run": False}).status_code == 200
+    other = sa / "Gameface/Content/Paks/~mods/700-Other-Infernus_P.pak"
+    other.write_bytes(ue4pak.write_pak({veh + "SKR_infernus.uasset": b"o"}))
+    cl1 = c.get("/api/gta/carlist/sa").json()
+    cars = {x["model"]: x for x in cl1["cars"]}
+    assert cars["infernus"]["audio_status"] == "modlab" and cars["infernus"]["real"] == "Lamborghini Diablo"
+    assert cars["infernus"]["model_status"] == "modlab" and cars["infernus"]["conflict"], cars["infernus"]
+    assert cars["admiral"]["model_status"] == "stock" and cars["admiral"]["audio_status"] == "modlab"
+    other.unlink()
+    c.post("/api/gta/cars/uninstall", json={"game": "sa", "file": "800-ModLab-Car-ferrari_P.pak", "dry_run": False})
+    c.post("/api/gta/audio/sa/restore", json={"path": path})
+    c.post("/api/gta/audio/sa/install", json={"dry_run": False})
+    assert c.post("/api/gta/carlist/sa", json={"admiral": {"audio_bank": ""}}).status_code == 200
+    assert {x["model"]: x for x in c.get("/api/gta/carlist/sa").json()["cars"]}["admiral"]["audio_status"] == "unknown"
+
+    # ---------------- benodigdheden (ReShade add-on-build, ASI-loader): download nagebootst
+    from plugins import gta_prereq as PQ
+    def zipped(name, data, prefix=b""):
+        b = io.BytesIO()
+        with zipfile.ZipFile(b, "w") as z:
+            z.writestr(name, data)
+        return prefix + b.getvalue()
+    fetched = []
+    def fake_fetch(url):
+        fetched.append(url)
+        if "reshade.me" in url:
+            return zipped("ReShade64.dll", b"MZreshade-addon", prefix=b"MZsetup-stub" * 100)   # setup-exe met zip erin
+        return zipped("x64/dinput8.dll", b"MZasiloader")
+    modlab.C.gta_prereq_fetch = fake_fetch
+    st = c.get("/api/gta/prereq/status").json()
+    assert st["games"]["sa"]["reshade"] == "limited" and st["games"]["vc"]["reshade"] == "unknown", st["games"]
+    assert st["items"]["reshade"]["url"].startswith("https://reshade.me/") and not st["items"]["reshade"]["downloaded"]
+    plan = c.post("/api/gta/prereq/install", json={"item": "reshade", "games": ["sa"]}).json()
+    assert plan["dry_run"] and plan["source"]["file"] == "ReShade_Setup_6.8.0_Addon.exe" and not fetched
+    assert c.post("/api/gta/prereq/install", json={"item": "nope", "games": ["sa"]}).status_code == 400
+    r = c.post("/api/gta/prereq/install", json={"item": "reshade", "games": ["sa"], "dry_run": False})
+    assert r.status_code == 200, r.text
+    assert (win / "dxgi.dll").read_bytes() == b"MZreshade-addon" and (win / "ReShade.ini").read_text() == "[GENERAL]"
+    assert c.get("/api/gta/prereq/status").json()["games"]["sa"]["reshade"] == "full"
+    man = json.loads((share / "Games/ModLab-backups/gta-trilogy" / r.json()["backup"] / "manifest.json").read_text())
+    assert any(x["rel"].endswith("Win64/dxgi.dll") for x in man["files"]), "oude ReShade in de back-up"
+    r = c.post("/api/gta/prereq/install", json={"item": "asi", "games": ["sa"], "target": "winmm.dll", "dry_run": False})
+    assert r.status_code == 200 and (win / "winmm.dll").read_bytes() == b"MZasiloader", r.text
+    assert c.post("/api/gta/prereq/install", json={"item": "asi", "games": ["sa"], "target": "dxgi.dll"}).status_code == 400
+    st = c.get("/api/gta/prereq/status").json()["games"]["sa"]
+    assert st["asi_loader"] == ["winmm.dll"] and st["asi_modlab"]
+    try:
+        PQ.extract_member(zipped("a.txt", b"x"), "ReShade64.dll")
+        raise AssertionError("ontbrekende dll moet een fout geven")
+    except Exception as e:
+        assert "niet gevonden" in str(getattr(e, "detail", e))
+    (win / "winmm.dll").unlink()
+
+    # ---------------- gedeelde map: controle en zoeken (startpagina)
+    h = c.get("/api/source/health").json()
+    assert h["configured"] and h["ok"] and h["gta"]["ok"] and len(h["gta"]["games"]) == 2, h
+    d = c.post("/api/source/detect").json()
+    assert d["gta"] == ["Games/GTA - The Trilogy - DE"] and d["fh6"] == ["Games/Forza Horizon 6"], d
+    assert "srcPanel" in c.get("/").text and c.get("/source-setup.js").status_code == 200
+
+    for page in ("/gta.html", "/gta-handling.html", "/gta-trainer.html", "/gta-cars.html", "/gta-menu.html", "/gta-audio.html", "/gta-carlist.html"):
         assert c.get(page).status_code == 200
     assert c.get("/api/gta/backups").json()["backups"]
-    print("OK   app: status, handling (pak, niveaus, aan/uit, conflict, herstel, upload), trainer, auto's vervangen, modmenu")
+    print("OK   app: status, handling (pak, niveaus, aan/uit, conflict, herstel, upload), trainer, auto's vervangen, modmenu, geluid, autolijst, benodigdheden, gedeelde map")
 
 
 if __name__ == "__main__":

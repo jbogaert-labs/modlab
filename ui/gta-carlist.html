@@ -1,0 +1,78 @@
+<!doctype html>
+<html lang="nl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>ModLab · GTA Autolijst</title>
+<script src="/i18n.js" data-phrases></script>
+<style>
+:root{color-scheme:dark;--bg:#111018;--panel:#1b1924;--panel2:#242130;--line:#393447;--ac:#ff7a3c;--muted:#a9a2b6;--ok:#78d16b;--warn:#ffc45e;--bad:#ff6b6b}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:#eee;font:14px/1.5 system-ui,Segoe UI,sans-serif}
+main{max-width:1350px;margin:auto;padding:20px}a{color:#ffad83}
+h1{font-size:23px;margin:0}
+.top{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:14px}
+button,input,select{font:inherit;color:inherit;background:var(--panel2);border:1px solid var(--line);border-radius:7px;padding:6px 9px}
+button{cursor:pointer}button:hover{border-color:var(--ac)}button.on{border-color:var(--ac);background:#3a2418}
+.section{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:16px;margin:12px 0}
+.muted,small{color:var(--muted)}.ok{color:var(--ok)}.warn{color:var(--warn)}.bad{color:var(--bad)}
+.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+table{border-collapse:collapse;width:100%;font-size:13px}th,td{text-align:left;padding:4px 6px;border-bottom:1px solid var(--line);vertical-align:middle}th{color:var(--muted);font-weight:600;position:sticky;top:0;background:var(--panel)}
+td input,td select{width:100%;padding:3px 6px}.wrap{max-height:640px;overflow:auto}
+.b{display:inline-block;border-radius:9px;padding:0 8px;font-size:12px;border:1px solid var(--line)}
+.b.stock{color:var(--muted)}.b.mod{color:#1a1010;background:var(--ok);border-color:var(--ok)}.b.other{color:#1a1010;background:var(--warn);border-color:var(--warn)}.b.off{color:var(--warn)}
+.note{border-left:3px solid var(--ac);padding:6px 10px;margin:8px 0;background:#211e2b;border-radius:0 8px 8px 0;font-size:13px}
+</style></head><body><main>
+<div class="top"><div><h1>📋 <span data-i18n="title"></span></h1><div class="muted" data-i18n="sub"></div></div>
+<div class="row"><span id="langsw"></span><a href="/gta.html" data-i18n="back"></a></div></div>
+<div class="section"><div class="note" data-i18n-html="what"></div></div>
+<div class="row" id="tabs"></div>
+<div class="section">
+ <div class="row"><input id="q" data-i18n-ph="search"><select id="flt"><option value="" data-i18n="all"></option><option value="mod" data-i18n="fMod"></option><option value="stock" data-i18n="fStock"></option></select>
+  <span id="sum" class="muted"></span><span style="flex:1"></span><button id="btnSave" data-i18n="save"></button></div>
+ <div class="wrap" style="margin-top:8px"><table><thead><tr><th data-i18n="model"></th><th data-i18n="name"></th><th data-i18n="real"></th><th data-i18n="bank"></th><th data-i18n="mdl"></th><th data-i18n="snd"></th><th>Handling</th></tr></thead><tbody id="list"></tbody></table></div>
+ <div id="msg" class="muted" style="margin-top:8px"></div>
+</div>
+</main>
+<script>
+I18N.add({
+ title:{nl:'Autolijst',en:'Car list'},back:{nl:'← GTA Trilogy',en:'← GTA Trilogy'},
+ sub:{nl:'Alle auto\'s van de game, live van de share, met wat er per auto aangepast is',en:'All cars of the game, live from the share, with what is modified per car'},
+ what:{nl:'De lijst komt uit de pak van de game op de share. <b>Model &amp; textures</b>: een auto-pak in <code>~mods</code> vervangt de auto (groen = van ModLab, geel = van iemand anders). <b>Geluid</b>: kies de motorbank van de auto (welke bank bij welke auto hoort staat in de exe, niet in leesbare data); zijn er in die bank geluiden vervangen, dan staat het hier. <b>Handling</b>: eigen waarden voor de auto of een niveau voor alle auto\'s. Naam en "lijkt op" vul je zelf in; later doet de GTA V-automod dat.',
+  en:'The list comes from the game\'s pak on the share. <b>Model &amp; textures</b>: a car pak in <code>~mods</code> replaces the car (green = from ModLab, yellow = from someone else). <b>Sound</b>: pick the car\'s engine bank (which bank belongs to which car is in the exe, not in readable data); if sounds in that bank are replaced, it shows here. <b>Handling</b>: own values for the car or a level for all cars. You fill in the name and "looks like" yourself; later the GTA V car mod will do that.'},
+ search:{nl:'zoek…',en:'search…'},all:{nl:'alle auto\'s',en:'all cars'},fMod:{nl:'alleen aangepast',en:'modified only'},fStock:{nl:'alleen stock',en:'stock only'},save:{nl:'Opslaan',en:'Save'},
+ model:{nl:'Model',en:'Model'},name:{nl:'Naam in de game',en:'In-game name'},real:{nl:'Lijkt op',en:'Looks like'},bank:{nl:'Motorbank',en:'Engine bank'},
+ mdl:{nl:'Model & textures',en:'Model & textures'},snd:{nl:'Geluid',en:'Sound'},
+ stock:{nl:'stock',en:'stock'},modlab:{nl:'ModLab-pak',en:'ModLab pak'},other:{nl:'andere pak',en:'other pak'},off:{nl:'pak staat uit',en:'pak is off'},conflict:{nl:'meer dan één pak!',en:'more than one pak!'},
+ a_unknown:{nl:'bank onbekend',en:'bank unknown'},a_stock:{nl:'stock',en:'stock'},a_ready:{nl:'vervangen, nog niet geïnstalleerd',en:'replaced, not installed yet'},a_modlab:{nl:'aangepast ({n})',en:'modified ({n})'},
+ h_stock:{nl:'stock',en:'stock'},h_car:{nl:'eigen waarden',en:'own values'},h_level:{nl:'niveau',en:'level'},
+ noBank:{nl:'– onbekend –',en:'– unknown –'},sum:{nl:'{n} auto\'s · {m} met een aangepast model · {s} met aangepast geluid',en:'{n} cars · {m} with a modified model · {s} with modified sound'},
+ saved:{nl:'Opgeslagen.',en:'Saved.'},notInGame:{nl:'(niet in de game)',en:'(not in the game)'},
+});
+const T=(k,v)=>I18N.t(k,v);const $=id=>document.getElementById(id);
+const esc=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+async function api(u,o){const r=await fetch(u,o);const t=await r.text();let j;try{j=JSON.parse(t)}catch{j=t}if(!r.ok)throw new Error(I18N.err((j&&j.detail)||t||r.status));return j}
+const post=(u,b)=>api(u,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(b||{})});
+const msg=(t,c)=>{$('msg').innerHTML=`<span class="${c||'muted'}">${esc(t)}</span>`};
+let game=new URLSearchParams(location.search).get('game')||'sa',D=null,EDIT={};
+async function tabs(){const st=await api('/api/gta/status');const ks=Object.keys(st.games||{});if(!ks.length){msg(st.error?I18N.err(st.error):'–','bad');return false}
+ if(!ks.includes(game))game=ks.includes('sa')?'sa':ks[0];
+ $('tabs').innerHTML=ks.map(k=>`<button data-g="${k}" class="${k===game?'on':''}">${esc(st.games[k].name)}</button>`).join('');return true}
+async function load(){try{D=await api('/api/gta/carlist/'+game);EDIT={};render()}catch(e){msg(e.message,'bad')}}
+const isMod=c=>c.model_status==='modlab'||c.model_status==='other'||c.audio_status==='modlab'||c.audio_status==='ready'||c.handling_status!=='stock';
+function badge(cls,txt,title){return `<span class="b ${cls}" title="${esc(title||'')}">${esc(txt)}</span>`}
+function render(){const q=$('q').value.trim().toLowerCase(),f=$('flt').value;const banks=Object.keys(D.banks||{}).sort();
+ const rows=D.cars.filter(c=>(!q||[c.model,c.label,c.real,c.description].join(' ').toLowerCase().includes(q))&&(!f||(f==='mod'?isMod(c):!isMod(c))));
+ $('sum').textContent=T('sum',{n:D.count,m:D.cars.filter(c=>c.model_status==='modlab'||c.model_status==='other').length,s:D.cars.filter(c=>c.audio_status==='modlab').length});
+ $('list').innerHTML=rows.map(c=>{const e=EDIT[c.model]||{};const v=k=>esc(e[k]??c[k]);
+  const ms=c.model_status==='stock'?badge('stock',T('stock')):c.model_status==='off'?badge('off',T('off'),c.model_paks.join(', ')):badge(c.model_status==='modlab'?'mod':'other',T(c.model_status),c.model_paks.join(', '));
+  const as=c.audio_status==='modlab'?badge('mod',T('a_modlab',{n:c.audio_replaced})):c.audio_status==='ready'?badge('off',T('a_ready')):badge('stock',T('a_'+c.audio_status));
+  const hs=c.handling_status==='stock'?badge('stock',T('h_stock')):badge(c.handling_status==='car'?'mod':'other',T('h_'+c.handling_status));
+  return `<tr><td><b>${esc(c.model)}</b>${c.in_game?'':` <small class="warn">${T('notInGame')}</small>`}</td>
+   <td><input data-m="${esc(c.model)}" data-f="label" value="${v('label')}"></td><td><input data-m="${esc(c.model)}" data-f="real" value="${v('real')}" placeholder="bv. Lamborghini Diablo"></td>
+   <td><select data-m="${esc(c.model)}" data-f="audio_bank"><option value="">${T('noBank')}</option>${banks.map(b=>`<option ${b===(e.audio_bank??c.audio_bank)?'selected':''}>${esc(b)}</option>`).join('')}</select></td>
+   <td>${ms}${c.conflict?` <span class="bad">${T('conflict')}</span>`:''}</td><td>${as}</td><td>${hs}</td></tr>`}).join('');
+}
+$('list').addEventListener('change',ev=>{const m=ev.target.dataset.m;if(!m)return;(EDIT[m]=EDIT[m]||{})[ev.target.dataset.f]=ev.target.value});
+$('btnSave').onclick=async()=>{try{await post('/api/gta/carlist/'+game,EDIT);msg(T('saved'),'ok');load()}catch(e){msg(e.message,'bad')}};
+$('q').oninput=render;$('flt').onchange=render;
+$('tabs').onclick=ev=>{const g=ev.target.dataset.g;if(!g)return;game=g;history.replaceState(null,'','?game='+g);document.querySelectorAll('#tabs button').forEach(b=>b.classList.toggle('on',b.dataset.g===g));load()};
+$('langsw').innerHTML=I18N.switcher();I18N.apply();I18N.onchange(()=>{if(D)render()});
+(async()=>{if(await tabs())load()})();
+</script></body></html>

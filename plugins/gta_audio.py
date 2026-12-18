@@ -1,0 +1,430 @@
+"""Subplugin GTA Trilogy: geluid (motorgeluid en andere effecten) beluisteren en vervangen, als pak-mod.
+
+Hoe het geluid in de Definitive Edition zit (gelezen uit de pak-index):
+  - San Andreas: Gameface/Content/SanAndreas/Audio/SFX/<PAK>/<BANK>/S_<nr>.uasset/.uexp, zoals de oude audiobanks.
+    Motorgeluid per motortype in GENRL: PORSCHE_P (speler) en PORSCHE_D (andere auto's), MUSTANG_*, HEAVY_V8_*, ...
+  - GTA III en Vice City: Gameface/Content/<GTA3|ViceCity>/Audio/Sfx/<groep>/<naam>.uexp (bv. Sfx/Car/Rev_1).
+  - Elk geluid is een Unreal-SoundWave. In de .uexp staan eigenschappen (o.a. samplerate en duur als float), dan de
+    geluidsdata als Ogg Vorbis met twee keer de grootte ervoor, dan de pakket-tag. De .uasset (namen, export-groottes)
+    is in de pak altijd met Oodle gecomprimeerd en blijft onaangeroerd.
+
+Vervangen zonder de .uasset te veranderen: de nieuwe .uexp heeft exact dezelfde grootte. De nieuwe Ogg heeft dezelfde
+samplerate en hetzelfde aantal kanalen, is niet groter dan de oude (de encoder zakt in kwaliteit tot hij past) en wordt
+met nullen aangevuld tot de oude grootte; de duur-eigenschap wordt bijgewerkt. Alleen geluiden die ruw of met zlib in
+de pak staan kunnen vervangen worden (Oodle kan ModLab niet lezen).
+
+Een pak-mod (990-ModLab-Audio_P.pak in ~mods) met alleen de vervangen .uexp-bestanden: de game neemt per bestand de
+versie met de hoogste prioriteit, de .uasset komt dan nog uit de basis-pak. Of dat in de game zo werkt moet de eerste
+in-game test bevestigen.
+
+Herbruikbaar uit FH6: audio inladen en loops maken gebeurt hier met ffmpeg en numpy; voor opnames met wisselend
+toerental kan later fh6synth (rpmtrack, build_loop) een stuk op een vast toerental kiezen.
+"""
+from __future__ import annotations
+
+import hashlib
+import json
+import re
+import struct
+import subprocess
+import tempfile
+import threading
+import time
+from pathlib import Path
+
+import numpy as np
+from fastapi import File, Form, HTTPException, UploadFile
+from fastapi.responses import Response
+
+from plugins import fh6_gamefiles as G
+from plugins import gta_trilogy as T
+from plugins import ue4pak
+
+ID = "gta_audio"
+NAME = "GTA Geluid"
+SCRIPT = ""
+OPS = []
+
+PAK_NAME = "990-ModLab-Audio_P.pak"
+MAX_UPLOAD = 100 << 20
+AUDIO_RE = re.compile(r"^Gameface/Content/(GTA3|ViceCity|SanAndreas)/Audio/(SFX|Sfx)/(.+)\.uexp$")
+ENGINE_SA = re.compile(r"^GENRL/[A-Z0-9_]+_[PD]/", re.I)
+ENGINE_OLD = re.compile(r"^Car/", re.I)
+QUALITIES = (6, 4, 3, 2, 1, 0, -1)
+
+
+class WaveError(Exception):
+    pass
+
+
+# ------------------------------------------------------------------ SoundWave (.uexp) lezen en vervangen
+def ogg_info(ogg: bytes):
+    """(kanalen, samplerate, aantal samples) uit een Ogg Vorbis-stream."""
+    vi = ogg.find(b"\x01vorbis")
+    if vi < 0 or not ogg.startswith(b"OggS"):
+        raise WaveError("geen Ogg Vorbis")
+    ch = ogg[vi + 11]
+    sr = struct.unpack("<I", ogg[vi + 12:vi + 16])[0]
+    j = ogg.rfind(b"OggS")
+    gran = struct.unpack("<q", ogg[j + 6:j + 14])[0]
+    return ch, sr, max(gran, 0)
+
+
+def parse_wave(uexp: bytes):
+    """Plek en eigenschappen van de Ogg-data in een SoundWave-.uexp. Fout als het patroon niet klopt."""
+    i = uexp.find(b"OggS")
+    if i < 24:
+        raise WaveError("geen Ogg-data gevonden in dit geluid")
+    n1, n2 = struct.unpack("<II", uexp[i - 16:i - 8])
+    if n1 != n2 or i + n1 > len(uexp) - 4:
+        raise WaveError("onbekende opbouw (grootte voor de Ogg-data klopt niet)")
+    if uexp[-4:] != b"\xc1\x83\x2a\x9e":
+        raise WaveError("onbekende opbouw: de pakket-tag aan het einde ontbreekt")
+    ogg = uexp[i:i + n1]
+    ch, sr, frames = ogg_info(ogg)
+    dur = frames / sr if sr else 0.0
+    hits = [k for k in range(0, i - 4) if abs(struct.unpack("<f", uexp[k:k + 4])[0] - dur) < 2e-4 and dur > 0]
+    if len(hits) != 1:
+        raise WaveError("duur-eigenschap niet eenduidig gevonden")
+    return {"start": i, "size": n1, "channels": ch, "rate": sr, "frames": frames, "duration": dur,
+            "duration_at": hits[0]}
+
+
+def replace_wave(uexp: bytes, new_ogg: bytes):
+    """Nieuwe .uexp met dezelfde grootte: Ogg vervangen (met nullen aangevuld) en de duur bijgewerkt."""
+    w = parse_wave(uexp)
+    ch, sr, frames = ogg_info(new_ogg)
+    if (ch, sr) != (w["channels"], w["rate"]):
+        raise WaveError(f"nieuwe Ogg moet {w['channels']} kanaal/kanalen en {w['rate']} Hz zijn")
+    if len(new_ogg) > w["size"]:
+        raise WaveError(f"nieuwe Ogg is groter ({len(new_ogg)} bytes) dan het origineel ({w['size']} bytes)")
+    body = new_ogg + bytes(w["size"] - len(new_ogg))
+    out = bytearray(uexp[:w["start"]] + body + uexp[w["start"] + w["size"]:])
+    struct.pack_into("<f", out, w["duration_at"], frames / sr)
+    assert len(out) == len(uexp)
+    return bytes(out)
+
+
+# ------------------------------------------------------------------ audio bewerken (ffmpeg + numpy)
+def decode(data: bytes, rate: int, channels: int = 1) -> np.ndarray:
+    """Willekeurige audio (wav, mp3, ogg, flac, m4a) -> float32 [samples, kanalen] op `rate` Hz."""
+    with tempfile.NamedTemporaryFile(suffix=".in") as f:
+        f.write(data)
+        f.flush()
+        r = subprocess.run(["ffmpeg", "-v", "error", "-i", f.name, "-ac", str(channels), "-ar", str(rate),
+                            "-f", "f32le", "-"], capture_output=True, timeout=120)
+    if r.returncode != 0 or not r.stdout:
+        raise WaveError("audio niet te lezen: " + r.stderr.decode("utf-8", "replace")[-200:])
+    return np.frombuffer(r.stdout, dtype="<f4").reshape(-1, channels).copy()
+
+
+def make_loop(x: np.ndarray, rate: int, xf_ms: float) -> np.ndarray:
+    """Naadloze loop: het einde loopt over in het begin (crossfade van xf_ms)."""
+    n = int(rate * xf_ms / 1000)
+    if n <= 0 or len(x) < 3 * n:
+        return x
+    fade = np.linspace(0.0, 1.0, n, dtype=np.float32)[:, None]
+    head, tail = x[:n], x[-n:]
+    body = x[n:].copy()
+    body[-n:] = tail * (1 - fade) + head * fade
+    return body
+
+
+def rms(x):
+    return float(np.sqrt(np.mean(np.square(x)))) if len(x) else 0.0
+
+
+def prepare(x: np.ndarray, rate: int, start=0.0, end=0.0, loop_ms=0.0, ref: np.ndarray | None = None,
+            gain_db=0.0) -> np.ndarray:
+    a = int(max(start, 0) * rate)
+    b = int(end * rate) if end and end > start else len(x)
+    x = x[a:b]
+    if len(x) < rate // 20:
+        raise WaveError("stuk is korter dan 50 ms")
+    if loop_ms:
+        x = make_loop(x, rate, loop_ms)
+    if ref is not None and rms(x) > 1e-6 and rms(ref) > 1e-6:
+        x = x * (rms(ref) / rms(x))
+    x = x * (10 ** (gain_db / 20))
+    peak = float(np.max(np.abs(x))) if len(x) else 0
+    if peak > 0.98:
+        x = x * (0.98 / peak)
+    return x.astype(np.float32)
+
+
+def encode_fit(x: np.ndarray, rate: int, max_bytes: int):
+    """Ogg Vorbis zo goed mogelijk, maar niet groter dan max_bytes. -> (ogg, kwaliteit)"""
+    ch = x.shape[1]
+    raw = x.astype("<f4").tobytes()
+    last = None
+    for q in QUALITIES:
+        r = subprocess.run(["ffmpeg", "-v", "error", "-f", "f32le", "-ar", str(rate), "-ac", str(ch), "-i", "-",
+                            "-map_metadata", "-1", "-fflags", "+bitexact", "-flags:a", "+bitexact",
+                            "-c:a", "libvorbis", "-q:a", str(q), "-f", "ogg", "-"], input=raw, capture_output=True,
+                           timeout=120)
+        if r.returncode != 0:
+            raise WaveError("Ogg-codering mislukt: " + r.stderr.decode("utf-8", "replace")[-200:])
+        last = len(r.stdout)
+        if last <= max_bytes:
+            return r.stdout, q
+    raise WaveError(f"past niet: zelfs op de laagste kwaliteit {last} bytes, het origineel heeft {max_bytes}. "
+                    f"Maak het stuk korter.")
+
+
+# ------------------------------------------------------------------ plugin
+def register(app, C):
+    root = C.DATA / "gta" / "audio"
+    root.mkdir(parents=True, exist_ok=True)
+    lock = threading.Lock()
+
+    def api():
+        if not getattr(C, "gta", None):
+            raise HTTPException(503, "GTA Trilogy-plugin niet geladen")
+        return C.gta
+
+    def gdir(k):
+        d = root / T.game_key(k)
+        (d / "repl").mkdir(parents=True, exist_ok=True)
+        (d / "cache").mkdir(exist_ok=True)
+        return d
+
+    def load_json(p, default):
+        try:
+            return json.loads(p.read_text())
+        except (OSError, ValueError):
+            return default
+
+    def save_json(p, obj):
+        tmp = p.with_suffix(".part")
+        tmp.write_text(json.dumps(obj, indent=1))
+        tmp.replace(p)
+
+    def open_pak(f, g):
+        if not g.get("base_pak"):
+            raise HTTPException(404, "basis-pak niet gevonden")
+        h = f.open(g["base_pak"])
+        return ue4pak.Pak(h, f.size(g["base_pak"])), h
+
+    def index(k, f=None, g=None):
+        """[{path, rel, group, name, size, readable, engine}] voor alle geluiden van de game (gecachet)."""
+        f = f or api().fs()
+        g = g or api().game(k, f)
+        size = f.size(g["base_pak"]) if g.get("base_pak") else None
+        cache = gdir(k) / "index.json"
+        c = load_json(cache, {})
+        if c.get("size") == size and c.get("items"):
+            return c["items"]
+        p, h = open_pak(f, g)
+        try:
+            items = []
+            for e in p.entries.values():
+                m = AUDIO_RE.match(e.path)
+                if not m:
+                    continue
+                rel = m.group(3)
+                group, _, name = rel.rpartition("/")
+                eng = bool(ENGINE_SA.match(rel)) if m.group(1) == "SanAndreas" else bool(ENGINE_OLD.match(rel))
+                items.append({"path": e.path, "rel": rel, "group": group, "name": name, "size": e.usize,
+                              "readable": e.method.lower() in ("", "zlib"), "engine": eng})
+        finally:
+            h.close()
+        items.sort(key=lambda x: x["rel"].lower())
+        save_json(cache, {"size": size, "items": items})
+        return items
+
+    def item(k, path):
+        for it in index(k):
+            if it["path"] == path:
+                return it
+        raise HTTPException(404, "geluid niet gevonden in deze game")
+
+    def original_uexp(k, path):
+        it = item(k, path)
+        if not it["readable"]:
+            raise HTTPException(409, "dit geluid staat met Oodle in de pak: ModLab kan het niet lezen of vervangen")
+        cp = gdir(k) / "cache" / (hashlib.sha1(path.encode()).hexdigest() + ".uexp")
+        if cp.is_file():
+            return cp.read_bytes()
+        a = api()
+        f = a.fs()
+        p, h = open_pak(f, a.game(k, f))
+        try:
+            data = p.read(path)
+        except ue4pak.PakError as e:
+            raise HTTPException(409, str(e))
+        finally:
+            h.close()
+        cp.write_bytes(data)
+        return data
+
+    def state(k):
+        return load_json(gdir(k) / "state.json", {"replaced": {}})
+
+    def mod_state(f, g):
+        mods = g.get("mods")
+        names = {e.name.lower(): e.name for e in f.listdir(mods)} if mods else {}
+        on, off = names.get(PAK_NAME.lower()), names.get((PAK_NAME + ".off").lower())
+        return {"installed": bool(on or off), "enabled": bool(on), "file": on or off}
+
+    def wrap(fn):
+        try:
+            return fn()
+        except WaveError as e:
+            raise HTTPException(400, str(e))
+
+    def engine_banks(k):
+        """{bank: {'sounds': n, 'readable': n}} voor de motorbanks/-groepen van deze game."""
+        out = {}
+        for it in index(k):
+            if it["engine"]:
+                b = out.setdefault(it["group"], {"sounds": 0, "readable": 0})
+                b["sounds"] += 1
+                b["readable"] += it["readable"]
+        return out
+
+    C.gta_audio = type("GtaAudioApi", (), {})()
+    C.gta_audio.engine_banks = engine_banks
+    C.gta_audio.replaced = lambda k: dict(state(k)["replaced"])
+    C.gta_audio.mod_state = mod_state
+
+    # ------------------------------------------------------------------ endpoints
+    @app.get("/api/gta/audio/{k}/sounds")
+    def sounds(k: str, engine: int = 1, q: str = ""):
+        T.game_key(k)
+        a = api()
+        f = a.fs()
+        g = a.game(k, f)
+        items = index(k, f, g)
+        st = state(k)["replaced"]
+        ql = q.lower().strip()
+        out = [dict(x, replaced=x["path"] in st) for x in items
+               if (not engine or x["engine"]) and (not ql or ql in x["rel"].lower())]
+        return {"game": g["name"], "total": len(items), "count": len(out), "sounds": out[:3000],
+                "readable": sum(1 for x in out if x["readable"]), "mod": mod_state(f, g),
+                "running": a.running(f, g)}
+
+    def ogg_response(data):
+        return Response(data, media_type="audio/ogg", headers={"Cache-Control": "no-store"})
+
+    @app.get("/api/gta/audio/{k}/original.ogg")
+    def original_ogg(k: str, path: str):
+        T.game_key(k)
+        u = original_uexp(k, path)
+        w = wrap(lambda: parse_wave(u))
+        return ogg_response(u[w["start"]:w["start"] + w["size"]])
+
+    @app.get("/api/gta/audio/{k}/info")
+    def info(k: str, path: str):
+        T.game_key(k)
+        u = original_uexp(k, path)
+        w = wrap(lambda: parse_wave(u))
+        r = state(k)["replaced"].get(path)
+        return {"path": path, **{x: w[x] for x in ("channels", "rate", "duration", "size")}, "replaced": r}
+
+    @app.get("/api/gta/audio/{k}/replacement.ogg")
+    def replacement_ogg(k: str, path: str):
+        T.game_key(k)
+        r = state(k)["replaced"].get(path)
+        if not r:
+            raise HTTPException(404, "dit geluid is niet vervangen")
+        return ogg_response((gdir(k) / "repl" / (r["id"] + ".ogg")).read_bytes())
+
+    @app.post("/api/gta/audio/{k}/replace")
+    async def replace(k: str, path: str = Form(...), file: UploadFile = File(...), start: float = Form(0.0),
+                      end: float = Form(0.0), loop_ms: float = Form(0.0), match: bool = Form(True),
+                      gain_db: float = Form(0.0)):
+        """Eigen geluid voor één sample: knippen (start/end in s), optioneel naadloze loop (loop_ms crossfade),
+        volume gelijk aan het origineel (match), extra gain; codering past binnen de originele grootte."""
+        T.game_key(k)
+        data = await file.read(MAX_UPLOAD + 1)
+        if len(data) > MAX_UPLOAD:
+            raise HTTPException(400, "bestand is groter dan 100 MB")
+        if not 0 <= loop_ms <= 500 or not -24 <= gain_db <= 24:
+            raise HTTPException(400, "loop moet 0-500 ms en gain -24 tot +24 dB zijn")
+        u = original_uexp(k, path)
+
+        def go():
+            w = parse_wave(u)
+            ref = decode(u[w["start"]:w["start"] + w["size"]], w["rate"], w["channels"]) if match else None
+            x = prepare(decode(data, w["rate"], w["channels"]), w["rate"], start, end, loop_ms, ref, gain_db)
+            ogg, qual = encode_fit(x, w["rate"], w["size"])
+            new = replace_wave(u, ogg)
+            return w, ogg, qual, new
+        w, ogg, qual, new = wrap(go)
+        rid = hashlib.sha1(path.encode()).hexdigest()[:16]
+        d = gdir(k) / "repl"
+        (d / (rid + ".ogg")).write_bytes(ogg)
+        (d / (rid + ".uexp")).write_bytes(new)
+        with lock:
+            st = state(k)
+            st["replaced"][path] = {"id": rid, "source": (file.filename or "")[:120], "quality": qual,
+                                    "bytes": len(ogg), "max": w["size"],
+                                    "duration": round(ogg_info(ogg)[2] / w["rate"], 3), "at": time.time()}
+            save_json(gdir(k) / "state.json", st)
+        return {"path": path, **st["replaced"][path], "rate": w["rate"], "channels": w["channels"]}
+
+    @app.post("/api/gta/audio/{k}/restore")
+    def restore_one(k: str, body: dict):
+        T.game_key(k)
+        path = str(body.get("path") or "")
+        with lock:
+            st = state(k)
+            r = st["replaced"].pop(path, None)
+            save_json(gdir(k) / "state.json", st)
+        if r:
+            for ext in (".ogg", ".uexp"):
+                (gdir(k) / "repl" / (r["id"] + ext)).unlink(missing_ok=True)
+        return {"removed": bool(r)}
+
+    @app.post("/api/gta/audio/{k}/install")
+    def install(k: str, body: dict):
+        """Alle vervangen geluiden van deze game in één pak-mod (dry_run standaard true). Zonder vervangen geluiden:
+        de pak-mod weghalen."""
+        T.game_key(k)
+        a = api()
+        f = a.fs()
+        g = a.game(k, f)
+        st = state(k)["replaced"]
+        files = {}
+        for path, r in st.items():
+            files[path] = (gdir(k) / "repl" / (r["id"] + ".uexp")).read_bytes()
+        ms = mod_state(f, g)
+        plan = {"count": len(files), "pak": PAK_NAME, "mod": ms, "running": a.running(f, g),
+                "sounds": sorted(files)}
+        if body.get("dry_run", True):
+            return {"dry_run": True, **plan}
+        rt = a.root(f)
+        mods = g.get("mods") or G.join(g["path"], T.MODS)
+        rel_mods = mods[len(rt):].lstrip("/")
+        with lock:
+            a.refuse_if_running(f, g)
+            rels = [G.join(rel_mods, PAK_NAME)] + ([G.join(rel_mods, ms["file"])] if ms["file"] else [])
+            man = a.backup(rels, f"{g['name']}: geluid ({len(files)} vervangen)")
+            if ms["file"] and ms["file"].endswith(".off"):
+                f.remove(G.join(mods, ms["file"]))
+            if not files:
+                if ms["file"] and not ms["file"].endswith(".off"):
+                    f.remove(G.join(mods, ms["file"]))
+                return {"dry_run": False, **plan, "backup": man["id"], "removed": True}
+            blob = ue4pak.write_pak(files)
+            target = G.join(mods, PAK_NAME)
+            with G.open_write(f, target) as out:
+                out.write(blob)
+            if f.size(target) != len(blob):
+                raise HTTPException(502, f"controle mislukt na het schrijven (terugzetten: back-up {man['id']})")
+        return {"dry_run": False, **plan, "backup": man["id"], "bytes": len(blob)}
+
+    @app.post("/api/gta/audio/{k}/toggle")
+    def toggle(k: str, body: dict):
+        T.game_key(k)
+        a = api()
+        f = a.fs()
+        g = a.game(k, f)
+        ms = mod_state(f, g)
+        if not ms["installed"]:
+            raise HTTPException(404, "geluid-mod is niet geïnstalleerd")
+        want = bool(body.get("enabled"))
+        if want != ms["enabled"]:
+            a.refuse_if_running(f, g)
+            f.rename(G.join(g["mods"], ms["file"]), G.join(g["mods"], PAK_NAME if want else PAK_NAME + ".off"))
+        return mod_state(f, g)

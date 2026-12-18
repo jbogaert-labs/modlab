@@ -2,6 +2,7 @@
 <html lang="nl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>ModLab · GTA Modmenu</title>
 <script src="/i18n.js" data-phrases></script>
+<script src="/gta-prereq.js"></script>
 <style>
 :root{color-scheme:dark;--bg:#111018;--panel:#1b1924;--panel2:#242130;--line:#393447;--ac:#ff7a3c;--muted:#a9a2b6;--ok:#78d16b;--warn:#ffc45e;--bad:#ff6b6b}
 *{box-sizing:border-box}body{margin:0;background:var(--bg);color:#eee;font:14px/1.5 system-ui,Segoe UI,sans-serif}
@@ -22,6 +23,7 @@ pre{background:#0d0b12;border:1px solid var(--line);border-radius:7px;padding:10
 <div class="row"><span id="langsw"></span><a href="/gta.html" data-i18n="back"></a></div></div>
 
 <div class="section"><div class="note" data-i18n-html="what"></div>
+ <div id="pq" class="section" style="margin:8px 0;background:#211e2b"></div>
  <table><thead><tr><th>Game</th><th>ReShade</th><th data-i18n="state"></th><th></th></tr></thead><tbody id="games"></tbody></table>
 </div>
 
@@ -47,8 +49,8 @@ pre{background:#0d0b12;border:1px solid var(--line);border-radius:7px;padding:10
 I18N.add({
  title:{nl:'Modmenu',en:'Mod menu'},back:{nl:'← GTA Trilogy',en:'← GTA Trilogy'},
  sub:{nl:'Eigen menu in GTA III, Vice City en San Andreas DE, als ReShade-add-on',en:'Your own menu in GTA III, Vice City and San Andreas DE, as a ReShade add-on'},
- what:{nl:'Het menu is een <b>ReShade-add-on</b> van ModLab (<code>modlab_gta_menu.addon64</code>, broncode in <code>addons/gta-menu</code>). ReShade staat al in de drie games en laadt de add-on. In de game opent <b>F1</b> het menu met de tabbladen <b>Cheats</b> (klik = het menu typt de code) en <b>Auto\'s</b> (alle auto\'s van de game, met beschrijving, welke pak ze vervangt en <b>Spawnen</b> voor auto\'s met een spawn-cheat). Het menu verandert niets in het geheugen van de game. Elke andere auto spawnen kan nog niet: dat vraagt interne functies van de game, per versie.',
-  en:'The menu is a <b>ReShade add-on</b> by ModLab (<code>modlab_gta_menu.addon64</code>, source in <code>addons/gta-menu</code>). ReShade is already in all three games and loads the add-on. In the game, <b>F1</b> opens the menu with the tabs <b>Cheats</b> (click = the menu types the code) and <b>Cars</b> (all cars of the game, with description, which pak replaces them and <b>Spawn</b> for cars with a spawn cheat). The menu does not change the game\'s memory. Spawning any other car is not possible yet: that needs internal game functions, per version.'},
+ what:{nl:'Het menu is een <b>ReShade-add-on</b> van ModLab (<code>modlab_gta_menu.addon64</code>, broncode in <code>addons/gta-menu</code>). Het menu heeft <b>ReShade with full add-on support</b> nodig; ontbreekt dat, dan installeert ModLab het zelf mee (je presets blijven). In de game opent <b>F1</b> het menu met de tabbladen <b>Cheats</b> (klik = het menu typt de code) en <b>Auto\'s</b> (alle auto\'s van de game, met beschrijving, welke pak ze vervangt en <b>Spawnen</b> voor auto\'s met een spawn-cheat). Het menu verandert niets in het geheugen van de game. Elke andere auto spawnen kan nog niet: dat vraagt interne functies van de game, per versie.',
+  en:'The menu is a <b>ReShade add-on</b> by ModLab (<code>modlab_gta_menu.addon64</code>, source in <code>addons/gta-menu</code>). The menu needs <b>ReShade with full add-on support</b>; if it is missing, ModLab installs it as well (your presets stay). In the game, <b>F1</b> opens the menu with the tabs <b>Cheats</b> (click = the menu types the code) and <b>Cars</b> (all cars of the game, with description, which pak replaces them and <b>Spawn</b> for cars with a spawn cheat). The menu does not change the game\'s memory. Spawning any other car is not possible yet: that needs internal game functions, per version.'},
  state:{nl:'Modmenu',en:'Mod menu'},none:{nl:'niet geïnstalleerd',en:'not installed'},on:{nl:'aan',en:'on'},off:{nl:'uit',en:'off'},
  yes:{nl:'ja',en:'yes'},no:{nl:'nee',en:'no'},enable:{nl:'aanzetten',en:'enable'},disable:{nl:'uitzetten',en:'disable'},uninstall:{nl:'verwijderen',en:'uninstall'},
  instT:{nl:'Installeren',en:'Install'},key:{nl:'Toets',en:'Key'},mlang:{nl:'Taal in het menu',en:'Menu language'},
@@ -60,7 +62,8 @@ I18N.add({
  confirmIn:{nl:'Modmenu installeren in {g}? Eerst komt er een back-up.',en:'Install the mod menu in {g}? A backup is made first.'},
  done:{nl:'Geïnstalleerd (back-up {b}). Start de game en druk {k}.',en:'Installed (backup {b}). Start the game and press {k}.'},
  refreshed:{nl:'Gegevens bijgewerkt voor: {g}',en:'Data updated for: {g}'},saved:{nl:'Opgeslagen.',en:'Saved.'},confirmUn:{nl:'Modmenu verwijderen? Eerst komt er een back-up.',en:'Remove the mod menu? A backup is made first.'},
- removed:{nl:'Verwijderd.',en:'Removed.'},noAddon:{nl:'De add-on ontbreekt op de server (vendor/gta-menu).',en:'The add-on is missing on the server (vendor/gta-menu).'},
+ removed:{nl:'Verwijderd.',en:'Removed.'},busy:{nl:'Bezig…',en:'Working…'},
+ alsoRs:{nl:'Het menu heeft "ReShade with full add-on support" nodig. ModLab downloadt en installeert dat meteen mee:\n{n} ({f}, {mb} MB)\nBron: {u}\nIn: {g} (als dxgi.dll, met back-up; je ReShade-presets blijven).',en:'The menu needs "ReShade with full add-on support". ModLab downloads and installs it as well:\n{n} ({f}, {mb} MB)\nSource: {u}\nInto: {g} (as dxgi.dll, with backup; your ReShade presets stay).'},noAddon:{nl:'De add-on ontbreekt op de server (vendor/gta-menu).',en:'The add-on is missing on the server (vendor/gta-menu).'},
 });
 const T=(k,v)=>I18N.t(k,v);const $=id=>document.getElementById(id);
 const esc=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
@@ -91,12 +94,18 @@ $('btnPrev').onclick=async()=>{try{const r=await api('/api/gta/menu/preview/'+$(
 const games=()=>[...document.querySelectorAll('#gameChecks input:checked')].map(x=>x.value);
 async function saveCfg(){await post('/api/gta/menu/config',{key:$('key').value,lang:$('mlang').value})}
 $('btnInstall').onclick=async()=>{const gs=games();if(!gs.length)return msg(T('pickGame'),'warn');
- try{await saveCfg();const p=await post('/api/gta/menu/install',{games:gs});const noRe=Object.values(p.plans).filter(x=>!x.state.reshade).map(x=>x.name);
-  if(!confirm(T('confirmIn',{g:Object.values(p.plans).map(x=>x.name).join(', ')})+(noRe.length?'\n\n'+T('noRe',{g:noRe.join(', ')}):'')))return;
-  const r=await post('/api/gta/menu/install',{games:gs,dry_run:false});msg(T('done',{b:r.backup,k:$('key').value}),'ok');refresh()}catch(e){msg(e.message,'bad')}};
+ try{await saveCfg();const p=await post('/api/gta/menu/install',{games:gs});
+  // ReShade met add-on-ondersteuning ontbreekt? Dan in dezelfde stap mee installeren (één popup).
+  const pq=await api('/api/gta/prereq/status');const needRs=gs.filter(k=>pq.games[k]&&pq.games[k].reshade!=='full');
+  let extra='';
+  if(needRs.length){const s=pq.items.reshade;extra='\n\n'+T('alsoRs',{n:s.name,f:s.file,mb:(s.size/1e6).toFixed(1),u:s.url,g:needRs.map(k=>pq.games[k].name).join(', ')})}
+  if(!confirm(T('confirmIn',{g:Object.values(p.plans).map(x=>x.name).join(', ')})+extra))return;
+  msg(T('busy'));
+  if(needRs.length)await post('/api/gta/prereq/install',{item:'reshade',games:needRs,dry_run:false});
+  const r=await post('/api/gta/menu/install',{games:gs,dry_run:false});msg(T('done',{b:r.backup,k:$('key').value}),'ok');refresh();GtaPrereq.box($('pq'),'reshade',{onDone:refresh})}catch(e){msg(e.message,'bad')}};
 $('btnRefresh').onclick=async()=>{const gs=games();if(!gs.length)return msg(T('pickGame'),'warn');try{await saveCfg();const r=await post('/api/gta/menu/refresh',{games:gs});msg(T('refreshed',{g:r.refreshed.join(', ')||'–'}),'ok')}catch(e){msg(e.message,'bad')}};
 document.body.addEventListener('click',async ev=>{const d=ev.target.dataset;
  try{if(d.t){await post('/api/gta/menu/toggle',{game:d.t,enabled:d.en==='1'});refresh()}
   else if(d.u){if(!confirm(T('confirmUn')))return;await post('/api/gta/menu/uninstall',{game:d.u,dry_run:false});msg(T('removed'),'ok');refresh()}}catch(e){msg(e.message,'bad')}});
-$('langsw').innerHTML=I18N.switcher();I18N.apply();I18N.onchange(()=>{if(S)render();renderCars()});refresh();
+$('langsw').innerHTML=I18N.switcher();I18N.apply();I18N.onchange(()=>{if(S)render();renderCars();GtaPrereq.box($('pq'),'reshade',{onDone:refresh})});refresh();GtaPrereq.box($('pq'),'reshade',{onDone:refresh});
 </script></body></html>
