@@ -207,7 +207,10 @@ class SmbFS(GameFS):
         return sorted(out, key=lambda e: e.name.lower())
 
     def open(self, rel):
-        return self._smb().open_file(self._unc(rel), mode="rb", **self._kw())
+        # share_access "rwd": anderen (de game!) mogen het bestand tegelijk lezen, schrijven en vervangen. Zonder dit
+        # opent smbprotocol exclusief: zolang ModLab een zip openhoudt (cache van FH6 Textures/Kaart) kon de game hem
+        # niet laden (zwarte kaart) en mislukte het vervangen van dat bestand (HTTP 500).
+        return self._smb().open_file(self._unc(rel), mode="rb", share_access="rwd", **self._kw())
 
     def size(self, rel):
         try:

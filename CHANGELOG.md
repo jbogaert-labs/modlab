@@ -4,6 +4,15 @@ All notable changes to ModLab are listed here. Versions follow [Semantic Version
 
 ## [Unreleased]
 
+## [1.3.1] - 2026-12-18
+
+### Fixed
+- **FH6 map black / install failed with HTTP 500.** ModLab opened files on the game PC over SMB *exclusively*
+  (smbprotocol's default without `share_access`), and FH6 Textures/Map keep zip handles open in a cache for previews.
+  While ModLab held a map zip open, the game could not load it (black map, only roads), and replacing that zip failed
+  (HTTP 500). Files are now opened shared (`share_access="rwd"`), cached handles close after 30 s of inactivity, and
+  all cached handles are closed before ModLab replaces a map zip.
+
 ## [1.3.0] - 2026-12-18
 
 ModLab 1.3.0: the shared folder (SMB) is set up from the start page, ModLab installs what mods need by itself, and

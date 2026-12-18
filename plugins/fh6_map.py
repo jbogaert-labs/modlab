@@ -620,6 +620,10 @@ def register(app, C):
         save_state(st)
         return data
 
+    def close_handles():
+        if getattr(C, "textures_close_all", None):
+            C.textures_close_all()
+
     def write_file(f, rel, data):
         with G.open_write(f, rel) as out:
             out.write(data)
@@ -675,6 +679,7 @@ def register(app, C):
         if not mreal:
             raise HTTPException(404, f"{MANIFEST} niet gevonden in de game-map: zonder die regel laadt de game de zip niet")
         G.refuse_if_running(f)
+        close_handles()   # gecachte zip-handles van FH6 Textures eerst dicht
         if not getattr(C, "backup_to_game", None):
             raise HTTPException(503, "Back-up alles is niet geladen: ModLab installeert niets zonder back-up")
         rels = [p["target"] for p in plan] + [MANIFEST]
@@ -751,6 +756,7 @@ def register(app, C):
         if dry:
             return out
         G.refuse_if_running(f)
+        close_handles()   # gecachte zip-handles van FH6 Textures eerst dicht
         if not getattr(C, "backup_to_game", None):
             raise HTTPException(503, "Back-up alles is niet geladen: ModLab installeert niets zonder back-up")
         log = []
@@ -799,6 +805,7 @@ def register(app, C):
         if dry or not todo:
             return out
         G.refuse_if_running(f)
+        close_handles()   # gecachte zip-handles van FH6 Textures eerst dicht
         mreal = f.find(MANIFEST)
         bid = C.backup_to_game([z["target"] for _, z in todo] + ([MANIFEST] if mreal else []), "kaart-zip verwijderd")["id"]
         if mreal:
@@ -884,6 +891,7 @@ def register(app, C):
         if not (files or dirs or paths):
             return []
         G.refuse_if_running(f)
+        close_handles()   # gecachte zip-handles van FH6 Textures eerst dicht
         if not getattr(C, "backup_to_game", None):
             raise HTTPException(503, "Back-up alles is niet geladen: ModLab verwijdert niets zonder back-up")
         mreal = f.find(MANIFEST)
@@ -939,6 +947,7 @@ def register(app, C):
         if not dry:
             f = fs()
             G.refuse_if_running(f)
+            close_handles()   # gecachte zip-handles van FH6 Textures eerst dicht
             st = load_state()
             done = set(st.get("orig_backup_srcs", []))
             todo = [s for s in srcs if s not in done]

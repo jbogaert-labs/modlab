@@ -195,7 +195,7 @@ def register(app, C):
 
     game_io = PrioLock()
     OPEN = {}            # src -> {"sig", "fh", "z", "used"}: zips blijven even open (geen nieuwe inhoudsopgave per miniatuur)
-    OPEN_IDLE, OPEN_MAX = 120, 3
+    OPEN_IDLE, OPEN_MAX = 30, 3
 
     def close_open(src):
         e = OPEN.pop(src, None)
@@ -205,6 +205,35 @@ def register(app, C):
                     x.close()
                 except Exception:
                     pass
+
+    def close_all_open():
+        """Alle gecachte zip-handles sluiten (vóór het vervangen van een zip)."""
+        game_io.acquire(True)
+        try:
+            for k in list(OPEN):
+                close_open(k)
+        finally:
+            game_io.release()
+
+    def idle_closer():
+        # handles op de game-pc niet laten openstaan als er niemand meer kijkt (de game wil die bestanden lezen)
+        while True:
+            time.sleep(20)
+            now = time.time()
+            if not any(now - e["used"] > OPEN_IDLE for e in list(OPEN.values())):
+                continue
+            game_io.acquire(False)          # niet sluiten terwijl iemand leest
+            try:
+                now = time.time()
+                for k in [k for k, e in list(OPEN.items()) if now - e["used"] > OPEN_IDLE]:
+                    close_open(k)
+            except Exception:
+                pass
+            finally:
+                game_io.release()
+
+    threading.Thread(target=idle_closer, daemon=True).start()
+    C.textures_close_all = close_all_open
 
     RESOLVE = {}         # src -> (echt pad, grootte, tijd): find() leest per padstuk een map (media/Cars = 700 items)
 
