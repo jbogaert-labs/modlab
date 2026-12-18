@@ -4,6 +4,23 @@ All notable changes to ModLab are listed here. Versions follow [Semantic Version
 
 ## [Unreleased]
 
+## [1.4.0] - 2026-12-18
+
+### Added
+- **FH6 Map: *Satellite (photo)*** (new default style): shape, roads, rivers, coast and relief come from the game
+  map; the fine structure (tree crowns, crop rows, roofs, ripples on the water) comes from real aerial photos
+  (国土地理院 / GSI Japan seamless aerial photo, free to use with attribution). Only the finest zoom level is built;
+  the coarser levels are made from it, so all tiles and levels line up. About 2.5 minutes per season to stage; the
+  first time ModLab fetches ~250 small aerial pieces (~45 s).
+- `plugins/satmap.py`: the satellite look as a **game-independent module** (land-cover recognition, line/road mask,
+  seamless texture on global coordinates, aerial-photo library with a pluggable source), ready for other games' maps
+  (e.g. GTA).
+- FH6 Map: style *Satellite (colour)* (stronger colour grade towards real satellite images, *realism* slider).
+
+### Fixed
+- FH6 Map: after installing *in place*, previews and staging read the already edited map from `media/`, so a new style
+  was stacked on the old one. They now read the original kept on the server.
+
 ## [1.3.1] - 2026-12-18
 
 ### Fixed

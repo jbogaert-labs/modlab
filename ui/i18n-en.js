@@ -3524,5 +3524,9 @@ I18N.phrases({
 "Bron (SMB)": "Source (SMB)",
 "nog geen bron ingesteld": "no source set up yet",
 "geen van de drie games gevonden in deze map": "none of the three games found in this folder",
-"Er staat nog geen ReShade in deze game: ModLab zet ReShade erin zonder presets": "There is no ReShade in this game yet: ModLab adds ReShade without presets"
+"Er staat nog geen ReShade in deze game: ModLab zet ReShade erin zonder presets": "There is no ReShade in this game yet: ModLab adds ReShade without presets",
+"luchtfoto-textuur ophalen (GSI Japan)": "fetching aerial texture (GSI Japan)",
+"Luchtfoto-textuur: 国土地理院 (GSI Japan), seamlessphoto": "Aerial texture: 国土地理院 (GSI Japan), seamlessphoto",
+"geen bruikbare luchtfoto-stukjes gevonden voor {}": "no usable aerial pieces found for {}",
+"{}: {} stukjes": "{}: {} pieces"
 });

@@ -47,11 +47,13 @@ progress{width:260px}
  <div class="row"><b data-i18n="seasons"></b><span id="seasons"></span></div>
  <div class="row">
   <label class="inl"><span data-i18n="preset"></span><select id="preset"></select></label>
+  <div class="muted" style="font-size:12px" data-i18n-html="photoTip"></div>
   <label class="inl"><span data-i18n="sat"></span><input type="range" id="saturation" min="0" max="2" step="0.02"><span id="v_saturation"></span></label>
   <label class="inl"><span data-i18n="con"></span><input type="range" id="contrast" min="0.5" max="2" step="0.02"><span id="v_contrast"></span></label>
   <label class="inl"><span data-i18n="bri"></span><input type="range" id="brightness" min="0.3" max="1.7" step="0.02"><span id="v_brightness"></span></label>
   <label class="inl"><span data-i18n="warm"></span><input type="range" id="warmth" min="-40" max="40" step="1"><span id="v_warmth"></span></label>
   <label class="inl"><span data-i18n="sharp"></span><input type="range" id="sharpen" min="0" max="2" step="0.1"><span id="v_sharpen"></span></label>
+  <label class="inl"><span data-i18n="real"></span><input type="range" id="realism" min="0" max="1" step="0.05" value="0"><span id="v_realism"></span></label>
  </div>
  <div class="row">
   <label class="inl"><span data-i18n="ref"></span><input type="file" id="reffile" accept="image/*"></label>
@@ -126,8 +128,9 @@ I18N.add({
  mapTip:{nl:'Kies een stijl, bekijk het voorbeeld, zet de tegels klaar (op de server) en installeer daarna. De kaart van alle seizoenen samen is ongeveer 180 MB.',en:'Pick a style, check the preview, stage the tiles (on the server) and then install. All seasons together are about 180 MB.'},
  seasons:{nl:'Seizoenen:',en:'Seasons:'},Spring:{nl:'lente',en:'spring'},Summer:{nl:'zomer',en:'summer'},Autumn:{nl:'herfst',en:'autumn'},Winter:{nl:'winter',en:'winter'},
  preset:{nl:'Stijl',en:'Style'},sat:{nl:'verzadiging',en:'saturation'},con:{nl:'contrast',en:'contrast'},bri:{nl:'helderheid',en:'brightness'},warm:{nl:'warmte',en:'warmth'},sharp:{nl:'scherpte',en:'sharpness'},
- p_satelliet:{nl:'satelliet (echt)',en:'satellite (realistic)'},'p_zomer-helder':{nl:'zomer helder',en:'bright summer'},p_nacht:{nl:'nacht',en:'night'},p_origineel:{nl:'origineel',en:'original'},
+ 'p_satelliet-foto':{nl:'satelliet (foto, echte luchtfoto-textuur)',en:'satellite (photo, real aerial texture)'},'p_satelliet-echt':{nl:'satelliet (kleur)',en:'satellite (colour)'},p_satelliet:{nl:'satelliet (mild)',en:'satellite (mild)'},'p_zomer-helder':{nl:'zomer helder',en:'bright summer'},p_nacht:{nl:'nacht',en:'night'},p_origineel:{nl:'origineel',en:'original'},
  ref:{nl:'Kleur afstemmen op',en:'Match colours to'},refStr:{nl:'sterkte',en:'strength'},
+ photoTip:{nl:'<b>Satelliet (foto)</b>: vorm, wegen en kust komen van de gamekaart, de fijne structuur (boomkruinen, velden, daken, golfjes) uit echte luchtfoto\'s. Bron: 国土地理院 (GSI Japan), naadloze luchtfoto, vrij te gebruiken met bronvermelding. De eerste keer haalt ModLab ~250 kleine stukjes op (~45 s); klaarzetten duurt enkele minuten per seizoen.',en:'<b>Satellite (photo)</b>: shape, roads and coast come from the game map, the fine structure (tree crowns, fields, roofs, ripples) from real aerial photos. Source: 国土地理院 (GSI Japan), seamless aerial photo, free to use with attribution. The first time ModLab fetches ~250 small pieces (~45 s); staging takes a few minutes per season.'},
  refTip:{nl:'bv. een Sentinel-2 true-colour uitsnede van Japan (Copernicus, vrij te gebruiken met bronvermelding)',en:'e.g. a Sentinel-2 true-colour crop of Japan (Copernicus, free to use with attribution)'},
  ownT:{nl:'Eigen kaartbeeld gebruiken (gevorderd)',en:'Use your own map image (advanced)'},
  ownTip:{nl:'Een vierkant beeld (best 8192×8192) wordt in de 85 tegels gesneden. Let op: een echte satellietfoto van Japan ligt niet onder de wegen en iconen van de game.',en:'A square image (ideally 8192×8192) is cut into the 85 tiles. Note: a real satellite photo of Japan does not line up with the roads and icons of the game.'},
@@ -155,12 +158,12 @@ const tr=s=>(I18N.lang==='en'&&I18N.err)?I18N.err(s):s;
 async function api(url,body){const o=body===undefined?{}:{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)};
  const r=await fetch(url,o);const j=await r.json().catch(()=>({detail:r.statusText}));if(!r.ok)throw new Error(tr(j.detail||r.statusText));return j}
 async function upload(file){const fd=new FormData();fd.append('file',file);const r=await fetch('/api/uploads',{method:'POST',body:fd});if(!r.ok)throw new Error('upload');return (await r.json()).path}
-const SLIDERS=['saturation','contrast','brightness','warmth','sharpen','ref_strength'];
+const SLIDERS=['saturation','contrast','brightness','warmth','sharpen','realism','ref_strength'];
 let INFO=null,REF=null,BIG=null;
 function log(lines){$('logbox').style.display='';$('log').textContent=lines.map(x=>tr(String(x))).join('\n')}
 function seasonsSel(){return [...document.querySelectorAll('#seasons input:checked')].map(x=>x.value)}
 function style(){const o={preset:$('preset').value};SLIDERS.forEach(k=>o[k]=+$(k).value);if(REF)o.ref=REF;return o}
-function setPreset(){const p=INFO.presets[$('preset').value];for(const k in p)if($(k))$(k).value=p[k];vals()}
+function setPreset(){const p={realism:0,...INFO.presets[$('preset').value]};for(const k in p)if($(k))$(k).value=p[k];vals()}
 function vals(){SLIDERS.forEach(k=>$('v_'+k).textContent=$(k).value)}
 async function load(){
  try{INFO=await api('/api/map/info')}catch(e){$('status').innerHTML=`<span class="bad">${esc(e.message)}</span>`;return}
