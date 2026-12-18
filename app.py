@@ -40,7 +40,7 @@ from plugins import fh6_tirefx, fh6_quickstart, fh6_hud, fh6_lights  # noqa: E40
 from plugins import fh6_fxvalues  # noqa: E402
 from plugins import i18n_server  # noqa: E402
 from plugins import fh6audio  # noqa: E402  FH6 Audio: alle audio-onderdelen in één plugin (plugins/fh6audio/)
-from plugins import gta_trilogy, gta_handling, gta_trainer, gta_cars, gta_menu, gta_audio, gta_carlist, gta_prereq, unreal_engine, source_health  # noqa: E402
+from plugins import gta_trilogy, gta_handling, gta_trainer, gta_cars, gta_menu, gta_audio, gta_carlist, gta_prereq, gta_map, unreal_engine, source_health  # noqa: E402
 
 SAFE = re.compile(r"[^A-Za-z0-9._-]")
 
@@ -427,7 +427,7 @@ for _mod in (fh6_mycopies, fh6audio, reshade, fh6_handling, fh6_backup, fh6_ownc
              fh6_tuning, fh6_livery, fh6_settings, fh6_tirefx, fh6_textures, fh6_branding, fh6_quickstart, fh6_hud,
              fh6_map, fh6_crashlog, fh6_addon, fh6_parts, reshade_ingame, fh6_weergod, fh6_lights, fh6_lucht,
              fh6_mods, fh6_telemetry2, fh6_fxvalues, ai_assistant, gta_trilogy, gta_handling, gta_trainer,
-             gta_cars, gta_menu, gta_audio, gta_carlist, gta_prereq, unreal_engine, source_health):
+             gta_cars, gta_menu, gta_audio, gta_carlist, gta_prereq, gta_map, unreal_engine, source_health):
     _mod.register(app, C)
     if _mod not in C.plugins:
         C.plugins.append(_mod)

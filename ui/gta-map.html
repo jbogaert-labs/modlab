@@ -1,0 +1,240 @@
+<!doctype html>
+<html lang="nl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>ModLab · GTA Kaart</title>
+<script src="/i18n.js" data-phrases></script>
+<style>
+:root{color-scheme:dark;--bg:#111018;--panel:#1b1924;--panel2:#242130;--line:#393447;--ac:#ff7a3c;--muted:#a9a2b6;--ok:#78d16b;--warn:#ffc45e;--bad:#ff6b6b}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:#eee;font:14px/1.5 system-ui,Segoe UI,sans-serif}
+main{max-width:1200px;margin:auto;padding:20px}a{color:#ffad83}
+h1{font-size:23px;margin:0}h2{font-size:17px;margin:0 0 8px}
+.top{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:14px}
+button,input,select{font:inherit;color:inherit;background:var(--panel2);border:1px solid var(--line);border-radius:7px;padding:6px 9px}
+button{cursor:pointer}button:hover{border-color:var(--ac)}button.pri{background:var(--ac);border-color:var(--ac);color:#1a1010;font-weight:700}button.mini{padding:2px 8px;font-size:12px}button:disabled{opacity:.5;cursor:default}
+.section{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:16px;margin:12px 0}
+.muted,small{color:var(--muted)}.ok{color:var(--ok)}.warn{color:var(--warn)}.bad{color:var(--bad)}
+.row{display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin:6px 0}
+label.inl{display:flex;gap:6px;align-items:center}
+table{border-collapse:collapse;width:100%;font-size:13px}th,td{text-align:left;padding:5px 6px;border-bottom:1px solid var(--line);vertical-align:top}th{color:var(--muted);font-weight:600}
+.note{border-left:3px solid var(--ac);padding:6px 10px;margin:8px 0;background:#211e2b;border-radius:0 8px 8px 0;font-size:13px}
+code{background:#0d0b12;padding:1px 5px;border-radius:4px}
+.cmp{display:flex;gap:14px;flex-wrap:wrap}.cmp figure{margin:0}.cmp img{width:380px;max-width:100%;min-height:60px;border:1px solid var(--line);border-radius:8px;display:block;background:#0d0b12}
+.cmp figcaption{font-size:12px;color:var(--muted);margin-top:4px;max-width:380px}
+pre{background:#0d0b12;border:1px solid var(--line);border-radius:7px;padding:10px;white-space:pre-wrap;max-height:260px;overflow:auto;font-size:12px}
+progress{width:260px}.scroll{max-height:340px;overflow:auto}
+.sw{display:inline-flex;border:1px solid var(--line);border-radius:9px;overflow:hidden}.sw button{border:0;border-radius:0;padding:8px 16px}.sw button.on{background:var(--ac);color:#1a1010;font-weight:700}
+@media (max-width:760px){label.inl{flex-wrap:wrap}}
+</style></head><body><main>
+<div class="top"><div><h1>🗺️ <span data-i18n="title"></span></h1><div class="muted" data-i18n="sub"></div></div>
+<div class="row"><span id="langsw"></span><a href="/gta.html" data-i18n="back"></a></div></div>
+
+<div class="section"><div class="note" data-i18n-html="what"></div>
+ <div class="row"><label class="inl">Game <select id="game"><option value="sa">GTA San Andreas</option><option value="vc">GTA Vice City</option><option value="gta3">GTA III</option></select></label><span id="status" class="muted"></span></div>
+ <div class="row"><b data-i18n="swT"></b><span class="sw"><button id="modOff" data-i18n="swOff"></button><button id="modOn" data-i18n="swOn"></button></span><button id="unBtn" data-i18n="unBtn"></button><span id="modSt" class="muted"></span></div>
+</div>
+
+<div class="section">
+ <h2 data-i18n="carT"></h2>
+ <div class="muted" data-i18n-html="carD"></div>
+ <div class="row"><input type="file" id="file" accept=".pak"><button id="btnUp" data-i18n="upload"></button><span id="upMsg" class="muted"></span></div>
+ <div id="mods"></div>
+ <div id="carrier" style="margin-top:8px"></div>
+</div>
+
+<div class="section">
+ <h2 data-i18n="styT"></h2>
+ <div class="note" data-i18n-html="styTip"></div>
+ <div class="row">
+  <label class="inl"><span data-i18n="preset"></span><select id="preset"></select></label>
+  <label class="inl"><span data-i18n="s_photo"></span><input type="range" id="photo" min="0" max="2" step="0.05"><span id="v_photo"></span></label>
+  <label class="inl"><span data-i18n="s_lines"></span><input type="range" id="lines" min="0" max="2" step="0.05"><span id="v_lines"></span></label>
+  <label class="inl"><span data-i18n="s_water"></span><input type="range" id="water" min="0" max="1" step="0.05"><span id="v_water"></span></label>
+  <label class="inl"><span data-i18n="s_variation"></span><input type="range" id="variation" min="0" max="1" step="0.05"><span id="v_variation"></span></label>
+ </div>
+ <div class="row">
+  <label class="inl"><span data-i18n="s_saturation"></span><input type="range" id="saturation" min="0" max="2" step="0.02"><span id="v_saturation"></span></label>
+  <label class="inl"><span data-i18n="s_contrast"></span><input type="range" id="contrast" min="0.5" max="2" step="0.02"><span id="v_contrast"></span></label>
+  <label class="inl"><span data-i18n="s_brightness"></span><input type="range" id="brightness" min="0.3" max="1.7" step="0.02"><span id="v_brightness"></span></label>
+ </div>
+ <details><summary data-i18n="ownT"></summary>
+  <div class="muted" style="margin:6px 0" data-i18n="ownTip"></div>
+  <div class="row"><input type="file" id="bigfile" accept="image/*"><label class="inl"><input type="checkbox" id="usebig"><span data-i18n="useBig"></span></label><span id="bigMsg" class="muted"></span></div>
+ </details>
+ <div class="row"><label class="inl"><span data-i18n="view"></span><select id="view"></select></label><button id="btnPrev" data-i18n="previewBtn"></button></div>
+ <div class="cmp">
+  <figure><img id="pOrig" alt=""><figcaption id="cOrig" data-i18n="orig"></figcaption></figure>
+  <figure><img id="pNew" alt=""><figcaption id="cNew" data-i18n="styled"></figcaption></figure>
+ </div>
+ <small id="attr"></small>
+</div>
+
+<div class="section">
+ <h2 data-i18n="instT"></h2>
+ <div class="row"><button class="pri" id="btnStage" data-i18n="stageBtn"></button><progress id="prog" max="1" value="0" hidden></progress><span id="jobmsg" class="muted"></span></div>
+ <div class="cmp" id="stagedBox" style="display:none"><figure><img id="pStaged" alt=""><figcaption id="cStaged"></figcaption></figure></div>
+ <div class="row"><label class="inl"><input type="checkbox" id="offOthers" checked><span data-i18n="offOthers"></span></label></div>
+ <div class="row"><button id="btnInstall" data-i18n="installBtn"></button></div>
+ <div id="msg" class="muted"></div>
+</div>
+
+<details class="section"><summary><b data-i18n="scanT"></b></summary>
+ <div class="muted" style="margin:8px 0" data-i18n="scanD"></div>
+ <div class="row"><button id="btnScan" data-i18n="scanBtn"></button><button id="btnCopy" data-i18n="copyBtn" hidden></button><span id="scanMsg" class="muted"></span></div>
+ <div class="scroll"><table id="scanTbl" hidden><thead><tr><th data-i18n="scFile"></th><th data-i18n="scKind"></th><th data-i18n="scSize"></th><th data-i18n="scComp"></th></tr></thead><tbody id="scan"></tbody></table></div>
+</details>
+<div class="section" id="logbox" style="display:none"><h2 data-i18n="log"></h2><pre id="log"></pre></div>
+</main>
+<script>
+I18N.add({
+ title:{nl:'Kaart',en:'Map'},back:{nl:'← GTA Trilogy',en:'← GTA Trilogy'},
+ sub:{nl:'De kaart en de radar een satellietlook geven, of je eigen kaartbeeld erin zetten',en:'Give the map and the radar a satellite look, or put in your own map image'},
+ what:{nl:'In de Definitive Edition is de kaart <b>geen afbeelding</b>: de radar en de kaart in het pauzemenu zijn een camera die naar 3D-modellen van de kaart kijkt, ingekleurd met materialen. Een afbeelding als kaart kan daarom alleen met een pak die die modellen vervangt door een vlak met een texture; zo werken de HD-map-mods. ModLab kan zelf geen modellen cooken. Daarom geef je één keer zo\'n kaart-pak als <b>drager</b>: ModLab vervangt daarin alleen de pixels van de kaart-texture (zelfde grootte en formaat) en laat modellen en materialen zoals ze zijn. Gebruik alleen een pak die je zelf gemaakt hebt of mag gebruiken. Alleen lokaal zichtbaar. Nog niet in de game getest.',
+  en:'In the Definitive Edition the map is <b>not an image</b>: the radar and the pause menu map are a camera pointing at 3D models of the map, coloured by materials. An image as the map is therefore only possible with a pak that replaces those models with a plane that has a texture; that is how the HD map mods work. ModLab cannot cook models itself. So you provide such a map pak once as the <b>carrier</b>: ModLab only replaces the pixels of the map texture in it (same size and format) and leaves models and materials as they are. Only use a pak you made yourself or are allowed to use. Only visible locally. Not tested in the game yet.'},
+ swT:{nl:'Kaart-mod in de game',en:'Map mod in the game'},swOff:{nl:'Uit',en:'Off'},swOn:{nl:'Aan',en:'On'},unBtn:{nl:'Verwijderen…',en:'Remove…'},
+ mNone:{nl:'niet geïnstalleerd',en:'not installed'},mOn:{nl:'geïnstalleerd en aan ({f})',en:'installed and on ({f})'},mOff:{nl:'geïnstalleerd, staat uit',en:'installed, switched off'},
+ mInfo:{nl:'drager {c}, back-up {b}',en:'carrier {c}, backup {b}'},
+ stSrc:{nl:'game draait: {r}',en:'game running: {r}'},yes:{nl:'ja',en:'yes'},no:{nl:'nee',en:'no'},unknown:{nl:'onbekend',en:'unknown'},
+ carT:{nl:'1 · Drager (kaart-pak)',en:'1 · Carrier (map pak)'},
+ carD:{nl:'Upload een kaart-pak (<code>…_P.pak</code>) die de kaart door een afbeelding vervangt, of kies er een die al in <code>~mods</code> staat. De pak mag niet met Oodle gecomprimeerd zijn (geen compressie of zlib kan wel). Beste resultaat met een kaart in klassieke stijl: groen land, zandkleurige woestijn, grijze steden, blauw water, donkere wegen. Een lichte stratenkaart wordt geen overtuigend satellietbeeld; zet daar dan je eigen kaartbeeld in (stap 2).',
+  en:'Upload a map pak (<code>…_P.pak</code>) that replaces the map with an image, or pick one that is already in <code>~mods</code>. The pak must not be compressed with Oodle (no compression or zlib is fine). Best results with a map in the classic style: green land, sand-coloured desert, grey cities, blue water, dark roads. A light street map does not turn into a convincing satellite image; put your own map image in instead (step 2).'},
+ upload:{nl:'Uploaden',en:'Upload'},busy:{nl:'Bezig…',en:'Working…'},
+ inMods:{nl:'Paks in ~mods:',en:'Paks in ~mods:'},useMod:{nl:'als drager gebruiken',en:'use as carrier'},off:{nl:'uit',en:'off'},
+ carNone:{nl:'Nog geen drager.',en:'No carrier yet.'},carNow:{nl:'Drager: <b>{n}</b> · {mb} MB · {f} bestanden',en:'Carrier: <b>{n}</b> · {mb} MB · {f} files'},
+ carDel:{nl:'drager wissen',en:'delete carrier'},confirmDel:{nl:'De drager en wat klaarstaat van de server wissen? In de game verandert niets.',en:'Delete the carrier and what is staged from the server? Nothing changes in the game.'},
+ tName:{nl:'Texture',en:'Texture'},tFmt:{nl:'Formaat',en:'Format'},tSize:{nl:'Afmetingen',en:'Size'},tMips:{nl:'Mips',en:'Mips'},tMap:{nl:'Kaart',en:'Map'},
+ tNo:{nl:'niet te vervangen: {r}',en:'cannot be replaced: {r}'},
+ styT:{nl:'2 · Stijl en voorbeeld',en:'2 · Style and preview'},
+ styTip:{nl:'<b>Satelliet (foto)</b>: vorm, wegen en kust komen van de kaart, de fijne structuur (boomkruinen, daken, akkers, golfjes) uit echte luchtfoto\'s. Dit is dezelfde module en bibliotheek als bij de FH6-kaart. Bron: 国土地理院 (GSI Japan), naadloze luchtfoto, vrij te gebruiken met bronvermelding; de eerste keer haalt ModLab ~250 kleine stukjes op (~45 s). <b>Satelliet (kleur)</b>: alleen de kleuren. <b>Eigen beeld</b>: de kaart (of je eigen kaartbeeld) ongewijzigd.',
+  en:'<b>Satellite (photo)</b>: shape, roads and coast come from the map, the fine structure (tree crowns, roofs, fields, ripples) from real aerial photos. This is the same module and library as for the FH6 map. Source: 国土地理院 (GSI Japan), seamless aerial photo, free to use with attribution; the first time ModLab fetches ~250 small pieces (~45 s). <b>Satellite (colour)</b>: the colours only. <b>Own image</b>: the map (or your own map image) unchanged.'},
+ preset:{nl:'Stijl',en:'Style'},'p_satelliet-foto':{nl:'satelliet (foto, echte luchtfoto-textuur)',en:'satellite (photo, real aerial texture)'},'p_satelliet-kleur':{nl:'satelliet (kleur)',en:'satellite (colour)'},'p_eigen-beeld':{nl:'eigen beeld (ongewijzigd)',en:'own image (unchanged)'},
+ s_photo:{nl:'structuur',en:'structure'},s_lines:{nl:'wegen',en:'roads'},s_water:{nl:'zee donkerder',en:'darker sea'},s_variation:{nl:'variatie in het land',en:'variation in the land'},
+ s_saturation:{nl:'verzadiging',en:'saturation'},s_contrast:{nl:'contrast',en:'contrast'},s_brightness:{nl:'helderheid',en:'brightness'},
+ ownT:{nl:'Eigen kaartbeeld gebruiken',en:'Use your own map image'},
+ ownTip:{nl:'Een afbeelding met dezelfde verhouding als de kaart-texture (meestal vierkant). Ze moet dezelfde uitsnede van de wereld tonen als de kaart in de drager, anders liggen wegen en iconen ernaast. De stijl hierboven komt erop; kies "eigen beeld" om ze ongewijzigd te gebruiken. Gebruik alleen beelden die je mag gebruiken.',
+  en:'An image with the same aspect ratio as the map texture (usually square). It must show the same part of the world as the map in the carrier, otherwise roads and icons will be off. The style above is applied to it; pick "own image" to use it unchanged. Only use images you are allowed to use.'},
+ useBig:{nl:'dit beeld gebruiken in plaats van de kaart uit de drager',en:'use this image instead of the map from the carrier'},uploaded:{nl:'geüpload',en:'uploaded'},
+ view:{nl:'Bekijk',en:'View'},v_all:{nl:'hele kaart',en:'whole map'},v_nw:{nl:'noordwest',en:'north-west'},v_n:{nl:'noord',en:'north'},v_ne:{nl:'noordoost',en:'north-east'},v_w:{nl:'west',en:'west'},v_c:{nl:'midden',en:'centre'},v_e:{nl:'oost',en:'east'},v_sw:{nl:'zuidwest',en:'south-west'},v_s:{nl:'zuid',en:'south'},v_se:{nl:'zuidoost',en:'south-east'},
+ previewBtn:{nl:'Voorbeeld',en:'Preview'},orig:{nl:'de kaart nu',en:'the map now'},styled:{nl:'met de stijl',en:'with the style'},
+ instT:{nl:'3 · Klaarzetten en installeren',en:'3 · Stage and install'},stageBtn:{nl:'Klaarzetten',en:'Stage'},installBtn:{nl:'Installeren in de game…',en:'Install in the game…'},
+ offOthers:{nl:'andere paks in ~mods met dezelfde bestanden uitzetten (anders is niet zeker welke de game laadt)',en:'switch off other paks in ~mods with the same files (otherwise it is not certain which one the game loads)'},
+ jobRun:{nl:'{c} ({d}/{t})…',en:'{c} ({d}/{t})…'},jobDone:{nl:'Klaargezet.',en:'Staged.'},jobErr:{nl:'Fout: {e}',en:'Error: {e}'},
+ stagedCap:{nl:'klaargezet: {w}×{h} {f}, stijl {s}, {mb} MB ({d})',en:'staged: {w}×{h} {f}, style {s}, {mb} MB ({d})'},
+ cInstall:{nl:'{p} ({mb} MB, {n} bestanden) in ~mods van {g} zetten, met back-up?',en:'Write {p} ({mb} MB, {n} files) to ~mods of {g}, with a backup?'},
+ cOff:{nl:'Deze paks gaan uit (.off):',en:'These paks are switched off (.off):'},cKeep:{nl:'Let op: deze paks bevatten dezelfde bestanden en blijven aan:',en:'Note: these paks contain the same files and stay on:'},
+ running:{nl:'Let op: de game draait. Sluit hem eerst af.',en:'Note: the game is running. Close it first.'},
+ done:{nl:'Geïnstalleerd (back-up {b}). Start de game en kijk naar de kaart en de radar.',en:'Installed (backup {b}). Start the game and look at the map and the radar.'},
+ doneOff:{nl:'Uitgezet: {l}',en:'Switched off: {l}'},
+ cUn:{nl:'{f} uit ~mods halen, met back-up?',en:'Remove {f} from ~mods, with a backup?'},cOn:{nl:'Deze paks gaan weer aan:',en:'These paks are switched on again:'},
+ removed:{nl:'Verwijderd.',en:'Removed.'},nothing:{nl:'Niets te doen.',en:'Nothing to do.'},
+ scanT:{nl:'Zo zit de kaart in jouw game',en:'How the map is built in your game'},
+ scanD:{nl:'Leest de index van de basis-pak en toont alles wat met de radar of de kaart te maken heeft: modellen, materialen, textures. Handig om te zien wat een kaart-pak moet vervangen, of om door te geven als iets niet werkt.',en:'Reads the index of the base pak and shows everything related to the radar or the map: models, materials, textures. Useful to see what a map pak has to replace, or to pass on when something does not work.'},
+ scanBtn:{nl:'Basis-pak doorzoeken',en:'Scan the base pak'},copyBtn:{nl:'Lijst kopiëren',en:'Copy list'},copied:{nl:'gekopieerd',en:'copied'},
+ scFile:{nl:'Bestand',en:'File'},scKind:{nl:'Soort',en:'Kind'},scSize:{nl:'Grootte',en:'Size'},scComp:{nl:'Compressie',en:'Compression'},
+ scSum:{nl:'{n} gevonden: {k}',en:'{n} found: {k}'},scMore:{nl:' (alleen de eerste {m} getoond)',en:' (only the first {m} shown)'},scNone:{nl:'geen',en:'none'},
+ k_texture:{nl:'texture',en:'texture'},k_model:{nl:'model',en:'model'},k_materiaal:{nl:'materiaal',en:'material'},k_widget:{nl:'widget',en:'widget'},k_blueprint:{nl:'blueprint',en:'blueprint'},k_anders:{nl:'anders',en:'other'},
+ log:{nl:'Verslag',en:'Report'},
+});
+const T=(k,v)=>I18N.t(k,v);const $=id=>document.getElementById(id);
+const esc=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const tr=s=>I18N.err(s);
+async function api(u,o){const r=await fetch(u,o);const t=await r.text();let j;try{j=JSON.parse(t)}catch{j=t}if(!r.ok)throw new Error(tr((j&&j.detail)||t||r.status));return j}
+const post=(u,b)=>api(u,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(b||{})});
+const mb=n=>(n/1e6).toFixed(n<1e6?2:1);const sz=n=>n<1e6?Math.max(1,Math.round(n/1e3))+' kB':(n/1e6).toFixed(1)+' MB';
+const SL=['photo','lines','water','variation','saturation','contrast','brightness'];
+const VIEWS=[['all','all'],['nw','0.2,0.2'],['n','0.5,0.2'],['ne','0.8,0.2'],['w','0.2,0.5'],['c','0.5,0.5'],['e','0.8,0.5'],['sw','0.2,0.8'],['s','0.5,0.8'],['se','0.8,0.8']];
+let S=null,BIG=null,SCAN=null;
+const G=()=>$('game').value,B=()=>'/api/gta/map/'+G();
+function log(lines){$('logbox').style.display='';$('log').textContent=lines.map(x=>tr(String(x))).join('\n')}
+const msg=(t,c)=>{$('msg').innerHTML=`<span class="${c||'muted'}">${esc(t)}</span>`};
+// afbeelding ophalen met fetch, zodat een fout van de server leesbaar onder het plaatje komt,
+// en alleen het laatst gevraagde beeld komt erin (snel schuiven of van game wisselen mag geen oud beeld achterlaten)
+let SHOWN=0;
+async function show(img,cap,url,capText){const i=$(img),c=$(cap),my=String(++SHOWN);i.dataset.q=my;c.textContent=capText;c.className='';
+ try{const r=await fetch(url);if(!r.ok){const j=await r.json().catch(()=>({detail:r.statusText}));throw new Error(tr(j.detail||r.statusText))}
+  const b=await r.blob();if(i.dataset.q!==my)return;
+  const u=URL.createObjectURL(b);if(i.dataset.u)URL.revokeObjectURL(i.dataset.u);i.dataset.u=u;i.src=u}
+ catch(e){if(i.dataset.q!==my)return;i.removeAttribute('src');c.textContent=e.message;c.className='bad'}}
+function style(){const o={preset:$('preset').value};SL.forEach(k=>o[k]=+$(k).value);return o}
+function vals(){SL.forEach(k=>$('v_'+k).textContent=$(k).value)}
+function setPreset(){const p=S.presets[$('preset').value];for(const k in p)if($(k))$(k).value=p[k];vals()}
+function image(){return $('usebig').checked&&BIG?BIG:''}
+function render(){
+ $('status').innerHTML=S.error?`<span class="bad">${esc(tr(S.error))}</span> <a href="/gta.html">GTA Trilogy</a>`
+  :esc(T('stSrc',{r:S.running===true?T('yes'):S.running===false?T('no'):T('unknown')}));
+ const m=S.mod,ins=S.installed;
+ $('modOn').classList.toggle('on',m.installed&&m.enabled);$('modOff').classList.toggle('on',!(m.installed&&m.enabled));
+ $('modOn').disabled=$('modOff').disabled=$('unBtn').disabled=!m.installed;
+ $('modSt').textContent=(m.installed?(m.enabled?T('mOn',{f:m.file}):T('mOff')):T('mNone'))+(m.installed&&ins?' · '+T('mInfo',{c:ins.carrier,b:ins.backup}):'');
+ $('mods').innerHTML=S.mods.length?`<div class="row"><span class="muted">${T('inMods')}</span>${S.mods.map(x=>`<span>${esc(x.name)} <small>${sz(x.size)}${x.enabled?'':' · '+T('off')}</small> <button class="mini" data-m="${esc(x.name)}">${T('useMod')}</button></span>`).join('')}</div>`:'';
+ const c=S.carrier;
+ if(!c)$('carrier').innerHTML=`<span class="muted">${T('carNone')}</span>`;
+ else $('carrier').innerHTML=`<div class="row"><span>${T('carNow',{n:esc(c.name),mb:mb(c.size),f:c.files})}</span><button class="mini" id="carDel">${T('carDel')}</button></div>
+  <table><thead><tr><th>${T('tMap')}</th><th>${T('tName')}</th><th>${T('tFmt')}</th><th>${T('tSize')}</th><th>${T('tMips')}</th><th>${T('scSize')}</th></tr></thead><tbody>${c.textures.map(t=>`<tr>
+   <td><input type="radio" name="tex" value="${esc(t.path)}" ${t.path===c.selected?'checked':''} ${t.writable?'':'disabled'}></td>
+   <td>${esc(t.name)}${t.writable?'':` <span class="warn">${esc(T('tNo',{r:tr(t.reason)}))}</span>`}<br><small>${esc(t.path)}</small></td>
+   <td>${esc(t.format)}</td><td>${t.width}×${t.height}</td><td>${t.mips}</td><td>${sz(t.bytes)}</td></tr>`).join('')}</tbody></table>`;
+ const st=S.staged;$('stagedBox').style.display=st?'':'none';
+ $('btnStage').disabled=!c||!c.selected||!!(S.job&&S.job.running);$('btnInstall').disabled=!st;$('btnPrev').disabled=!c||!c.selected;
+ $('attr').textContent=tr(S.attribution);
+ if(st)show('pStaged','cStaged',B()+'/staged.png?max=768&t='+st.at,T('stagedCap',{w:st.width,h:st.height,f:st.format,s:T('p_'+st.style.preset),mb:mb(st.bytes),d:I18N.date(st.at)}));
+}
+let LOADS=0;
+async function load(){const my=++LOADS;let s;
+ try{s=await api(B()+'/status')}catch(e){if(my===LOADS)$('status').innerHTML=`<span class="bad">${esc(e.message)}</span>`;return}
+ if(my!==LOADS)return;       // er is intussen opnieuw geladen (andere game gekozen): dit antwoord is verouderd
+ S=s;
+ const cur=$('preset').value;$('preset').innerHTML=Object.keys(S.presets).map(k=>`<option value="${k}">${esc(T('p_'+k))}</option>`).join('');
+ if(cur)$('preset').value=cur;else setPreset();
+ const v=$('view').value;$('view').innerHTML=VIEWS.map(([k,x])=>`<option value="${x}">${esc(T('v_'+k))}</option>`).join('');if(v)$('view').value=v;
+ render();if(S.job&&S.job.running&&S.job.game===G())poll()}
+function clearImg(img,cap,text){const i=$(img);i.dataset.q=String(++SHOWN);i.removeAttribute('src');$(cap).textContent=text;$(cap).className=''}
+function preview(){if(!S||!S.carrier||!S.carrier.selected){clearImg('pOrig','cOrig',T('orig'));clearImg('pNew','cNew',T('styled'));return}
+ const q='?view='+encodeURIComponent($('view').value)+'&max=768'+(image()?'&image='+encodeURIComponent(image()):'')+'&t='+Date.now();
+ show('pOrig','cOrig',B()+'/preview.png'+q,T('orig'));
+ show('pNew','cNew',B()+'/preview.png'+q+'&style='+encodeURIComponent(JSON.stringify(style())),T('styled'))}
+let polling=false;
+async function poll(){if(polling)return;polling=true;
+ try{for(;;){const j=await api('/api/gta/map/job');$('prog').hidden=false;$('prog').max=j.total||1;$('prog').value=j.done||0;
+  if(j.running){$('jobmsg').textContent=T('jobRun',{c:tr(j.current||T('busy')),d:j.done||0,t:j.total||'?'});await new Promise(r=>setTimeout(r,1200));continue}
+  $('jobmsg').innerHTML=j.state==='fout'?`<span class="bad">${esc(T('jobErr',{e:tr(j.error)}))}</span>`:j.state==='klaar'?`<span class="ok">${esc(T('jobDone'))}</span>`:'';break}}
+ catch(e){$('jobmsg').innerHTML=`<span class="bad">${esc(e.message)}</span>`}
+ polling=false;$('prog').hidden=true;load()}
+$('btnStage').onclick=async()=>{try{$('btnStage').disabled=true;await post(B()+'/stage',{...style(),...(image()?{image:image()}:{})});poll()}
+ catch(e){$('btnStage').disabled=false;$('jobmsg').innerHTML=`<span class="bad">${esc(e.message)}</span>`}};
+$('btnInstall').onclick=async()=>{const off=$('offOthers').checked;
+ try{const p=await post(B()+'/install',{disable_conflicts:off});
+  let q=T('cInstall',{p:p.pak,mb:mb(p.bytes),n:p.files,g:S.game});
+  if(p.conflicts.length)q+='\n\n'+(off?T('cOff'):T('cKeep'))+'\n'+p.conflicts.map(x=>'- '+x.file).join('\n');
+  if(p.running)q+='\n\n'+T('running');
+  if(!confirm(q))return;msg(T('busy'));
+  const r=await post(B()+'/install',{disable_conflicts:off,dry_run:false});msg(T('done',{b:r.backup}),'ok');
+  if(r.disabled.length)log([T('doneOff',{l:r.disabled.join(', ')})]);load()}catch(e){msg(e.message,'bad')}};
+async function toggle(en){try{await post(B()+'/toggle',{enabled:en});load()}catch(e){msg(e.message,'bad')}}
+$('modOn').onclick=()=>toggle(true);$('modOff').onclick=()=>toggle(false);
+$('unBtn').onclick=async()=>{try{const p=await post(B()+'/uninstall',{});if(!p.remove&&!p.enable.length)return msg(T('nothing'));
+  let q=p.remove?T('cUn',{f:p.remove}):'';if(p.enable.length)q+=(q?'\n\n':'')+T('cOn')+'\n'+p.enable.map(x=>'- '+x).join('\n');if(p.running)q+='\n\n'+T('running');
+  if(!confirm(q))return;await post(B()+'/uninstall',{dry_run:false});msg(T('removed'),'ok');load()}catch(e){msg(e.message,'bad')}};
+$('btnUp').onclick=async()=>{const f=$('file').files[0];if(!f)return;const fd=new FormData();fd.append('file',f);$('upMsg').textContent=T('busy');
+ try{await api(B()+'/carrier',{method:'POST',body:fd});$('upMsg').textContent='';await load();preview()}catch(e){$('upMsg').innerHTML=`<span class="bad">${esc(e.message)}</span>`}};
+$('bigfile').onchange=async()=>{const f=$('bigfile').files[0];BIG=null;$('bigMsg').textContent='';if(!f)return;const fd=new FormData();fd.append('file',f);$('bigMsg').textContent=T('busy');
+ try{BIG=(await api('/api/uploads',{method:'POST',body:fd})).path;$('bigMsg').textContent=T('uploaded');$('usebig').checked=true;preview()}catch(e){$('bigMsg').innerHTML=`<span class="bad">${esc(e.message)}</span>`}};
+document.body.addEventListener('click',async ev=>{const d=ev.target.dataset;
+ try{if(d.m){$('upMsg').textContent=T('busy');await post(B()+'/carrier/from-mod',{file:d.m});$('upMsg').textContent='';await load();preview()}
+  else if(ev.target.id==='carDel'){if(!confirm(T('confirmDel')))return;await post(B()+'/carrier/delete');load()}}
+ catch(e){$('upMsg').innerHTML=`<span class="bad">${esc(e.message)}</span>`}});
+document.body.addEventListener('change',async ev=>{if(ev.target.name!=='tex')return;
+ try{await post(B()+'/carrier/select',{path:ev.target.value});await load();preview()}catch(e){$('upMsg').innerHTML=`<span class="bad">${esc(e.message)}</span>`;load()}});
+function scanRender(){if(!SCAN)return;const kinds=Object.entries(SCAN.kinds).map(([k,n])=>n+' '+T('k_'+k)).join(', ')||T('scNone');
+ const bad=SCAN.paks.filter(x=>x.error);
+ $('scanMsg').textContent=T('scSum',{n:SCAN.count,k:kinds})+(SCAN.truncated?T('scMore',{m:SCAN.items.length}):'')+(bad.length?' · '+bad.map(x=>x.name+': '+tr(x.error)).join('; '):'');
+ $('scanTbl').hidden=!SCAN.items.length;$('btnCopy').hidden=!SCAN.items.length;
+ $('scan').innerHTML=SCAN.items.map(x=>`<tr><td>${esc(x.path)} <small>${esc(x.ext.join(' '))}</small></td><td>${esc(T('k_'+x.kind))}</td><td>${sz(x.size)}</td><td>${esc(x.method||'–')}</td></tr>`).join('')}
+$('btnScan').onclick=async()=>{$('scanMsg').textContent=T('busy');try{SCAN=await api(B()+'/scan');scanRender()}catch(e){$('scanMsg').innerHTML=`<span class="bad">${esc(e.message)}</span>`}};
+$('btnCopy').onclick=async()=>{const t=SCAN.items.map(x=>[x.path,x.ext.join('+'),x.kind,x.size,x.method].join('\t')).join('\n');
+ try{await navigator.clipboard.writeText(t);$('scanMsg').textContent=T('copied')}catch(e){log([t])}};
+$('preset').onchange=()=>{setPreset();preview()};SL.forEach(k=>{$(k).oninput=vals;$(k).onchange=preview});
+$('btnPrev').onclick=preview;$('view').onchange=preview;$('usebig').onchange=preview;
+$('game').onchange=()=>{SCAN=null;$('scanTbl').hidden=true;$('btnCopy').hidden=true;$('scanMsg').textContent='';load().then(preview)};
+const qg=new URLSearchParams(location.search).get('game');if(['sa','vc','gta3'].includes(qg))$('game').value=qg;
+$('langsw').innerHTML=I18N.switcher();I18N.apply();I18N.onchange(()=>{$('jobmsg').textContent='';$('msg').textContent='';$('upMsg').textContent='';$('logbox').style.display='none';if(S){load();scanRender()}});
+load().then(preview);
+</script></body></html>

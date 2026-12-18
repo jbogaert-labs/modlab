@@ -4,6 +4,36 @@ All notable changes to ModLab are listed here. Versions follow [Semantic Version
 
 ## [Unreleased]
 
+### Added
+- **GTA Map** *(experimental, not yet tested in the game)*, a new part of GTA Trilogy DE: give the map and the radar
+  a satellite look, or put in your own map image. In the Definitive Edition the map is not a texture: the radar and
+  the pause menu map are a camera pointing at 3D models of the map, coloured by materials. An image as the map
+  therefore needs a pak that replaces those models with a textured plane (the way the HD map mods do), and ModLab
+  cannot cook models. So GTA Map works with a **carrier**: a map pak you upload, or one that is already in `~mods`.
+  ModLab finds the textures in it, shows them, and replaces only the pixels of the map texture, at the same size and
+  in the same format, so models, materials and the texture's `.uasset` stay byte for byte the same.
+  - The new pixels come from the same game-independent `satmap` module and aerial photo library as the FH6 map:
+    *Satellite (photo)* (shape, roads and coast from the map, fine structure from real aerial photos, 国土地理院 /
+    GSI Japan), *Satellite (colour)*, or *Own image* (the map or your own map image unchanged). Extra for drawn GTA
+    maps: a darker sea and soft large-scale variation in the land.
+  - Live preview of the whole map or a full-size crop, staging on the server (made in pieces with an overlap, so it is
+    seamless), then install as its own pak (`970-ModLab-Map_P.pak`) with a backup, on/off and remove.
+  - Other paks in `~mods` with the same files (the carrier itself, if it was installed) are switched off (`.off`),
+    because otherwise it is not certain which one the game loads; removing the map switches them back on.
+  - *How the map is built in your game* lists the radar and map assets in the game's own paks (models, materials,
+    textures, with their compression).
+  - A pak compressed with Oodle cannot be used as a carrier (no compression or zlib is fine). One map texture per
+    carrier is replaced.
+- `plugins/ue4tex.py`: reads cooked Unreal Engine 4 textures (Texture2D, UE 4.20–4.27: DXT1/3/5, BC4/5/7, BGRA8,
+  RGBA8, G8; mips in the `.uexp` and the `.ubulk`) without needing the `.uasset`, and rewrites them at exactly the same
+  size. Strict checks: anything that does not match the expected layout is refused. Checked against a real cooked
+  4.27 texture (`tests/fixtures/ue4tex`, MIT, see `SOURCE.md` there). Test: `tests/test_gta_map.py`.
+
+### Changed
+- `plugins/ue4pak.py`: `write_pak(files, out=file)` can stream a large pak to a file (a value may be a function that
+  returns the bytes, so only one file is in memory at a time) and `Pak.read(path, limit=…)` takes a size limit for
+  large textures. Without the new arguments the output is byte for byte the same as before.
+
 ## [1.5.0] - 2026-12-18
 
 ModLab 1.5.0: FH6 Audio makes its own engine sound from measured recordings (resynthesis), sounds better in high
