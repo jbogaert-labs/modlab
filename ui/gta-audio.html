@@ -108,5 +108,6 @@ $('btnInstall').onclick=async()=>{try{const p=await post(`/api/gta/audio/${game}
  msg(r.removed?T('removedMod',{b:r.backup}):T('done',{b:r.backup}),'ok');load()}catch(e){msg(e.message,'bad')}};
 $('btnToggle').onclick=async()=>{try{await post(`/api/gta/audio/${game}/toggle`,{enabled:!D.mod.enabled});load()}catch(e){msg(e.message,'bad')}};
 $('langsw').innerHTML=I18N.switcher();I18N.apply();I18N.onchange(()=>{if(D)render()});
+$('q').value=new URLSearchParams(location.search).get('q')||'';
 (async()=>{if(await tabs())load()})();
 </script></body></html>

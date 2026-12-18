@@ -255,9 +255,40 @@ def register(app, C):
         save_json(gdir(k) / "edits.json", e)
         return e
 
+    def set_car_values(k, model, values):
+        """{veld: waarde} voor één auto in de edits (alleen velden uit LIMITS, binnen de grenzen). Lege waarde =
+        dat veld weer weg. Andere velden van de auto blijven staan."""
+        if not re.fullmatch(r"[A-Za-z0-9_]{1,32}", model or ""):
+            raise HTTPException(400, f"ongeldige auto-naam: {model}")
+        e = edits_of(k)
+        cur = e["cars"].setdefault(model.upper(), {})
+        for kk, v in (values or {}).items():
+            if kk not in LIMITS:
+                continue
+            if v in (None, ""):
+                cur.pop(kk, None)
+                continue
+            lo, hi = LIMITS[kk]
+            cur[kk] = min(max(float(v), lo), hi)
+        if not cur:
+            e["cars"].pop(model.upper(), None)
+        save_json(gdir(k) / "edits.json", e)
+        return e
+
+    def car_ids(k):
+        """Auto-namen uit handling.cfg van deze game, of None als die nog niet ingelezen kan worden."""
+        try:
+            text, _meta = original(k)
+        except HTTPException:
+            return None
+        return None if text is None else {c["id"].upper() for c in parse(text)}
+
     C.gta_handling = type("GtaHandlingApi", (), {})()
     C.gta_handling.set_real_speeds = set_real_speeds
+    C.gta_handling.set_car_values = set_car_values
+    C.gta_handling.car_ids = car_ids
     C.gta_handling.edits_of = edits_of
+    C.gta_handling.install = lambda k, dry_run=True: install(k, {"dry_run": dry_run})
 
     # ------------------------------------------------------------------ endpoints
     @app.get("/api/gta/handling/{k}")
