@@ -35,6 +35,8 @@ progress{width:260px}
 </div>
 <details class="section" id="diag"><summary><b data-i18n="dgT"></b></summary>
  <div class="tip" data-i18n-html="dgTip" style="margin-top:8px"></div>
+ <label class="row" style="margin:6px 0"><input type="checkbox" id="inplace"> <span data-i18n="inplace"></span></label>
+ <div class="muted" style="font-size:12px;margin-bottom:6px" data-i18n-html="inplaceD"></div>
  <div class="row"><button id="dgOrig" data-i18n="dg1"></button><button id="dgRe" data-i18n="dg2"></button><button id="dgOff" data-i18n="dgOff"></button><span id="dgSt" class="muted"></span></div>
 </details>
 <details class="section"><summary><b data-i18n="howT"></b></summary><div data-i18n-html="howB" style="margin-top:8px"></div></details>
@@ -110,6 +112,9 @@ I18N.add({
  dg1:{nl:'Test 1: originele tegels',en:'Test 1: original tiles'},
  dg2:{nl:'Test 2: opnieuw gecodeerd',en:'Test 2: re-encoded'},
  dgOff:{nl:'Test weghalen',en:'Remove test'},
+ inplace:{nl:'Experiment: originele kaart-zip in media/ vervangen (in plaats van een zip in mediapc)',en:'Experiment: replace the original map zip in media/ (instead of a zip in mediapc)'},
+ inplaceD:{nl:'Waarom: de ZipLoader hangt een zip met <b>dezelfde naam</b> als een originele zip áchter het origineel. Opent de game de kaarttegels later via die naam, dan leest hij het originele bestand met de offsets van onze zip: onleesbare tegels, zwarte kaart. Audio-zips hebben nieuwe namen en dus geen last. Met dit vinkje vervangt ModLab de originele kaart-zip zelf (zelfde naam en plek) en ruimt eerst alle andere kaartvarianten op. Het origineel blijft bewaard op de server en de game-pc; "Origineel" zet het terug, en Steam "bestanden controleren" ook. Werkt voor Test 1, Test 2 en "Installeren".',
+  en:'Why: the ZipLoader puts a zip with <b>the same name</b> as an original zip behind the original. When the game later opens the map tiles through that name, it reads the original file with the offsets of our zip: unreadable tiles, black map. Audio zips have new names and do not have this problem. With this box ticked, ModLab replaces the original map zip itself (same name and place) and first cleans up every other map variant. The original stays saved on the server and the game PC; "Original" puts it back, and so does Steam "verify files". Works for Test 1, Test 2 and "Install".'},
  dgAct:{nl:'actief: {l}',en:'active: {l}'},
  swLeft:{nl:'⚠ nog kaartbestanden in mediapc die de game laadt ({l}): klik "Origineel" om alles op te ruimen',en:'⚠ map files still in mediapc that the game loads ({l}): click "Original" to clean everything up'},
  sub:{nl:'Wereldkaart een andere look geven en het spelersicoon op de minimap vervangen door een auto',en:'Give the world map a different look and replace the player icon on the minimap with a car'},
@@ -170,7 +175,7 @@ async function load(){
  $('mapOn').classList.toggle('on',P.map.installed.length>0);$('mapOff').classList.toggle('on',!P.map.installed.length);
  $('mapOn').disabled=!P.map.staged.length;
  $('mapSt').textContent=P.map.staged.length?(P.map.installed.length?t('swInst',{l:P.map.installed.map(x=>t(x)).join(', ')}):t('swStaged',{l:P.map.staged.map(x=>t(x)).join(', ')})):t('swNone');
- const TS=Object.entries(P.map.installed_as||{}).filter(([k,v])=>v.startsWith('test-')).map(([k,v])=>t(k)+' = '+(v==='test-original'?t('dg1'):t('dg2')));
+ const TS=Object.entries(P.map.installed_as||{}).filter(([k,v])=>v.includes('test-')).map(([k,v])=>t(k)+' = '+(v.endsWith('test-original')?t('dg1'):t('dg2'))+(v.startsWith('inplace')?' (media/)':''));
  $('dgSt').textContent=TS.length?t('dgAct',{l:TS.join(', ')}):'';if(TS.length)$('diag').open=true;
  const LO=P.map.leftovers||[];if(LO.length){$('mapSt').innerHTML=`<span class="bad">${esc(t('swLeft',{l:LO.map(x=>t(x)).join(', ')}))}</span>`;$('mapOff').classList.remove('on')}
  $('carOn').classList.toggle('on',!!P.marker.installed);$('carOff').classList.toggle('on',!P.marker.installed);$('carOn').disabled=!P.marker.staged;
@@ -184,7 +189,7 @@ async function poll(){const j=await api('/api/map/job');$('prog').hidden=false;$
  if(j.running){$('jobmsg').textContent=t('jobRun',{d:j.done||0,t:j.total||'?'});setTimeout(poll,1500);return}
  $('stageMap').disabled=false;$('jobmsg').innerHTML=j.state==='fout'?`<span class="bad">${esc(t('jobErr',{e:tr(j.error)}))}</span>`:`<span class="ok">${esc(t('jobDone',{t:j.total}))}</span>`;load()}
 async function doInstall(what,un,all,test){
- const base={what,seasons:what==='map'?(all?undefined:seasonsSel()):undefined,...(test?{test}:{})};
+ const base={what,seasons:what==='map'?(all?undefined:seasonsSel()):undefined,...(test?{test}:{}),...(what==='map'&&!un&&$('inplace').checked?{mode:'inplace'}:{})};
  try{const plan=await api(un?'/api/map/uninstall':'/api/map/install',{...base,dry_run:true});
   const files=un?plan.results.flatMap(r=>r.files.filter(f=>f.action!=='none')):plan.results.flatMap(r=>r.files);
   if(!files.length)return log([t('nothing')]);

@@ -4,6 +4,41 @@ All notable changes to ModLab are listed here. Versions follow [Semantic Version
 
 ## [Unreleased]
 
+## [1.2.0] - 2026-12-18
+
+ModLab 1.2.0: a new main plugin for **GTA The Trilogy – The Definitive Edition**, an optional **Unreal Engine** plugin,
+and a new way to install the FH6 map. Everything new is *experimental* and not yet tested in the games.
+
+### Added
+- **GTA Trilogy DE** (new main plugin, GTA III, Vice City and San Andreas). Uses the same SMB share as Forza Horizon 6,
+  with its own path to the Trilogy folder. Every write makes a backup first in `ModLab-backups/gta-trilogy` on the game
+  PC, with restore.
+  - **Handling & top speed:** edit `handling.cfg` per car or for all cars and install it as a small pak mod in
+    `Content/Paks/~mods` (same pak format as existing working data mods), with on/off. Levels from *Beginner (arcade)*
+    to *Pro (sim)*. Top speed can be entered in real km/h (GTA value = km/h × 0.6, adjustable). The game stores
+    `handling.cfg` with Oodle compression, which ModLab cannot unpack: upload it once per game (exported with FModel).
+  - **Trainer & mod menu:** installs a trainer or ASI mod menu you upload, with backup, on/off and a check against the
+    game exe. Never overwrites the game exe or ReShade's `dxgi.dll` (an ASI loader gets another name instead). Cheat
+    code list per game.
+  - **Replace cars:** installs ready-made car paks, reads which car they replace (`SKR_<name>`), checks that the car
+    exists in the chosen game, warns about other paks replacing the same car, and can put the real top speed into the
+    handling. ModLab ships no models.
+  - **Mod menu (F1):** ModLab's own in-game menu as a ReShade add-on (`addons/gta-menu`, built with MinGW). Tabs with
+    all cheat codes (click = the menu types the code; no memory patches) and all cars of the game, with description,
+    which pak replaces them and *Spawn* for cars that have a spawn cheat. Data file written by ModLab per game.
+  - `plugins/ue4pak.py`: reads Unreal Engine 4 paks (v3–v11, uncompressed or zlib) and writes small v3 paks.
+- **Unreal Engine (optional)**, new main plugin: ModLab starts its own Unreal container through the Docker socket of the
+  host (separate `compose.unreal.yaml`) to cook models later. Image download (GitHub token used once, not stored),
+  start/stop, logs and a headless editor test. The image stays light: the Unreal Editor is never part of ModLab.
+  GTA Trilogy DE uses UE 4.26; official Epic images exist from 4.27, so the page explains how to build a 4.26 image.
+- **FH6 Map:** experimental *in place* mode: replaces the original `Map_Brio_<season>.zip` in `media/` itself (original
+  kept on the server and the game PC; *Original* writes it back byte for byte). Reason: the ZipLoader loads a zip with
+  the same name as an original zip after the original, which most likely causes the black map. Works with Test 1,
+  Test 2 and *Install*.
+
+### Fixed
+- `tests/test_fh6_map.py` expected an older status format.
+
 ## [1.1.0] - 2026-12-17
 
 ### Fixed

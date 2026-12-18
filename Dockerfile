@@ -8,6 +8,8 @@ RUN pip install -r requirements.txt
 COPY vendor/fh6synth/ /app/tools/fh6synth/
 COPY vendor/universal-radio/ /app/vendor/universal-radio/
 COPY vendor/python_fsb5/ /app/vendor/python_fsb5/
+# ModLab GTA-modmenu (ReShade-add-on, gebouwd uit addons/gta-menu met build.sh)
+COPY vendor/gta-menu/ /app/vendor/gta-menu/
 COPY plugins/ /app/plugins/
 COPY app.py .
 COPY ui/ /app/ui/

@@ -17,7 +17,9 @@
   "blok {} {}",
   "attachment; filename=\"vinyl_per_zijde.zip\"",
   "attachment; filename=\"velg_{}_als_{}.zip\"",
-  "attachment; filename=\"modlab_geluid_per_auto.csv\""
+  "attachment; filename=\"modlab_geluid_per_auto.csv\"",
+  "pakket-{}.zip",
+  "GTA Trilogy DE"
  ],
  "al tweetalig: de code kiest zelf tussen een Nederlandse en een Engelse versie, of vult 'voor'/'achter' in waarvoor ui/i18n-en.js de volledige zinnen heeft": [
   "klaar{}",
@@ -34,7 +36,9 @@
  "bestanden voor de game of andere programma's (PowerShell-script, ReShade-ini, uitleg in een zip met NL en EN)": [
   "param(\n  [string]$SourceDir = (Join-Path $PSScriptRoot 'mediapc')…",
   "FH6 velg omwisselen / wheel swap: {} -> {}\n\nNL\n…",
-  "; ModLab: DisplayDepth-test. Links/boven: diepte (dichtbij donker, ver licht), rechts: normalen.…"
+  "; ModLab: DisplayDepth-test. Links/boven: diepte (dichtbij donker, ver licht), rechts: normalen.…",
+  "# ModLab GTA menu: gegevens, geschreven door ModLab op {}",
+  "lang\t{}"
  ],
  "fh6synth als losse command-line tool (ontwikkelaarsrapporten, niet in de webinterface)": [
   "# Freesound-kandidaten (alleen CC0 / CC-BY)",

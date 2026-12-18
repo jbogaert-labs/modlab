@@ -1,0 +1,103 @@
+<!doctype html>
+<html lang="nl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>ModLab · GTA Trilogy DE</title>
+<script src="/i18n.js" data-phrases></script>
+<style>
+:root{color-scheme:dark;--bg:#111018;--panel:#1b1924;--panel2:#242130;--line:#393447;--ac:#ff7a3c;--muted:#a9a2b6;--ok:#78d16b;--warn:#ffc45e;--bad:#ff6b6b}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:#eee;font:14px/1.5 system-ui,Segoe UI,sans-serif}
+main{max-width:1100px;margin:auto;padding:20px}a{color:#ffad83}
+h1{font-size:23px;margin:0}h2{font-size:17px;margin:0 0 8px}
+.top{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:14px}
+button,input{font:inherit;color:inherit;background:var(--panel2);border:1px solid var(--line);border-radius:7px;padding:6px 9px}
+button{cursor:pointer}button:hover{border-color:var(--ac)}button.mini{padding:2px 8px;font-size:12px}
+.section{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:16px;margin:12px 0}
+.muted,small{color:var(--muted)}.ok{color:var(--ok)}.warn{color:var(--warn)}.bad{color:var(--bad)}
+.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:12px}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:16px;text-decoration:none;color:inherit;display:block}
+a.card:hover{border-color:var(--ac)}.card h3{margin:0 0 6px;font-size:16px}.card p{margin:0;color:var(--muted);font-size:13px}
+.new{font-size:11px;background:var(--ac);color:#1a1010;border-radius:9px;padding:1px 7px;margin-left:6px;font-weight:700}
+table{border-collapse:collapse;width:100%;font-size:13px}th,td{text-align:left;padding:6px;border-bottom:1px solid var(--line);vertical-align:top}th{color:var(--muted);font-weight:600}
+code{background:#0d0b12;padding:1px 5px;border-radius:4px}
+</style></head><body><main>
+<div class="top"><div><h1>🚓 GTA Trilogy DE</h1><div class="muted" data-i18n="sub"></div></div>
+<div class="row"><span id="langsw"></span><a href="/" data-i18n="back"></a></div></div>
+
+<div class="grid">
+ <a class="card" href="/gta-menu.html"><h3>🕹️ <span data-i18n="mT"></span><span class="new" data-i18n="new"></span></h3><p data-i18n="mD"></p></a>
+ <a class="card" href="/gta-handling.html"><h3>🏎️ <span data-i18n="hT"></span><span class="new" data-i18n="new"></span></h3><p data-i18n="hD"></p></a>
+ <a class="card" href="/gta-trainer.html"><h3>🎮 <span data-i18n="tT"></span><span class="new" data-i18n="new"></span></h3><p data-i18n="tD"></p></a>
+ <a class="card" href="/gta-cars.html"><h3>🚗 <span data-i18n="cT"></span><span class="new" data-i18n="new"></span></h3><p data-i18n="cD"></p></a>
+ <a class="card" href="/reshade.html"><h3>🎨 ReShade</h3><p data-i18n="rD"></p></a>
+</div>
+
+<div class="section">
+ <h2 data-i18n="srcT"></h2>
+ <div class="muted" data-i18n-html="srcD"></div>
+ <div class="row" style="margin-top:8px"><input id="path" style="flex:1;min-width:280px"><button id="save" data-i18n="save"></button></div>
+ <div id="stat" class="muted" style="margin-top:8px">…</div>
+</div>
+
+<div class="section">
+ <h2 data-i18n="gamesT"></h2>
+ <table><thead><tr><th>Game</th><th data-i18n="state"></th><th>ReShade</th><th data-i18n="mods"></th><th>.asi</th></tr></thead><tbody id="games"></tbody></table>
+</div>
+
+<div class="section">
+ <h2 data-i18n="bakT"></h2>
+ <div class="muted" data-i18n="bakD"></div>
+ <table style="margin-top:8px"><thead><tr><th data-i18n="when"></th><th data-i18n="what"></th><th data-i18n="files"></th><th></th></tr></thead><tbody id="baks"></tbody></table>
+ <div id="msg" class="muted" style="margin-top:8px"></div>
+</div>
+</main>
+<script>
+I18N.add({
+ back:{nl:'← ModLab',en:'← ModLab'},new:{nl:'nieuw',en:'new'},
+ sub:{nl:'GTA III, Vice City en San Andreas · The Definitive Edition (Unreal Engine 4)',en:'GTA III, Vice City and San Andreas · The Definitive Edition (Unreal Engine 4)'},
+ mT:{nl:'Modmenu (F1)',en:'Mod menu (F1)'},
+ mD:{nl:'Eigen menu in de game via ReShade: F1 opent tabbladen met alle cheatcodes (klik = cheat aan) en alle auto\'s, met beschrijving, vervangen auto\'s en spawnen waar een cheat bestaat.',en:'Your own in-game menu through ReShade: F1 opens tabs with all cheat codes (click = cheat on) and all cars, with description, replaced cars and spawning where a cheat exists.'},
+ hT:{nl:'Handling & topsnelheid',en:'Handling & top speed'},
+ hD:{nl:'Per auto of voor alle auto\'s: topsnelheid (echte km/u), acceleratie, grip, remmen, sturen en massa. Niveaus van Beginner (arcade) tot Pro (sim). Als pak-mod in ~mods, met back-up en aan/uit.',en:'Per car or for all cars: top speed (real km/h), acceleration, grip, braking, steering and mass. Levels from Beginner (arcade) to Pro (sim). As a pak mod in ~mods, with backup and on/off.'},
+ tT:{nl:'Trainer & modmenu',en:'Trainer & mod menu'},
+ tD:{nl:'Een trainer of ASI-modmenu dat je uploadt op de juiste plek zetten, met back-up, aan/uit en versiecontrole. Plus de cheatcodes per game.',en:'Put a trainer or ASI mod menu you upload in the right place, with backup, on/off and a version check. Plus the cheat codes per game.'},
+ cT:{nl:'Auto\'s vervangen',en:'Replace cars'},
+ cD:{nl:'Kant-en-klare auto-paks installeren: ModLab ziet welke auto vervangen wordt, controleert conflicten en zet de echte topsnelheid in de handling. Met back-up en aan/uit.',en:'Install ready-made car paks: ModLab sees which car is replaced, checks conflicts and puts the real top speed into handling. With backup and on/off.'},
+ rD:{nl:'Presets bouwen en bewerken (ReShade staat al in de drie games als dxgi.dll)',en:'Build and edit presets (ReShade is already in all three games as dxgi.dll)'},
+ srcT:{nl:'Bron',en:'Source'},
+ srcD:{nl:'Dezelfde share als Forza Horizon 6 (ingesteld bij <a href="/fh6-audio.html">FH6 Audio → Bron</a>). Hier staat het pad naar de Trilogy-map vanaf de root van die share, bv. <code>Games/GTA - The Trilogy - DE</code>.',en:'The same share as Forza Horizon 6 (set in <a href="/fh6-audio.html">FH6 Audio → Source</a>). Here goes the path to the Trilogy folder from the root of that share, e.g. <code>Games/GTA - The Trilogy - DE</code>.'},
+ save:{nl:'Opslaan',en:'Save'},gamesT:{nl:'Games',en:'Games'},state:{nl:'Status',en:'Status'},mods:{nl:'Pak-mods (~mods)',en:'Pak mods (~mods)'},
+ bakT:{nl:'Back-ups op de game-pc',en:'Backups on the game PC'},
+ bakD:{nl:'Elke schrijfactie van de GTA-tools maakt eerst een back-up in ModLab-backups/gta-trilogy naast de Trilogy-map. Terugzetten zet de bestanden terug zoals ze toen waren en haalt weg wat er toen nog niet stond.',en:'Every write by the GTA tools first makes a backup in ModLab-backups/gta-trilogy next to the Trilogy folder. Restoring puts files back as they were and removes what was not there yet.'},
+ when:{nl:'Wanneer',en:'When'},what:{nl:'Wat',en:'What'},files:{nl:'Bestanden',en:'Files'},
+ restore:{nl:'terugzetten',en:'restore'},none:{nl:'nog geen back-ups',en:'no backups yet'},
+ running:{nl:'draait',en:'running'},closed:{nl:'gesloten',en:'closed'},unknown:{nl:'onbekend',en:'unknown'},
+ noExe:{nl:'exe ontbreekt',en:'exe missing'},yes:{nl:'ja',en:'yes'},no:{nl:'nee',en:'no'},
+ confirmR:{nl:'Back-up {id} terugzetten? {w} bestand(en) terugschrijven, {r} weghalen.',en:'Restore backup {id}? Write back {w} file(s), remove {r}.'},
+ restored:{nl:'Teruggezet.',en:'Restored.'},nothing:{nl:'Niets terug te zetten: alles is al zoals in de back-up.',en:'Nothing to restore: everything already matches the backup.'},
+ notFound:{nl:'geen van de drie games gevonden in deze map',en:'none of the three games found in this folder'},
+});
+const T=(k,v)=>I18N.t(k,v);const $=id=>document.getElementById(id);
+const esc=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+async function api(u,o){const r=await fetch(u,o);const t=await r.text();let j;try{j=JSON.parse(t)}catch{j=t}if(!r.ok)throw new Error(I18N.err((j&&j.detail)||t||r.status));return j}
+const post=(u,b)=>api(u,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(b||{})});
+const mb=n=>(n/1e6).toFixed(n<1e6?2:1)+' MB';
+async function load(){
+ const st=await api('/api/gta/status');$('path').value=st.path;
+ if(st.error){$('stat').innerHTML=`<span class="bad">${esc(I18N.err(st.error))}</span>`;$('games').innerHTML='';return}
+ const keys=Object.keys(st.games);
+ $('stat').innerHTML=keys.length?`<span class="ok">${esc(st.source)}/${esc(st.root)}</span>`:`<span class="warn">${T('notFound')}</span>`;
+ $('games').innerHTML=keys.map(k=>{const g=st.games[k];
+  const run=g.running===true?`<span class="warn">${T('running')}</span>`:g.running===false?`<span class="ok">${T('closed')}</span>`:`<span class="muted">${T('unknown')}</span>`;
+  return `<tr><td><b>${esc(g.name)}</b></td><td>${g.exe?run:`<span class="bad">${T('noExe')}</span>`}</td><td>${g.reshade?T('yes'):T('no')}</td>
+  <td>${g.mods.map(m=>esc(m.name)+' <small>'+mb(m.size)+'</small>').join('<br>')||'–'}</td><td>${g.asi.map(esc).join('<br>')||'–'}</td></tr>`}).join('');
+ try{const b=await api('/api/gta/backups');
+  $('baks').innerHTML=b.backups.length?b.backups.map(x=>`<tr><td>${esc(I18N.date(x.created))}</td><td>${esc(I18N.err(x.label))}</td><td>${x.files}${x.absent?' +'+x.absent:''}</td><td><button class="mini" data-r="${esc(x.id)}">${T('restore')}</button></td></tr>`).join(''):`<tr><td colspan="4" class="muted">${T('none')}</td></tr>`;
+ }catch(e){$('baks').innerHTML=`<tr><td colspan="4" class="bad">${esc(e.message)}</td></tr>`}
+}
+$('save').onclick=async()=>{try{await post('/api/gta/config',{path:$('path').value});load()}catch(e){$('stat').textContent=e.message}};
+$('baks').onclick=async ev=>{const id=ev.target.dataset.r;if(!id)return;
+ try{const p=await post('/api/gta/restore',{id});if(!p.write.length&&!p.remove.length){$('msg').textContent=T('nothing');return}
+  if(!confirm(T('confirmR',{id,w:p.write.length,r:p.remove.length})))return;
+  await post('/api/gta/restore',{id,dry_run:false});$('msg').innerHTML=`<span class="ok">${T('restored')}</span>`;load()}catch(e){$('msg').innerHTML=`<span class="bad">${esc(e.message)}</span>`}};
+$('langsw').innerHTML=I18N.switcher();I18N.apply();I18N.onchange(load);load();
+</script></body></html>

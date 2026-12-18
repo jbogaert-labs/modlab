@@ -42,6 +42,9 @@ BACKUP_DIR = "ModLab-backups"
 ROOT_EXTRA_FILES = {"version.dll", "splashscreen.png", "appwindowsplash.bmp",  # splash: fh6_branding
                     "zipmanifest.user.xml"}  # fh6_map: kaart als zip
 ROOT_EXTRA_DIRS = ("fh6-radio/",)
+# FH6 Kaart, modus 'in plaats': de vier originele kaart-zips in media/ (de enige bestanden in media/ die ModLab mag
+# vervangen, en alleen met back-up)
+MEDIA_EXTRA_FILES = {f"media/ui/textures/data_bound/map_brio_{s}.zip" for s in ("spring", "summer", "autumn", "winter")}
 
 
 def partial_path_ok(rel):
@@ -49,7 +52,8 @@ def partial_path_ok(rel):
     if not rel or ".." in parts or "" in parts:
         return False
     low = rel.lower()
-    return low.startswith("mediapc/") or low in ROOT_EXTRA_FILES or low.startswith(ROOT_EXTRA_DIRS)
+    return (low.startswith("mediapc/") or low in ROOT_EXTRA_FILES or low.startswith(ROOT_EXTRA_DIRS)
+            or low in MEDIA_EXTRA_FILES)
 ID_RE = re.compile(r"\d{8}_\d{6}(_\d+)?")
 SKIP = (".modlab-part",)
 

@@ -1,0 +1,13 @@
+# ModLab — optional Unreal Engine plugin (Forza/GTA model cooking in a separate container)
+# Use together with compose.yaml:
+#   docker compose -f compose.yaml -f compose.unreal.yaml up -d
+# This gives ModLab access to the Docker socket of the host so it can start its own Unreal container
+# (name modlab-unreal). WARNING: whoever controls the Docker socket effectively has root on the host. ModLab only
+# starts the image set on the Unreal page with fixed commands, but only enable this on a machine you trust and never
+# expose ModLab to the internet without authentication in front of it.
+services:
+  modlab:
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock
+    environment:
+      MODLAB_DOCKER_SOCK: /var/run/docker.sock
