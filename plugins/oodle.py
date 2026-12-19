@@ -31,6 +31,8 @@ MAX_LIB = 8 << 20
 
 _lock = threading.Lock()
 _fn = None
+_lib = None
+_mem = None      # grootte van het geheugen dat de decoder nodig heeft (OodleLZDecoder_MemorySizeNeeded)
 _error = None
 _dir = Path(os.environ.get("MODLAB_DATA", "/data")) / "tools" / "oodle"
 
@@ -94,7 +96,7 @@ def _locate():
 
 
 def _load():
-    global _fn, _error
+    global _fn, _lib, _mem, _error
     if _fn is not None:
         return _fn
     with _lock:
@@ -115,7 +117,17 @@ def _load():
         fn.argtypes = [ctypes.c_void_p, ctypes.c_ssize_t, ctypes.c_void_p, ctypes.c_ssize_t, ctypes.c_int,
                        ctypes.c_int, ctypes.c_int, ctypes.c_void_p, ctypes.c_ssize_t, ctypes.c_void_p,
                        ctypes.c_void_p, ctypes.c_void_p, ctypes.c_ssize_t, ctypes.c_int]
-        _fn, _error = fn, None
+        # Eigen geheugen voor de decoder meegeven: de Oodle-bibliotheek uit Unreal heeft niet altijd een eigen
+        # allocator ingesteld, en zonder geheugen geeft OodleLZ_Decompress dan 0 terug.
+        mem = 0
+        try:
+            need = lib.OodleLZDecoder_MemorySizeNeeded
+            need.restype = ctypes.c_int
+            need.argtypes = [ctypes.c_int, ctypes.c_ssize_t]
+            mem = int(need(-1, -1))       # -1, -1 = elke compressor, elke grootte
+        except AttributeError:
+            mem = 0
+        _fn, _lib, _mem, _error = fn, lib, (mem if 0 < mem <= (64 << 20) else 4 << 20), None
         return fn
 
 
@@ -141,10 +153,35 @@ def decompress(data: bytes, raw_size: int) -> bytes:
     fn = _load()
     src = ctypes.create_string_buffer(bytes(data), len(data))
     out = ctypes.create_string_buffer(raw_size)
-    n = fn(src, len(data), out, raw_size, 1, 0, 0, None, 0, None, None, None, 0, 3)
-    if n != raw_size:
-        # oudere compressors (LZH, LZNA, BitKnit) zijn niet 'fuzz safe' en worden dan geweigerd: zonder die eis opnieuw
-        n = fn(src, len(data), out, raw_size, 0, 0, 0, None, 0, None, None, None, 0, 3)
+    mem = ctypes.create_string_buffer(_mem)
+    n = 0
+    # eerst met eigen decodergeheugen, dan zonder 'fuzz safe' (oudere compressors: LZH, LZNA, BitKnit), dan zoals
+    # FModel/repak het doen (zonder eigen geheugen)
+    for fuzz, m, msize in ((1, mem, _mem), (0, mem, _mem), (1, None, 0)):
+        n = fn(src, len(data), out, raw_size, fuzz, 0, 0, None, 0, None, None, m, msize, 3)
+        if n == raw_size:
+            break
     if n != raw_size:
         raise OodleError(f"Oodle-blok uitpakken mislukt (kreeg {n} van {raw_size} bytes)")
     return out.raw
+
+
+def self_test() -> dict:
+    """Controle op de server: tekst met de bibliotheek zelf comprimeren (Kraken) en weer uitpakken.
+    docker compose exec modlab python -c "from plugins import oodle; print(oodle.self_test())" """
+    out = {"library": None, "decoder_memory": None, "ok": False}
+    try:
+        _load()
+        out["library"], out["decoder_memory"] = str(_locate()), _mem
+        comp = _lib.OodleLZ_Compress
+        comp.restype = ctypes.c_ssize_t
+        comp.argtypes = [ctypes.c_int, ctypes.c_void_p, ctypes.c_ssize_t, ctypes.c_void_p, ctypes.c_int,
+                         ctypes.c_void_p, ctypes.c_void_p, ctypes.c_void_p, ctypes.c_void_p, ctypes.c_ssize_t]
+        raw = b"".join(b"%d, landstal, landstal, car, LANDSTAL\n" % i for i in range(400))
+        buf = ctypes.create_string_buffer(len(raw) * 2 + 65536)
+        n = comp(8, raw, len(raw), buf, 4, None, None, None, None, 0)   # 8 = Kraken, 4 = Normal
+        out["compressed"] = int(n)
+        out["ok"] = n > 0 and decompress(buf.raw[:n], len(raw)) == raw
+    except (OodleError, AttributeError, OSError) as ex:
+        out["error"] = str(ex)
+    return out

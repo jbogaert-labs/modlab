@@ -63,15 +63,16 @@ MODEL_RE = re.compile(r"[a-z0-9_]{1,32}")
 # (0 = die van de game; alleen SA kan hem vastzetten). Overlap tussen vakken ~20 %: nodig om ze aan elkaar te zetten.
 SATMAP = {
     "gta3": {"xmin": -2000, "ymin": -2000, "xmax": 2000, "ymax": 2000, "step": 200, "above": 350, "crop": 640, "out": 512,
-             "settle": 1500, "fov": 0},
+             "settle": 3000, "fov": 0},
     "vc": {"xmin": -2400, "ymin": -2000, "xmax": 1600, "ymax": 2000, "step": 200, "above": 350, "crop": 640, "out": 512,
-           "settle": 1500, "fov": 0},
+           "settle": 3000, "fov": 0},
     "sa": {"xmin": -3000, "ymin": -3000, "xmax": 3000, "ymax": 3000, "step": 200, "above": 750, "crop": 640, "out": 512,
-           "settle": 1500, "fov": 30},
+           "settle": 3000, "fov": 30},
 }
 # kwaliteit: kleinere stap = meer detail (camera zakt mee, zodat de overlap gelijk blijft) en meer vakken
-SATMAP_QUALITY = {"test": {"step": 400, "settle": 900}, "normal": {"step": 200, "settle": 1500},
-                  "high": {"step": 140, "settle": 2000}}
+# settle: wachten na elk vak tot de game de scherpe texturen geladen heeft (te kort = wazige vakken)
+SATMAP_QUALITY = {"test": {"step": 400, "settle": 2000}, "normal": {"step": 200, "settle": 3000},
+                  "high": {"step": 140, "settle": 4000}}
 
 
 def satmap_settings(k, quality="normal"):

@@ -4,6 +4,20 @@ All notable changes to ModLab are listed here. Versions follow [Semantic Version
 
 ## [Unreleased]
 
+### Fixed
+- **Oodle still failed in 1.13.0** ("got 0 of … bytes", with a correct Kraken block): ModLab now gives the Oodle
+  decoder its own memory (`OodleLZDecoder_MemorySizeNeeded`); the Oodle library from Unreal does not always have an
+  allocator of its own. New check on the server: `python -c "from plugins import oodle; print(oodle.self_test())"`.
+- **GTA prerequisites status gave a 500** when a file in the game folder could not be read (for example `dxgi.dll` in
+  use by the running game): that game now gets an error line and the rest of the page keeps working.
+- **GTA satellite map: the game crashed after 30-60 s** (`AssembleReferenceTokenStream ... called on a non-game thread`):
+  the camera now flies the grid like a snake, so the next tile is always next to the previous one (no more jumps of
+  kilometres at the end of a row), and the bridge no longer forces `LOAD_SCENE`. After a crash: start the game again and
+  choose *Continue*, the tiles already taken are kept.
+- **GTA satellite map was blurry on some tiles**: ModLab waits longer per tile (3 s at normal quality) so the game can
+  load the sharp textures, and switches the ReShade effects off during the recording (depth of field and colour filters
+  ended up on the map); they come back when the recording stops.
+
 ## [1.13.0] - 2026-12-19
 
 ### Added
