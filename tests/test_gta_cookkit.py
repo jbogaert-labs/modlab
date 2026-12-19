@@ -358,6 +358,28 @@ ps = (ROOT / "addons" / "unreal" / "cook.ps1").read_text()
 check("-targetplatform=WindowsNoEditor" in ps and "-unversioned" in ps and "../../../Gameface/Content/" in ps,
       "cook.ps1: cooken voor Windows, unversioned, pak met Gameface/Content-paden")
 
+# ------------------------------------------------------------------ hulpje op de game-pc
+hf = CK.helper_files()
+check({"modlab-helper.ps1", "install-helper.bat", "install-helper.ps1", "uninstall-helper.bat", "template/cook.ps1",
+       "template/cook_vehicle.py", "template/Gameface.uproject"} <= set(hf), "hulpje: scripts en eigen projectsjabloon")
+check(hf["modlab-helper.ps1"].startswith(b"\xef\xbb\xbf") and b"\r\n" in hf["install-helper.bat"],
+      "hulpje: .ps1 met BOM, Windows-regeleinden")
+helper = hf["modlab-helper.ps1"].decode("utf-8-sig")
+check('Join-Path $Template "cook.ps1"' in helper and '$Kit.FullName "cook.ps1"' not in helper
+      and '.Extension -in ".fbx", ".json"' in helper, "hulpje voert alleen zijn eigen cook.ps1 uit en kopieert alleen gegevens")
+check("'^[a-z0-9_]{1,32}$'" in helper and "request.txt" in helper and "helper.txt" in helper,
+      "hulpje: naam gecontroleerd, opdracht via request.txt, hartslag in helper.txt")
+inst = hf["install-helper.ps1"].decode("utf-8-sig")
+check("LOCALAPPDATA" in inst and "Startup" in inst and "$Args " not in inst, "installatie: buiten de gedeelde map, start bij aanmelden")
+cook = hf["template/cook.ps1"].decode("utf-8-sig")
+check(cook.lstrip("#").find("param(") >= 0 and "Assert-Cfg" in cook and "'^/Game/[A-Za-z0-9_/]+$'" in cook,
+      "cook.ps1: parameters voor het hulpje en controle van vehicle.json")
+first_code = next(l for l in cook.splitlines() if l.strip() and not l.lstrip().startswith("#"))
+check(first_code.startswith("param("), "cook.ps1: param() is de eerste opdracht (anders weigert PowerShell)")
+hs = CK.read_helper("version\t1\nseen\t2026-12-19T12:00:00Z\nue\tC:\\Program Files\\Epic Games\\UE_4.26\n")
+check(hs == {"version": "1", "seen": "2026-12-19T12:00:00Z", "ue": "C:\\Program Files\\Epic Games\\UE_4.26"},
+      "helper.txt inlezen")
+
 print()
 print("ALLES OK" if not fails else f"{len(fails)} FOUT(EN)")
 sys.exit(1 if fails else 0)

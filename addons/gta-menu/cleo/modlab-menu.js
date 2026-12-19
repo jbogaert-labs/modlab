@@ -21,7 +21,16 @@ const CMD = {
   SPAWN: 1, HEAL: 2, ARMOUR: 3, WANTED_CLEAR: 4, WANTED_ADD: 5, NEVER_WANTED: 6, MONEY: 7, GOD: 8,
   CAR_FIX: 9, CAR_GOD: 10, CAR_BOOST: 11, CAR_COLOR: 12, TIME: 13, WEATHER: 14, WEATHER_RELEASE: 15,
   TRAFFIC: 16, PEDS: 17, TIMESCALE: 18, TELEPORT: 19, UP: 20, WEAPON: 21, SAT_BEGIN: 22, SAT_CAM: 23, SAT_END: 24,
+  CAR_FLIP: 25, CAR_EXPLODE: 26, CAR_DELETE: 27, CAR_NITRO: 28, CAR_DOORS: 29, CLEAR_SPAWNED: 30, STAMINA: 31,
+  FAST_RELOAD: 32, POLICE_IGNORE: 33, ALL_IGNORE: 34, MAX_HEALTH: 35, SUICIDE: 36, STATS: 37, NO_WEAPONS: 38,
+  FREEZE_TIME: 39, CLEAR_CARS: 40, FIRES: 41, RESPRAYS: 42,
 };
+const SPAWN_CAP = 30;       // meer gespawnde auto's: de oudste verdwijnt (niet die waarin je zit)
+const NITRO_MODEL = 1010;   // SA: nitro x10
+// SA-statistieken (StatId uit de Sanny Builder-bibliotheek): 0-81 zijn kommagetallen, vanaf 120 gehele getallen
+const STAT_FAT = 21, STAT_STAMINA = 22, STAT_MUSCLE = 23, STAT_LUNG = 225;
+const STAT_DRIVING = [160, 223, 229, 230];          // auto, vliegen, motor, fiets
+const STAT_WEAPONS = [69, 70, 71, 72, 73, 74, 75, 76, 77, 78, 79];
 const STAT = {
   TICK: 0, HOST: 1, X: 2, Y: 3, Z: 4, HEADING: 5, IN_CAR: 6, HEALTH: 7, WANTED: 8, RESULT: 9, ERROR: 10,
   VERSION: 11, SAT: 12,
@@ -83,6 +92,11 @@ function makeGame(host) {
   }
 
   const run = {};
+  const spawned = [];       // auto's die het menu gespawnd heeft (om op te ruimen)
+  let frozen = null;        // tijd stilzetten: {h, m}
+  function deleteCar(v) {
+    try { native("DELETE_CAR", v); } catch (e) { /* al weg */ }
+  }
   run[CMD.SPAWN] = (a) => {
     const c = char();
     const p = native("GET_CHAR_COORDINATES", c);
@@ -93,7 +107,13 @@ function makeGame(host) {
     native("SET_CAR_HEADING", v, h);
     if (a[1]) native("WARP_CHAR_INTO_CAR", c, v);
     native("MARK_MODEL_AS_NO_LONGER_NEEDED", a[0]);
-    native("MARK_CAR_AS_NO_LONGER_NEEDED", v);
+    spawned.push(v);
+    const mine = car(c);
+    while (spawned.length > SPAWN_CAP) {
+      const i = spawned.findIndex((x) => x !== mine);
+      if (i < 0) break;
+      deleteCar(spawned.splice(i, 1)[0]);
+    }
     return ERR.OK;
   };
   run[CMD.HEAL] = () => { native("SET_CHAR_HEALTH", char(), 100); return ERR.OK; };
@@ -157,6 +177,97 @@ function makeGame(host) {
     native("SET_CHAR_COORDINATES", c, p.x, p.y, p.z + a[0]);
     return ERR.OK;
   };
+  // ---------------------------------------------------------------- uitbreidingen
+  const only = (cond, f) => (cond ? f : () => ERR.UNSUPPORTED);
+  run[CMD.CAR_FLIP] = () => {
+    const v = car(char());
+    if (!v) return ERR.NO_CAR;
+    const p = native("GET_CAR_COORDINATES", v);
+    const h = native("GET_CAR_HEADING", v);
+    native("SET_CAR_COORDINATES", v, p.x, p.y, p.z + 1);   // zet hem rechtop op zijn wielen
+    native("SET_CAR_HEADING", v, h);
+    return ERR.OK;
+  };
+  run[CMD.CAR_EXPLODE] = () => { const v = car(char()); if (!v) return ERR.NO_CAR; native("EXPLODE_CAR", v); return ERR.OK; };
+  run[CMD.CAR_DELETE] = () => {
+    const c = char();
+    const v = car(c);
+    if (!v) return ERR.NO_CAR;
+    const p = native("GET_CHAR_COORDINATES", c);
+    native("WARP_CHAR_FROM_CAR_TO_COORD", c, p.x + 3, p.y, p.z + 1);
+    deleteCar(v);
+    const i = spawned.indexOf(v);
+    if (i >= 0) spawned.splice(i, 1);
+    return ERR.OK;
+  };
+  run[CMD.CAR_NITRO] = only(host === 3, () => {
+    const v = car(char());
+    if (!v) return ERR.NO_CAR;
+    if (!loadModel(NITRO_MODEL)) return ERR.MODEL;
+    native("ADD_VEHICLE_MOD", v, NITRO_MODEL);
+    native("MARK_MODEL_AS_NO_LONGER_NEEDED", NITRO_MODEL);
+    return ERR.OK;
+  });
+  run[CMD.CAR_DOORS] = only(host !== 1, () => {
+    const v = car(char());
+    if (!v) return ERR.NO_CAR;
+    if (host === 3) for (let d = 0; d <= 5; d++) native("OPEN_CAR_DOOR", v, d);
+    else native("POP_CAR_BOOT", v);
+    return ERR.OK;
+  });
+  run[CMD.CLEAR_SPAWNED] = () => {
+    const mine = car(char());
+    for (const v of spawned.splice(0)) {
+      if (v === mine) spawned.push(v);
+      else deleteCar(v);
+    }
+    return ERR.OK;
+  };
+  run[CMD.STAMINA] = (a) => { native("SET_PLAYER_NEVER_GETS_TIRED", P, !!a[0]); return ERR.OK; };
+  run[CMD.FAST_RELOAD] = (a) => { native("SET_PLAYER_FAST_RELOAD", P, !!a[0]); return ERR.OK; };
+  run[CMD.POLICE_IGNORE] = (a) => { native("SET_POLICE_IGNORE_PLAYER", P, !!a[0]); return ERR.OK; };
+  run[CMD.ALL_IGNORE] = (a) => { native("SET_EVERYONE_IGNORE_PLAYER", P, !!a[0]); return ERR.OK; };
+  run[CMD.MAX_HEALTH] = only(host !== 1, () => {
+    native("INCREASE_PLAYER_MAX_HEALTH", P, 100);
+    native("SET_CHAR_HEALTH", char(), 250);
+    return ERR.OK;
+  });
+  run[CMD.SUICIDE] = () => { native("SET_CHAR_HEALTH", char(), 0); return ERR.OK; };
+  run[CMD.STATS] = only(host === 3, (a) => {
+    const setF = (id, v) => native("SET_FLOAT_STAT", id, v);
+    const setI = (id, v) => native("SET_INT_STAT", id, v);
+    if (a[0] === 1) { setF(STAT_MUSCLE, 1000); setF(STAT_FAT, 0); }
+    else if (a[0] === 2) { setF(STAT_STAMINA, 1000); setI(STAT_LUNG, 1000); }
+    else if (a[0] === 3) STAT_DRIVING.forEach((id) => setI(id, 1000));
+    else if (a[0] === 4) STAT_WEAPONS.forEach((id) => setF(id, 1000));
+    else if (a[0] === 5) { setF(STAT_MUSCLE, 0); setF(STAT_FAT, 200); setF(STAT_STAMINA, 0); }
+    else return ERR.UNSUPPORTED;
+    if (a[0] === 1 || a[0] === 5) native("BUILD_PLAYER_MODEL", P);   // lichaam meteen bijwerken
+    return ERR.OK;
+  });
+  run[CMD.NO_WEAPONS] = only(host !== 1, () => { native("REMOVE_ALL_CHAR_WEAPONS", char()); return ERR.OK; });
+  run[CMD.FREEZE_TIME] = (a) => {
+    if (a[0]) {
+      const t = native("GET_TIME_OF_DAY") || {};
+      frozen = { h: t.hours | 0, m: t.minutes | 0 };
+    } else frozen = null;
+    return ERR.OK;
+  };
+  run[CMD.CLEAR_CARS] = () => {
+    const c = char();
+    const p = native("GET_CHAR_COORDINATES", c);
+    native("CLEAR_AREA_OF_CARS", p.x - 60, p.y - 60, p.z - 30, p.x + 60, p.y + 60, p.z + 30);
+    return ERR.OK;
+  };
+  run[CMD.FIRES] = () => {
+    native("REMOVE_ALL_SCRIPT_FIRES");
+    if (host === 3) {
+      const p = native("GET_CHAR_COORDINATES", char());
+      native("EXTINGUISH_FIRE_AT_POINT", p.x, p.y, p.z, 60);
+    }
+    return ERR.OK;
+  };
+  run[CMD.RESPRAYS] = (a) => { native("SET_FREE_RESPRAYS", !!a[0]); return ERR.OK; };
   run[CMD.WEAPON] = (a) => {
     if (a[1] > 0 && !loadModel(a[1])) return ERR.MODEL;
     native("GIVE_WEAPON_TO_CHAR", char(), a[0], a[2] || 500);
@@ -245,6 +356,9 @@ function makeGame(host) {
 
   function report(addon, tick) {
     addon.status(STAT.TICK, tick);
+    if (frozen && tick % 20 === 0) {    // tijd stil: elke seconde terugzetten
+      try { native("SET_TIME_OF_DAY", frozen.h, frozen.m); } catch (e) { frozen = null; }
+    }
     try {
       const c = char();
       const p = native("GET_CHAR_COORDINATES", c);

@@ -239,6 +239,9 @@ modding tool** (`ui/fh6.html`, alle FH6-tools hieronder) en **ReShade**. De pagi
   `-unversioned`, UnrealPak met `../../../Gameface/Content/...`-paden naar `out/`). De automod installeert `out/*.pak`
   via Auto's vervangen. Cooken moet op Windows: DirectX-shaders (PCD3D_SM5) kan de Linux-editor niet compileren.
   Test: `python tests/test_gta_cookkit.py`.
+  *Hulpje* (`addons/unreal/helper/`): `install-helper.bat` kopieert het hulpje naar `%LOCALAPPDATA%\ModLab\helper` en
+  start het bij het aanmelden; het schrijft elke 5 s `<game>/ModLab-cook/helper.txt` en cookt een set zodra ModLab er
+  `request.txt` in zet, met alleen zijn eigen kopie van project en scripts; status in `out/state.txt`, `out/done.txt`.
 - **GTA Modmenu** *(experimenteel)* (`plugins/gta_menu.py`, `ui/gta-menu.html`, add-on in `addons/gta-menu/`, gebouwd
   in CI naar `vendor/gta-menu/modlab_gta_menu.addon64`): F2 opent het modmenu, met de pijltjes te bedienen (Enter/→
   kiezen, Backspace/← terug, PageUp/PageDown, een letter springt). Elke auto spawnen (model-ID's uit `vehicles.ide`/

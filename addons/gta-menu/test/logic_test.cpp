@@ -74,8 +74,8 @@ int main()
     CHECK(g_menus[M_MAIN].items.size() == 8 && g_menus[M_MAIN].items[0].kind == K_SUB && g_menus[M_MAIN].items[7].target == M_SATMAP,
           "hoofdmenu met 8 submenu's (laatste: satellietkaart)");
     auto &cars = g_menus[M_CARS].items;
-    CHECK(cars.size() == 5 && cars[0].kind == K_TOGGLE && cars[1].label == "Admiral" && cars[4].label == "Infernus",
-          "auto's: instap-schakelaar + alfabetisch, zonder ID weggelaten");
+    CHECK(cars.size() == 6 && cars[0].kind == K_TOGGLE && cars[1].label == "Admiral" && cars[4].label == "Infernus" &&
+          cars[5].cmd == C_CLEAR_SPAWNED, "auto's: instap-schakelaar + alfabetisch, zonder ID weggelaten, opruimen als laatste");
     CHECK(cars[2].hint.find("vervangen: 970-ModLab-Cars_P.pak") != std::string::npos && cars[3].hint.find("heli") != std::string::npos,
           "auto's: hint met model, soort en vervangen-pak");
 
@@ -83,7 +83,7 @@ int main()
     press(VK_RETURN);
     CHECK(g_stack.size() == 2 && g_stack.back().first == M_CARS, "Enter opent 'Auto spawnen'");
     press(VK_UP);
-    CHECK(cur().label == "Infernus", "pijl omhoog op het eerste item springt naar het laatste");
+    CHECK(cur().cmd == C_CLEAR_SPAWNED, "pijl omhoog op het eerste item springt naar het laatste");
     press('B');
     CHECK(cur().label == "Banshee", "letter B springt naar Banshee");
 
@@ -169,6 +169,22 @@ int main()
     CHECK(cur().kind == K_CHEAT && cur().code == "HESOYAM", "cheatmenu bevat de codes");
 
 
+    // ---------------- uitbreidingen (game: GTA San Andreas DE)
+    {
+        auto has = [](int m, int cmd) { for (auto &i : g_menus[m].items) if (i.cmd == cmd) return true; return false; };
+        CHECK(has(M_MYCAR, C_CAR_NITRO) && has(M_MYCAR, C_CAR_FLIP) && has(M_MYCAR, C_CAR_DELETE) && has(M_PLAYER, C_STAMINA) &&
+              has(M_WORLD, C_FREEZE_TIME) && has(M_WEAPONS, C_NO_WEAPONS) && g_menus[M_STATS].items.size() == 5,
+              "SA: nitro, rechtzetten, verwijderen, nooit moe, tijd stil, wapens weg, statistieken");
+        while (modlab_cmd_next()) {}
+        modlab_bridge_hello(1);
+        int all = -1;
+        for (size_t i = 0; i < g_menus[M_WEAPONS].items.size(); ++i) if (g_menus[M_WEAPONS].items[i].cmd == -5) all = (int)i;
+        g_stack = {{M_MAIN, 3}, {M_WEAPONS, all}};
+        press(VK_RETURN);
+        CHECK(modlab_cmd_next() == C_WEAPON && modlab_cmd_arg(0) == 24 && modlab_cmd_next() == C_WEAPON && modlab_cmd_arg(0) == 31 &&
+              modlab_cmd_next() == 0, "alle wapens: één opdracht per wapen");
+        g_stack = {{M_MAIN, 0}};
+    }
     // ---------------- satellietkaart
     CHECK(g_satcfg.xmin == -200 && g_satcfg.step == 100 && g_satcfg.out == 64 && g_satcfg.settle == 0, "satmap-regel ingelezen");
     {

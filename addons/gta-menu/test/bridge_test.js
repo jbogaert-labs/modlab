@@ -27,6 +27,9 @@ function sandbox(state) {
       switch (name) {
         case "GET_PLAYER_CHAR": return 7;
         case "GET_CHAR_COORDINATES": return { x: 10, y: 20, z: 5 };
+        case "GET_CAR_COORDINATES": return { x: 11, y: 21, z: 6 };
+        case "GET_CAR_HEADING": return 45;
+        case "GET_TIME_OF_DAY": return { hours: 14, minutes: 30 };
         case "GET_CHAR_HEADING": return state.heading;
         case "IS_CHAR_IN_ANY_CAR": return state.inCar;
         case "STORE_CAR_CHAR_IS_IN_NO_SAVE": return 33;
@@ -72,8 +75,10 @@ for (const game of ["gta3", "vc", "sa"]) {
   check(create && create[1] === 400 && Math.abs(create[2] - 4) < 1e-9 && Math.abs(create[3] - 20) < 1e-9 && create[4] === 6,
         game + ": auto 6 m voor de speler, iets boven de grond " + JSON.stringify(create));
   const names = t.calls.map((c) => c[0]);
+  // de auto zelf blijft van het script (niet MARK_CAR_AS_NO_LONGER_NEEDED): anders kan de game het nummer hergebruiken en
+  // zou 'opruimen' een andere auto weghalen; het menu houdt er hoogstens 30 bij
   check(names.indexOf("REQUEST_MODEL") < names.indexOf("CREATE_CAR") && names.includes("WARP_CHAR_INTO_CAR") &&
-        names.includes("MARK_CAR_AS_NO_LONGER_NEEDED") && names.includes("MARK_MODEL_AS_NO_LONGER_NEEDED"),
+        !names.includes("MARK_CAR_AS_NO_LONGER_NEEDED") && names.includes("MARK_MODEL_AS_NO_LONGER_NEEDED"),
         game + ": model eerst geladen, instappen, daarna vrijgegeven");
 
   t.calls.length = 0;
@@ -138,6 +143,40 @@ for (const game of ["gta3", "vc", "sa"]) {
   check(status[S.RESULT] === t.M.CMD.TIME && status[S.ERROR] === 0 && status[S.TICK] === 5, "resultaat en tick gemeld");
   check(status[S.X] === 1000 && status[S.Y] === 2000 && status[S.Z] === 500 && status[S.HEADING] === 9000 &&
         status[S.HEALTH] === 87 && status[S.WANTED] === 2 && status[S.IN_CAR] === 0, "positie, heading, gezondheid, wanted gemeld (x100)");
+}
+
+// ------------------------------------------------------------------ uitbreidingen (alle drie de games)
+for (const [game, host] of [["gta3", 1], ["vc", 2], ["sa", 3]]) {
+  const t = fresh(game, { inCar: true });
+  const g = t.M.makeGame(host);
+  const C = t.M.CMD, E = t.M.ERR;
+  const run = (cmd, ...a) => g.execute(cmd, [a[0] || 0, a[1] || 0, a[2] || 0, a[3] || 0]);
+  // elk commando: geen onbekend scriptcommando voor deze game (de nep-native gooit dan) en OK of 'niet mogelijk'
+  const all = ["CAR_FLIP", "CAR_EXPLODE", "CAR_DELETE", "CAR_NITRO", "CAR_DOORS", "CLEAR_SPAWNED", "STAMINA", "FAST_RELOAD",
+               "POLICE_IGNORE", "ALL_IGNORE", "MAX_HEALTH", "SUICIDE", "NO_WEAPONS", "FREEZE_TIME", "CLEAR_CARS", "FIRES", "RESPRAYS"];
+  const res = {};
+  for (const n of all) res[n] = run(C[n], 1);
+  check(Object.values(res).every((r) => r === E.OK || r === E.UNSUPPORTED) && !t.state.logs.some((l) => l.includes("onbekend")),
+        game + ": alle nieuwe opdrachten bestaan in deze game of melden 'niet mogelijk' " + JSON.stringify(res));
+  check((res.CAR_NITRO === E.OK) === (game === "sa") && (res.MAX_HEALTH === E.OK) === (game !== "gta3"),
+        game + ": nitro alleen SA, meer max. gezondheid niet in GTA III");
+  for (const s of [1, 2, 3, 4, 5]) run(C.STATS, s);
+  check((t.calls.some((c) => c[0] === "SET_FLOAT_STAT" && c[1] === 23 && c[2] === 1000) &&
+         t.calls.some((c) => c[0] === "SET_INT_STAT" && c[1] === 160 && c[2] === 1000) &&
+         t.calls.some((c) => c[0] === "BUILD_PLAYER_MODEL")) === (game === "sa"), game + ": statistieken alleen in SA");
+}
+{
+  // opruimen: tot 30 gespawnde auto's, de oudste gaat weg, de auto waarin je zit blijft
+  const t = fresh("sa", { loads: 0 });
+  let next = 100;
+  const orig = t.ctx.native;
+  t.ctx.native = (n, ...a) => (n === "CREATE_CAR" ? (orig(n, ...a), next++) : orig(n, ...a));
+  const g = t.M.makeGame(3);
+  for (let i = 0; i < 32; i++) g.execute(t.M.CMD.SPAWN, [400, 0, 0, 0]);
+  const del = t.calls.filter((c) => c[0] === "DELETE_CAR").map((c) => c[1]);
+  check(del.length === 2 && del[0] === 100 && del[1] === 101, "spawnen: boven 30 verdwijnt de oudste " + JSON.stringify(del));
+  g.execute(t.M.CMD.CLEAR_SPAWNED, [0, 0, 0, 0]);
+  check(t.calls.filter((c) => c[0] === "DELETE_CAR").length === 32, "opruimen: alle gespawnde auto's weg");
 }
 
 // ------------------------------------------------------------------ satellietkaart (alle drie de games)

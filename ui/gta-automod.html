@@ -74,7 +74,9 @@ progress{width:220px}
   <div class="in"><div class="note" data-i18n-html="modelNote"></div><div id="assets" class="muted"></div>
    <div class="note" style="margin-top:10px" data-i18n-html="cookNote"></div>
    <div class="row"><label><span data-i18n="yaw"></span> <select id="yaw"><option value="0">0°</option><option value="90">90°</option><option value="180">180°</option><option value="270">270°</option></select></label>
-    <button id="btnKit" data-i18n="cookKit"></button><button id="btnCookSt" data-i18n="cookCheck"></button><button class="pri" id="btnCookInst" data-i18n="cookInstall" disabled></button></div>
+    <button class="pri" id="btnKit" data-i18n="cookGo"></button><label class="row"><input type="checkbox" id="cookAuto" checked> <span data-i18n="cookAuto"></span></label></div>
+   <div class="row"><span id="cookHelper" class="muted"></span><button id="btnHelper" data-i18n="helperPut" hidden></button></div>
+   <div class="row"><button id="btnCookSt" data-i18n="cookCheck"></button><button id="btnCookInst" data-i18n="cookInstall" disabled></button></div>
    <div id="cookMsg" style="margin-top:6px"></div></div></div>
  <div class="row" style="margin-top:10px"><label class="row"><input type="checkbox" id="install" checked> <span data-i18n="install"></span></label></div>
  <div class="row" style="margin-top:10px"><button id="btnPlan" data-i18n="plan"></button><button class="pri" id="btnApply" data-i18n="apply"></button></div>
@@ -90,6 +92,17 @@ progress{width:220px}
 </main>
 <script>
 I18N.add({
+ cookGo:{nl:'Model in de game zetten',en:'Put the model in the game'},cookAuto:{nl:'daarna vanzelf installeren (met back-up, als de game dicht is)',en:'then install by itself (with backup, when the game is closed)'},
+ helperPut:{nl:'Hulpje op de game-pc zetten',en:'Put the helper on the game PC'},
+ helperOn:{nl:'Hulpje actief op de game-pc{u}.',en:'Helper active on the game PC{u}.'},helperUe:{nl:', Unreal 4.26 gevonden',en:', Unreal 4.26 found'},
+ helperNoUe:{nl:'Hulpje actief, maar Unreal Engine 4.26 is niet gevonden: installeer hem via de Epic Games Launcher (eenmalig).',en:'Helper active, but Unreal Engine 4.26 was not found: install it through the Epic Games Launcher (once).'},
+ helperOff:{nl:'Het hulpje draait niet (pc uit, of nog niet geïnstalleerd). Zonder hulpje: dubbelklik cook.bat in de cookset.',en:'The helper is not running (PC off, or not installed yet). Without the helper: double-click cook.bat in the cook kit.'},
+ helperNone:{nl:'Nog geen hulpje: zet het op de game-pc en dubbelklik daar één keer install-helper.bat. Daarna cookt ModLab zonder klikken op de pc.',en:'No helper yet: put it on the game PC and double-click install-helper.bat there once. After that ModLab cooks without clicking on the PC.'},
+ helperOld:{nl:' Er is een nieuwere versie: zet het hulpje opnieuw op de pc en dubbelklik install-helper.bat.',en:' A newer version is available: put the helper on the PC again and double-click install-helper.bat.'},
+ helperDone:{nl:'Hulpje staat in <code>{f}</code>. Dubbelklik daar op de game-pc één keer <code>install-helper.bat</code> (geen beheerdersrechten nodig).',en:'Helper is in <code>{f}</code>. Double-click <code>install-helper.bat</code> there on the game PC once (no admin rights needed).'},
+ cookQueued:{nl:'Cookset klaar ({b} botten, {m} materialen, {t} texturen{s}); het hulpje begint zo met cooken.',en:'Cook kit ready ({b} bones, {m} materials, {t} textures{s}); the helper starts cooking shortly.'},
+ cookRunning:{nl:'Bezig met cooken op de game-pc (de eerste keer duurt het compileren van de shaders lang)…',en:'Cooking on the game PC (the first time, compiling the shaders takes a while)…'},
+ cookGameOn:{nl:'Gecookte pak klaar, maar de game draait: sluit de game, dan installeert ModLab hem.',en:'Cooked pak ready, but the game is running: close the game and ModLab installs it.'},
  cookNote:{nl:'<b>Model en texturen echt in de game</b> <i>(experimenteel, nog niet in de game getest)</i>: ModLab maakt een <b>cookset</b> en zet die op de game-pc in <code>ModLab-cook\\&lt;auto&gt;</code> naast de game. Daar dubbelklik je <code>cook.bat</code>: Unreal Engine 4.26 (gratis via de Epic Games Launcher, op Windows) importeert het model op het skelet van de auto die vervangen wordt, cookt het voor Windows en maakt een pak. Daarna druk je hier op <i>Gecookte pak installeren</i>. Waarom op Windows: de game wil shaders voor DirectX, en die kan Unreal alleen op Windows maken. De materialen zijn eenvoudig (textuur of kleur; de game kan de lak niet van kleur veranderen). Staat de auto dwars of achterstevoren in de game, maak de set dan opnieuw met een andere draaiing.',
   en:'<b>Model and textures really in the game</b> <i>(experimental, not tested in the game yet)</i>: ModLab makes a <b>cook kit</b> and puts it on the game PC in <code>ModLab-cook\\&lt;car&gt;</code> next to the game. Double-click <code>cook.bat</code> there: Unreal Engine 4.26 (free through the Epic Games Launcher, on Windows) imports the model onto the skeleton of the car being replaced, cooks it for Windows and makes a pak. Then press <i>Install cooked pak</i> here. Why on Windows: the game wants shaders for DirectX, and Unreal can only make those on Windows. The materials are simple (texture or colour; the game cannot change the paint colour). If the car is sideways or backwards in the game, make the kit again with a different rotation.'},
  yaw:{nl:'Draaiing',en:'Rotation'},cookKit:{nl:'Cookset maken',en:'Make cook kit'},cookCheck:{nl:'Status nakijken',en:'Check status'},cookInstall:{nl:'Gecookte pak installeren',en:'Install cooked pak'},
@@ -243,7 +256,7 @@ function targetInfo(){const t=TG&&TG.cars.find(c=>c.model===$('target').value);
  $('targetInfo').textContent=t?[t.real?T('already',{r:t.real}):'',t.automod?T('byMod',{m:t.automod.real||t.automod.model}):''].filter(Boolean).join(' · '):'';return t}
 function noFit(){fit=null;rpmSet={};$('fit').innerHTML=''}
 function targetChanged(){const t=targetInfo();noFit();if(t&&t.audio_bank)$('bank').value=t.audio_bank;$('assets').textContent=''}
-$('target').onchange=targetChanged;$('asrc').onchange=$('bank').onchange=noFit;
+$('target').onchange=()=>{targetChanged();cookArmed=false;clearTimeout(cookTimer);if($('target').value)cookPoll().catch(()=>{})};$('asrc').onchange=$('bank').onchange=noFit;
 // een zelf ingevuld toerental blijft staan als de tabel opnieuw getekend wordt
 $('fit').addEventListener('input',ev=>{const k=ev.target.dataset.rpm;if(k===undefined)return;const v=parseFloat(ev.target.value);if(isFinite(v)&&v>0)rpmSet[k]=v;else delete rpmSet[k]});
 $('tabs').onclick=async ev=>{const g=ev.target.dataset.g;if(!g)return;game=g;document.querySelectorAll('#tabs button').forEach(b=>b.classList.toggle('on',b.dataset.g===g));try{await loadTargets()}catch(e){msg(esc(e.message),'bad')}};
@@ -309,18 +322,34 @@ $('files').addEventListener('click',async ev=>{const d=ev.target.dataset,V=$('vi
 // ---------------- cookset (model echt in de game)
 const cmsg=(h,c)=>{$('cookMsg').innerHTML=`<div class="${c||''}">${h}</div>`};
 const warnList=w=>(w||[]).map(x=>`<div class="warn">${esc(typeof x==='string'?I18N.err(x):(x[I18N.lang]||x.nl))}</div>`).join('');
-let COOK=null;
+let COOK=null,cookTimer=null,cookWarn='',cookArmed=false;   // armed: alleen na 'Model in de game zetten' vanzelf installeren
+function helperLine(h){const b=$('btnHelper');b.hidden=!!(h&&h.active&&!h.outdated);
+ if(!h||!h.installed){$('cookHelper').innerHTML=esc(T('helperNone'));return}
+ if(!h.active){$('cookHelper').innerHTML=`<span class="warn">${esc(T('helperOff'))}</span>`;b.hidden=false;return}
+ $('cookHelper').innerHTML=(h.ue?`<span class="ok">${esc(T('helperOn',{u:T('helperUe')}))}</span>`:`<span class="warn">${esc(T('helperNoUe'))}</span>`)+(h.outdated?esc(T('helperOld')):'')}
+async function cookPoll(){clearTimeout(cookTimer);const t=$('target').value;if(!t)return;
+ try{COOK=await api(`${A}/cook/${game}/${q(t)}/status`)}catch(e){cmsg(esc(e.message),'bad');return}
+ helperLine(COOK.helper);$('btnCookInst').disabled=!COOK.pak;
+ if(!COOK.kit)return cmsg(esc(T('cookNoKit')),'muted');
+ if(COOK.done&&COOK.done[0]==='error')return cmsg(esc(T('cookFail',{e:COOK.done[2]||'?'}))+(COOK.log?`<pre style="max-height:220px;overflow:auto">${esc(COOK.log)}</pre>`:''),'bad');
+ if(COOK.pak&&COOK.done&&COOK.done[0]==='ok'){
+  if(!$('cookAuto').checked||!cookArmed)return cmsg(esc(T('cookPak',{p:COOK.pak,mb:(COOK.size/1e6).toFixed(1)}))+cookWarn,'ok');
+  if(COOK.game_running){cmsg(esc(T('cookGameOn'))+cookWarn,'warn');cookTimer=setTimeout(cookPoll,5000);return}
+  cookArmed=false;
+  try{const r=await post(`${A}/cook/${game}/${q(t)}/install`,{dry_run:false});cmsg(esc(T('cookDone',{t:r.target,b:r.backup}))+warnList(r.warnings)+cookWarn,'ok')}
+  catch(e){cmsg(esc(e.message),'bad')}return}
+ if(COOK.running||COOK.pending){cmsg(esc(T(COOK.running?'cookRunning':'cookQueued',{b:'?',m:'?',t:'?',s:''}))+(COOK.running&&COOK.log?`<pre style="max-height:160px;overflow:auto">${esc(COOK.log.split('\n').slice(-12).join('\n'))}</pre>`:'')+cookWarn,'muted');
+  cookTimer=setTimeout(cookPoll,3000);return}
+ cmsg(esc(T('cookWait')),'muted')}
 $('btnKit').onclick=async()=>{if(!sel)return;if(!$('target').value){cmsg(esc(T('needTarget')),'warn');return}
  cmsg(esc(T('busy')),'muted');
- try{const r=await post(`${A}/cook/kit`,{package:sel.pkg,model:sel.model,game,target:$('target').value,yaw:+$('yaw').value});
-  cmsg(T('cookMade',{f:esc(r.folder),b:r.bones,m:r.materials,t:r.textures,s:r.skeleton_from_game?T('cookSkel'):'',z:r.zip})+warnList(r.warnings))}
+ try{const r=await post(`${A}/cook/kit`,{package:sel.pkg,model:sel.model,game,target:$('target').value,yaw:+$('yaw').value,auto:true});
+  cookWarn=warnList(r.warnings);helperLine(r.helper);cookArmed=!!r.requested;
+  if(r.helper&&r.helper.active){cmsg(esc(T('cookQueued',{b:r.bones,m:r.materials,t:r.textures,s:r.skeleton_from_game?T('cookSkel'):''}))+cookWarn,'muted');cookTimer=setTimeout(cookPoll,3000)}
+  else cmsg(T('cookMade',{f:esc(r.folder),b:r.bones,m:r.materials,t:r.textures,s:r.skeleton_from_game?T('cookSkel'):'',z:r.zip})+cookWarn)}
  catch(e){cmsg(esc(e.message),'bad')}};
-$('btnCookSt').onclick=async()=>{const t=$('target').value;if(!t){cmsg(esc(T('needTarget')),'warn');return}
- try{COOK=await api(`${A}/cook/${game}/${q(t)}/status`);$('btnCookInst').disabled=!COOK.pak;
-  if(!COOK.kit)return cmsg(esc(T('cookNoKit')),'muted');
-  if(COOK.done&&COOK.done[0]==='error')return cmsg(esc(T('cookFail',{e:COOK.done[2]||'?'}))+(COOK.log?`<pre style="max-height:220px;overflow:auto">${esc(COOK.log)}</pre>`:''),'bad');
-  cmsg(COOK.pak?esc(T('cookPak',{p:COOK.pak,mb:(COOK.size/1e6).toFixed(1)})):esc(T('cookWait')),COOK.pak?'ok':'muted')}
- catch(e){cmsg(esc(e.message),'bad')}};
+$('btnHelper').onclick=async()=>{try{const r=await post(`${A}/cook/helper/${game}`);cmsg(T('helperDone',{f:esc(r.folder)}),'ok');helperLine(r.helper)}catch(e){cmsg(esc(e.message),'bad')}};
+$('btnCookSt').onclick=()=>{if(!$('target').value){cmsg(esc(T('needTarget')),'warn');return}cookPoll()};
 $('btnCookInst').onclick=async()=>{const t=$('target').value;if(!t||!COOK||!COOK.pak)return;
  try{const p=await post(`${A}/cook/${game}/${q(t)}/install`,{dry_run:true});
   if(p.errors&&p.errors.length)return cmsg(warnList(p.errors));

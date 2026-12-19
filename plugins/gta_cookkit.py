@@ -31,6 +31,9 @@ TEMPLATE = ROOT / "addons" / "unreal"
 TEMPLATE_FILES = ["cook.bat", "cook.ps1", "Gameface.uproject", "Config/DefaultGame.ini", "Config/DefaultEngine.ini"]
 SKR_RE = re.compile(r"^Gameface/Content/(.+)/(SKR_[A-Za-z0-9]+)\.uasset$", re.I)
 DIR_NAME = "ModLab-cook"
+HELPER_DIR = "_helper"
+HELPER_VERSION = "1"
+HELPER_FILES = ["modlab-helper.ps1", "install-helper.ps1", "install-helper.bat", "uninstall-helper.bat"]
 
 
 def slug(s, fallback="x"):
@@ -137,4 +140,52 @@ Experimenteel: de materialen zijn eenvoudig en of de game het nieuwe skelet aanv
 
 English: install Unreal Engine 4.26 (Epic Games Launcher), double-click cook.bat, then in ModLab (GTA V automod)
 press 'Install cooked pak'. Log: out\\cook.log. Experimental, not tested in the game yet.
+"""
+
+
+def _win_text(rel: str, data: bytes) -> bytes:
+    """Windows-tekstbestand: CRLF, en .ps1 met BOM (anders leest PowerShell 5 é/ë verkeerd)."""
+    data = _crlf(data)
+    if rel.endswith(".ps1") and not data.startswith(b"\xef\xbb\xbf"):
+        data = b"\xef\xbb\xbf" + data
+    return data
+
+
+def helper_files() -> dict:
+    """Bestanden voor <game>/ModLab-cook/_helper/: het hulpje, de installatie en een eigen kopie van het
+    projectsjabloon en de cook-scripts (het hulpje voert alleen die kopie uit, nooit iets uit een cookset)."""
+    files = {}
+    for rel in HELPER_FILES:
+        files[rel] = _win_text(rel, (TEMPLATE / "helper" / rel).read_bytes())
+    for rel in ["cook.ps1", "cook_vehicle.py", "Gameface.uproject", "Config/DefaultGame.ini", "Config/DefaultEngine.ini"]:
+        data = (TEMPLATE / rel).read_bytes()
+        files["template/" + rel] = _win_text(rel, data) if rel.endswith((".ps1", ".ini")) else data
+    files["LEESMIJ.txt"] = _crlf(HELPER_README.encode("utf-8"))
+    return files
+
+
+def read_helper(text: str) -> dict:
+    """helper.txt van het hulpje -> {'version', 'seen' (ISO, UTC), 'ue'}."""
+    out = {}
+    for line in (text or "").splitlines():
+        if "\t" in line:
+            k, v = line.split("\t", 1)
+            out[k.strip()] = v.strip()
+    return out
+
+
+HELPER_README = """ModLab-hulpje (eenmalig installeren)
+==================================
+
+Dubbelklik install-helper.bat. Het hulpje draait daarna verborgen op de achtergrond en start vanzelf bij het
+aanmelden. Als je in ModLab (GTA V-automod) op 'Model in de game zetten' drukt, cookt het hulpje de auto met
+Unreal Engine 4.26 en ModLab installeert de pak. Je hoeft niets meer te dubbelklikken.
+
+Nodig: Unreal Engine 4.26 via de Epic Games Launcher (eenmalig, gratis).
+Stoppen en verwijderen: uninstall-helper.bat.
+Het hulpje voert alleen zijn eigen geïnstalleerde kopie uit (in %LOCALAPPDATA%\\ModLab\\helper), nooit scripts uit
+deze gedeelde map.
+
+English: double-click install-helper.bat once. The helper runs hidden in the background and starts at logon; ModLab
+then cooks cars without any clicking on this PC. Needs Unreal Engine 4.26 (Epic Games Launcher).
 """

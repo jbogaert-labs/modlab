@@ -54,6 +54,9 @@ The detailed feature descriptions are in the [Dutch reference](reference.nl.md#w
   with `../../../Gameface/Content/...` paths into `out/`). The automod installs `out/*.pak` through Replace cars.
   Cooking must run on Windows: DirectX (PCD3D_SM5) shaders cannot be compiled by the Linux editor.
   Test: `python tests/test_gta_cookkit.py`.
+  *Helper* (`addons/unreal/helper/`): `install-helper.bat` copies the helper to `%LOCALAPPDATA%\ModLab\helper` and
+  starts it at logon; it writes `<game>/ModLab-cook/helper.txt` every 5 s and cooks a kit when ModLab puts
+  `request.txt` in it, with only its own copy of the project and scripts; status in `out/state.txt`, `out/done.txt`.
 - **GTA mod menu** (experimental; `plugins/gta_menu.py`, add-on in `addons/gta-menu/`): F2 opens a mod menu used with
   the arrow keys (spawn any vehicle, player, weapons, world, teleport); F1 the cheat menu. The add-on queues commands
   and a CLEO Redux script (`CLEO/modlab-menu[mem][dll].js`) runs them with the game's script commands. Needs the ASI
