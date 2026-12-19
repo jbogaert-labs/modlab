@@ -36,6 +36,11 @@ The detailed feature descriptions are in the [Dutch reference](reference.nl.md#w
   as a ReShade add-on (F2) with live telemetry, an automatic address finder with pointer chains, teleport and
   freezing values. Installing asks you to confirm a ban warning; it only writes its own files next to ReShade. No
   credits, cars or garage, and nothing that bypasses anti-cheat.
+- **GTA satellite map** (`plugins/gta_satmap.py`, recording in `addons/gta-menu`): F2 › *Record satellite map* flies a
+  top-down camera over a grid (from the `satmap` line in `modlab-gta-menu.txt`, `SATMAP` in `plugins/gta_menu.py`) and
+  saves one cropped screenshot per tile in `Gameface/Binaries/Win64/modlab-satmap/`. The map page fetches them, measures
+  the grid step from the overlap (phase correlation, median of all neighbour pairs) and stitches the middle of every
+  tile into `data/gta/satmap/<game>/satmap.jpg`. Test: `python tests/test_gta_satmap.py`, `addons/gta-menu/test.sh`.
 - **Oodle** (`plugins/oodle.py`): the GTA Trilogy DE base paks are compressed with Oodle. `plugins/ue4pak.py` unpacks
   those entries with the official Oodle library, which ModLab is not allowed to ship: on first use it downloads
   `liboo2corelinux64.so.9` (Oodle 2.9.10, arm64: `liboo2corelinuxarm64.so.9`) from the OodleUE mirror on GitHub,

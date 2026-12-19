@@ -32,7 +32,8 @@ extern "C" __declspec(dllexport) void ReShadeRegisterEventForAddon(void *, int e
 extern "C" __declspec(dllexport) void ReShadeUnregisterEvent(int, void *) {}
 extern "C" __declspec(dllexport) void ReShadeUnregisterEventForAddon(void *, int, void *) {}
 
-// nep-effect_runtime: alleen de vtable-plekken die de add-on gebruikt (13 = is_key_pressed, 74 = open_overlay)
+// nep-effect_runtime: alleen de vtable-plekken die de add-on gebruikt (12 = is_key_down, 13 = is_key_pressed, 74 = open_overlay)
+static bool __cdecl rt_is_key_down(void *, uint32_t) { return false; }
 static bool __cdecl rt_is_key_pressed(void *, uint32_t key) { return key == VK_F1 && g_f1; }
 static bool __cdecl rt_open_overlay(void *, bool open, int) { ++g_open_calls; g_last_open = open; return true; }
 static void __cdecl rt_stub() { fprintf(stderr, "onverwachte vtable-aanroep\n"); ExitProcess(3); }
@@ -69,6 +70,7 @@ int main(int argc, char **argv)
 
     void *vt[80];
     for (auto &p : vt) p = (void *)rt_stub;
+    vt[12] = (void *)rt_is_key_down;
     vt[13] = (void *)rt_is_key_pressed;
     vt[74] = (void *)rt_open_overlay;
     FakeRuntime rt{vt};

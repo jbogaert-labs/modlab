@@ -4,6 +4,24 @@ All notable changes to ModLab are listed here. Versions follow [Semantic Version
 
 ## [Unreleased]
 
+### Added
+- **GTA: real satellite map from the game** *(experimental, not yet tested in the game)*: new item *Record satellite map*
+  in the F2 mod menu. The CLEO Redux bridge hangs the camera straight down above every tile of a grid (noon, sunny, no
+  HUD, radar or traffic; San Andreas also with a narrow FOV), the add-on takes a screenshot per tile, crops the middle
+  and writes `modlab-satmap/tile_<row>_<col>.bmp` next to the add-on. *Only around me* to test, *Continue* skips tiles
+  that are already there, F2 or Esc stops. On the map page a new section fetches the tiles, measures the overlap between
+  neighbours (phase correlation) and stitches them into one image (`plugins/gta_satmap.py`), to download or to use as
+  map image. Quality test/normal/high sets the grid.
+
+### Changed
+- **GTA mod menu (F2) can be clicked** with the mouse, like the F1 menu, with a *Back* button. The arrow keys now come
+  from ReShade's own input (like F1/F2), with the old way as fallback, so they also work when the game uses Raw Input.
+
+### Fixed
+- **Oodle**: if a block does not start exactly where the pak index says, ModLab finds the Oodle header right next to
+  it; reads from the network share are completed when they come back short; a block from an older compressor is retried
+  without 'fuzz safe'. The error now says where the block was and how it starts, so a remaining problem can be traced.
+
 ## [1.12.0] - 2026-12-19
 
 ### Added
