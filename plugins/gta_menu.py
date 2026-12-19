@@ -60,13 +60,14 @@ SPAWN = {
 MODEL_RE = re.compile(r"[a-z0-9_]{1,32}")
 # Satellietkaart opnemen (F2 > Satellietkaart, zie plugins/gta_satmap.py): raster in wereldmeters, camera 'above' meter
 # boven de grond, uitsnede 'crop' promille van de korte kant, tegels van 'out' px, 'settle' ms laden per vak, 'fov' graden
-# (0 = die van de game; alleen SA kan hem vastzetten). Overlap tussen vakken ~20 %: nodig om ze aan elkaar te zetten.
+# (0 = die van de game; alleen SA kan hem vastzetten). Overlap tussen vakken ~30-40 %: nodig om ze aan elkaar te zetten
+# (met 750 m en 64 % uitsnede bleek in de DE maar ~5 % over te blijven).
 SATMAP = {
-    "gta3": {"xmin": -2000, "ymin": -2000, "xmax": 2000, "ymax": 2000, "step": 200, "above": 350, "crop": 640, "out": 512,
+    "gta3": {"xmin": -2000, "ymin": -2000, "xmax": 2000, "ymax": 2000, "step": 200, "above": 420, "crop": 850, "out": 512,
              "settle": 3000, "fov": 0},
-    "vc": {"xmin": -2400, "ymin": -2000, "xmax": 1600, "ymax": 2000, "step": 200, "above": 350, "crop": 640, "out": 512,
+    "vc": {"xmin": -2400, "ymin": -2000, "xmax": 1600, "ymax": 2000, "step": 200, "above": 420, "crop": 850, "out": 512,
            "settle": 3000, "fov": 0},
-    "sa": {"xmin": -3000, "ymin": -3000, "xmax": 3000, "ymax": 3000, "step": 200, "above": 750, "crop": 640, "out": 512,
+    "sa": {"xmin": -3000, "ymin": -3000, "xmax": 3000, "ymax": 3000, "step": 200, "above": 950, "crop": 850, "out": 512,
            "settle": 3000, "fov": 30},
 }
 # kwaliteit: kleinere stap = meer detail (camera zakt mee, zodat de overlap gelijk blijft) en meer vakken

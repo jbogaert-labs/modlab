@@ -4,6 +4,13 @@ All notable changes to ModLab are listed here. Versions follow [Semantic Version
 
 ## [Unreleased]
 
+### Fixed
+- **GTA satellite map: rows shifted and a strip of loose tiles**: tiles from an earlier, bigger recording were still in
+  the game folder and were stitched in ("-11 tiles missing"); ModLab now only uses the tiles of the current grid. The
+  tiles also overlapped far too little in the DE (~5 %, so the step could not be measured reliably): the camera now
+  hangs higher (SA 950 m, GTA III/VC 420 m) and ModLab uses more of the screen (85 %), for ~30-40 % overlap; pairs with
+  almost no overlap are no longer trusted. Record again (not *Continue*) after updating.
+
 ## [1.15.0] - 2026-12-19
 
 ### Added
