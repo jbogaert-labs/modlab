@@ -71,7 +71,11 @@ progress{width:220px}
     <button id="btnMeasure" data-i18n="measure"></button></div>
     <div class="muted" style="margin-top:6px" data-i18n="audioHelp"></div><div id="fit" style="margin-top:8px"></div></div></div></div>
  <div class="part"><label><input type="checkbox" id="pModel" checked> <span data-i18n="pModel"></span></label>
-  <div class="in"><div class="note" data-i18n-html="modelNote"></div><div id="assets" class="muted"></div></div></div>
+  <div class="in"><div class="note" data-i18n-html="modelNote"></div><div id="assets" class="muted"></div>
+   <div class="note" style="margin-top:10px" data-i18n-html="cookNote"></div>
+   <div class="row"><label><span data-i18n="yaw"></span> <select id="yaw"><option value="0">0°</option><option value="90">90°</option><option value="180">180°</option><option value="270">270°</option></select></label>
+    <button id="btnKit" data-i18n="cookKit"></button><button id="btnCookSt" data-i18n="cookCheck"></button><button class="pri" id="btnCookInst" data-i18n="cookInstall" disabled></button></div>
+   <div id="cookMsg" style="margin-top:6px"></div></div></div>
  <div class="row" style="margin-top:10px"><label class="row"><input type="checkbox" id="install" checked> <span data-i18n="install"></span></label></div>
  <div class="row" style="margin-top:10px"><button id="btnPlan" data-i18n="plan"></button><button class="pri" id="btnApply" data-i18n="apply"></button></div>
  <div id="msg" style="margin-top:10px"></div>
@@ -86,6 +90,15 @@ progress{width:220px}
 </main>
 <script>
 I18N.add({
+ cookNote:{nl:'<b>Model en texturen echt in de game</b> <i>(experimenteel, nog niet in de game getest)</i>: ModLab maakt een <b>cookset</b> en zet die op de game-pc in <code>ModLab-cook\\&lt;auto&gt;</code> naast de game. Daar dubbelklik je <code>cook.bat</code>: Unreal Engine 4.26 (gratis via de Epic Games Launcher, op Windows) importeert het model op het skelet van de auto die vervangen wordt, cookt het voor Windows en maakt een pak. Daarna druk je hier op <i>Gecookte pak installeren</i>. Waarom op Windows: de game wil shaders voor DirectX, en die kan Unreal alleen op Windows maken. De materialen zijn eenvoudig (textuur of kleur; de game kan de lak niet van kleur veranderen). Staat de auto dwars of achterstevoren in de game, maak de set dan opnieuw met een andere draaiing.',
+  en:'<b>Model and textures really in the game</b> <i>(experimental, not tested in the game yet)</i>: ModLab makes a <b>cook kit</b> and puts it on the game PC in <code>ModLab-cook\\&lt;car&gt;</code> next to the game. Double-click <code>cook.bat</code> there: Unreal Engine 4.26 (free through the Epic Games Launcher, on Windows) imports the model onto the skeleton of the car being replaced, cooks it for Windows and makes a pak. Then press <i>Install cooked pak</i> here. Why on Windows: the game wants shaders for DirectX, and Unreal can only make those on Windows. The materials are simple (texture or colour; the game cannot change the paint colour). If the car is sideways or backwards in the game, make the kit again with a different rotation.'},
+ yaw:{nl:'Draaiing',en:'Rotation'},cookKit:{nl:'Cookset maken',en:'Make cook kit'},cookCheck:{nl:'Status nakijken',en:'Check status'},cookInstall:{nl:'Gecookte pak installeren',en:'Install cooked pak'},
+ cookMade:{nl:'Cookset staat in <code>{f}</code> ({b} botten, {m} materialen, {t} texturen{s}). Dubbelklik daar <code>cook.bat</code> op de game-pc. <a href="{z}">⬇ als zip</a>',en:'Cook kit is in <code>{f}</code> ({b} bones, {m} materials, {t} textures{s}). Double-click <code>cook.bat</code> there on the game PC. <a href="{z}">⬇ as zip</a>'},
+ cookSkel:{nl:', skelet uit de game',en:', skeleton from the game'},cookNoKit:{nl:'Nog geen cookset voor deze auto.',en:'No cook kit for this car yet.'},
+ cookWait:{nl:'Cookset staat klaar; nog geen pak (cook.bat nog niet gedraaid of nog bezig).',en:'Cook kit is ready; no pak yet (cook.bat not run yet or still busy).'},
+ cookFail:{nl:'cook.bat mislukt: {e}',en:'cook.bat failed: {e}'},cookPak:{nl:'Gecookte pak klaar: {p} ({mb} MB).',en:'Cooked pak ready: {p} ({mb} MB).'},
+ cookConfirm:{nl:'{p} installeren in {g} (met back-up)? De game moet dicht zijn.',en:'Install {p} into {g} (with backup)? The game must be closed.'},
+ cookDone:{nl:'Geïnstalleerd: {t} (back-up {b}). Start de game en spawn de auto.',en:'Installed: {t} (backup {b}). Start the game and spawn the car.'},
  title:{nl:'GTA V-automod',en:'GTA V automod'},back:{nl:'← GTA Trilogy',en:'← GTA Trilogy'},
  sub:{nl:'Een add-on-auto van GTA V (dlc.rpf) inlezen en klaarzetten als vervanging van een auto in de Trilogy',en:'Read a GTA V add-on car (dlc.rpf) and prepare it as a replacement for a car in the Trilogy'},
  what:{nl:'Upload de <code>dlc.rpf</code> van een add-on-auto voor GTA V (of de zip waar hij in zit; een los <code>.awc</code>-motorgeluid kan ook). ModLab leest het archief <b>zelf</b>, zonder OpenIV: je ziet de auto\'s die erin zitten, bladert door de bestanden en pakt uit wat je wilt (texturen als PNG/DDS, geluid als WAV, het model als <code>.glb</code> voor Blender). Kies daarna welke auto van de game hij vervangt: ModLab zet <b>naam en beschrijving</b> in de autolijst en het modmenu, neemt <b>topsnelheid en massa</b> over in de handling en bouwt de <b>motorbank</b> van die auto uit het motorgeluid van de mod. Het <b>model</b> wordt geëxporteerd met texturen, botten en materialen; de game leest alleen gecookte Unreal-bestanden, dus het laatste stuk (Blender → Unreal 4.26 → pak) doe je nu nog zelf en de pak installeer je bij <a href="/gta-cars.html">Auto\'s vervangen</a>. Alleen archieven zonder versleuteling (zoals add-on-mods) en GTA V Legacy. <b>Experimenteel:</b> nog niet in de game getest.',
@@ -293,6 +306,27 @@ $('files').addEventListener('click',async ev=>{const d=ev.target.dataset,V=$('vi
   V.innerHTML=`<h3>${esc(r.path)}</h3><table><thead><tr><th>${T('ch')}</th><th>${T('dur')}</th><th>${T('rpmRange')}</th><th>${T('listen')}</th></tr></thead><tbody>`+r.streams.map(s=>`<tr><td>${esc(s.name)}</td><td>${s.duration} s · ${s.rate} Hz · ${esc(s.codec)}</td><td>${s.rpm?s.rpm[0]+'–'+s.rpm[1]:''}</td><td>${s.playable?`<audio controls preload="none" src="${P(treePkg)}/audio.wav?path=${q(d.awc)}&stream=${q(s.name)}"></audio> <a href="${P(treePkg)}/audio.wav?path=${q(d.awc)}&stream=${q(s.name)}" download="${esc(s.name)}.wav">WAV</a>`:''}</td></tr>`).join('')+'</tbody></table>'}
  if(d.text||d.tex||d.awc)V.scrollIntoView({behavior:'smooth',block:'nearest'})}catch(e){V.innerHTML=`<div class="bad">${esc(e.message)}</div>`}});
 
+// ---------------- cookset (model echt in de game)
+const cmsg=(h,c)=>{$('cookMsg').innerHTML=`<div class="${c||''}">${h}</div>`};
+const warnList=w=>(w||[]).map(x=>`<div class="warn">${esc(typeof x==='string'?I18N.err(x):(x[I18N.lang]||x.nl))}</div>`).join('');
+let COOK=null;
+$('btnKit').onclick=async()=>{if(!sel)return;if(!$('target').value){cmsg(esc(T('needTarget')),'warn');return}
+ cmsg(esc(T('busy')),'muted');
+ try{const r=await post(`${A}/cook/kit`,{package:sel.pkg,model:sel.model,game,target:$('target').value,yaw:+$('yaw').value});
+  cmsg(T('cookMade',{f:esc(r.folder),b:r.bones,m:r.materials,t:r.textures,s:r.skeleton_from_game?T('cookSkel'):'',z:r.zip})+warnList(r.warnings))}
+ catch(e){cmsg(esc(e.message),'bad')}};
+$('btnCookSt').onclick=async()=>{const t=$('target').value;if(!t){cmsg(esc(T('needTarget')),'warn');return}
+ try{COOK=await api(`${A}/cook/${game}/${q(t)}/status`);$('btnCookInst').disabled=!COOK.pak;
+  if(!COOK.kit)return cmsg(esc(T('cookNoKit')),'muted');
+  if(COOK.done&&COOK.done[0]==='error')return cmsg(esc(T('cookFail',{e:COOK.done[2]||'?'}))+(COOK.log?`<pre style="max-height:220px;overflow:auto">${esc(COOK.log)}</pre>`:''),'bad');
+  cmsg(COOK.pak?esc(T('cookPak',{p:COOK.pak,mb:(COOK.size/1e6).toFixed(1)})):esc(T('cookWait')),COOK.pak?'ok':'muted')}
+ catch(e){cmsg(esc(e.message),'bad')}};
+$('btnCookInst').onclick=async()=>{const t=$('target').value;if(!t||!COOK||!COOK.pak)return;
+ try{const p=await post(`${A}/cook/${game}/${q(t)}/install`,{dry_run:true});
+  if(p.errors&&p.errors.length)return cmsg(warnList(p.errors));
+  if(!confirm(T('cookConfirm',{p:COOK.pak,g:S.games[game].name})+(p.warnings&&p.warnings.length?'\n\n'+p.warnings.map(x=>x[I18N.lang]||x.nl).join('\n'):'')))return;
+  const r=await post(`${A}/cook/${game}/${q(t)}/install`,{dry_run:false});cmsg(esc(T('cookDone',{t:r.target,b:r.backup}))+warnList(r.warnings),'ok')}
+ catch(e){cmsg(esc(e.message),'bad')}};
 $('langsw').innerHTML=I18N.switcher();I18N.apply();I18N.onchange(()=>{if(S)renderPkgs();if(car){renderCar();fillSources(false);if(TG)loadTargets(true).catch(()=>{});if(fit)renderFit(fitDone)}if(tree)renderTree()});
 load().catch(e=>{$('pkgs').innerHTML=`<div class="bad">${esc(e.message)}</div>`});
 </script></body></html>

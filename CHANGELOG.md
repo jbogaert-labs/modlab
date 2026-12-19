@@ -4,6 +4,31 @@ All notable changes to ModLab are listed here. Versions follow [Semantic Version
 
 ## [Unreleased]
 
+### Added
+- **GTA V automod: model and textures really in the game** *(experimental, not yet tested in Unreal or in the game)*:
+  *Make cook kit* puts a folder `ModLab-cook/<car>/` next to the game on the game PC with an Unreal Engine 4.26 project
+  named `Gameface` (like the game), the GTA V model as FBX on the skeleton of the car it replaces, its textures, simple
+  materials and `cook.bat`. Double-click `cook.bat` on Windows (Unreal Engine 4.26 from the Epic Games Launcher): it
+  imports the model, cooks it for Windows (unversioned) and makes a pak with exactly the paths of the original car;
+  *Install cooked pak* then installs it with a backup via Replace cars. Cooking happens on Windows because the game
+  needs DirectX shaders, which the Linux editor (the Unreal container) cannot compile.
+  - `plugins/ue4asset.py` reads the bone names, hierarchy and material slots of the original car from its cooked files
+    (the native part after the unversioned properties), so the new model gets exactly the bones the game looks for.
+  - `plugins/gta5/fbx.py` writes the FBX itself (no Blender needed); GTA V bones are matched to the classic names
+    (cars and bikes), parts without a match hang on the body. Rotation 0/90/180/270° if the car ends up turned.
+  - `plugins/gta_cookkit.py` builds the kit, `addons/unreal/` holds the project template, `cook.ps1` and
+    `cook_vehicle.py` (Unreal Python).
+
+### Fixed
+- **Oodle: the real cause of "got 0 of 63488 bytes"**: for a file stored as one compressed block, the block size in a
+  v10+ pak index is rounded down to steps of 2048 bytes (a 64,123-byte `handling.cfg` says 63,488). ModLab asked Oodle
+  for exactly that many bytes, so Oodle refused. A single block now unpacks to the full file size. GTA handling, the
+  model IDs of the mod menu and the cook kit read the base pak automatically again.
+- **GTA satellite map came out in wild false colours**: the DE has a 10-bit back buffer, and the screenshot came back as
+  raw R10G10B10A2 pixels. The add-on recognises that and converts to normal colours. Because the colours were wrong,
+  the overlap could not be measured either ("overlap estimated"). Record again: ModLab now also throws away its copy of
+  tiles from an earlier recording (`run` in `satmap.txt`), even when the files are the same size.
+
 ## [1.13.1] - 2026-12-19
 
 ### Fixed

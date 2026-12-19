@@ -12,6 +12,10 @@ deze plugin niets. De socket geeft in feite root op de host: ModLab start daarom
 vaste naam en label, en voert alleen vaste opdrachten uit (testen, cooken), nooit tekst uit de webpagina.
 
 Geen extra Python-pakketten: de Docker Engine-API wordt rechtstreeks over de unix-socket aangesproken.
+
+Let op: auto's voor GTA Trilogy DE cooken kan deze container niet. De game wil gecookte bestanden voor Windows met
+DirectX-shaders (PCD3D_SM5), en die kan de Linux-editor niet compileren. Daarvoor maakt de GTA V-automod een cookset
+die op Windows draait (plugins/gta_cookkit.py, addons/unreal/).
 """
 from __future__ import annotations
 

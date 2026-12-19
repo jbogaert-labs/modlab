@@ -47,6 +47,13 @@ The detailed feature descriptions are in the [Dutch reference](reference.nl.md#w
   checks the sha256 and keeps it in `/data/tools/oodle`. Without internet: put the file there yourself or point
   `MODLAB_OODLE_LIB` at it; `MODLAB_OODLE_DOWNLOAD=0` turns the download off. GTA handling reads `handling.cfg` with
   it automatically (and again after a game update); uploading by hand stays as a fallback.
+- **GTA V automod: cook kit** (`plugins/gta_cookkit.py`, `plugins/ue4asset.py`, `plugins/gta5/fbx.py`,
+  `addons/unreal/`): builds `ModLab-cook/<car>/` next to the game: UE 4.26 project `Gameface`, `modlab/car.fbx` on the
+  original skeleton (bone names, hierarchy and material slots read from the cooked `SKR_<car>(_skel)` files), textures,
+  `vehicle.json`, `cook.bat`/`cook.ps1` (import with `cook_vehicle.py`, cook WindowsNoEditor `-unversioned`, UnrealPak
+  with `../../../Gameface/Content/...` paths into `out/`). The automod installs `out/*.pak` through Replace cars.
+  Cooking must run on Windows: DirectX (PCD3D_SM5) shaders cannot be compiled by the Linux editor.
+  Test: `python tests/test_gta_cookkit.py`.
 - **GTA mod menu** (experimental; `plugins/gta_menu.py`, add-on in `addons/gta-menu/`): F2 opens a mod menu used with
   the arrow keys (spawn any vehicle, player, weapons, world, teleport); F1 the cheat menu. The add-on queues commands
   and a CLEO Redux script (`CLEO/modlab-menu[mem][dll].js`) runs them with the game's script commands. Needs the ASI

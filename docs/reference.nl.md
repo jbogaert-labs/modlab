@@ -232,6 +232,13 @@ modding tool** (`ui/fh6.html`, alle FH6-tools hieronder) en **ReShade**. De pagi
   *Crashlog* (`plugins/crashlog.py`): onverwachte serverfouten, antwoorden 500 en JavaScript-fouten van de pagina's in
   `data/crashlog/crashlog.jsonl` (geheimen gemaskeerd, geen querystrings), bekijken, exporteren, wissen, uitzetten en
   een vooringevulde bugmelding op GitHub. Test: `python tests/test_admin.py`.
+- **GTA V-automod: cookset** (`plugins/gta_cookkit.py`, `plugins/ue4asset.py`, `plugins/gta5/fbx.py`,
+  `addons/unreal/`): maakt `ModLab-cook/<auto>/` naast de game: UE 4.26-project `Gameface`, `modlab/car.fbx` op het
+  originele skelet (botnamen, hiërarchie en materiaalslots gelezen uit de gecookte `SKR_<auto>(_skel)`-bestanden),
+  texturen, `vehicle.json`, `cook.bat`/`cook.ps1` (importeren met `cook_vehicle.py`, cooken voor WindowsNoEditor
+  `-unversioned`, UnrealPak met `../../../Gameface/Content/...`-paden naar `out/`). De automod installeert `out/*.pak`
+  via Auto's vervangen. Cooken moet op Windows: DirectX-shaders (PCD3D_SM5) kan de Linux-editor niet compileren.
+  Test: `python tests/test_gta_cookkit.py`.
 - **GTA Modmenu** *(experimenteel)* (`plugins/gta_menu.py`, `ui/gta-menu.html`, add-on in `addons/gta-menu/`, gebouwd
   in CI naar `vendor/gta-menu/modlab_gta_menu.addon64`): F2 opent het modmenu, met de pijltjes te bedienen (Enter/→
   kiezen, Backspace/← terug, PageUp/PageDown, een letter springt). Elke auto spawnen (model-ID's uit `vehicles.ide`/
