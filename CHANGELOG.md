@@ -4,6 +4,8 @@ All notable changes to ModLab are listed here. Versions follow [Semantic Version
 
 ## [Unreleased]
 
+## [1.15.0] - 2026-12-19
+
 ### Added
 - **ModLab helper on the game PC** (Windows): put it on the PC from the GTA V automod page and double-click
   `install-helper.bat` once (no admin rights; it starts hidden at logon). After that *Put the model in the game* does
