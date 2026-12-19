@@ -298,6 +298,20 @@ def png(r):
     return Image.open(io.BytesIO(r.content))
 
 
+def test_game_textures():
+    """Drager uit de game: kaart- en radar-textures uit een basis-pak halen (gewoon en met Oodle)."""
+    files = carrier_files()
+    base = {**files, "Gameface/Content/OriginalData/GTASA/data/handling.cfg": b"; handling",
+            "Gameface/Content/SanAndreas/Vehicles/T_Infernus.uexp": files[UI + "T_RadarIcon.uexp"]}
+    found, errs = M.game_textures(ue4pak.Pak(io.BytesIO(ue4pak.write_pak(base))))
+    names = {t["stem"].rsplit("/", 1)[-1]: t for t in found}
+    check(set(names) == {"T_RadarMap", "T_RadarIcon"} and not errs, "alleen kaart- en radar-textures, geen autotexture")
+    check(sorted(p.rsplit(".", 1)[1] for p in names["T_RadarMap"]["paths"]) == ["uasset", "ubulk", "uexp"]
+          and names["T_RadarMap"]["width"] == 512, "met .uasset, .uexp en .ubulk")
+    found, errs = M.game_textures(ue4pak.Pak(io.BytesIO(oodle_pak(files))))
+    check(found == [] and sum(errs.values()) >= 2, "onleesbare (Oodle-)bestanden worden geteld, niet stil overgeslagen")
+
+
 def test_app():
     tmp = Path(tempfile.mkdtemp(prefix="modlab_gtamap_"))
     share, sa = make_share(tmp)
@@ -317,6 +331,13 @@ def test_app():
     check(c.get("/api/gta/map/nope/status").status_code == 400, "onbekende game geweigerd")
     check(c.get(B + "/preview.png").status_code == 409 and c.post(B + "/stage", json={}).status_code == 409
           and c.post(B + "/install", json={}).status_code == 409, "zonder drager: voorbeeld, klaarzetten en installeren geweigerd")
+
+    r = c.post(B + "/carrier/from-game")
+    check(r.status_code == 409 and "geen kaart- of radar-texture" in r.json()["detail"],
+          "drager uit de game: basis-pak zonder kaart-texture geeft een duidelijke uitleg")
+    r = c.post(B + "/carrier", files={"file": ("900-Other_P.pak", (mods / "900-Other_P.pak").read_bytes(), "x")})
+    check(r.status_code == 400 and "Drager uit de game maken" in r.json()["detail"],
+          "data-mod als drager geweigerd, met verwijzing naar de automatische drager")
 
     # ---------------- drager uploaden
     files = carrier_files()
@@ -496,6 +517,16 @@ def test_app():
     check(c.get("/api/gta/map/vc/scan").status_code == 404, "game zonder basis-pak: duidelijke 404")
 
     # ---------------- pagina's
+    # ---------------- drager uit de game (de kaart-textures staan in een tweede pak van de game)
+    (sa / "Gameface/Content/Paks/pakchunk1-WindowsNoEditor.pak").write_bytes(ue4pak.write_pak(carrier_files()))
+    check(c.post(B + "/carrier/delete").status_code == 200, "drager gewist")
+    r = c.post(B + "/carrier/from-game")
+    assert r.status_code == 200, r.text
+    car = r.json()
+    check(car["name"].startswith("uit de game") and car["selected"] == UI + "T_RadarMap.uexp" and car["files"] == 5
+          and car["games"] == ["sa"], "drager automatisch uit de game: 2 textures (5 bestanden), kaart gekozen")
+    check(png(c.get(B + "/preview.png", params={"view": "all"})).size == (512, 512), "voorbeeld werkt met die drager")
+
     page = c.get("/gta-map.html")
     check(page.status_code == 200 and "/api/gta/map/" in page.text and "gta-map.html" in c.get("/gta.html").text,
           "pagina bestaat en staat op de GTA-pagina")
@@ -506,5 +537,6 @@ if __name__ == "__main__":
     test_ue4tex_real()
     test_ue4tex_formats()
     test_look()
+    test_game_textures()
     test_app()
     print("alles OK")

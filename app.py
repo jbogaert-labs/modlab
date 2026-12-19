@@ -39,6 +39,7 @@ from plugins import fh6_mods, fh6_telemetry2, fh6_lucht  # noqa: E402
 from plugins import fh6_tirefx, fh6_quickstart, fh6_hud, fh6_lights  # noqa: E402
 from plugins import fh6_fxvalues, fh6_menu  # noqa: E402
 from plugins import i18n_server  # noqa: E402
+from plugins import crashlog, self_update  # noqa: E402  Beheer: crashlog en zelfupdate
 from plugins import fh6audio  # noqa: E402  FH6 Audio: alle audio-onderdelen in één plugin (plugins/fh6audio/)
 from plugins import gta_trilogy, gta_handling, gta_trainer, gta_cars, gta_menu, gta_audio, gta_carlist, gta_prereq, gta_map, gta_automod, unreal_engine, source_health  # noqa: E402
 
@@ -293,6 +294,9 @@ def version():
     return {"version": None, "source": None}
 
 
+C.version = lambda: version().get("version")   # voor crashlog en zelfupdate
+
+
 @app.get("/api/plugins")
 def plugins():
     # niet elke plugin heeft OPS/NAME (bv. audio_workbench): nooit een 500 om een ontbrekend attribuut
@@ -427,7 +431,8 @@ for _mod in (fh6_mycopies, fh6audio, reshade, fh6_handling, fh6_backup, fh6_ownc
              fh6_tuning, fh6_livery, fh6_settings, fh6_tirefx, fh6_textures, fh6_branding, fh6_quickstart, fh6_hud,
              fh6_map, fh6_crashlog, fh6_addon, fh6_parts, reshade_ingame, reshade_packs, fh6_weergod, fh6_lights, fh6_lucht,
              fh6_mods, fh6_telemetry2, fh6_fxvalues, fh6_menu, ai_assistant, gta_trilogy, gta_handling, gta_trainer,
-             gta_cars, gta_menu, gta_audio, gta_carlist, gta_prereq, gta_map, gta_automod, unreal_engine, source_health):
+             gta_cars, gta_menu, gta_audio, gta_carlist, gta_prereq, gta_map, gta_automod, unreal_engine, source_health,
+             crashlog, self_update):
     _mod.register(app, C)
     if _mod not in C.plugins:
         C.plugins.append(_mod)

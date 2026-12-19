@@ -10,6 +10,14 @@ if [ "$(id -u)" = "0" ]; then
     echo "modlab: $DATA is not writable for uid $APP_UID, fixing ownership (chown -R)" >&2
     chown -R "$APP_UID:$APP_UID" "$DATA"
   fi
-  HOME=/home/app exec setpriv --reuid="$APP_UID" --regid="$APP_UID" --clear-groups "$@"
+  # Docker-socket gekoppeld (compose.update.yaml / compose.unreal.yaml): de groep van de socket meegeven, zodat
+  # app zonder root de Docker-API kan gebruiken (zelfupdate, Unreal-container). Anders geen extra groepen.
+  GROUPS_OPT="--clear-groups"
+  SOCK="${MODLAB_DOCKER_SOCK:-}"
+  if [ -n "$SOCK" ] && [ -S "$SOCK" ]; then
+    SOCK_GID="$(stat -c %g "$SOCK")"
+    if [ "$SOCK_GID" != "0" ]; then GROUPS_OPT="--groups=$SOCK_GID"; else GROUPS_OPT="--groups=0"; fi
+  fi
+  HOME=/home/app exec setpriv --reuid="$APP_UID" --regid="$APP_UID" "$GROUPS_OPT" "$@"
 fi
 exec "$@"

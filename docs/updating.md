@@ -14,6 +14,27 @@ docker compose pull
 docker compose up -d
 ```
 
+## With one click (Admin)
+
+The start page links to **Admin** (`/admin.html`): current and latest version, the changelog of every newer release,
+and an **Update** button with a live log. The button only works when ModLab runs the image from GitHub and has the
+Docker socket:
+
+```bash
+curl -fsSLO https://raw.githubusercontent.com/jbogaert-labs/modlab/main/compose.update.yaml
+echo 'COMPOSE_FILE=compose.yaml:compose.update.yaml' >> .env
+docker compose up -d
+```
+
+ModLab then starts a small helper container from its own image that pulls the new image, recreates the ModLab
+container with the same settings and starts the previous version again if the new one does not keep running. The
+Docker socket gives root on the host: only do this on a machine you trust. Without the socket (or for an image you
+built yourself) the page shows the exact commands instead.
+
+**Using ClusterForge?** Update ModLab in ClusterForge, never with this button: a container that replaces itself
+pulls it out from under ClusterForge and can damage the cluster. Set `MODLAB_INSTALL=clusterforge` (or a label with
+`clusterforge`) and the button stays off.
+
 Stay on one version: set `MODLAB_TAG=1.0.0` in `.env` (default `latest`).
 
 From a git checkout (building from source):

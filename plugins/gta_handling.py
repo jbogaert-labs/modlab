@@ -1,7 +1,8 @@
 """Subplugin GTA Trilogy: handling en topsnelheid als pak-mod.
 
-handling.cfg zit in de basis-pak onder Gameface/Content/OriginalData/<code>/data/. ModLab leest het origineel (uit de
-pak als dat zonder Oodle kan, anders één keer uploaden: uitgepakt met bv. FModel), past per auto of voor alle auto's
+handling.cfg zit in de basis-pak onder Gameface/Content/OriginalData/<code>/data/. ModLab leest het origineel
+automatisch uit de pak (ook met Oodle, zie plugins/oodle.py; na een game-update opnieuw). Alleen als dat niet lukt
+(bv. geen internet voor de eenmalige Oodle-download) kan het nog met de hand geüpload worden. ModLab past per auto of voor alle auto's
 waarden aan en bouwt een kleine pak (versie 3, ongecomprimeerd, zelfde formaat als bestaande data-mods) in
 Content/Paks/~mods. Uitzetten = hernoemen naar .pak.off; verwijderen met back-up.
 
@@ -23,6 +24,7 @@ from fastapi import File, HTTPException, UploadFile
 
 from plugins import fh6_gamefiles as G
 from plugins import gta_trilogy as T
+from plugins import oodle
 from plugins import ue4pak
 
 ID = "gta_handling"
@@ -145,6 +147,7 @@ def decode(raw: bytes):
 
 def register(app, C):
     root = C.DATA / "gta" / "handling"
+    oodle.configure(C.DATA)
     root.mkdir(parents=True, exist_ok=True)
     lock = threading.Lock()
 
@@ -191,33 +194,58 @@ def register(app, C):
         return (hits[0] if hits else default), (p, h)
 
     def original(k, f=None, g=None, try_pak=True):
-        """(tekst, bron) of (None, reden). Volgorde: eerder ingelezen/geüpload, dan de basis-pak."""
+        """(tekst, bron) of (None, reden). Eerder ingelezen/geüpload, anders automatisch uit de basis-pak. Is de
+        basis-pak sinds het inlezen veranderd (game-update), dan wordt hij automatisch opnieuw ingelezen; lukt dat
+        niet, dan blijft de vorige versie in gebruik (met 'stale' in de bron)."""
         cache = gdir(k) / "original.cfg"
         meta = load_json(gdir(k) / "original.json", {})
         if cache.is_file():
-            return decode(cache.read_bytes()), meta
+            if not try_pak or meta.get("source") != "pak":
+                return decode(cache.read_bytes()), meta
+            f = f or api().fs()
+            g = g or api().game(k, f)
+            size = f.size(g["base_pak"]) if g.get("base_pak") else None
+            if not size or size == meta.get("base_pak_size"):
+                return decode(cache.read_bytes()), meta
+            text, fresh = read_pak(k, f, g)
+            if text is not None:
+                return text, fresh
+            return decode(cache.read_bytes()), {**meta, "stale": True, "reason": fresh.get("reason")}
         if not try_pak:
             return None, {"reason": "nog niet ingelezen"}
         f = f or api().fs()
         g = g or api().game(k, f)
+        return read_pak(k, f, g)
+
+    def read_pak(k, f, g):
+        """handling.cfg uit de basis-pak lezen (zlib of Oodle) en bewaren. (tekst, bron) of (None, reden)."""
         path, ph = pak_path(f, g)
         if not ph:
             return None, {"reason": "basis-pak niet leesbaar", "pak_path": path}
         p, h = ph
         try:
             e = p.info(path)
-            if e.method and e.method.lower() != "zlib":
-                return None, {"reason": f"gecomprimeerd met {e.method}: upload handling.cfg één keer (uitgepakt met "
-                                        f"FModel)", "pak_path": path, "method": e.method}
-            raw = p.read(path)
+            raw = p.read(path, limit=MAX_CFG)
         except ue4pak.PakError as ex:
-            return None, {"reason": str(ex), "pak_path": path}
+            why = {"reason": str(ex), "pak_path": path}
+            if e_method(p, path).startswith("oodle"):
+                why.update(method="Oodle", oodle_error=oodle.last_error() or str(ex))
+            return None, why
         finally:
             h.close()
-        meta = {"source": "pak", "pak_path": path, "at": time.time(), "base_pak_size": f.size(g["base_pak"])}
-        cache.write_bytes(raw)
+        if len(parse(decode(raw))) < 10:
+            return None, {"reason": "handling.cfg uit de pak herkend als onleesbaar", "pak_path": path}
+        meta = {"source": "pak", "pak_path": path, "at": time.time(), "base_pak_size": f.size(g["base_pak"]),
+                "method": e.method or "none"}
+        (gdir(k) / "original.cfg").write_bytes(raw)
         save_json(gdir(k) / "original.json", meta)
         return decode(raw), meta
+
+    def e_method(p, path):
+        try:
+            return (p.info(path).method or "").lower()
+        except ue4pak.PakError:
+            return ""
 
     def mod_state(f, g):
         mods = g.get("mods")
@@ -303,8 +331,8 @@ def register(app, C):
                "running": a.running(f, g), "conflicts": conflicts(f, g, st["others"]), "cars": [],
                "needs_upload": text is None}
         if text is not None:
-            if meta.get("base_pak_size") and g.get("base_pak") and f.size(g["base_pak"]) != meta["base_pak_size"]:
-                out["stale"] = True  # game bijgewerkt sinds het inlezen
+            if meta.get("stale"):
+                out["stale"] = True  # game bijgewerkt, opnieuw inlezen lukte niet: vorige versie in gebruik
             out["cars"] = parse(text)
         return out
 

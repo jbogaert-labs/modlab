@@ -211,6 +211,21 @@ modding tool** (`ui/fh6.html`, alle FH6-tools hieronder) en **ReShade**. De pagi
   uit (`.off`) voor online spelen. Schrijft alleen zijn eigen bestanden naast ReShade; de gevonden ketens
   (`modlab-fh6-menu-found.txt`, per gameversie) bewaart ModLab ook in `data/fh6menu/`. Bewust niet: credits, wheelspins,
   auto's/garage en niets dat anti-cheat omzeilt. Tests: `python tests/test_fh6_menu.py`, `addons/fh6-menu/test.sh`.
+- **Oodle** (`plugins/oodle.py`): de basis-paks van GTA Trilogy DE zijn met Oodle gecomprimeerd. `plugins/ue4pak.py`
+  pakt die bestanden uit met de officiële Oodle-bibliotheek, die ModLab niet mag meeleveren: bij het eerste gebruik
+  downloadt ModLab `liboo2corelinux64.so.9` (Oodle 2.9.10, arm64: `liboo2corelinuxarm64.so.9`) van de OodleUE-spiegel
+  op GitHub, controleert de sha256 en bewaart hem in `/data/tools/oodle`. Zonder internet: zet het bestand daar zelf of
+  wijs het aan met `MODLAB_OODLE_LIB`; `MODLAB_OODLE_DOWNLOAD=0` zet het downloaden uit. GTA Handling leest
+  `handling.cfg` hiermee automatisch in (ook opnieuw na een game-update); met de hand uploaden blijft als reserve.
+- **Beheer** (`ui/admin.html`): *Over & updates* (`plugins/self_update.py`) toont de huidige en nieuwste versie, de
+  changelog van elke nieuwere release (GitHub-releases), de sponsorknoppen en een knop **Bijwerken** met een live log.
+  De knop werkt als ModLab het image van GitHub draait en de Docker-socket heeft (`compose.update.yaml`): een
+  helper-container uit het eigen image van ModLab haalt het nieuwe image op, maakt de container met dezelfde
+  instellingen opnieuw en zet terug als de nieuwe niet blijft draaien. Zelf gebouwd, geen socket of ClusterForge
+  (`MODLAB_INSTALL=clusterforge` of een label met `clusterforge`): de pagina toont de commando's en de knop staat uit.
+  *Crashlog* (`plugins/crashlog.py`): onverwachte serverfouten, antwoorden 500 en JavaScript-fouten van de pagina's in
+  `data/crashlog/crashlog.jsonl` (geheimen gemaskeerd, geen querystrings), bekijken, exporteren, wissen, uitzetten en
+  een vooringevulde bugmelding op GitHub. Test: `python tests/test_admin.py`.
 - **GTA Modmenu** *(experimenteel)* (`plugins/gta_menu.py`, `ui/gta-menu.html`, add-on in `addons/gta-menu/`, gebouwd
   in CI naar `vendor/gta-menu/modlab_gta_menu.addon64`): F2 opent het modmenu, met de pijltjes te bedienen (Enter/→
   kiezen, Backspace/← terug, PageUp/PageDown, een letter springt). Elke auto spawnen (model-ID's uit `vehicles.ide`/

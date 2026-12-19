@@ -12,6 +12,8 @@ COPY vendor/universal-radio/ /app/vendor/universal-radio/
 COPY vendor/python_fsb5/ /app/vendor/python_fsb5/
 # ModLab GTA-modmenu (ReShade-add-on, gebouwd uit addons/gta-menu met build.sh)
 COPY vendor/gta-menu/ /app/vendor/gta-menu/
+# CLEO Redux-brugscript van het F2-modmenu (plugins/gta_menu.py zet het als CLEO/modlab-menu[mem][dll].js in de game)
+COPY addons/gta-menu/cleo/ /app/addons/gta-menu/cleo/
 COPY plugins/ /app/plugins/
 COPY app.py .
 COPY ui/ /app/ui/

@@ -5,8 +5,8 @@ bestanden in pakchunk0-WindowsNoEditor.pak. Een mod is een kleine pak met dezelf
 eindigt, in Content/Paks/~mods: die wordt na de basis-pak geladen en wint.
 
 Lezen werkt op elk bestandsobject met seek/read (lokaal of SMB): alleen de footer, de index en de gevraagde bestanden
-worden gelezen, nooit de hele pak (die is tot 20 GB). Compressie: geen of zlib. Oodle wordt herkend maar niet
-uitgepakt (dan een duidelijke fout).
+worden gelezen, nooit de hele pak (die is tot 20 GB). Compressie: geen, zlib of Oodle (Oodle via plugins/oodle.py: de
+officiële bibliotheek wordt bij het eerste gebruik gedownload en gecontroleerd; lukt dat niet, dan een duidelijke fout).
 
 Schrijven: versie 3, zonder compressie en zonder versleuteling, met de datamap als mount: hetzelfde formaat als
 bestaande werkende data-mods voor de Definitive Edition. Grote paks (bv. een kaart-texture van 100 MB) kunnen
@@ -251,6 +251,22 @@ class Pak:
                 base = e.offset if self.version >= 5 else 0
                 self.f.seek(base + a)
                 out += zlib.decompress(self.f.read(b - a))
+            data = bytes(out)
+        elif e.method.lower().startswith("oodle"):
+            from plugins import oodle
+            out = bytearray()
+            bs = e.block_size or e.usize
+            base = e.offset if self.version >= 5 else 0
+            for i, (a, b) in enumerate(e.blocks):
+                # elk blok pakt uit tot blokgrootte, het laatste tot de rest
+                raw = min(bs, e.usize - i * bs)
+                if raw <= 0:
+                    raise PakError(f"{e.path}: ongeldige Oodle-blokken")
+                self.f.seek(base + a)
+                try:
+                    out += oodle.decompress(self.f.read(b - a), raw)
+                except oodle.OodleError as ex:
+                    raise PakError(f"{e.path}: {ex}") from None
             data = bytes(out)
         else:
             raise PakError(f"{e.path} is gecomprimeerd met {e.method}: niet ondersteund")

@@ -67,7 +67,8 @@ small{color:#8d869c}
 <div class="panel" id="about">
  <h3 style="margin:0 0 .5rem" data-i18n="aboutT"></h3>
  <p style="margin:.2rem 0"><span data-i18n="verLbl"></span> <b id="aboutVer" data-no-i18n>…</b> · <a href="https://github.com/jbogaert-labs/modlab/releases" target="_blank" rel="noopener" data-i18n="releases"></a> · <a href="https://docs.jbogaert.be/modlab/updating/" target="_blank" rel="noopener" data-i18n="howUpdate"></a></p>
- <p style="margin:.2rem 0 .8rem"><small data-i18n="updHint"></small></p>
+ <p style="margin:.2rem 0 .8rem"><small data-i18n="updHint"></small> <span id="updNew" class="s-running" style="display:none"></span></p>
+ <div class="row" style="margin-bottom:.6rem"><a class="btnlink" href="/admin.html" data-i18n="openAdmin"></a></div>
  <div class="row">
   <a class="btnlink" id="sponsorBtn" href="https://github.com/sponsors/Jonasz1996" target="_blank" rel="noopener">💖 Sponsor on GitHub</a>
   <a class="btnlink" id="coffeeBtn" href="https://buymeacoffee.com/jbogaertlabs" target="_blank" rel="noopener">☕ Buy me a coffee</a>
@@ -97,7 +98,8 @@ I18N.add({
  aiT:{nl:'AI-assistent',en:'AI assistant'},
  aiDesc:{nl:'ReShade-look uit een beschrijving, opnames en mix voor motorgeluid, texturen opschalen. Draait op de AI-server (Ollama of cloud), met wachtrij en GPU-venster',en:'ReShade look from a description, recordings and mix for engine sound, texture upscaling. Runs on the AI server (Ollama or cloud), with queue and GPU window'},
  admin:{nl:'Beheer',en:'Admin'},aboutT:{nl:'Over & updates',en:'About & updates'},verLbl:{nl:'Versie:',en:'Version:'},releases:{nl:'Wat is er nieuw',en:'What\'s new'},howUpdate:{nl:'Hoe bijwerken',en:'How to update'},
- updHint:{nl:'Bijwerken: draai hetzelfde installatiecommando opnieuw. Je .env en je data blijven staan.',en:'Updating: run the same install command again. Your .env and your data stay in place.'},
+ updHint:{nl:'Bijwerken, changelog en crashlog: open Beheer. Je .env en je data blijven altijd staan.',en:'Updating, changelog and crash log: open Admin. Your .env and your data always stay in place.'},
+ openAdmin:{nl:'⚙️ Beheer: updates en crashlog',en:'⚙️ Admin: updates and crash log'},updNew:{nl:'Nieuwe versie: {v}',en:'New version: {v}'},
  coffeeTxt:{nl:'Koop me een koffie als je updates, nieuwe features en projecten wil blijven ontvangen.',en:'Buy me a coffee if you want to keep receiving updates, new features and projects.'},
  jobs:{nl:'Recente jobs',en:'Recent jobs'},refresh:{nl:'Ververs',en:'Refresh'},jobHint:{nl:'klik een job voor details',en:'click a job for details'},
  noJobs:{nl:'geen jobs',en:'no jobs'},showOld:{nl:'toon ook {n} mislukte job(s) ouder dan {d} dagen',en:'also show {n} failed job(s) older than {d} days'},st_queued:{nl:'in de wachtrij',en:'queued'},st_running:{nl:'bezig',en:'running'},st_done:{nl:'klaar',en:'done'},st_failed:{nl:'mislukt',en:'failed'},st_interrupted:{nl:'onderbroken',en:'interrupted'},empty:{nl:'(leeg)',en:'(empty)'},none:{nl:'geen',en:'none'},
@@ -105,6 +107,7 @@ I18N.add({
 document.getElementById('langsw').innerHTML=I18N.switcher();
 SourceSetup.panel(document.getElementById('srcPanel'));
 fetch('/api/version').then(r=>r.json()).then(j=>{document.getElementById('aboutVer').textContent=j.version||(I18N.lang==='en'?'unknown':'onbekend')}).catch(()=>{});
+fetch('/api/update/status').then(r=>r.json()).then(j=>{if(j.newer){const e=document.getElementById('updNew');e.textContent=I18N.t('updNew',{v:j.latest});e.style.display=''}}).catch(()=>{});
 let cur=null,timer=null;const $=i=>document.getElementById(i);
 // webcheck 5: mislukte/onderbroken jobs ouder dan 3 dagen standaard verborgen (niets wordt verwijderd)
 const OLD_DAYS=3;$('showOld').checked=localStorage.getItem('modlab.showOldJobs')==='1';
