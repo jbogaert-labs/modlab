@@ -143,5 +143,8 @@ def decompress(data: bytes, raw_size: int) -> bytes:
     out = ctypes.create_string_buffer(raw_size)
     n = fn(src, len(data), out, raw_size, 1, 0, 0, None, 0, None, None, None, 0, 3)
     if n != raw_size:
+        # oudere compressors (LZH, LZNA, BitKnit) zijn niet 'fuzz safe' en worden dan geweigerd: zonder die eis opnieuw
+        n = fn(src, len(data), out, raw_size, 0, 0, 0, None, 0, None, None, None, 0, 3)
+    if n != raw_size:
         raise OodleError(f"Oodle-blok uitpakken mislukt (kreeg {n} van {raw_size} bytes)")
     return out.raw

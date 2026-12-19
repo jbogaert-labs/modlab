@@ -72,3 +72,6 @@ struct INPUT { DWORD type; KEYBDINPUT ki; };
 UINT SendInput(UINT, INPUT*, int); SHORT VkKeyScanA(char); UINT MapVirtualKeyA(UINT, UINT);
 SHORT GetAsyncKeyState(int); HWND GetForegroundWindow(); DWORD GetWindowThreadProcessId(HWND, DWORD*);
 DWORD GetCurrentProcessId(); BOOL CloseHandle(HANDLE); LONG InterlockedIncrement(volatile LONG*);
+// --- satellietkaart
+#define VK_ESCAPE 0x1B
+BOOL CreateDirectoryW(LPCWSTR, void*);

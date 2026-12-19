@@ -211,6 +211,12 @@ modding tool** (`ui/fh6.html`, alle FH6-tools hieronder) en **ReShade**. De pagi
   uit (`.off`) voor online spelen. Schrijft alleen zijn eigen bestanden naast ReShade; de gevonden ketens
   (`modlab-fh6-menu-found.txt`, per gameversie) bewaart ModLab ook in `data/fh6menu/`. Bewust niet: credits, wheelspins,
   auto's/garage en niets dat anti-cheat omzeilt. Tests: `python tests/test_fh6_menu.py`, `addons/fh6-menu/test.sh`.
+- **GTA Satellietkaart** (`plugins/gta_satmap.py`, opname in `addons/gta-menu`): F2 › *Satellietkaart opnemen* laat een
+  camera recht naar beneden over een raster vliegen (uit de `satmap`-regel in `modlab-gta-menu.txt`, `SATMAP` in
+  `plugins/gta_menu.py`) en bewaart per vak een uitgesneden screenshot in `Gameface/Binaries/Win64/modlab-satmap/`. De
+  kaartpagina haalt ze op, meet de stap uit de overlap (fasecorrelatie, mediaan van alle buurparen) en zet het midden
+  van elke tegel aan elkaar tot `data/gta/satmap/<game>/satmap.jpg`. Test: `python tests/test_gta_satmap.py`,
+  `addons/gta-menu/test.sh`.
 - **Oodle** (`plugins/oodle.py`): de basis-paks van GTA Trilogy DE zijn met Oodle gecomprimeerd. `plugins/ue4pak.py`
   pakt die bestanden uit met de officiële Oodle-bibliotheek, die ModLab niet mag meeleveren: bij het eerste gebruik
   downloadt ModLab `liboo2corelinux64.so.9` (Oodle 2.9.10, arm64: `liboo2corelinuxarm64.so.9`) van de OodleUE-spiegel

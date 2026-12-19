@@ -69,6 +69,15 @@ class _R:
         return self.take(n * 2)[:-2].decode("utf-16-le", "replace")
 
 
+# Eerste twee bytes van een Oodle-blok: laagste vier bits 0xC, daarna het type decoder (Kraken 6, Mermaid 10, Selkie 11,
+# Leviathan 12, Hydra 5 ...). Daarmee vindt read() de echte start van het blok terug als de kopgrootte afwijkt.
+_OODLE_TYPES = {5, 6, 7, 8, 9, 10, 11, 12}
+
+
+def _oodle_head(b: bytes) -> bool:
+    return len(b) >= 2 and (b[0] & 0x0F) == 0x0C and (b[1] & 0x7F) in _OODLE_TYPES
+
+
 class Entry:
     __slots__ = ("path", "offset", "size", "usize", "method", "blocks", "encrypted", "block_size", "header")
 
@@ -234,6 +243,27 @@ class Pak:
             raise PakError(f"niet in pak: {path}")
         return e
 
+    def _read_at(self, pos, n) -> bytes:
+        """Precies n bytes vanaf pos (een netwerkbestand kan minder teruggeven per read)."""
+        self.f.seek(pos)
+        buf = bytearray()
+        while len(buf) < n:
+            b = self.f.read(n - len(buf))
+            if not b:
+                break
+            buf += b
+        return bytes(buf)
+
+    def _find_oodle(self, pos, around=64):
+        """Verschuiving t.o.v. pos waar een Oodle-kop staat (dichtstbij eerst), 0 als er geen is."""
+        start = max(0, pos - around)
+        win = self._read_at(start, around * 2 + 2)
+        for d in sorted(range(-around, around + 1), key=abs):
+            j = pos + d - start
+            if 0 <= j and _oodle_head(win[j:j + 2]):
+                return d
+        return 0
+
     def read(self, path, limit=64 << 20) -> bytes:
         """limit = grootste bestand dat in één keer gelezen mag worden (standaard 64 MB; hoger voor grote textures)."""
         e = self.info(path)
@@ -242,31 +272,34 @@ class Pak:
         if e.usize > limit:
             raise PakError(f"{e.path} is te groot om in te lezen")
         if not e.method:
-            self.f.seek(e.offset + e.header)
-            data = self.f.read(e.size)
+            data = self._read_at(e.offset + e.header, e.size)
         elif e.method.lower() == "zlib":
             out = bytearray()
             for a, b in e.blocks:
                 # v5+: blokposities relatief aan de entry; ouder: absoluut
                 base = e.offset if self.version >= 5 else 0
-                self.f.seek(base + a)
-                out += zlib.decompress(self.f.read(b - a))
+                out += zlib.decompress(self._read_at(base + a, b - a))
             data = bytes(out)
         elif e.method.lower().startswith("oodle"):
             from plugins import oodle
             out = bytearray()
             bs = e.block_size or e.usize
             base = e.offset if self.version >= 5 else 0
+            shift = 0
             for i, (a, b) in enumerate(e.blocks):
                 # elk blok pakt uit tot blokgrootte, het laatste tot de rest
                 raw = min(bs, e.usize - i * bs)
                 if raw <= 0:
                     raise PakError(f"{e.path}: ongeldige Oodle-blokken")
-                self.f.seek(base + a)
+                if i == 0 and not _oodle_head(self._read_at(base + a, 2)):
+                    # klopt de berekende plek niet precies (andere kopgrootte), zoek de Oodle-kop er vlak rond
+                    shift = self._find_oodle(base + a)
+                blk = self._read_at(base + a + shift, b - a)
                 try:
-                    out += oodle.decompress(self.f.read(b - a), raw)
+                    out += oodle.decompress(blk, raw)
                 except oodle.OodleError as ex:
-                    raise PakError(f"{e.path}: {ex}") from None
+                    raise PakError(f"{e.path}: {ex} (blok {i + 1}/{len(e.blocks)} op {base + a + shift}, {b - a} bytes, "
+                                   f"begint met {blk[:4].hex()})") from None
             data = bytes(out)
         else:
             raise PakError(f"{e.path} is gecomprimeerd met {e.method}: niet ondersteund")

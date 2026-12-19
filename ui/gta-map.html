@@ -32,6 +32,16 @@ progress{width:260px}.scroll{max-height:340px;overflow:auto}
  <div class="row"><b data-i18n="swT"></b><span class="sw"><button id="modOff" data-i18n="swOff"></button><button id="modOn" data-i18n="swOn"></button></span><button id="unBtn" data-i18n="unBtn"></button><span id="modSt" class="muted"></span></div>
 </div>
 
+<div class="section" id="satSec">
+ <h2 data-i18n="satT"></h2>
+ <div class="note" data-i18n-html="satD"></div>
+ <div class="row"><label class="inl"><span data-i18n="satQ"></span><select id="satQ"><option value="test" data-i18n="satQ_test"></option><option value="normal" data-i18n="satQ_normal"></option><option value="high" data-i18n="satQ_high"></option></select></label><span id="satSet" class="muted"></span></div>
+ <div class="row"><span id="satSt" class="muted"></span></div>
+ <div class="row"><button class="pri" id="satGo" data-i18n="satGo"></button><a id="satDl" href="#" hidden data-i18n="satDl"></a><button id="satUse" hidden data-i18n="satUse"></button><span id="satMsg" class="muted"></span></div>
+ <progress id="satProg" hidden></progress>
+ <figure id="satFig" hidden><img id="satImg" alt="" style="max-width:100%;max-height:520px"><figcaption id="satCap"></figcaption></figure>
+</div>
+
 <div class="section">
  <h2 data-i18n="carT"></h2>
  <div class="muted" data-i18n-html="carD"></div>
@@ -102,6 +112,20 @@ I18N.add({
 </script>
 <script>
 I18N.add({
+ satT:{nl:'Echte satellietkaart uit de game',en:'Real satellite map from the game'},
+ satD:{nl:'Zo worden satellietkaarten van GTA gemaakt: de 3D-wereld van de game zelf, recht van boven gefotografeerd, vak per vak, en aan elkaar gezet. Geen getekende kaart en geen luchtfoto van ergens anders. <b>1.</b> Zet het modmenu (met de CLEO-brug) in deze game bij <a href="/gta-menu.html">Modmenu</a>. <b>2.</b> Start de game, laad een save, druk <b>F2 › Satellietkaart opnemen</b>: probeer eerst <i>Alleen rond mij</i>, daarna <i>Hele kaart opnemen</i>. De camera vliegt het raster af (middag, zonnig, zonder HUD en verkeer); F2 of Esc stopt, <i>Doorgaan</i> gaat verder waar je stopte. <b>3.</b> Druk hier op <i>Tegels ophalen en aan elkaar zetten</i>. Daarna kun je het beeld downloaden of als kaartbeeld gebruiken (stap 2 hieronder). <b>Experimenteel</b>: nog niet in de game getest.',
+  en:'This is how satellite maps of GTA are made: the game\'s own 3D world, photographed straight from above, tile by tile, and stitched together. Not a drawn map and not an aerial photo from somewhere else. <b>1.</b> Put the mod menu (with the CLEO bridge) in this game under <a href="/gta-menu.html">Mod menu</a>. <b>2.</b> Start the game, load a save, press <b>F2 › Record satellite map</b>: first try <i>Only around me</i>, then <i>Record the whole map</i>. The camera flies over the grid (noon, sunny, no HUD or traffic); F2 or Esc stops, <i>Continue</i> picks up where you stopped. <b>3.</b> Press <i>Fetch and stitch tiles</i> here. Then you can download the image or use it as map image (step 2 below). <b>Experimental</b>: not tested in the game yet.'},
+ satQ:{nl:'Kwaliteit',en:'Quality'},satQ_test:{nl:'test (grof, snel)',en:'test (coarse, fast)'},satQ_normal:{nl:'normaal',en:'normal'},satQ_high:{nl:'hoog (meer detail, duurt langer)',en:'high (more detail, takes longer)'},
+ satSet:{nl:'{c} × {r} vakken, stap {s} m, camera {a} m boven de grond, ongeveer {m} min opnemen',en:'{c} × {r} tiles, step {s} m, camera {a} m above the ground, about {m} min to record'},
+ satNoMenu:{nl:'Het modmenu staat nog niet in deze game: installeer het eerst bij Modmenu.',en:'The mod menu is not in this game yet: install it first under Mod menu.'},
+ satRefresh:{nl:'Kwaliteit opgeslagen; het modmenu in de game is bijgewerkt (in de game: F1 › Info › Opnieuw laden, of de game herstarten).',en:'Quality saved; the mod menu in the game was updated (in the game: F1 › Info › Reload, or restart the game).'},
+ satTiles:{nl:'In de game: {n} tegels{x}. Op de server: {c}.',en:'In the game: {n} tiles{x}. On the server: {c}.'},
+ satIdx:{nl:' (opname: {d} gedaan, {f} mislukt{e})',en:' (recording: {d} done, {f} failed{e})'},satFin:{nl:', klaar',en:', finished'},
+ satGo:{nl:'Tegels ophalen en aan elkaar zetten',en:'Fetch and stitch tiles'},satDl:{nl:'⬇ satellietkaart (JPG)',en:'⬇ satellite map (JPG)'},
+ satUse:{nl:'Als kaartbeeld gebruiken',en:'Use as map image'},satUsed:{nl:'Gekozen als eigen kaartbeeld met stijl "eigen beeld"; kijk het voorbeeld na in stap 2.',en:'Chosen as own map image with style "own image"; check the preview in step 2.'},
+ satJob:{nl:'{s}: {d}/{t}',en:'{s}: {d}/{t}'},
+ satCap:{nl:'{w} × {h} px uit {n} tegels, ±{m} m per pixel{x} · {d}',en:'{w} × {h} px from {n} tiles, ±{m} m per pixel{x} · {d}'},
+ satMiss:{nl:', {n} vakken ontbreken',en:', {n} tiles missing'},satGuess:{nl:', overlap geschat (te weinig herkenbare buren: kijk de naden na)',en:', overlap estimated (too few recognisable neighbours: check the seams)'},
  title:{nl:'Kaart',en:'Map'},back:{nl:'← GTA Trilogy',en:'← GTA Trilogy'},
  sub:{nl:'De kaart en de radar een satellietlook geven, of je eigen kaartbeeld erin zetten',en:'Give the map and the radar a satellite look, or put in your own map image'},
  what:{nl:'In de Definitive Edition is de kaart <b>geen afbeelding</b>: de radar en de kaart in het pauzemenu zijn een camera die naar 3D-modellen van de kaart kijkt, ingekleurd met materialen. Een afbeelding als kaart kan daarom alleen met een pak die die modellen vervangt door een vlak met een texture; zo werken de HD-map-mods. ModLab kan zelf geen modellen cooken. Daarom geef je één keer zo\'n kaart-pak als <b>drager</b>: ModLab vervangt daarin alleen de pixels van de kaart-texture (zelfde grootte en formaat) en laat modellen en materialen zoals ze zijn. Gebruik alleen een pak die je zelf gemaakt hebt of mag gebruiken. Alleen lokaal zichtbaar. Nog niet in de game getest.',
@@ -268,5 +292,26 @@ $('btnPrev').onclick=preview;$('view').onchange=preview;$('usebig').onchange=pre
 $('game').onchange=()=>{SCAN=null;$('scanTbl').hidden=true;$('btnCopy').hidden=true;$('scanMsg').textContent='';load().then(preview)};
 const qg=new URLSearchParams(location.search).get('game');if(['sa','vc','gta3'].includes(qg))$('game').value=qg;
 $('langsw').innerHTML=I18N.switcher();I18N.apply();I18N.onchange(()=>{$('jobmsg').textContent='';$('msg').textContent='';$('upMsg').textContent='';$('logbox').style.display='none';if(S){load();scanRender()}});
-load().then(preview);
+// ---------------- satellietkaart uit de game
+const SB=()=>'/api/gta/satmap/'+G();let SAT=null,satPolling=false;
+async function satLoad(){try{SAT=await api(SB()+'/status')}catch(e){$('satSt').innerHTML=`<span class="bad">${esc(e.message)}</span>`;return}
+ const s=SAT.settings;if(s){$('satQ').value=s.quality;const c=Math.floor((s.xmax-s.xmin)/s.step)+1,r=Math.floor((s.ymax-s.ymin)/s.step)+1;
+  $('satSet').textContent=T('satSet',{c,r,s:s.step,a:s.above,m:Math.ceil(c*r*(s.settle+900)/60000)})}
+ const ix=SAT.index;let x='';if(ix)x=T('satIdx',{d:ix.done??'?',f:ix.failed??0,e:ix.finished?T('satFin'):''});
+ $('satSt').innerHTML=(SAT.menu&&!SAT.menu.installed?`<span class="warn">${esc(T('satNoMenu'))}</span> `:'')+esc(T('satTiles',{n:SAT.game_tiles,x,c:SAT.cached}))+(SAT.error?` <span class="bad">${esc(tr(SAT.error))}</span>`:'');
+ $('satGo').disabled=!SAT.game_tiles;const r=SAT.result;$('satFig').hidden=$('satDl').hidden=$('satUse').hidden=!r;
+ if(r){$('satImg').src=SB()+'/preview.jpg?t='+r.at;$('satDl').href=SB()+'/satmap.jpg';
+  $('satCap').textContent=T('satCap',{w:r.width,h:r.height,n:r.tiles,m:r.m_per_px?r.m_per_px.toFixed(2):'?',x:(r.missing?T('satMiss',{n:r.missing}):'')+(r.measured?'':T('satGuess')),d:I18N.date(r.at)})}
+ if(SAT.job&&SAT.job.running)satPoll()}
+async function satPoll(){if(satPolling)return;satPolling=true;$('satProg').hidden=false;$('satGo').disabled=true;
+ try{for(;;){const j=await api('/api/gta/satmap/job');$('satProg').max=j.total||1;$('satProg').value=j.done||0;
+  if(j.running){$('satMsg').textContent=T('satJob',{s:tr(j.step||T('busy')),d:j.done||0,t:j.total||'?'});await new Promise(r=>setTimeout(r,1000));continue}
+  $('satMsg').innerHTML=j.error?`<span class="bad">${esc(tr(j.error))}</span>`:'';break}}catch(e){$('satMsg').innerHTML=`<span class="bad">${esc(e.message)}</span>`}
+ satPolling=false;$('satProg').hidden=true;satLoad()}
+$('satGo').onclick=async()=>{try{await post(SB()+'/stitch');satPoll()}catch(e){$('satMsg').innerHTML=`<span class="bad">${esc(e.message)}</span>`}};
+$('satQ').onchange=async()=>{try{const r=await post(SB()+'/quality',{quality:$('satQ').value});$('satMsg').textContent=r.refreshed?T('satRefresh'):'';satLoad()}catch(e){$('satMsg').innerHTML=`<span class="bad">${esc(e.message)}</span>`}};
+$('satUse').onclick=()=>{if(!SAT||!SAT.result)return;BIG=SAT.result.image;$('usebig').checked=true;$('bigMsg').textContent=T('uploaded');
+ if(S&&S.presets['eigen-beeld']){$('preset').value='eigen-beeld';setPreset()}$('satMsg').textContent=T('satUsed');preview()};
+$('game').addEventListener('change',satLoad);
+load().then(preview);satLoad();
 </script></body></html>

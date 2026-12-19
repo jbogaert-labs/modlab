@@ -9,6 +9,10 @@
 // (native(...), namen uit de Sanny Builder-bibliotheek) en meldt de toestand terug (modlab_status): positie, heading,
 // in een auto, gezondheid, wanted level, laatste resultaat. Alleen gehele getallen gaan heen en weer; coördinaten x100.
 //
+// Satellietkaart: SAT_BEGIN zet de game klaar (geen HUD/radar, speler onzichtbaar en vast, middag, zonnig, geen verkeer),
+// SAT_CAM hangt de camera recht naar beneden boven (x, y) op een vaste hoogte boven de grond en meldt het volgnummer
+// terug (STAT.SAT) zodra de omgeving geladen is; de add-on maakt dan de screenshot. SAT_END zet alles terug.
+//
 // Dezelfde codes staan in addons/gta-menu/modlab_gta_menu.cpp (enum Cmd en enum Stat). Test: addons/gta-menu/test.sh.
 
 const BRIDGE_VERSION = 1;
@@ -16,11 +20,11 @@ const BRIDGE_VERSION = 1;
 const CMD = {
   SPAWN: 1, HEAL: 2, ARMOUR: 3, WANTED_CLEAR: 4, WANTED_ADD: 5, NEVER_WANTED: 6, MONEY: 7, GOD: 8,
   CAR_FIX: 9, CAR_GOD: 10, CAR_BOOST: 11, CAR_COLOR: 12, TIME: 13, WEATHER: 14, WEATHER_RELEASE: 15,
-  TRAFFIC: 16, PEDS: 17, TIMESCALE: 18, TELEPORT: 19, UP: 20, WEAPON: 21,
+  TRAFFIC: 16, PEDS: 17, TIMESCALE: 18, TELEPORT: 19, UP: 20, WEAPON: 21, SAT_BEGIN: 22, SAT_CAM: 23, SAT_END: 24,
 };
 const STAT = {
   TICK: 0, HOST: 1, X: 2, Y: 3, Z: 4, HEADING: 5, IN_CAR: 6, HEALTH: 7, WANTED: 8, RESULT: 9, ERROR: 10,
-  VERSION: 11,
+  VERSION: 11, SAT: 12,
 };
 const ERR = { OK: 0, UNSUPPORTED: 1, FAILED: 2, NO_CAR: 3, MODEL: 4 };
 const NO_Z = -100000000;   // teleport zonder hoogte: de grond zoeken
@@ -160,6 +164,73 @@ function makeGame(host) {
     return ERR.OK;
   };
 
+  // ---------------------------------------------------------------- satellietkaart
+  // Niet elke game kent elk commando (gta3_unreal heeft geen DISPLAY_HUD, FREEZE_CHAR_POSITION, REQUEST_COLLISION of
+  // FOV-commando's; alleen SA kan de FOV vastzetten).
+  const has = { hud: host === 3, freeze: host !== 1, collision: host !== 1, fov: host === 3 };
+  let sat = null;
+  function groundZ(x, y) {
+    let z = native("GET_GROUND_Z_FOR_3D_COORD", x, y, 1000);
+    if (!(z > -50 && z < 2000)) z = 0;   // niets gevonden (nog niet geladen): zeeniveau
+    return Math.max(0, z);
+  }
+  run[CMD.SAT_BEGIN] = (a) => {
+    const c = char();
+    const p = native("GET_CHAR_COORDINATES", c);
+    sat = { x: p.x, y: p.y, z: p.z, fov: a[0] > 0 ? a[0] : 0 };
+    native("SET_PLAYER_CONTROL", P, false);
+    native("SET_EVERYONE_IGNORE_PLAYER", P, true);
+    native("DISPLAY_RADAR", false);
+    if (has.hud) native("DISPLAY_HUD", false);
+    native("SET_CHAR_PROOFS", c, true, true, true, true, true);
+    native("SET_CHAR_VISIBLE", c, false);
+    if (has.freeze) native("FREEZE_CHAR_POSITION", c, true);
+    native("SET_TIME_OF_DAY", 12, 0);
+    native("FORCE_WEATHER_NOW", 0);       // 0 = zonnig (SA: extra zonnig LA)
+    native("SET_CAR_DENSITY_MULTIPLIER", 0);
+    native("SET_PED_DENSITY_MULTIPLIER", 0);
+    return ERR.OK;
+  };
+  run[CMD.SAT_CAM] = (a) => {
+    if (!sat) run[CMD.SAT_BEGIN]([0]);
+    const x = a[0] / 100, y = a[1] / 100, above = a[2] / 100;
+    const c = char();
+    if (has.collision) native("REQUEST_COLLISION", x, y);
+    native("SET_CHAR_COORDINATES", c, x, y, 100);
+    native("LOAD_SCENE", x, y, 50);
+    wait(250);
+    const gz = groundZ(x, y);
+    native("SET_CHAR_COORDINATES", c, x, y, gz + 2);
+    native("SET_TIME_OF_DAY", 12, 0);    // de klok loopt door
+    native("SET_FIXED_CAMERA_POSITION", x, y, gz + above, 0, 0, 0);
+    native("POINT_CAMERA_AT_POINT", x, y + 0.5, gz, 2);   // 2 = jump cut; 0,5 m noordelijker: noorden boven
+    if (has.fov && sat.fov) {
+      native("CAMERA_PERSIST_FOV", true);
+      native("CAMERA_SET_LERP_FOV", sat.fov, sat.fov, 100, false);
+    }
+    wait(300);
+    return ERR.OK;
+  };
+  run[CMD.SAT_END] = () => {
+    const c = char();
+    native("RESTORE_CAMERA_JUMPCUT");
+    native("SET_CAMERA_BEHIND_PLAYER");
+    if (has.fov) native("CAMERA_PERSIST_FOV", false);
+    native("DISPLAY_RADAR", true);
+    if (has.hud) native("DISPLAY_HUD", true);
+    if (has.freeze) native("FREEZE_CHAR_POSITION", c, false);
+    native("SET_CHAR_VISIBLE", c, true);
+    native("SET_CHAR_PROOFS", c, false, false, false, false, false);
+    native("SET_EVERYONE_IGNORE_PLAYER", P, false);
+    native("RELEASE_WEATHER");
+    native("SET_CAR_DENSITY_MULTIPLIER", 1);
+    native("SET_PED_DENSITY_MULTIPLIER", 1);
+    if (sat) native("SET_CHAR_COORDINATES", c, sat.x, sat.y, sat.z);
+    native("SET_PLAYER_CONTROL", P, true);
+    sat = null;
+    return ERR.OK;
+  };
+
   function execute(cmd, args) {
     const f = run[cmd];
     if (!f) return ERR.UNSUPPORTED;
@@ -198,6 +269,8 @@ function step(addon, game, tick) {
     if (!cmd) break;
     const args = [addon.arg(0), addon.arg(1), addon.arg(2), addon.arg(3)];
     const res = game.execute(cmd, args);
+    if (cmd === CMD.SAT_CAM) addon.status(STAT.SAT, args[3]);   // ook bij een fout: de add-on wacht hierop
+    if (cmd >= CMD.SAT_BEGIN && cmd <= CMD.SAT_END && res === ERR.OK) continue;   // geen melding per vak
     addon.status(STAT.RESULT, cmd);
     addon.status(STAT.ERROR, res);
   }

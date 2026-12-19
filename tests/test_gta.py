@@ -77,8 +77,9 @@ def test_pak():
     print("OK   pak lezen (geen compressie, zlib) en schrijven")
 
 
-def oodle_pak_v3(files, compress, block=4096):
-    """Pak v3 met methode 4 (Oodle) en meerdere blokken van 'block' bytes; compress(bytes) maakt één blok."""
+def oodle_pak_v3(files, compress, block=4096, skew=0):
+    """Pak v3 met methode 4 (Oodle) en meerdere blokken van 'block' bytes; compress(bytes) maakt één blok.
+    skew = de blokposities in de index zoveel bytes te vroeg (zoals een afwijkende kopgrootte)."""
     out, idx = io.BytesIO(), io.BytesIO()
     for p, data in files.items():
         parts = [compress(data[i:i + block]) for i in range(0, len(data), block)]
@@ -89,7 +90,7 @@ def oodle_pak_v3(files, compress, block=4096):
         def entry(o):
             b, pos = b"", off + hdr
             for c in parts:  # v3: absolute blokposities
-                b += struct.pack("<qq", pos, pos + len(c))
+                b += struct.pack("<qq", pos - skew, pos - skew + len(c))
                 pos += len(c)
             return (struct.pack("<qqqi", o, len(comp), len(data), 4) + hashlib.sha1(data).digest()
                     + struct.pack("<I", len(parts)) + b + struct.pack("<BI", 0, block))
@@ -110,10 +111,14 @@ def test_pak_oodle():
     data = CFG.encode() * 3  # meer dan één blok
     real = oodle.decompress
     try:
-        oodle.decompress = lambda b, n: zlib.decompress(b)[:n]
-        p = ue4pak.Pak(io.BytesIO(oodle_pak_v3({INNER: data}, zlib.compress)))
+        fake = lambda b: b"\x8c\x06" + zlib.compress(b)   # nep-Oodle: echte Oodle-kop (Kraken) + zlib
+        oodle.decompress = lambda b, n: zlib.decompress(b[2:])[:n]
+        p = ue4pak.Pak(io.BytesIO(oodle_pak_v3({INNER: data}, fake)))
         e = p.info(INNER)
         assert e.method == "Oodle" and len(e.blocks) > 1 and p.read(INNER) == data
+        # blokposities 3 bytes naast de echte data: read() vindt de Oodle-kop terug
+        p2 = ue4pak.Pak(io.BytesIO(oodle_pak_v3({INNER: data}, fake, skew=3)))
+        assert p2.read(INNER) == data, "Oodle-kop niet teruggevonden"
 
         def boom(b, n):
             raise oodle.OodleError("Oodle-bibliotheek laden mislukt: test")

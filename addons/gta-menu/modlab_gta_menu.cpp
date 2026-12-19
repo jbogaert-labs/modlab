@@ -1,8 +1,9 @@
 // ModLab GTA-menu: ReShade-add-on voor GTA III, Vice City en San Andreas (The Definitive Edition).
 //
 // Twee menu's:
-//   F2 (instelbaar) - het MODMENU, met de pijltjes te bedienen (Enter/rechts = kiezen, Backspace/links = terug,
-//             PageUp/PageDown, Home/End, een letter = naar het volgende item met die letter). Echte mods via de
+//   F2 (instelbaar) - het MODMENU, met de muis (klikken) of de pijltjes te bedienen (Enter/rechts = kiezen,
+//             Backspace/links = terug, PageUp/PageDown, Home/End, een letter = naar het volgende item met die letter).
+//             De toetsen komen van ReShade zelf (is_key_down), net als F1/F2; GetAsyncKeyState blijft als reserve. Echte mods via de
 //             scriptcommando's van de game: elke auto spawnen, speler, wapens, wereld, teleport. Het menu zet de
 //             opdracht in een wachtrij; het CLEO Redux-script CLEO/modlab-menu[mem][dll].js (cleo/modlab-menu.js)
 //             haalt die op via de geëxporteerde functies hieronder (modlab_cmd_next ...) en voert ze uit. Zonder
@@ -12,6 +13,10 @@
 //   Auto's  - alle auto's in de game (modelnamen uit de pak), met beschrijving en welke ModLab-pak ze vervangt;
 //             auto's waarvoor een spawn-cheat bestaat kun je hier spawnen.
 //   Info    - versie en uitleg.
+// Satellietkaart opnemen (F2 > Satellietkaart): de CLEO-brug hangt de camera recht naar beneden boven elk vak van een
+//   raster (middag, helder weer, geen HUD/verkeer), de add-on neemt per vak een screenshot (capture_screenshot),
+//   snijdt het midden uit, verkleint het en schrijft tile_<rij>_<kolom>.bmp in modlab-satmap\ naast de add-on.
+//   ModLab haalt die tegels op en zet ze aan elkaar (plugins/gta_satmap.py). F2 of Esc tijdens het opnemen = stoppen.
 // Het menu leest zijn gegevens uit modlab-gta-menu.txt naast deze add-on; ModLab schrijft dat bestand per game.
 // Het F1-menu verandert niets in het geheugen van de game: cheats worden als toetsaanslagen verstuurd.
 //
@@ -35,6 +40,7 @@
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include <cwchar>
 #include <deque>
 #include <string>
 #include <vector>
@@ -45,7 +51,7 @@ __declspec(dllexport) extern const char *DESCRIPTION;
 }
 const char *NAME = "ModLab GTA menu";
 const char *DESCRIPTION =
-    "F2: modmenu (pijltjes, via CLEO Redux), F1: cheats en auto's voor GTA III, Vice City en San Andreas DE.";
+    "F2: modmenu (muis of pijltjes, via CLEO Redux, met satellietkaart opnemen), F1: cheats en auto's voor GTA III, Vice City en San Andreas DE.";
 
 namespace
 {
@@ -53,6 +59,15 @@ struct Cheat { std::string code, nl, en; };
 struct Car { std::string model, label, description, spawn, replaced, kind; int id = 0; };
 struct Weapon { int type, model; std::string label; };
 struct Weather { int id; std::string label; };
+// Satellietkaart: raster in wereldcoördinaten (meter), camerahoogte (absolute z), uitsnede (promille van de korte kant
+// van het beeld), tegelgrootte in pixels en wachttijd per vak (ms) om de omgeving te laten laden. ModLab schrijft
+// dit als 'satmap'-regel; zonder regel gelden deze standaardwaarden (San Andreas).
+struct SatCfg
+{
+    float xmin = -3000, ymin = -3000, xmax = 3000, ymax = 3000, step = 200, height = 420;
+    int crop = 640, out = 512, settle = 1500, fov = 0;   // fov 0 = die van de game (alleen SA kan hem vastzetten)
+};
+SatCfg g_satcfg;
 
 std::vector<Cheat> g_cheats;
 std::vector<Car> g_cars;
@@ -140,6 +155,18 @@ void load_data()
         }
         else if (t[0] == "weapon" && !at(3).empty()) g_weapons.push_back({atoi(at(1).c_str()), atoi(at(2).c_str()), at(3)});
         else if (t[0] == "weather" && !at(2).empty()) g_weathers.push_back({atoi(at(1).c_str()), at(2)});
+        else if (t[0] == "satmap" && t.size() >= 10)
+        {
+            SatCfg c;
+            c.xmin = (float)atof(at(1).c_str()); c.ymin = (float)atof(at(2).c_str());
+            c.xmax = (float)atof(at(3).c_str()); c.ymax = (float)atof(at(4).c_str());
+            c.step = (float)atof(at(5).c_str()); c.height = (float)atof(at(6).c_str());
+            c.crop = atoi(at(7).c_str()); c.out = atoi(at(8).c_str()); c.settle = atoi(at(9).c_str());
+            c.fov = atoi(at(10).c_str());
+            if (c.xmax > c.xmin && c.ymax > c.ymin && c.step >= 20 && c.crop >= 100 && c.crop <= 1000 &&
+                c.out >= 64 && c.out <= 2048 && c.out % 4 == 0 && c.settle >= 0 && c.settle <= 20000 && c.fov >= 0 && c.fov <= 120)
+                g_satcfg = c;
+        }
     }
     fclose(f);
 }
@@ -316,11 +343,11 @@ enum Cmd
 {
     C_SPAWN = 1, C_HEAL, C_ARMOUR, C_WANTED_CLEAR, C_WANTED_ADD, C_NEVER_WANTED, C_MONEY, C_GOD, C_CAR_FIX, C_CAR_GOD,
     C_CAR_BOOST, C_CAR_COLOR, C_TIME, C_WEATHER, C_WEATHER_RELEASE, C_TRAFFIC, C_PEDS, C_TIMESCALE, C_TELEPORT, C_UP,
-    C_WEAPON
+    C_WEAPON, C_SAT_BEGIN, C_SAT_CAM, C_SAT_END
 };
 enum Stat
 {
-    S_TICK = 0, S_HOST, S_X, S_Y, S_Z, S_HEADING, S_IN_CAR, S_HEALTH, S_WANTED, S_RESULT, S_ERROR, S_VERSION, S_COUNT
+    S_TICK = 0, S_HOST, S_X, S_Y, S_Z, S_HEADING, S_IN_CAR, S_HEALTH, S_WANTED, S_RESULT, S_ERROR, S_VERSION, S_SAT, S_COUNT
 };
 
 struct Order
@@ -451,7 +478,200 @@ Item toggle(const char *nl, const char *en, int cmd, bool *flag)
     return i;
 }
 
-enum MenuId { M_MAIN = 0, M_CARS, M_MYCAR, M_PLAYER, M_WEAPONS, M_WORLD, M_TELEPORT, M_CHEATS, M_COUNT };
+enum MenuId { M_MAIN = 0, M_CARS, M_MYCAR, M_PLAYER, M_WEAPONS, M_WORLD, M_TELEPORT, M_CHEATS, M_SATMAP, M_COUNT };
+
+// ------------------------------------------------------------------------------------------------ satellietkaart
+enum SatState { SAT_IDLE = 0, SAT_MOVE, SAT_WAIT, SAT_SETTLE, SAT_CAPTURE };
+struct SatJob
+{
+    int state = SAT_IDLE, rows = 0, cols = 0, i = 0, done = 0, skipped = 0, failed = 0;
+    float x0 = 0, y0 = 0;   // linksboven (noordwest) van het raster
+    bool resume = false;
+    DWORD t = 0;
+};
+SatJob g_sat;
+std::string g_sat_msg;  // laatste opname, getoond in het submenu
+
+std::wstring sat_dir() { return side_path(L"modlab-satmap"); }
+std::wstring sat_tile_path(int r, int c)
+{
+    wchar_t b[64];
+    swprintf(b, 64, L"\\tile_%03d_%03d.bmp", r, c);
+    return sat_dir() + b;
+}
+
+// Midden van het beeld (side x side, side = crop promille van de korte kant) verkleinen naar n x n (gemiddelde per
+// blok) en als 24-bits BMP teruggeven. rgba = w*h*4 bytes, bovenste rij eerst (zoals capture_screenshot).
+std::vector<unsigned char> encode_tile(const unsigned char *rgba, int w, int h, int crop, int n)
+{
+    int side = std::min(w, h) * crop / 1000;
+    if (side < n)
+        side = std::min(std::min(w, h), n);
+    int x0 = (w - side) / 2, y0 = (h - side) / 2;
+    int row = n * 3, pad = (4 - row % 4) % 4, img = (row + pad) * n;
+    std::vector<unsigned char> out(54 + img, 0);
+    auto u32 = [&](int at, unsigned v) { out[at] = v & 255; out[at + 1] = (v >> 8) & 255; out[at + 2] = (v >> 16) & 255; out[at + 3] = v >> 24; };
+    out[0] = 'B'; out[1] = 'M';
+    u32(2, (unsigned)out.size()); u32(10, 54); u32(14, 40); u32(18, n); u32(22, n);
+    out[26] = 1; out[28] = 24; u32(34, img); u32(38, 2835); u32(42, 2835);
+    for (int oy = 0; oy < n; ++oy)
+    {
+        int sy0 = y0 + oy * side / n, sy1 = std::max(sy0 + 1, y0 + (oy + 1) * side / n);
+        unsigned char *dst = &out[54 + (size_t)(n - 1 - oy) * (row + pad)];   // BMP: onderste rij eerst
+        for (int ox = 0; ox < n; ++ox)
+        {
+            int sx0 = x0 + ox * side / n, sx1 = std::max(sx0 + 1, x0 + (ox + 1) * side / n);
+            unsigned r = 0, g = 0, b = 0, cnt = 0;
+            for (int y = sy0; y < sy1; ++y)
+                for (int x = sx0; x < sx1; ++x)
+                {
+                    const unsigned char *p = rgba + ((size_t)y * w + x) * 4;
+                    r += p[0]; g += p[1]; b += p[2]; ++cnt;
+                }
+            dst[ox * 3] = (unsigned char)(b / cnt);
+            dst[ox * 3 + 1] = (unsigned char)(g / cnt);
+            dst[ox * 3 + 2] = (unsigned char)(r / cnt);
+        }
+    }
+    return out;
+}
+
+bool write_file(const std::wstring &path, const std::vector<unsigned char> &data)
+{
+    std::wstring tmp = path + L".part";
+    FILE *f = _wfopen(tmp.c_str(), L"wb");
+    if (!f)
+        return false;
+    bool ok = fwrite(data.data(), 1, data.size(), f) == data.size();
+    fclose(f);
+    return ok && MoveFileExW(tmp.c_str(), path.c_str(), MOVEFILE_REPLACE_EXISTING);
+}
+
+bool file_exists(const std::wstring &path)
+{
+    FILE *f = _wfopen(path.c_str(), L"rb");
+    if (f)
+        fclose(f);
+    return f != nullptr;
+}
+
+void sat_write_index(bool finished)
+{
+    FILE *f = _wfopen((sat_dir() + L"\\satmap.txt").c_str(), L"wb");
+    if (!f)
+        return;
+    const SatCfg &c = g_satcfg;
+    fprintf(f, "# ModLab satellietkaart: tegels tile_<rij>_<kolom>.bmp, rij 0 = noord, kolom 0 = west\n");
+    fprintf(f, "fov\t%d\n", c.fov);
+    fprintf(f, "game\t%s\nx0\t%.1f\ny0\t%.1f\nstep\t%.1f\nrows\t%d\ncols\t%d\nabove\t%.1f\ncrop\t%d\nout\t%d\n",
+            g_game.c_str(), g_sat.x0, g_sat.y0, c.step, g_sat.rows, g_sat.cols, c.height, c.crop, c.out);
+    fprintf(f, "done\t%d\nskipped\t%d\nfailed\t%d\nfinished\t%d\n", g_sat.done, g_sat.skipped, g_sat.failed, finished ? 1 : 0);
+    fclose(f);
+}
+
+// Raster: heel het gebied (around = false) of 1,5 km rond de speler.
+void sat_start(reshade::api::effect_runtime *runtime, bool resume, bool around)
+{
+    const SatCfg &c = g_satcfg;
+    float xmin = c.xmin, xmax = c.xmax, ymin = c.ymin, ymax = c.ymax;
+    if (around)
+    {
+        float px = g_stat[S_X] / 100.0f, py = g_stat[S_Y] / 100.0f;
+        xmin = std::max(c.xmin, px - 750); xmax = std::min(c.xmax, px + 750);
+        ymin = std::max(c.ymin, py - 750); ymax = std::min(c.ymax, py + 750);
+    }
+    g_sat = SatJob();
+    g_sat.cols = (int)std::floor((xmax - xmin) / c.step) + 1;
+    g_sat.rows = (int)std::floor((ymax - ymin) / c.step) + 1;
+    g_sat.x0 = xmin;
+    g_sat.y0 = ymax;
+    g_sat.resume = resume;
+    CreateDirectoryW(sat_dir().c_str(), nullptr);
+    sat_write_index(false);
+    send(C_SAT_BEGIN, c.fov);
+    g_sat.state = SAT_MOVE;
+    g_mod_open = false;   // geen menu op de screenshots
+    if (runtime)
+        runtime->open_overlay(false, reshade::api::input_source::keyboard);
+}
+
+void sat_stop(const char *nl, const char *en)
+{
+    if (g_sat.state == SAT_IDLE)
+        return;
+    send(C_SAT_END);
+    g_sat.state = SAT_IDLE;
+    sat_write_index(g_sat.i >= g_sat.rows * g_sat.cols);
+    char b[160];
+    snprintf(b, sizeof(b), "%s: %d/%d %s, %d %s, %d %s", tr(nl, en), g_sat.done + g_sat.skipped, g_sat.rows * g_sat.cols,
+             tr("vakken", "tiles"), g_sat.skipped, tr("overgeslagen", "skipped"), g_sat.failed, tr("mislukt", "failed"));
+    g_sat_msg = b;
+    toast(b);
+}
+
+// Elk beeld één stap: vak kiezen -> camera (brug) -> wachten tot geladen -> screenshot -> volgend vak.
+void sat_tick(reshade::api::effect_runtime *runtime)
+{
+    if (g_sat.state == SAT_IDLE)
+        return;
+    const SatCfg &c = g_satcfg;
+    int total = g_sat.rows * g_sat.cols;
+    DWORD now = GetTickCount();
+    if (!bridge_ok() && g_sat.state != SAT_MOVE)
+        return sat_stop("Opname gestopt (brug weg)", "Recording stopped (bridge gone)");
+    switch (g_sat.state)
+    {
+    case SAT_MOVE:
+        while (g_sat.i < total && g_sat.resume && file_exists(sat_tile_path(g_sat.i / g_sat.cols, g_sat.i % g_sat.cols)))
+        {
+            g_sat.skipped++;
+            g_sat.i++;
+        }
+        if (g_sat.i >= total)
+            return sat_stop("Satellietkaart klaar", "Satellite map done");
+        send(C_SAT_CAM, (int)lround((g_sat.x0 + (g_sat.i % g_sat.cols) * c.step) * 100),
+             (int)lround((g_sat.y0 - (g_sat.i / g_sat.cols) * c.step) * 100), (int)lround(c.height * 100), g_sat.i + 1);
+        g_sat.state = SAT_WAIT;
+        g_sat.t = now;
+        return;
+    case SAT_WAIT:
+        if (g_stat[S_SAT] == g_sat.i + 1 || now - g_sat.t > 15000)
+        {
+            g_sat.state = SAT_SETTLE;
+            g_sat.t = now;
+        }
+        return;
+    case SAT_SETTLE:
+        if (now - g_sat.t >= (DWORD)c.settle)
+            g_sat.state = SAT_CAPTURE;
+        return;
+    case SAT_CAPTURE:
+    {
+        uint32_t w = 0, h = 0;
+        bool ok = false;
+        if (runtime)
+        {
+            runtime->get_screenshot_width_and_height(&w, &h);
+            if (w && h)
+            {
+                std::vector<unsigned char> px((size_t)w * h * 4);
+                if (runtime->capture_screenshot(px.data()))
+                    ok = write_file(sat_tile_path(g_sat.i / g_sat.cols, g_sat.i % g_sat.cols),
+                                    encode_tile(px.data(), (int)w, (int)h, c.crop, c.out));
+            }
+        }
+        if (ok)
+            g_sat.done++;
+        else
+            g_sat.failed++;
+        g_sat.i++;
+        if (g_sat.i % 25 == 0)
+            sat_write_index(false);
+        g_sat.state = SAT_MOVE;
+        return;
+    }
+    }
+}
 
 void build_menus()
 {
@@ -460,7 +680,8 @@ void build_menus()
     m.title = std::string("ModLab - ") + g_game;
     m.items = {sub("Auto spawnen", "Spawn vehicle", M_CARS), sub("Mijn voertuig", "My vehicle", M_MYCAR),
                sub("Speler", "Player", M_PLAYER), sub("Wapens", "Weapons", M_WEAPONS), sub("Wereld", "World", M_WORLD),
-               sub("Teleport", "Teleport", M_TELEPORT), sub("Cheats (getypt)", "Cheats (typed)", M_CHEATS)};
+               sub("Teleport", "Teleport", M_TELEPORT), sub("Cheats (getypt)", "Cheats (typed)", M_CHEATS),
+               sub("Satellietkaart opnemen", "Record satellite map", M_SATMAP)};
 
     auto &c = g_menus[M_CARS];
     c.title = tr("Auto spawnen", "Spawn vehicle");
@@ -557,6 +778,25 @@ void build_menus()
         ch.items.push_back(i);
     }
 
+    auto &sm = g_menus[M_SATMAP];
+    sm.title = tr("Satellietkaart opnemen", "Record satellite map");
+    {
+        const SatCfg &sc = g_satcfg;
+        int cols = (int)std::floor((sc.xmax - sc.xmin) / sc.step) + 1, rows = (int)std::floor((sc.ymax - sc.ymin) / sc.step) + 1;
+        int mins = (int)std::ceil(rows * cols * (sc.settle + 900) / 60000.0);
+        char b[200];
+        snprintf(b, sizeof(b), tr("%d x %d vakken, ongeveer %d min. Camera recht naar beneden, middag, geen HUD. F2 of Esc = stoppen.",
+                                  "%d x %d tiles, about %d min. Camera straight down, noon, no HUD. F2 or Esc = stop."), cols, rows, mins);
+        Item a = act(tr("Hele kaart opnemen", "Record the whole map"), -2);
+        a.hint = b;
+        Item r = act(tr("Doorgaan (bestaande vakken overslaan)", "Continue (skip existing tiles)"), -3);
+        r.hint = g_sat_msg;
+        Item n = act(tr("Alleen rond mij (1,5 km)", "Only around me (1.5 km)"), -4);
+        n.hint = tr("Om te testen: camerahoogte en uitsnede nakijken voor je de hele kaart doet.",
+                    "To test: check camera height and crop before doing the whole map.");
+        sm.items = {a, r, n};
+    }
+
     // stapel geldig houden na opnieuw opbouwen
     if (g_stack.empty())
         g_stack.push_back({M_MAIN, 0});
@@ -630,6 +870,12 @@ void activate(reshade::api::effect_runtime *runtime)
             build_menus();
             return toast(std::string(tr("Bewaard: ", "Saved: ")) + name);
         }
+        if (it.cmd == -2 || it.cmd == -3 || it.cmd == -4)  // satellietkaart
+        {
+            if (!bridge_ok())
+                return toast(tr("De CLEO Redux-brug is niet actief", "The CLEO Redux bridge is not active"));
+            return sat_start(runtime, it.cmd == -3, it.cmd == -4);
+        }
         if (!it.cmd)
             return;
         if (it.cmd == C_CAR_COLOR)
@@ -649,9 +895,20 @@ struct KeyRep
 };
 KeyRep g_rep[256];
 
-bool key_hit(int vk, bool repeat)
+bool foreground();
+
+// Toets ingedrukt: eerst via ReShade (ziet dezelfde invoer als F1/F2, ook als de game Raw Input gebruikt), anders
+// GetAsyncKeyState als het gamevenster vooraan staat.
+bool key_down(reshade::api::effect_runtime *runtime, int vk)
 {
-    bool d = (GetAsyncKeyState(vk) & 0x8000) != 0;
+    if (runtime && runtime->is_key_down((uint32_t)vk))
+        return true;
+    return foreground() && (GetAsyncKeyState(vk) & 0x8000) != 0;
+}
+
+bool key_hit(reshade::api::effect_runtime *runtime, int vk, bool repeat)
+{
+    bool d = key_down(runtime, vk);
     KeyRep &r = g_rep[vk & 255];
     DWORD now = GetTickCount();
     bool hit = false;
@@ -691,27 +948,28 @@ void move_sel(int delta, bool wrap)
     g_scroll = true;
 }
 
+void go_back()
+{
+    if (g_stack.size() > 1)
+    {
+        g_stack.pop_back();
+        g_scroll = true;
+    }
+}
+
 void mod_keys(reshade::api::effect_runtime *runtime)
 {
-    if (!foreground())
-        return;
-    if (key_hit(VK_UP, true)) move_sel(-1, true);
-    if (key_hit(VK_DOWN, true)) move_sel(1, true);
-    if (key_hit(VK_PRIOR, true)) move_sel(-12, false);
-    if (key_hit(VK_NEXT, true)) move_sel(12, false);
-    if (key_hit(VK_HOME, false)) move_sel(-100000, false);
-    if (key_hit(VK_END, false)) move_sel(100000, false);
-    if (key_hit(VK_RETURN, false) || key_hit(VK_RIGHT, false))
+    if (key_hit(runtime, VK_UP, true)) move_sel(-1, true);
+    if (key_hit(runtime, VK_DOWN, true)) move_sel(1, true);
+    if (key_hit(runtime, VK_PRIOR, true)) move_sel(-12, false);
+    if (key_hit(runtime, VK_NEXT, true)) move_sel(12, false);
+    if (key_hit(runtime, VK_HOME, false)) move_sel(-100000, false);
+    if (key_hit(runtime, VK_END, false)) move_sel(100000, false);
+    if (key_hit(runtime, VK_RETURN, false) || key_hit(runtime, VK_RIGHT, false))
         activate(runtime);
-    if (key_hit(VK_BACK, false) || key_hit(VK_LEFT, false))
-    {
-        if (g_stack.size() > 1)
-        {
-            g_stack.pop_back();
-            g_scroll = true;
-        }
-    }
-    if (key_hit(VK_DELETE, false))
+    if (key_hit(runtime, VK_BACK, false) || key_hit(runtime, VK_LEFT, false))
+        go_back();
+    if (key_hit(runtime, VK_DELETE, false))
     {
         auto &top = g_stack.back();
         auto &items = g_menus[top.first].items;
@@ -724,7 +982,7 @@ void mod_keys(reshade::api::effect_runtime *runtime)
     }
     // letter: naar het volgende item dat ermee begint
     for (int vk = 'A'; vk <= 'Z'; ++vk)
-        if (key_hit(vk, false))
+        if (key_hit(runtime, vk, false))
         {
             auto &top = g_stack.back();
             auto &items = g_menus[top.first].items;
@@ -776,23 +1034,32 @@ void draw_mod_menu(reshade::api::effect_runtime *runtime)
     if (!g_toast.empty() && GetTickCount() - g_toast_at < 4000)
         ImGui::TextWrapped("%s", g_toast.c_str());
     else
-        ImGui::TextDisabled("%s", tr("pijltjes: kiezen   Enter: ok   Backspace: terug", "arrows: select   Enter: ok   Backspace: back"));
+        ImGui::TextDisabled("%s", tr("klikken of pijltjes + Enter   Backspace: terug", "click, or arrows + Enter   Backspace: back"));
+    if (g_stack.size() > 1)
+    {
+        if (ImGui::Button(tr("< Terug", "< Back")))
+            go_back();
+    }
     ImGui::Separator();
+    int clicked = -1;
     if (ImGui::BeginChild("##items", ImVec2(0, 0), ImGuiChildFlags_None, 0))
     {
         for (size_t i = 0; i < menu.items.size(); ++i)
         {
             const Item &it = menu.items[i];
             bool sel = (int)i == top.second;
-            std::string line = (sel ? "> " : "  ") + it.label;
+            std::string line = it.label;
             if (it.kind == K_SUB)
                 line += "  >";
             if (it.kind == K_TOGGLE)
                 line += *it.flag ? tr("  [aan]", "  [on]") : tr("  [uit]", "  [off]");
+            ImGui::PushID((int)i);
             if (sel)
-                ImGui::TextColored(ImVec4(1.0f, 0.62f, 0.3f, 1), "%s", line.c_str());
-            else
-                ImGui::Text("%s", line.c_str());
+                ImGui::PushStyleColor(ImGuiCol_Text, ImVec4(1.0f, 0.62f, 0.3f, 1));
+            if (ImGui::Selectable(line.c_str(), sel, 0, ImVec2(0, 0)))
+                clicked = (int)i;
+            if (sel)
+                ImGui::PopStyleColor(1);
             if (sel && g_scroll)
             {
                 ImGui::SetScrollHereY(0.5f);
@@ -800,9 +1067,15 @@ void draw_mod_menu(reshade::api::effect_runtime *runtime)
             }
             if (sel && !it.hint.empty())
                 ImGui::TextDisabled("     %s", it.hint.c_str());
+            ImGui::PopID();
         }
     }
     ImGui::EndChild();
+    if (clicked >= 0)   // na het tekenen: activate kan de menu's opnieuw opbouwen
+    {
+        g_stack.back().second = clicked;
+        activate(runtime);
+    }
     ImGui::End();
     if (!g_mod_open)
         runtime->open_overlay(false, reshade::api::input_source::keyboard);
@@ -810,6 +1083,14 @@ void draw_mod_menu(reshade::api::effect_runtime *runtime)
 
 void on_present(reshade::api::effect_runtime *runtime)
 {
+    if (g_sat.state != SAT_IDLE)
+    {
+        if (runtime->is_key_pressed(g_modkey) || runtime->is_key_pressed(VK_ESCAPE))
+            sat_stop("Opname gestopt", "Recording stopped");
+        else
+            sat_tick(runtime);
+        return;
+    }
     if (runtime->is_key_pressed(g_key))
     {
         g_open = !g_open;

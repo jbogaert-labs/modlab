@@ -140,6 +140,33 @@ for (const game of ["gta3", "vc", "sa"]) {
         status[S.HEALTH] === 87 && status[S.WANTED] === 2 && status[S.IN_CAR] === 0, "positie, heading, gezondheid, wanted gemeld (x100)");
 }
 
+// ------------------------------------------------------------------ satellietkaart (alle drie de games)
+for (const [game, host] of [["gta3", 1], ["vc", 2], ["sa", 3]]) {
+  const t = fresh(game);
+  const C = t.M.CMD;
+  const queue = [[C.SAT_BEGIN, 30, 0, 0, 0], [C.SAT_CAM, 150000, -20000, 75000, 7], [C.SAT_END, 0, 0, 0, 0]];
+  let cur = null;
+  const status = {};
+  const reported = [];
+  const addon = {
+    next: () => { cur = queue.shift() || null; return cur ? cur[0] : 0; },
+    arg: (i) => cur[1 + i],
+    status: (k, v) => { status[k] = v; reported.push(k); },
+  };
+  t.M.step(addon, t.M.makeGame(host), 1);   // gooit als een commando in deze game niet bestaat
+  const cam = t.calls.find((c) => c[0] === "SET_FIXED_CAMERA_POSITION");
+  const look = t.calls.find((c) => c[0] === "POINT_CAMERA_AT_POINT");
+  check(cam && cam[1] === 1500 && cam[2] === -200 && cam[3] === 12 + 750, game + ": camera boven het vak, 750 m boven de grond");
+  check(look && look[1] === 1500 && look[2] > -200 && look[2] < -199 && look[3] === 12 && look[4] === 2,
+        game + ": recht naar beneden (noorden boven), jump cut");
+  check(status[t.M.STAT.SAT] === 7 && !reported.includes(t.M.STAT.RESULT), game + ": volgnummer gemeld, geen melding per vak");
+  check(t.calls.some((c) => c[0] === "DISPLAY_RADAR" && c[1] === false) && t.calls.some((c) => c[0] === "DISPLAY_RADAR" && c[1] === true) &&
+        t.calls.some((c) => c[0] === "SET_PLAYER_CONTROL" && c[2] === true) &&
+        t.calls.filter((c) => c[0] === "SET_CHAR_COORDINATES").pop()[2] === 10, game + ": radar/controle terug en speler terug op zijn plek");
+  check(t.calls.some((c) => c[0] === "CAMERA_SET_LERP_FOV" && c[1] === 30) === (game === "sa") &&
+        t.calls.some((c) => c[0] === "DISPLAY_HUD") === (game === "sa"), game + ": FOV en HUD alleen waar de game ze kent");
+}
+
 // ------------------------------------------------------------------ add-on laden via Dylib
 {
   const t = fresh("sa");

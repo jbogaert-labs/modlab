@@ -8,7 +8,7 @@
 #include <map>
 static std::map<int, bool> KEYS;
 static DWORD NOW = 1000;
-static std::string n(const wchar_t *w) { std::string s; for (; *w; ++w) s += (char)*w; return s; }
+static std::string n(const wchar_t *w) { std::string s; for (; *w; ++w) s += *w == L'\\' ? '/' : (char)*w; return s; }  // \ -> /
 DWORD GetTickCount() { return NOW; }
 SHORT GetAsyncKeyState(int vk) { return KEYS[vk] ? (SHORT)0x8000 : 0; }
 HWND GetForegroundWindow() { return (HWND)1; }
@@ -34,6 +34,9 @@ HMODULE GetModuleHandleW(LPCWSTR) { return 0; }
 BOOL GetModuleHandleExW(DWORD, LPCWSTR, HMODULE *h) { *h = 0; return 0; }
 void *GetProcAddress(HMODULE, LPCSTR) { return nullptr; }
 HMODULE LoadLibraryW(LPCWSTR) { return 0; }
+#include <sys/stat.h>
+#include <unistd.h>
+BOOL CreateDirectoryW(LPCWSTR p, void *) { return mkdir(n(p).c_str(), 0755) == 0; }
 
 #include "../modlab_gta_menu.cpp"
 
@@ -57,7 +60,8 @@ int main()
           "car\tinfernus\tInfernus\tsnel\t\t\t411\tcar\ncar\tadmiral\tAdmiral\t\t\t\t445\tcar\n"
           "car\tbanshee\tBanshee\t\t\t970-ModLab-Cars_P.pak\t429\tcar\ncar\thunter\tHunter\t\tOHDUDE\t\t425\theli\n"
           "car\tnoid\tZonder ID\t\t\t\t0\tcar\n"
-          "weapon\t24\t348\tDesert Eagle\nweapon\t31\t356\tM4\nweather\t0\tExtra zonnig LA\nweather\t8\tRegen SF\n", f);
+          "weapon\t24\t348\tDesert Eagle\nweapon\t31\t356\tM4\nweather\t0\tExtra zonnig LA\nweather\t8\tRegen SF\n"
+          "satmap\t-200\t-100\t200\t100\t100\t400\t500\t64\t0\n", f);
     fclose(f);
     remove("modlab-gta-menu-locs.txt");
     load_data();
@@ -67,7 +71,8 @@ int main()
     CHECK(g_weapons.size() == 2 && g_weapons[0].model == 348 && g_weathers.size() == 2, "gegevens: wapens en weer");
 
     build_menus();
-    CHECK(g_menus[M_MAIN].items.size() == 7 && g_menus[M_MAIN].items[0].kind == K_SUB, "hoofdmenu met 7 submenu's");
+    CHECK(g_menus[M_MAIN].items.size() == 8 && g_menus[M_MAIN].items[0].kind == K_SUB && g_menus[M_MAIN].items[7].target == M_SATMAP,
+          "hoofdmenu met 8 submenu's (laatste: satellietkaart)");
     auto &cars = g_menus[M_CARS].items;
     CHECK(cars.size() == 5 && cars[0].kind == K_TOGGLE && cars[1].label == "Admiral" && cars[4].label == "Infernus",
           "auto's: instap-schakelaar + alfabetisch, zonder ID weggelaten");
@@ -162,6 +167,57 @@ int main()
     (void)rt;
     // de cheat-actie roept open_overlay op de runtime aan: niet in deze test; we controleren alleen het menu-item
     CHECK(cur().kind == K_CHEAT && cur().code == "HESOYAM", "cheatmenu bevat de codes");
+
+
+    // ---------------- satellietkaart
+    CHECK(g_satcfg.xmin == -200 && g_satcfg.step == 100 && g_satcfg.out == 64 && g_satcfg.settle == 0, "satmap-regel ingelezen");
+    {
+        // uitsnede + verkleinen: 8x4 beeld, linkerhelft rood, rechterhelft blauw; midden 4x4 (crop 1000) -> 4x4 BMP
+        std::vector<unsigned char> px(8 * 4 * 4, 0);
+        for (int y = 0; y < 4; ++y) for (int x = 0; x < 8; ++x) { unsigned char *p = &px[(y * 8 + x) * 4]; p[x < 4 ? 0 : 2] = 200; p[3] = 255; }
+        auto bmp = encode_tile(px.data(), 8, 4, 1000, 4);
+        int pix0 = 54;   // onderste rij, eerste pixel (BGR): links = rood
+        CHECK(bmp.size() == 54 + 4 * 12 && bmp[0] == 'B' && bmp[1] == 'M' && bmp[18] == 4 && bmp[22] == 4 && bmp[28] == 24,
+              "tegel: 24-bits BMP met de juiste maat");
+        CHECK(bmp[pix0 + 2] == 200 && bmp[pix0] == 0 && bmp[pix0 + 9] == 200 && bmp[pix0 + 11] == 0,
+              "tegel: midden van het beeld uitgesneden (links rood, rechts blauw)");
+    }
+    g_stack = {{M_MAIN, 7}};
+    press(VK_RETURN);
+    CHECK(g_stack.back().first == M_SATMAP && g_menus[M_SATMAP].items.size() == 3 &&
+          g_menus[M_SATMAP].items[0].hint.find("5 x 3") != std::string::npos, "satellietmenu: 5 x 3 vakken voor dit gebied");
+    while (modlab_cmd_next()) {}
+    modlab_bridge_hello(1);
+    press(VK_RETURN);   // hele kaart opnemen
+    CHECK(g_sat.state == SAT_MOVE && g_sat.rows == 3 && g_sat.cols == 5 && !g_mod_open && modlab_cmd_next() == C_SAT_BEGIN,
+          "opname start: menu dicht, brug krijgt BEGIN");
+    sat_tick(nullptr);
+    CHECK(modlab_cmd_next() == C_SAT_CAM && modlab_cmd_arg(0) == -20000 && modlab_cmd_arg(1) == 10000 &&
+          modlab_cmd_arg(2) == 40000 && modlab_cmd_arg(3) == 1, "eerste vak: noordwest (-200, 100), hoogte 400, volgnummer 1");
+    sat_tick(nullptr);
+    CHECK(g_sat.state == SAT_WAIT, "wacht op de brug");
+    modlab_bridge_hello(1);
+    modlab_status(S_SAT, 1);
+    sat_tick(nullptr); sat_tick(nullptr); sat_tick(nullptr);   // klaar -> wachten (0 ms) -> screenshot (zonder runtime: mislukt)
+    CHECK(g_sat.i == 1 && g_sat.failed == 1 && g_sat.state == SAT_MOVE, "na het vak: volgend vak");
+    sat_tick(nullptr);
+    CHECK(modlab_cmd_next() == C_SAT_CAM && modlab_cmd_arg(0) == -10000 && modlab_cmd_arg(1) == 10000 && modlab_cmd_arg(3) == 2,
+          "tweede vak: 100 m oostelijker");
+    sat_stop("Opname gestopt", "Recording stopped");
+    CHECK(g_sat.state == SAT_IDLE && modlab_cmd_next() == C_SAT_END && g_sat_msg.find("Opname gestopt") == 0, "stoppen: brug krijgt END");
+    FILE *ix = fopen("modlab-satmap/satmap.txt", "rb");
+    char ib[512] = {};
+    if (ix) { fread(ib, 1, sizeof(ib) - 1, ix); fclose(ix); }
+    CHECK(strstr(ib, "rows\t3") && strstr(ib, "cols\t5") && strstr(ib, "x0\t-200.0") && strstr(ib, "finished\t0"),
+          "satmap.txt met raster en status");
+    // doorgaan slaat bestaande tegels over
+    FILE *tf = fopen("modlab-satmap/tile_000_000.bmp", "wb"); if (tf) { fputs("x", tf); fclose(tf); }
+    sat_start(nullptr, true, false);
+    while (modlab_cmd_next() == C_SAT_BEGIN) {}
+    sat_tick(nullptr);
+    CHECK(g_sat.skipped == 1 && modlab_cmd_next() == C_SAT_CAM && modlab_cmd_arg(3) == 2, "doorgaan: bestaande tegel overgeslagen");
+    sat_stop("x", "x");
+    remove("modlab-satmap/tile_000_000.bmp"); remove("modlab-satmap/satmap.txt"); rmdir("modlab-satmap");
 
     printf("\n%s\n", fails ? "FOUTEN" : "ALLES OK");
     return fails ? 1 : 0;

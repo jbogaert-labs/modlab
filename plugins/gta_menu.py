@@ -44,7 +44,7 @@ DATA_NAME = "modlab-gta-menu.txt"
 BRIDGE = ROOT / "addons" / "gta-menu" / "cleo" / "modlab-menu.js"
 BRIDGE_DIR = "CLEO"
 BRIDGE_NAME = "modlab-menu[mem][dll].js"   # de tokens geven CLEO Redux toestemming voor geheugen en DLL
-VERSION = "1.1.0"
+VERSION = "1.2.0"
 KEYS = {"F1": 0x70, "F2": 0x71, "F3": 0x72, "F4": 0x73, "F5": 0x74, "F6": 0x75, "F7": 0x76, "F8": 0x77, "F9": 0x78,
         "F10": 0x79, "F11": 0x7A}
 # Spawn-cheats per game: code -> modelnaam. Een auto krijgt alleen een spawnknop als het model echt in de game staat.
@@ -58,6 +58,34 @@ SPAWN = {
            "UBHYZHQ": "trash", "CQZIJMB": "bloodra"},
 }
 MODEL_RE = re.compile(r"[a-z0-9_]{1,32}")
+# Satellietkaart opnemen (F2 > Satellietkaart, zie plugins/gta_satmap.py): raster in wereldmeters, camera 'above' meter
+# boven de grond, uitsnede 'crop' promille van de korte kant, tegels van 'out' px, 'settle' ms laden per vak, 'fov' graden
+# (0 = die van de game; alleen SA kan hem vastzetten). Overlap tussen vakken ~20 %: nodig om ze aan elkaar te zetten.
+SATMAP = {
+    "gta3": {"xmin": -2000, "ymin": -2000, "xmax": 2000, "ymax": 2000, "step": 200, "above": 350, "crop": 640, "out": 512,
+             "settle": 1500, "fov": 0},
+    "vc": {"xmin": -2400, "ymin": -2000, "xmax": 1600, "ymax": 2000, "step": 200, "above": 350, "crop": 640, "out": 512,
+           "settle": 1500, "fov": 0},
+    "sa": {"xmin": -3000, "ymin": -3000, "xmax": 3000, "ymax": 3000, "step": 200, "above": 750, "crop": 640, "out": 512,
+           "settle": 1500, "fov": 30},
+}
+# kwaliteit: kleinere stap = meer detail (camera zakt mee, zodat de overlap gelijk blijft) en meer vakken
+SATMAP_QUALITY = {"test": {"step": 400, "settle": 900}, "normal": {"step": 200, "settle": 1500},
+                  "high": {"step": 140, "settle": 2000}}
+
+
+def satmap_settings(k, quality="normal"):
+    s = dict(SATMAP[k])
+    q = SATMAP_QUALITY.get(quality, SATMAP_QUALITY["normal"])
+    s["above"] = round(s["above"] * q["step"] / s["step"], 1)
+    s.update(q)
+    s["quality"] = quality if quality in SATMAP_QUALITY else "normal"
+    return s
+
+
+def satmap_line(s):
+    return "satmap\t" + "\t".join(f"{x:g}" for x in (s["xmin"], s["ymin"], s["xmax"], s["ymax"], s["step"], s["above"],
+                                                      int(s["crop"]), int(s["out"]), int(s["settle"]), int(s["fov"])))
 
 
 def clean(s, n=300):
@@ -65,7 +93,7 @@ def clean(s, n=300):
     return re.sub(r"[\t\r\n]+", " ", str(s or "")).strip()[:n]
 
 
-def build_data(game_name, lang, key, cheats, cars, modkey=0x71, weapons=(), weathers=()):
+def build_data(game_name, lang, key, cheats, cars, modkey=0x71, weapons=(), weathers=(), satmap=None):
     """Inhoud van modlab-gta-menu.txt. cars = [{model, label, description, spawn, replaced, id, kind}],
     weapons = [(WeaponType, model-ID, naam)], weathers = [(WeatherType, naam)]."""
     out = [f"# ModLab GTA menu: data written by ModLab ({time.strftime('%Y-%m-%d %H:%M')})",
@@ -77,6 +105,8 @@ def build_data(game_name, lang, key, cheats, cars, modkey=0x71, weapons=(), weat
             f"{clean(c.get('kind'), 16)}" for c in cars]
     out += [f"weapon\t{int(t)}\t{int(m)}\t{clean(n, 60)}" for t, m, n in weapons]
     out += [f"weather\t{int(t)}\t{clean(n, 60)}" for t, n in weathers]
+    if satmap:
+        out.append(satmap_line(satmap))
     return ("\n".join(out) + "\n").encode("utf-8")
 
 
@@ -181,7 +211,8 @@ def register(app, C):
         c = cfg()
         models = ide_info(f, g, k).get("models", {})
         return build_data(g["name"], c["lang"], KEYS.get(c["key"], 0x70), TR.CHEATS.get(k, []), car_list(f, g, k),
-                          KEYS.get(c["modkey"], 0x71), MD.weapons(k, models, c["lang"]), MD.weathers(k, c["lang"]))
+                          KEYS.get(c["modkey"], 0x71), MD.weapons(k, models, c["lang"]), MD.weathers(k, c["lang"]),
+                          satmap_settings(k, (c.get("satmap") or {}).get(k, "normal")))
 
     def win_state(f, g):
         names = {e.name.lower(): e.name for e in f.listdir(g["win64"])} if g.get("win64") else {}
@@ -355,8 +386,19 @@ def register(app, C):
         write(f, G.join(g["win64"], DATA_NAME), data_for(f, g, k))
         return True
 
+    def set_satmap_quality(k, quality):
+        if quality not in SATMAP_QUALITY:
+            raise HTTPException(400, "onbekende kwaliteit")
+        c = cfg()
+        c.setdefault("satmap", {})[k] = quality
+        save(CFG, c)
+        return satmap_settings(k, quality)
+
     C.gta_menu = type("GtaMenuApi", (), {})()
     C.gta_menu.refresh = refresh
+    C.gta_menu.satmap = lambda k: satmap_settings(k, (cfg().get("satmap") or {}).get(k, "normal"))
+    C.gta_menu.set_satmap_quality = set_satmap_quality
+    C.gta_menu.win_state = lambda f, g: win_state(f, g)
 
     @app.post("/api/gta/menu/refresh")
     def refresh_ep(body: dict):
