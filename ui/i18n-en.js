@@ -3790,5 +3790,9 @@ I18N.phrases({
 "deze mod heeft geen eigen motorgeluid: hij gebruikt het geluid '{}' van GTA V zelf, en dat zit niet in de dlc.rpf": "this mod has no engine sound of its own: it uses the sound '{}' of GTA V itself, which is not in the dlc.rpf",
 "kies de motorbank van de auto die vervangen wordt": "pick the engine bank of the car being replaced",
 "geen enkel sample van deze motorbank kan worden nagebouwd uit dit motorgeluid": "not a single sample of this engine bank can be rebuilt from this engine sound",
-"in dit pakket zit geen model (.yft) voor {}": "this package has no model (.yft) for {}"
+"in dit pakket zit geen model (.yft) voor {}": "this package has no model (.yft) for {}",
+"de add-on ontbreekt op de server: download het CI-artefact of bouw de add-on met build.sh": "the add-on is missing on the server: download the CI artifact or build the add-on with build.sh",
+"het menu is niet geïnstalleerd": "the menu is not installed",
+"ModLab-adres moet beginnen met http:// of https://": "ModLab address must start with http:// or https://",
+"game-bron niet beschikbaar (stel eerst de bron in bij FH6 Audio)": "game source not available (set up the source in FH6 Audio first)"
 });

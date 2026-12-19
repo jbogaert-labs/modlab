@@ -49,6 +49,7 @@
 - **Handling and textures**: tuning advice from live telemetry, grip and force feedback; view, replace and upscale car textures.
 - **Mod health check**: finds broken or conflicting files and offers a fix where it can.
 - **Telemetry**: live data from the game while you drive.
+- **FH6 Menu** (experimental, offline only): an in-game mod menu for Forza Horizon 6 (F2, ReShade add-on) with live telemetry, an automatic address finder, teleport and freezing values. No credits, cars or garage, and nothing that bypasses anti-cheat.
 - **Backups** before every change, restore with one click.
 - **Optional AI** suggestions via a local Ollama server or a cloud API (see also [Lokale AI](https://github.com/jbogaert-labs/lokale-ai)).
 - **GTA Trilogy DE** (experimental): handling and top speed as a pak mod, trainers, car paks, sound, a map with a satellite look, an in-game mod menu (F1, ReShade add-on) and reading GTA V add-on cars (`dlc.rpf`) to put their name, handling and engine sound on a car of the game.

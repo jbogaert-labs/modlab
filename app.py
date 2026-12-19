@@ -37,7 +37,7 @@ from plugins import fh6_handling_overview, fh6_tuning, fh6_livery, fh6_settings,
 from plugins import ai_assistant, fh6_branding, fh6_weergod, fh6_map, fh6_crashlog  # noqa: E402
 from plugins import fh6_mods, fh6_telemetry2, fh6_lucht  # noqa: E402
 from plugins import fh6_tirefx, fh6_quickstart, fh6_hud, fh6_lights  # noqa: E402
-from plugins import fh6_fxvalues  # noqa: E402
+from plugins import fh6_fxvalues, fh6_menu  # noqa: E402
 from plugins import i18n_server  # noqa: E402
 from plugins import fh6audio  # noqa: E402  FH6 Audio: alle audio-onderdelen in één plugin (plugins/fh6audio/)
 from plugins import gta_trilogy, gta_handling, gta_trainer, gta_cars, gta_menu, gta_audio, gta_carlist, gta_prereq, gta_map, gta_automod, unreal_engine, source_health  # noqa: E402
@@ -426,7 +426,7 @@ def job_mediapc_zip(jid: str, request: Request):
 for _mod in (fh6_mycopies, fh6audio, reshade, fh6_handling, fh6_backup, fh6_owncopy, fh6_handling_overview,
              fh6_tuning, fh6_livery, fh6_settings, fh6_tirefx, fh6_textures, fh6_branding, fh6_quickstart, fh6_hud,
              fh6_map, fh6_crashlog, fh6_addon, fh6_parts, reshade_ingame, reshade_packs, fh6_weergod, fh6_lights, fh6_lucht,
-             fh6_mods, fh6_telemetry2, fh6_fxvalues, ai_assistant, gta_trilogy, gta_handling, gta_trainer,
+             fh6_mods, fh6_telemetry2, fh6_fxvalues, fh6_menu, ai_assistant, gta_trilogy, gta_handling, gta_trainer,
              gta_cars, gta_menu, gta_audio, gta_carlist, gta_prereq, gta_map, gta_automod, unreal_engine, source_health):
     _mod.register(app, C)
     if _mod not in C.plugins:

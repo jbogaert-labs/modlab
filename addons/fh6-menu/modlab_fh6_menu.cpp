@@ -1,0 +1,1434 @@
+// ModLab FH6-menu: ReShade-add-on voor Forza Horizon 6, alleen bedoeld voor OFFLINE spelen.
+//
+// F2 (instelbaar in ModLab) opent het menu. Tabbladen:
+//   Live       - telemetrie van ModLab (Data Out): auto, RPM, snelheid, positie, versnelling.
+//   Teleport   - opgeslagen locaties, 'omhoog' om los te komen; werkt zodra de positie gevonden is.
+//   Zoeker     - automatische adreszoeker: zoekt positie, RPM en snelheid in het geheugen door ze te vergelijken met
+//                de telemetrie van ModLab, test de positie zelf (auto even omhoog) en zoekt daarna een pointerketen
+//                vanaf forzahorizon6.exe, zodat het adres ook na een herstart (en vaak na een update) werkt.
+//                Daarnaast een eigen zoekopdracht (float/int) voor waarden die niet in de telemetrie zitten.
+//   Waarden    - gevonden en eigen adressen: lezen, schrijven, bevriezen.
+//   Info       - versie, gameversie, waarschuwing.
+//
+// Wat het menu NIET doet: credits, wheelspins, skillpunten, auto's of garage aanpassen (die synchroniseren naar je
+// account en de online economie), en het omzeilt of schakelt geen anti-cheat of anti-debug uit. Geheugen lezen en
+// schrijven gebeurt in het eigen proces via ReadProcessMemory/WriteProcessMemory (een fout adres geeft een fout terug
+// in plaats van een crash).
+//
+// Bestanden naast de add-on:
+//   modlab-fh6-menu.txt         - geschreven door ModLab (taal, toets, ModLab-adres, bevestigde waarschuwing)
+//   modlab-fh6-menu-found.txt   - geschreven door het menu (gevonden pointerketens per gameversie, locaties);
+//                                 ModLab leest het terug en bewaart een kopie.
+//
+// Bouwen (Linux, MinGW-w64): ./build.sh  ->  modlab_fh6_menu.addon64 ; in CI: .github/workflows/addons.yml
+// Licenties: ReShade-API (BSD-3), Dear ImGui (MIT), zie ../gta-menu/third_party/.
+//
+// Compiler-opmerking (zelfde als het GTA-menu): ReShade is met MSVC gebouwd, deze add-on met MinGW. We gebruiken van
+// effect_runtime alleen is_key_pressed en open_overlay, en geen ImGui-functies die een struct teruggeven.
+
+#include <windows.h>
+#include <objbase.h>
+#include <winhttp.h>
+#define ImTextureID ImU64
+#include <imgui.h>
+#include <reshade.hpp>
+
+#include <algorithm>
+#include <cmath>
+#include <cstdint>
+#include <cstdio>
+#include <cstdlib>
+#include <cstring>
+#include <string>
+#include <vector>
+
+extern "C" {
+__declspec(dllexport) extern const char *NAME;
+__declspec(dllexport) extern const char *DESCRIPTION;
+}
+const char *NAME = "ModLab FH6 menu";
+const char *DESCRIPTION = "F2: offline modmenu voor Forza Horizon 6 (telemetrie, adreszoeker, teleport, waarden).";
+
+namespace
+{
+// ------------------------------------------------------------------------------------------------ algemeen
+HMODULE g_module = nullptr;
+std::string g_lang = "nl", g_version = "1.0.0", g_url, g_error;
+UINT g_key = VK_F2;
+bool g_ack = false;        // waarschuwing bevestigd in ModLab
+bool g_ack_ingame = false; // en in de game (per sessie)
+bool g_open = false;
+
+const char *tr(const char *nl, const char *en) { return g_lang == "en" ? en : nl; }
+
+struct Lock
+{
+    SRWLOCK l = SRWLOCK_INIT;
+};
+struct Guard
+{
+    SRWLOCK *l;
+    explicit Guard(Lock &k) : l(&k.l) { AcquireSRWLockExclusive(l); }
+    ~Guard() { ReleaseSRWLockExclusive(l); }
+};
+
+std::vector<std::string> split_tabs(const std::string &line)
+{
+    std::vector<std::string> out;
+    size_t start = 0;
+    for (;;)
+    {
+        size_t p = line.find('\t', start);
+        out.push_back(line.substr(start, p == std::string::npos ? std::string::npos : p - start));
+        if (p == std::string::npos)
+            break;
+        start = p + 1;
+    }
+    return out;
+}
+
+std::wstring side_path(const wchar_t *name)
+{
+    wchar_t buf[MAX_PATH] = {};
+    GetModuleFileNameW(g_module, buf, MAX_PATH);
+    std::wstring p(buf);
+    size_t s = p.find_last_of(L"\\/");
+    return (s == std::wstring::npos ? L"" : p.substr(0, s + 1)) + name;
+}
+
+std::string clean(const std::string &s)
+{
+    std::string o;
+    for (char c : s)
+        o += (c == '\t' || c == '\r' || c == '\n') ? ' ' : c;
+    return o;
+}
+
+// ------------------------------------------------------------------------------------------------ geheugen
+// Alles via Read/WriteProcessMemory op het eigen proces: een vrijgegeven of beschermd adres geeft FALSE terug.
+bool rd(uintptr_t a, void *out, size_t n)
+{
+    SIZE_T got = 0;
+    return a && ReadProcessMemory(GetCurrentProcess(), (LPCVOID)a, out, n, &got) && got == n;
+}
+bool wr(uintptr_t a, const void *in, size_t n)
+{
+    SIZE_T put = 0;
+    return a && WriteProcessMemory(GetCurrentProcess(), (LPVOID)a, in, n, &put) && put == n;
+}
+
+uintptr_t g_base = 0, g_image = 0; // forzahorizon6.exe in het geheugen
+uint32_t g_stamp = 0;              // TimeDateStamp uit de PE-header = gameversie
+std::string g_exe_id;              // "<stamp>-<imagesize>" in hex
+
+void init_module()
+{
+    g_base = (uintptr_t)GetModuleHandleW(nullptr);
+    IMAGE_DOS_HEADER dos{};
+    IMAGE_NT_HEADERS64 nt{};
+    if (rd(g_base, &dos, sizeof(dos)) && dos.e_magic == IMAGE_DOS_SIGNATURE &&
+        rd(g_base + (uintptr_t)dos.e_lfanew, &nt, sizeof(nt)) && nt.Signature == IMAGE_NT_SIGNATURE)
+    {
+        g_image = nt.OptionalHeader.SizeOfImage;
+        g_stamp = nt.FileHeader.TimeDateStamp;
+    }
+    char b[40];
+    snprintf(b, sizeof(b), "%08x-%08x", (unsigned)g_stamp, (unsigned)g_image);
+    g_exe_id = b;
+}
+
+bool in_image(uintptr_t a) { return a >= g_base && a < g_base + g_image; }
+
+struct Region
+{
+    uintptr_t base;
+    size_t size;
+};
+
+// Beschrijfbaar en vastgelegd geheugen: heap/private en de data-secties van de exe.
+std::vector<Region> regions(bool with_image = true)
+{
+    std::vector<Region> out;
+    uintptr_t a = 0x10000;
+    MEMORY_BASIC_INFORMATION mbi;
+    while (a < 0x7FFFFFFF0000ull && VirtualQuery((LPCVOID)a, &mbi, sizeof(mbi)) == sizeof(mbi))
+    {
+        uintptr_t b = (uintptr_t)mbi.BaseAddress;
+        size_t s = mbi.RegionSize;
+        DWORD pr = mbi.Protect;
+        bool ok = mbi.State == MEM_COMMIT && !(pr & (PAGE_GUARD | PAGE_NOACCESS)) &&
+                  (pr & (PAGE_READWRITE | PAGE_WRITECOPY | PAGE_EXECUTE_READWRITE | PAGE_EXECUTE_WRITECOPY)) &&
+                  (mbi.Type == MEM_PRIVATE || (with_image && mbi.Type == MEM_IMAGE && in_image(b)));
+        if (ok)
+            out.push_back({b, s});
+        if (b + s <= a)
+            break;
+        a = b + s;
+    }
+    return out;
+}
+
+// ------------------------------------------------------------------------------------------------ telemetrie
+// ModLab ontvangt Data Out van de game en geeft het door op /api/tele/live?raw=1; het menu vraagt dat elke 100 ms.
+struct Tele
+{
+    bool ok = false;
+    double rpm = 0, speed = 0, x = 0, y = 0, z = 0; // speed in m/s
+    double age = 99;
+    int gear = 0, ordinal = 0;
+    std::string car, status;
+    DWORD at = 0; // GetTickCount bij ontvangst
+};
+Lock g_tele_lock;
+Tele g_tele;
+std::string g_tele_err;
+
+bool json_num(const std::string &j, const char *key, double &out)
+{
+    std::string k = std::string("\"") + key + "\":";
+    size_t p = j.find(k);
+    if (p == std::string::npos)
+        return false;
+    p += k.size();
+    while (p < j.size() && j[p] == ' ')
+        ++p;
+    if (p >= j.size() || j[p] == 'n') // null
+        return false;
+    char *end = nullptr;
+    out = strtod(j.c_str() + p, &end);
+    return end != j.c_str() + p;
+}
+
+std::string json_str(const std::string &j, const char *key)
+{
+    std::string k = std::string("\"") + key + "\":\"";
+    size_t p = j.find(k);
+    if (p == std::string::npos)
+        return "";
+    p += k.size();
+    std::string o;
+    for (; p < j.size() && j[p] != '"'; ++p)
+    {
+        if (j[p] == '\\' && p + 1 < j.size())
+            ++p;
+        o += j[p];
+    }
+    return o;
+}
+
+bool http_get(const std::string &url, std::string &body, std::string &err)
+{
+    std::wstring w(url.begin(), url.end());
+    URL_COMPONENTS uc{};
+    uc.dwStructSize = sizeof(uc);
+    wchar_t host[256] = {}, path[1024] = {};
+    uc.lpszHostName = host;
+    uc.dwHostNameLength = 255;
+    uc.lpszUrlPath = path;
+    uc.dwUrlPathLength = 1023;
+    if (!WinHttpCrackUrl(w.c_str(), 0, 0, &uc))
+    {
+        err = "ongeldig ModLab-adres";
+        return false;
+    }
+    static HINTERNET session = WinHttpOpen(L"ModLab-FH6-menu/1.0", WINHTTP_ACCESS_TYPE_NO_PROXY, WINHTTP_NO_PROXY_NAME,
+                                           WINHTTP_NO_PROXY_BYPASS, 0);
+    if (!session)
+    {
+        err = "WinHTTP niet beschikbaar";
+        return false;
+    }
+    WinHttpSetTimeouts(session, 800, 800, 800, 800);
+    HINTERNET c = WinHttpConnect(session, host, uc.nPort, 0);
+    HINTERNET r = c ? WinHttpOpenRequest(c, L"GET", path, nullptr, WINHTTP_NO_REFERER, WINHTTP_DEFAULT_ACCEPT_TYPES,
+                                         uc.nScheme == INTERNET_SCHEME_HTTPS ? WINHTTP_FLAG_SECURE : 0)
+                    : nullptr;
+    bool ok = r && WinHttpSendRequest(r, WINHTTP_NO_ADDITIONAL_HEADERS, 0, WINHTTP_NO_REQUEST_DATA, 0, 0, 0) &&
+              WinHttpReceiveResponse(r, nullptr);
+    body.clear();
+    if (ok)
+    {
+        DWORD n = 0;
+        char buf[4096];
+        while (WinHttpReadData(r, buf, sizeof(buf), &n) && n)
+            body.append(buf, n);
+    }
+    else
+        err = "ModLab niet bereikbaar (" + url + ")";
+    if (r)
+        WinHttpCloseHandle(r);
+    if (c)
+        WinHttpCloseHandle(c);
+    return ok;
+}
+
+DWORD WINAPI tele_thread(LPVOID)
+{
+    for (;;)
+    {
+        if (g_url.empty())
+        {
+            Sleep(1000);
+            continue;
+        }
+        std::string body, err;
+        Tele t;
+        if (http_get(g_url + "/api/tele/live?raw=1", body, err))
+        {
+            t.status = json_str(body, "status");
+            double v;
+            t.ok = json_num(body, "raw_rpm", t.rpm) && json_num(body, "raw_x", t.x) && json_num(body, "raw_y", t.y) &&
+                   json_num(body, "raw_z", t.z) && json_num(body, "raw_speed", t.speed);
+            if (json_num(body, "age_s", v))
+                t.age = v;
+            if (json_num(body, "gear", v))
+                t.gear = (int)v;
+            if (json_num(body, "ordinal", v))
+                t.ordinal = (int)v;
+            t.car = json_str(body, "name");
+            t.ok = t.ok && t.age < 1.5;
+            if (!t.ok && err.empty())
+                err = tr("geen verse telemetrie: staat Data Out in FH6 aan en wijst het naar ModLab?",
+                         "no fresh telemetry: is Data Out on in FH6 and pointed at ModLab?");
+        }
+        t.at = GetTickCount();
+        {
+            Guard g(g_tele_lock);
+            g_tele = t;
+            g_tele_err = err;
+        }
+        Sleep(100);
+    }
+}
+
+Tele tele()
+{
+    Guard g(g_tele_lock);
+    return g_tele;
+}
+
+// ------------------------------------------------------------------------------------------------ gevonden adressen
+enum Kind
+{
+    K_POS = 0, // 3 floats x, y, z
+    K_RPM,
+    K_SPEED,
+    K_FLOAT,
+    K_INT,
+    K_COUNT
+};
+const char *kind_id[K_COUNT] = {"pos", "rpm", "speed", "float", "int"};
+
+struct Chain
+{
+    uintptr_t rva = 0;          // forzahorizon6.exe + rva bevat de eerste pointer
+    std::vector<uint32_t> offs; // per niveau
+};
+
+struct Entry
+{
+    std::string name;
+    int kind = K_FLOAT;
+    std::vector<Chain> chains; // alternatieven; de eerste die werkt wint
+    uintptr_t addr = 0;        // huidig adres (opgelost of rechtstreeks gevonden)
+    bool freeze = false;
+    float fval = 0;
+    int ival = 0;
+};
+struct Loc
+{
+    std::string name;
+    float x, y, z;
+};
+
+Lock g_data_lock;
+std::vector<Entry> g_entries; // alleen voor deze gameversie
+std::vector<Loc> g_locs;
+std::vector<std::string> g_other_lines; // regels voor andere gameversies (blijven bewaard)
+std::string g_found_msg;
+
+bool resolve(const Chain &c, uintptr_t &out)
+{
+    uintptr_t p = 0;
+    if (!rd(g_base + c.rva, &p, 8) || !p)
+        return false;
+    uintptr_t a = p + (c.offs.empty() ? 0 : c.offs[0]);
+    for (size_t i = 1; i < c.offs.size(); ++i)
+    {
+        if (!rd(a, &p, 8) || !p)
+            return false;
+        a = p + c.offs[i];
+    }
+    out = a;
+    return true;
+}
+
+bool plausible(int kind, uintptr_t a, const Tele &t)
+{
+    float v[3];
+    if (!rd(a, v, kind == K_POS ? 12 : 4))
+        return false;
+    if (!t.ok)
+        return std::isfinite(v[0]);
+    if (kind == K_POS)
+        return fabs(v[0] - t.x) < 2 && fabs(v[1] - t.y) < 2 && fabs(v[2] - t.z) < 2;
+    if (kind == K_RPM)
+        return fabs(v[0] - t.rpm) < 300;
+    if (kind == K_SPEED)
+        return fabs(v[0] - t.speed) < 3;
+    return true;
+}
+
+void resolve_all()
+{
+    Tele t = tele();
+    Guard g(g_data_lock);
+    for (auto &e : g_entries)
+    {
+        if (e.chains.empty())
+            continue;
+        e.addr = 0;
+        for (auto &c : e.chains)
+        {
+            uintptr_t a;
+            if (resolve(c, a) && plausible(e.kind, a, t))
+            {
+                e.addr = a;
+                break;
+            }
+        }
+    }
+}
+
+Entry *find_entry(int kind)
+{
+    for (auto &e : g_entries)
+        if (e.kind == kind && e.addr && kind <= K_SPEED)
+            return &e;
+    return nullptr;
+}
+
+std::string chain_text(const Chain &c)
+{
+    char b[64];
+    snprintf(b, sizeof(b), "forzahorizon6.exe+%llX", (unsigned long long)c.rva);
+    std::string s = b;
+    for (auto o : c.offs)
+    {
+        snprintf(b, sizeof(b), " > +%X", o);
+        s += b;
+    }
+    return s;
+}
+
+// Formaat (tab-gescheiden):  exe <id> | addr <exe-id> <naam> <soort> <rva hex> <offsets hex, komma's> |
+//                            loc <naam> <x> <y> <z>
+void load_found()
+{
+    Guard g(g_data_lock);
+    g_entries.clear();
+    g_locs.clear();
+    g_other_lines.clear();
+    FILE *f = _wfopen(side_path(L"modlab-fh6-menu-found.txt").c_str(), L"rb");
+    if (!f)
+        return;
+    char buf[2048];
+    while (fgets(buf, sizeof(buf), f))
+    {
+        std::string line(buf);
+        while (!line.empty() && (line.back() == '\n' || line.back() == '\r'))
+            line.pop_back();
+        auto t = split_tabs(line);
+        auto at = [&](size_t i) { return i < t.size() ? t[i] : std::string(); };
+        if (t[0] == "addr" && t.size() >= 6)
+        {
+            if (at(1) != g_exe_id)
+            {
+                g_other_lines.push_back(line);
+                continue;
+            }
+            int kind = K_FLOAT;
+            for (int k = 0; k < K_COUNT; ++k)
+                if (at(3) == kind_id[k])
+                    kind = k;
+            Chain c;
+            c.rva = (uintptr_t)strtoull(at(4).c_str(), nullptr, 16);
+            std::string o = at(5);
+            size_t s = 0;
+            while (s < o.size())
+            {
+                size_t e = o.find(',', s);
+                c.offs.push_back((uint32_t)strtoul(o.substr(s, e == std::string::npos ? std::string::npos : e - s).c_str(),
+                                                   nullptr, 16));
+                if (e == std::string::npos)
+                    break;
+                s = e + 1;
+            }
+            Entry *en = nullptr;
+            for (auto &x : g_entries)
+                if (x.name == at(2))
+                    en = &x;
+            if (!en)
+            {
+                g_entries.push_back({});
+                en = &g_entries.back();
+                en->name = at(2);
+                en->kind = kind;
+            }
+            en->chains.push_back(c);
+        }
+        else if (t[0] == "loc" && t.size() >= 5)
+            g_locs.push_back({at(1), (float)atof(at(2).c_str()), (float)atof(at(3).c_str()), (float)atof(at(4).c_str())});
+    }
+    fclose(f);
+}
+
+void save_found()
+{
+    Guard g(g_data_lock);
+    std::wstring p = side_path(L"modlab-fh6-menu-found.txt"), tmp = p + L".part";
+    FILE *f = _wfopen(tmp.c_str(), L"wb");
+    if (!f)
+    {
+        g_found_msg = tr("opslaan mislukt (schrijfrechten in de gamemap?)", "saving failed (write access to game folder?)");
+        return;
+    }
+    fprintf(f, "# ModLab FH6-menu: gevonden adressen per gameversie en locaties (geschreven door het menu)\n");
+    fprintf(f, "exe\t%s\n", g_exe_id.c_str());
+    for (auto &l : g_other_lines)
+        fprintf(f, "%s\n", l.c_str());
+    for (auto &e : g_entries)
+        for (auto &c : e.chains)
+        {
+            std::string offs;
+            for (size_t i = 0; i < c.offs.size(); ++i)
+            {
+                char b[16];
+                snprintf(b, sizeof(b), "%s%X", i ? "," : "", c.offs[i]);
+                offs += b;
+            }
+            fprintf(f, "addr\t%s\t%s\t%s\t%llX\t%s\n", g_exe_id.c_str(), clean(e.name).c_str(), kind_id[e.kind],
+                    (unsigned long long)c.rva, offs.c_str());
+        }
+    for (auto &l : g_locs)
+        fprintf(f, "loc\t%s\t%.3f\t%.3f\t%.3f\n", clean(l.name).c_str(), l.x, l.y, l.z);
+    fclose(f);
+    MoveFileExW(tmp.c_str(), p.c_str(), MOVEFILE_REPLACE_EXISTING);
+    g_found_msg = tr("opgeslagen", "saved");
+}
+
+// ------------------------------------------------------------------------------------------------ zoeker
+// Eén zoekopdracht tegelijk, in een eigen thread. Kandidaten staan gesorteerd op adres; verfijnen leest per pagina.
+const size_t MAX_CAND = 4000000;
+
+struct Search
+{
+    int kind = -1;
+    bool running = false, auto_refine = false, auto_test = false;
+    float progress = 0;
+    std::string msg;
+    std::vector<uintptr_t> cand;
+    double last_x = 0, last_y = 0, last_z = 0, last_v = 0;
+    int rounds = 0;
+    // eigen zoekopdracht
+    int ctype = K_FLOAT;
+    float cval = 0, ctol = 0.01f;
+    // pointerscan
+    std::vector<Chain> chains;
+    uintptr_t target = 0;
+    bool pscan = false;
+};
+Lock g_s_lock;
+Search g_s;
+
+enum Cmd
+{
+    C_NONE,
+    C_FIRST,
+    C_NEXT,
+    C_TEST,
+    C_PSCAN
+};
+volatile LONG g_cmd = C_NONE;
+
+void smsg(const std::string &m)
+{
+    Guard g(g_s_lock);
+    g_s.msg = m;
+}
+
+bool match1(int kind, const uint8_t *p, const Tele &t, float cval, float ctol, int ctype)
+{
+    float f;
+    memcpy(&f, p, 4);
+    switch (kind)
+    {
+    case K_POS:
+    {
+        float y, z;
+        memcpy(&y, p + 4, 4);
+        memcpy(&z, p + 8, 4);
+        return fabs(f - t.x) < 0.6 && fabs(y - t.y) < 0.6 && fabs(z - t.z) < 0.6;
+    }
+    case K_RPM:
+        return fabs(f - t.rpm) < 25;
+    case K_SPEED:
+        return fabs(f - t.speed) < 0.35;
+    default:
+        if (ctype == K_INT)
+        {
+            int32_t i;
+            memcpy(&i, p, 4);
+            return i == (int32_t)cval;
+        }
+        return fabs(f - cval) <= ctol;
+    }
+}
+
+void first_scan(int kind)
+{
+    Tele t = tele();
+    float cval, ctol;
+    int ctype;
+    {
+        Guard g(g_s_lock);
+        cval = g_s.cval;
+        ctol = g_s.ctol;
+        ctype = g_s.ctype;
+    }
+    if (kind <= K_SPEED && !t.ok)
+        return smsg(tr("geen telemetrie van ModLab: eerst Data Out instellen", "no telemetry from ModLab: set up Data Out first"));
+    if (kind == K_POS && t.speed > 0.3)
+        return smsg(tr("sta stil voor de eerste zoekopdracht naar de positie", "stand still for the first position search"));
+    auto rs = regions();
+    size_t total = 0, done = 0;
+    for (auto &r : rs)
+        total += r.size;
+    std::vector<uintptr_t> out;
+    std::vector<uint8_t> buf(4 << 20);
+    const size_t need = kind == K_POS ? 12 : 4;
+    bool full = false;
+    for (auto &r : rs)
+    {
+        for (size_t off = 0; off < r.size && !full; off += buf.size())
+        {
+            size_t n = std::min(buf.size(), r.size - off);
+            if (rd(r.base + off, buf.data(), n))
+                for (size_t i = 0; i + need <= n; i += 4)
+                    if (match1(kind, buf.data() + i, t, cval, ctol, ctype))
+                    {
+                        out.push_back(r.base + off + i);
+                        if (out.size() >= MAX_CAND)
+                        {
+                            full = true;
+                            break;
+                        }
+                    }
+            done += n;
+            Guard g(g_s_lock);
+            g_s.progress = total ? (float)done / total : 1.0f;
+        }
+        if (full)
+            break;
+    }
+    Guard g(g_s_lock);
+    g_s.cand.swap(out);
+    g_s.kind = kind;
+    g_s.rounds = 1;
+    g_s.last_x = t.x;
+    g_s.last_y = t.y;
+    g_s.last_z = t.z;
+    g_s.last_v = kind == K_RPM ? t.rpm : t.speed;
+    g_s.progress = 1;
+    char b[200];
+    snprintf(b, sizeof(b), "%s: %zu%s", tr("kandidaten", "candidates"), g_s.cand.size(),
+             full ? tr(" (maximum bereikt: verfijn of begin in een andere toestand)", " (limit reached: refine or start in another state)") : "");
+    g_s.msg = b;
+}
+
+void next_scan()
+{
+    Tele t = tele();
+    std::vector<uintptr_t> cand;
+    int kind, ctype;
+    float cval, ctol;
+    {
+        Guard g(g_s_lock);
+        cand = g_s.cand;
+        kind = g_s.kind;
+        cval = g_s.cval;
+        ctol = g_s.ctol;
+        ctype = g_s.ctype;
+    }
+    if (kind < 0)
+        return;
+    if (kind <= K_SPEED && !t.ok)
+        return smsg(tr("geen telemetrie", "no telemetry"));
+    std::vector<uintptr_t> keep;
+    uint8_t page[4096 + 16];
+    const size_t need = kind == K_POS ? 12 : 4;
+    for (size_t i = 0; i < cand.size();)
+    {
+        uintptr_t pg = cand[i] & ~(uintptr_t)4095;
+        bool ok = rd(pg, page, 4096);
+        size_t j = i;
+        for (; j < cand.size() && (cand[j] & ~(uintptr_t)4095) == pg; ++j)
+        {
+            size_t o = cand[j] - pg;
+            uint8_t tmp[12];
+            const uint8_t *p = nullptr;
+            if (ok && o + need <= 4096)
+                p = page + o;
+            else if (rd(cand[j], tmp, need)) // over de paginagrens
+                p = tmp;
+            if (p && match1(kind, p, t, cval, ctol, ctype))
+                keep.push_back(cand[j]);
+        }
+        i = j;
+    }
+    Guard g(g_s_lock);
+    g_s.cand.swap(keep);
+    g_s.rounds++;
+    g_s.last_x = t.x;
+    g_s.last_y = t.y;
+    g_s.last_z = t.z;
+    g_s.last_v = kind == K_RPM ? t.rpm : t.speed;
+    char b[120];
+    snprintf(b, sizeof(b), "%s %d: %zu %s", tr("ronde", "round"), g_s.rounds, g_s.cand.size(), tr("kandidaten", "candidates"));
+    g_s.msg = b;
+}
+
+// Positie automatisch testen: elke kandidaat 15 m omhoog zetten en kijken of de telemetrie meegaat. Werkt het niet,
+// dan de oude waarde terugzetten. Stopt bij de eerste die werkt.
+void test_positions()
+{
+    std::vector<uintptr_t> cand;
+    {
+        Guard g(g_s_lock);
+        if (g_s.kind != K_POS)
+            return;
+        cand = g_s.cand;
+    }
+    if (cand.size() > 64)
+        return smsg(tr("eerst verfijnen tot hoogstens 64 kandidaten", "refine to at most 64 candidates first"));
+    for (size_t i = 0; i < cand.size(); ++i)
+    {
+        Tele t = tele();
+        if (!t.ok || t.speed > 0.5)
+            return smsg(tr("test gestopt: sta stil en zorg voor telemetrie", "test stopped: stand still and keep telemetry"));
+        float old[3];
+        if (!rd(cand[i], old, 12))
+            continue;
+        float up[3] = {old[0], old[1] + 15.0f, old[2]};
+        char b[120];
+        snprintf(b, sizeof(b), "%s %zu/%zu", tr("test", "testing"), i + 1, cand.size());
+        smsg(b);
+        wr(cand[i], up, 12);
+        Sleep(700);
+        Tele u = tele();
+        if (u.ok && u.y - t.y > 8)
+        {
+            {
+                Guard g(g_data_lock);
+                Entry e;
+                e.name = tr("Positie", "Position");
+                e.kind = K_POS;
+                e.addr = cand[i];
+                g_entries.erase(std::remove_if(g_entries.begin(), g_entries.end(), [](const Entry &x) { return x.kind == K_POS; }),
+                                g_entries.end());
+                g_entries.push_back(e);
+            }
+            Guard h(g_s_lock);
+            g_s.target = cand[i];
+            g_s.msg = tr("positie gevonden: de auto ging omhoog. Nu de pointerscan (gebeurt vanzelf).",
+                         "position found: the car went up. Now the pointer scan (starts by itself).");
+            InterlockedExchange(&g_cmd, C_PSCAN);
+            return;
+        }
+        wr(cand[i], old, 12);
+    }
+    smsg(tr("geen kandidaat verplaatste de auto: rij een stukje, stop en zoek opnieuw",
+            "no candidate moved the car: drive a bit, stop and search again"));
+}
+
+// Pointerscan: zoekt ketens forzahorizon6.exe+rva > +o1 > +o2 ... naar het doeladres. Per niveau één keer door al het
+// geheugen (qwords, 8-uitgelijnd), met een snelle bereikcontrole; diepte 3, offsets tot 0x1000.
+struct PNode
+{
+    uintptr_t addr;
+    int parent;
+    uint32_t off;
+};
+
+void pointer_scan()
+{
+    uintptr_t target;
+    {
+        Guard g(g_s_lock);
+        target = g_s.target;
+        g_s.pscan = true;
+        g_s.chains.clear();
+    }
+    const uint32_t MAXOFF = 0x1000;
+    const int DEPTH = 3;
+    const size_t MAXNODES = 20000, MAXCHAINS = 40;
+    std::vector<PNode> nodes{{target, -1, 0}};
+    std::vector<int> level{0};
+    std::vector<Chain> chains;
+    std::vector<uint8_t> buf(4 << 20);
+    for (int d = 0; d < DEPTH && !level.empty() && chains.size() < MAXCHAINS; ++d)
+    {
+        // doelen van dit niveau gesorteerd op adres
+        std::vector<std::pair<uintptr_t, int>> tg;
+        for (int n : level)
+            tg.push_back({nodes[n].addr, n});
+        std::sort(tg.begin(), tg.end());
+        uintptr_t lo = tg.front().first - MAXOFF, hi = tg.back().first;
+        std::vector<int> next;
+        auto rs = regions();
+        size_t total = 0, done = 0;
+        for (auto &r : rs)
+            total += r.size;
+        for (auto &r : rs)
+        {
+            for (size_t off = 0; off < r.size; off += buf.size())
+            {
+                size_t n = std::min(buf.size(), r.size - off);
+                if (rd(r.base + off, buf.data(), n))
+                {
+                    const uint64_t *q = (const uint64_t *)buf.data();
+                    for (size_t i = 0; i < n / 8; ++i)
+                    {
+                        uint64_t v = q[i];
+                        if (v < lo || v > hi)
+                            continue;
+                        auto it = std::lower_bound(tg.begin(), tg.end(), std::make_pair((uintptr_t)v, INT32_MIN));
+                        for (; it != tg.end() && it->first - v <= MAXOFF; ++it)
+                        {
+                            uintptr_t at = r.base + off + i * 8;
+                            uint32_t o = (uint32_t)(it->first - v);
+                            if (in_image(at))
+                            {
+                                if (chains.size() < MAXCHAINS)
+                                {
+                                    Chain c;
+                                    c.rva = at - g_base;
+                                    c.offs.push_back(o);
+                                    for (int k = it->second; nodes[k].parent >= 0; k = nodes[k].parent)
+                                        c.offs.push_back(nodes[k].off);
+                                    chains.push_back(c);
+                                }
+                            }
+                            else if (nodes.size() < MAXNODES)
+                            {
+                                nodes.push_back({at, it->second, o});
+                                next.push_back((int)nodes.size() - 1);
+                            }
+                        }
+                    }
+                }
+                done += n;
+                Guard g(g_s_lock);
+                g_s.progress = ((float)d + (total ? (float)done / total : 1.0f)) / DEPTH;
+            }
+        }
+        level.swap(next);
+    }
+    // kortste ketens eerst; alleen ketens die nu echt naar het doel wijzen
+    std::sort(chains.begin(), chains.end(), [](const Chain &a, const Chain &b) { return a.offs.size() < b.offs.size(); });
+    std::vector<Chain> good;
+    for (auto &c : chains)
+    {
+        uintptr_t a;
+        if (resolve(c, a) && a == target)
+            good.push_back(c);
+    }
+    {
+        Guard g(g_data_lock);
+        for (auto &e : g_entries)
+            if (e.addr == target)
+                e.chains = good;
+    }
+    {
+        Guard g(g_s_lock);
+        g_s.chains = good;
+        g_s.pscan = false;
+        g_s.progress = 1;
+        char b[200];
+        snprintf(b, sizeof(b), "%s: %zu", tr("pointerketens gevonden en opgeslagen", "pointer chains found and saved"), good.size());
+        g_s.msg = good.empty() ? tr("geen pointerketen gevonden: het adres werkt tot je de game sluit",
+                                    "no pointer chain found: the address works until you close the game")
+                               : b;
+    }
+    save_found();
+}
+
+DWORD WINAPI scan_thread(LPVOID)
+{
+    DWORD last_auto = 0;
+    for (;;)
+    {
+        LONG c = InterlockedExchange(&g_cmd, C_NONE);
+        int kind;
+        bool autor;
+        {
+            Guard g(g_s_lock);
+            kind = g_s.kind;
+            autor = g_s.auto_refine;
+        }
+        if (c != C_NONE)
+        {
+            {
+                Guard g(g_s_lock);
+                g_s.running = true;
+                g_s.progress = 0;
+            }
+            if (c == C_FIRST)
+                first_scan(kind);
+            else if (c == C_NEXT)
+                next_scan();
+            else if (c == C_TEST)
+                test_positions();
+            else if (c == C_PSCAN)
+                pointer_scan();
+            Guard g(g_s_lock);
+            g_s.running = false;
+            continue;
+        }
+        // automatisch verfijnen: positie als je ergens anders stilstaat, RPM/snelheid zodra de waarde verandert
+        if (autor && kind >= 0 && kind <= K_SPEED && GetTickCount() - last_auto > 300)
+        {
+            last_auto = GetTickCount();
+            Tele t = tele();
+            bool go = false;
+            size_t n;
+            {
+                Guard g(g_s_lock);
+                n = g_s.cand.size();
+                if (t.ok && n > 1)
+                {
+                    if (kind == K_POS)
+                        go = t.speed < 0.2 && std::hypot(t.x - g_s.last_x, t.z - g_s.last_z) > 5;
+                    else
+                        go = fabs((kind == K_RPM ? t.rpm : t.speed) - g_s.last_v) > (kind == K_RPM ? 150 : 2);
+                }
+            }
+            if (go)
+                next_scan();
+            if (kind == K_POS)
+            {
+                Guard g(g_s_lock);
+                if (g_s.auto_test && g_s.cand.size() >= 1 && g_s.cand.size() <= 16 && t.ok && t.speed < 0.2)
+                {
+                    g_s.auto_test = false;
+                    InterlockedExchange(&g_cmd, C_TEST);
+                }
+            }
+            else
+            {
+                // RPM/snelheid: bij 1 tot 4 kandidaten die al 8 rondes kloppen -> opslaan en pointerscan
+                uintptr_t found = 0;
+                {
+                    Guard g(g_s_lock);
+                    if (g_s.cand.size() >= 1 && g_s.cand.size() <= 4 && g_s.rounds >= 8 && g_s.auto_test)
+                    {
+                        g_s.auto_test = false;
+                        g_s.target = found = g_s.cand[0];
+                    }
+                }
+                if (found)
+                {
+                    Guard h(g_data_lock);
+                    Entry e;
+                    e.name = kind == K_RPM ? "RPM" : tr("Snelheid", "Speed");
+                    e.kind = kind;
+                    e.addr = found;
+                    int k = kind;
+                    g_entries.erase(std::remove_if(g_entries.begin(), g_entries.end(), [k](const Entry &x) { return x.kind == k; }),
+                                    g_entries.end());
+                    g_entries.push_back(e);
+                    InterlockedExchange(&g_cmd, C_PSCAN);
+                }
+            }
+        }
+        Sleep(50);
+    }
+}
+
+// Bevriezen: elke 50 ms de vastgezette waarden terugschrijven; ketens elke 2 s opnieuw oplossen.
+DWORD WINAPI freeze_thread(LPVOID)
+{
+    DWORD last = 0;
+    for (;;)
+    {
+        if (GetTickCount() - last > 2000)
+        {
+            last = GetTickCount();
+            resolve_all();
+        }
+        if (g_ack)
+        {
+            Guard g(g_data_lock);
+            for (auto &e : g_entries)
+                if (e.freeze && e.addr)
+                {
+                    if (e.kind == K_INT)
+                        wr(e.addr, &e.ival, 4);
+                    else if (e.kind != K_POS)
+                        wr(e.addr, &e.fval, 4);
+                }
+        }
+        Sleep(50);
+    }
+}
+
+// ------------------------------------------------------------------------------------------------ ModLab-gegevens
+// Formaat: version <v> | lang nl|en | key <vk> | url <http://modlab:poort> | ack 0|1
+void load_data()
+{
+    g_error.clear();
+    FILE *f = _wfopen(side_path(L"modlab-fh6-menu.txt").c_str(), L"rb");
+    if (!f)
+    {
+        g_error = "modlab-fh6-menu.txt ontbreekt: installeer het menu via ModLab (FH6 -> FH6 Menu).";
+        return;
+    }
+    char buf[1024];
+    while (fgets(buf, sizeof(buf), f))
+    {
+        std::string line(buf);
+        while (!line.empty() && (line.back() == '\n' || line.back() == '\r'))
+            line.pop_back();
+        if (line.size() >= 3 && (unsigned char)line[0] == 0xEF && (unsigned char)line[1] == 0xBB)
+            line = line.substr(3);
+        auto t = split_tabs(line);
+        auto at = [&](size_t i) { return i < t.size() ? t[i] : std::string(); };
+        if (t[0] == "version") g_version = at(1);
+        else if (t[0] == "lang") g_lang = at(1) == "en" ? "en" : "nl";
+        else if (t[0] == "key") { UINT k = (UINT)strtoul(at(1).c_str(), nullptr, 10); if (k > 0 && k < 256) g_key = k; }
+        else if (t[0] == "url") { g_url = at(1); while (!g_url.empty() && g_url.back() == '/') g_url.pop_back(); }
+        else if (t[0] == "ack") g_ack = at(1) == "1";
+    }
+    fclose(f);
+}
+
+// ------------------------------------------------------------------------------------------------ UI
+char g_locname[48] = "";
+char g_newname[48] = "";
+
+void teleport(float x, float y, float z)
+{
+    Guard g(g_data_lock);
+    Entry *e = find_entry(K_POS);
+    if (!e)
+        return;
+    float v[3] = {x, y, z};
+    wr(e->addr, v, 12);
+}
+
+void tab_live()
+{
+    Tele t = tele();
+    std::string err;
+    {
+        Guard g(g_tele_lock);
+        err = g_tele_err;
+    }
+    ImGui::Text("ModLab: %s", g_url.empty() ? "-" : g_url.c_str());
+    if (!t.ok)
+    {
+        ImGui::TextColored(ImVec4(1, 0.6f, 0.25f, 1), "%s", err.empty() ? tr("wachten op telemetrie...", "waiting for telemetry...") : err.c_str());
+        return;
+    }
+    ImGui::Text("%s: %s (#%d)", tr("Auto", "Car"), t.car.empty() ? "?" : t.car.c_str(), t.ordinal);
+    ImGui::Text("RPM: %.0f   %s: %d   %s: %.0f km/h", t.rpm, tr("versnelling", "gear"), t.gear, tr("snelheid", "speed"), t.speed * 3.6);
+    ImGui::Text("%s: %.1f  %.1f  %.1f", tr("positie", "position"), t.x, t.y, t.z);
+    ImGui::TextDisabled("%s", tr("Bron: Data Out van FH6 via ModLab. De audio-info per auto staat in ModLab (FH6 Audio).",
+                                 "Source: FH6 Data Out via ModLab. Audio info per car is in ModLab (FH6 Audio)."));
+}
+
+void tab_teleport()
+{
+    bool have;
+    {
+        Guard g(g_data_lock);
+        have = find_entry(K_POS) != nullptr;
+    }
+    if (!have)
+    {
+        ImGui::TextWrapped("%s", tr("Nog geen positie-adres. Ga naar 'Zoeker' en kies 'Positie automatisch zoeken'.",
+                                    "No position address yet. Go to 'Finder' and choose 'Find position automatically'."));
+        return;
+    }
+    Tele t = tele();
+    if (ImGui::Button(tr("5 m omhoog (los komen)", "Up 5 m (get unstuck)")) && t.ok)
+        teleport((float)t.x, (float)t.y + 5, (float)t.z);
+    ImGui::SetNextItemWidth(200);
+    ImGui::InputText(tr("Naam", "Name"), g_locname, sizeof(g_locname));
+    ImGui::SameLine();
+    if (ImGui::Button(tr("Huidige plek bewaren", "Save current spot")) && t.ok)
+    {
+        {
+            Guard g(g_data_lock);
+            g_locs.push_back({g_locname[0] ? g_locname : "plek", (float)t.x, (float)t.y, (float)t.z});
+        }
+        g_locname[0] = 0;
+        save_found();
+    }
+    ImGui::Separator();
+    std::vector<Loc> locs;
+    {
+        Guard g(g_data_lock);
+        locs = g_locs;
+    }
+    int del = -1;
+    for (size_t i = 0; i < locs.size(); ++i)
+    {
+        ImGui::PushID((int)i);
+        if (ImGui::SmallButton(tr("Ga", "Go")))
+            teleport(locs[i].x, locs[i].y + 1.0f, locs[i].z);
+        ImGui::SameLine();
+        if (ImGui::SmallButton("x"))
+            del = (int)i;
+        ImGui::SameLine();
+        ImGui::Text("%s  (%.0f, %.0f, %.0f)", locs[i].name.c_str(), locs[i].x, locs[i].y, locs[i].z);
+        ImGui::PopID();
+    }
+    if (del >= 0)
+    {
+        {
+            Guard g(g_data_lock);
+            if (del < (int)g_locs.size())
+                g_locs.erase(g_locs.begin() + del);
+        }
+        save_found();
+    }
+}
+
+void start_search(int kind)
+{
+    {
+        Guard g(g_s_lock);
+        if (g_s.running)
+            return;
+        g_s.kind = kind;
+        g_s.cand.clear();
+        g_s.auto_refine = kind <= K_SPEED;
+        g_s.auto_test = kind <= K_SPEED;
+        g_s.msg.clear();
+    }
+    InterlockedExchange(&g_cmd, C_FIRST);
+}
+
+void tab_finder()
+{
+    Search s;
+    size_t ncand = 0;
+    {
+        Guard g(g_s_lock);
+        s.kind = g_s.kind;
+        s.running = g_s.running;
+        s.progress = g_s.progress;
+        s.msg = g_s.msg;
+        s.rounds = g_s.rounds;
+        s.auto_refine = g_s.auto_refine;
+        s.pscan = g_s.pscan;
+        ncand = g_s.cand.size();
+        s.cand.assign(g_s.cand.begin(), g_s.cand.begin() + std::min<size_t>(g_s.cand.size(), 20));
+        s.chains = g_s.chains;
+    }
+    ImGui::TextWrapped("%s", tr("Automatisch: het menu vergelijkt het geheugen met de telemetrie van ModLab. Positie: sta stil, "
+                                "klik, rij daarna een paar keer ergens anders heen en stop; het menu verfijnt en test zelf "
+                                "(de auto gaat dan even 15 m omhoog). RPM/snelheid: klik en rij gewoon; na genoeg rondes "
+                                "wordt het adres opgeslagen. Daarna zoekt het menu zelf een pointerketen.",
+                                "Automatic: the menu compares memory with ModLab's telemetry. Position: stand still, click, then "
+                                "drive somewhere else and stop a few times; the menu refines and tests by itself (the car "
+                                "briefly goes up 15 m). RPM/speed: click and just drive; after enough rounds the address is "
+                                "saved. Then the menu looks for a pointer chain by itself."));
+    ImGui::BeginDisabled(s.running);
+    if (ImGui::Button(tr("Positie automatisch zoeken", "Find position automatically")))
+        start_search(K_POS);
+    ImGui::SameLine();
+    if (ImGui::Button(tr("RPM zoeken", "Find RPM")))
+        start_search(K_RPM);
+    ImGui::SameLine();
+    if (ImGui::Button(tr("Snelheid zoeken", "Find speed")))
+        start_search(K_SPEED);
+    ImGui::EndDisabled();
+
+    ImGui::SeparatorText(tr("Eigen zoekopdracht", "Custom search"));
+    ImGui::TextWrapped("%s", tr("Voor waarden die niet in de telemetrie zitten (bv. tijd van de dag): zoek de waarde, "
+                                "verander ze in de game, vul de nieuwe waarde in en klik 'Volgende'.",
+                                "For values not in the telemetry (e.g. time of day): search the value, change it in the "
+                                "game, enter the new value and click 'Next'."));
+    {
+        Guard g(g_s_lock);
+        ImGui::RadioButton("float", &g_s.ctype, K_FLOAT);
+        ImGui::SameLine();
+        ImGui::RadioButton("int", &g_s.ctype, K_INT);
+        ImGui::SameLine();
+        ImGui::SetNextItemWidth(120);
+        ImGui::InputFloat(tr("waarde", "value"), &g_s.cval);
+        ImGui::SameLine();
+        ImGui::SetNextItemWidth(90);
+        ImGui::InputFloat(tr("marge", "tolerance"), &g_s.ctol);
+    }
+    ImGui::BeginDisabled(s.running);
+    if (ImGui::Button(tr("Eerste zoekopdracht", "First search")))
+    {
+        {
+            Guard g(g_s_lock);
+            g_s.auto_refine = g_s.auto_test = false;
+            g_s.kind = g_s.ctype;
+        }
+        InterlockedExchange(&g_cmd, C_FIRST);
+    }
+    ImGui::SameLine();
+    if (ImGui::Button(tr("Volgende", "Next")) && s.kind >= 0)
+        InterlockedExchange(&g_cmd, C_NEXT);
+    ImGui::EndDisabled();
+
+    ImGui::Separator();
+    if (s.running)
+        ImGui::ProgressBar(s.progress, ImVec2(-1, 0), s.pscan ? tr("pointerscan", "pointer scan") : nullptr);
+    if (!s.msg.empty())
+        ImGui::TextWrapped("%s", s.msg.c_str());
+    if (s.kind >= 0)
+        ImGui::Text("%s: %s   %s: %zu   %s: %d", tr("zoekt", "searching"), kind_id[s.kind], tr("kandidaten", "candidates"),
+                    ncand, tr("rondes", "rounds"), s.rounds);
+    if (s.kind == K_POS && ncand > 0 && ncand <= 64 && !s.running)
+    {
+        if (ImGui::Button(tr("Nu testen (auto gaat 15 m omhoog)", "Test now (car goes up 15 m)")))
+            InterlockedExchange(&g_cmd, C_TEST);
+    }
+    if (ncand > 0 && ncand <= 20 && s.kind >= K_FLOAT)
+    {
+        ImGui::SetNextItemWidth(200);
+        ImGui::InputText(tr("naam", "name"), g_newname, sizeof(g_newname));
+        for (size_t i = 0; i < s.cand.size(); ++i)
+        {
+            ImGui::PushID((int)i);
+            float f = 0;
+            int32_t v = 0;
+            rd(s.cand[i], &f, 4);
+            rd(s.cand[i], &v, 4);
+            ImGui::Text("%016llX  %s %.3f  int %d", (unsigned long long)s.cand[i], tr("float", "float"), f, v);
+            ImGui::SameLine();
+            if (ImGui::SmallButton(tr("Bewaren + pointerscan", "Keep + pointer scan")))
+            {
+                {
+                    Guard g(g_data_lock);
+                    Entry e;
+                    e.name = g_newname[0] ? g_newname : "waarde";
+                    e.kind = s.kind;
+                    e.addr = s.cand[i];
+                    e.fval = f;
+                    e.ival = v;
+                    g_entries.push_back(e);
+                }
+                {
+                    Guard g(g_s_lock);
+                    g_s.target = s.cand[i];
+                }
+                g_newname[0] = 0;
+                InterlockedExchange(&g_cmd, C_PSCAN);
+            }
+            ImGui::PopID();
+        }
+    }
+    if (!s.chains.empty())
+    {
+        ImGui::SeparatorText(tr("Pointerketens", "Pointer chains"));
+        for (size_t i = 0; i < s.chains.size() && i < 8; ++i)
+            ImGui::TextDisabled("%s", chain_text(s.chains[i]).c_str());
+    }
+}
+
+void tab_values()
+{
+    bool save = false;
+    {
+    Guard g(g_data_lock);
+    if (g_entries.empty())
+    {
+        ImGui::TextWrapped("%s", tr("Nog niets gevonden. Gebruik de Zoeker.", "Nothing found yet. Use the Finder."));
+        return;
+    }
+    int del = -1;
+    for (size_t i = 0; i < g_entries.size(); ++i)
+    {
+        auto &e = g_entries[i];
+        ImGui::PushID((int)i);
+        ImGui::SeparatorText(e.name.c_str());
+        if (!e.addr)
+            ImGui::TextColored(ImVec4(1, 0.6f, 0.25f, 1), "%s", tr("niet gevonden in deze sessie (keten klopt niet meer?)",
+                                                                   "not found this session (chain no longer valid?)"));
+        else if (e.kind == K_POS)
+        {
+            float v[3] = {};
+            rd(e.addr, v, 12);
+            ImGui::Text("%.2f  %.2f  %.2f", v[0], v[1], v[2]);
+        }
+        else if (e.kind == K_INT)
+        {
+            int32_t cur = 0;
+            rd(e.addr, &cur, 4);
+            ImGui::Text("%s: %d", tr("nu", "now"), cur);
+            ImGui::SetNextItemWidth(120);
+            ImGui::InputInt(tr("zet op", "set to"), &e.ival);
+            ImGui::SameLine();
+            if (ImGui::SmallButton(tr("Schrijven", "Write")))
+                wr(e.addr, &e.ival, 4);
+            ImGui::SameLine();
+            ImGui::Checkbox(tr("bevriezen", "freeze"), &e.freeze);
+        }
+        else
+        {
+            float cur = 0;
+            rd(e.addr, &cur, 4);
+            ImGui::Text("%s: %.3f", tr("nu", "now"), cur);
+            if (e.kind == K_FLOAT)
+            {
+                ImGui::SetNextItemWidth(120);
+                ImGui::InputFloat(tr("zet op", "set to"), &e.fval);
+                ImGui::SameLine();
+                if (ImGui::SmallButton(tr("Schrijven", "Write")))
+                    wr(e.addr, &e.fval, 4);
+                ImGui::SameLine();
+                ImGui::Checkbox(tr("bevriezen", "freeze"), &e.freeze);
+            }
+        }
+        ImGui::TextDisabled("%s", e.chains.empty() ? tr("geen pointerketen (alleen deze sessie)", "no pointer chain (this session only)")
+                                                   : chain_text(e.chains[0]).c_str());
+        if (ImGui::SmallButton(tr("Verwijderen", "Remove")))
+            del = (int)i;
+        ImGui::PopID();
+    }
+    if (del >= 0)
+        g_entries.erase(g_entries.begin() + del);
+    ImGui::Separator();
+    save = ImGui::Button(tr("Opslaan", "Save"));
+    ImGui::SameLine();
+    ImGui::TextDisabled("%s", g_found_msg.c_str());
+    }
+    if (save)
+        save_found(); // neemt het slot zelf
+}
+
+void tab_info()
+{
+    ImGui::Text("ModLab FH6 menu %s", g_version.c_str());
+    ImGui::Text("%s: %s", tr("Gameversie (exe)", "Game version (exe)"), g_exe_id.c_str());
+    ImGui::TextWrapped("%s", tr("Alleen offline gebruiken. Wat je in het geheugen verandert kan de game laten crashen; "
+                                "credits, auto's en garage zitten bewust niet in dit menu. Na een game-update kloppen "
+                                "adressen vaak niet meer: de Zoeker vindt ze opnieuw.",
+                                "Offline use only. Changing memory can crash the game; credits, cars and garage are "
+                                "deliberately not in this menu. After a game update addresses are often wrong: the Finder "
+                                "finds them again."));
+    if (ImGui::Button(tr("Opnieuw laden", "Reload")))
+    {
+        load_data();
+        load_found();
+    }
+}
+
+void draw_menu(reshade::api::effect_runtime *)
+{
+    if (!g_open)
+        return;
+    ImGui::SetNextWindowSize(ImVec2(620, 560), ImGuiCond_FirstUseEver);
+    if (!ImGui::Begin("ModLab FH6 menu###modlab_fh6_menu", &g_open, ImGuiWindowFlags_NoCollapse))
+    {
+        ImGui::End();
+        return;
+    }
+    if (!g_error.empty())
+        ImGui::TextWrapped("%s", g_error.c_str());
+    if (!g_ack)
+    {
+        ImGui::TextColored(ImVec4(1, 0.35f, 0.3f, 1), "%s", tr("De waarschuwing is niet bevestigd in ModLab: het menu toont alleen telemetrie.",
+                                                               "The warning was not confirmed in ModLab: the menu only shows telemetry."));
+        tab_live();
+        ImGui::End();
+        return;
+    }
+    if (!g_ack_ingame)
+    {
+        ImGui::TextColored(ImVec4(1, 0.35f, 0.3f, 1), "%s", tr("ALLEEN OFFLINE", "OFFLINE ONLY"));
+        ImGui::TextWrapped("%s", tr("Speel je online (Horizon Life, veilinghuis, races), sluit dan de game en start zonder dit menu. "
+                                    "Playground Games bant voor geheugenaanpassingen.",
+                                    "If you play online (Horizon Life, auction house, races), close the game and start without "
+                                    "this menu. Playground Games bans for memory changes."));
+        if (ImGui::Button(tr("Ik speel offline", "I am playing offline")))
+            g_ack_ingame = true;
+        ImGui::End();
+        return;
+    }
+    if (ImGui::BeginTabBar("##tabs"))
+    {
+        if (ImGui::BeginTabItem("Live")) { tab_live(); ImGui::EndTabItem(); }
+        if (ImGui::BeginTabItem("Teleport")) { tab_teleport(); ImGui::EndTabItem(); }
+        if (ImGui::BeginTabItem(tr("Zoeker", "Finder"))) { tab_finder(); ImGui::EndTabItem(); }
+        if (ImGui::BeginTabItem(tr("Waarden", "Values"))) { tab_values(); ImGui::EndTabItem(); }
+        if (ImGui::BeginTabItem("Info")) { tab_info(); ImGui::EndTabItem(); }
+        ImGui::EndTabBar();
+    }
+    ImGui::End();
+}
+
+void on_present(reshade::api::effect_runtime *runtime)
+{
+    if (runtime->is_key_pressed(g_key))
+    {
+        g_open = !g_open;
+        runtime->open_overlay(g_open, reshade::api::input_source::keyboard);
+    }
+}
+
+bool on_open_overlay(reshade::api::effect_runtime *, bool open, reshade::api::input_source)
+{
+    if (!open)
+        g_open = false;
+    return false;
+}
+
+void on_overlay(reshade::api::effect_runtime *runtime)
+{
+    bool was = g_open;
+    draw_menu(runtime);
+    if (was && !g_open)
+        runtime->open_overlay(false, reshade::api::input_source::keyboard); // gesloten met het kruisje
+}
+
+DWORD WINAPI start_thread(LPVOID)
+{
+    init_module();
+    load_found();
+    CreateThread(nullptr, 0, tele_thread, nullptr, 0, nullptr);
+    CreateThread(nullptr, 0, scan_thread, nullptr, 0, nullptr);
+    CreateThread(nullptr, 0, freeze_thread, nullptr, 0, nullptr);
+    return 0;
+}
+} // namespace
+
+BOOL APIENTRY DllMain(HMODULE module, DWORD reason, LPVOID)
+{
+    switch (reason)
+    {
+    case DLL_PROCESS_ATTACH:
+        g_module = module;
+        if (!reshade::register_addon(module))
+            return FALSE;
+        load_data();
+        reshade::register_event<reshade::addon_event::reshade_present>(on_present);
+        reshade::register_event<reshade::addon_event::reshade_open_overlay>(on_open_overlay);
+        reshade::register_event<reshade::addon_event::reshade_overlay>(on_overlay);
+        // threads pas na DllMain laten werken (loader lock): één starter-thread
+        CreateThread(nullptr, 0, start_thread, nullptr, 0, nullptr);
+        break;
+    case DLL_PROCESS_DETACH:
+        reshade::unregister_addon(module);
+        break;
+    }
+    return TRUE;
+}

@@ -21,6 +21,18 @@ All notable changes to ModLab are listed here. Versions follow [Semantic Version
   - Downloads only go to public https addresses, are limited in size, and are unpacked with checks on paths, links
     and size. Test: `tests/test_reshade_packs.py`.
   - With today's list: 46 packages, 514 effects, about 140 MB to download and 94 MB on the server.
+- **FH6 Menu** *(experimental, not yet tested in the game; offline use only)*: your own mod menu in Forza Horizon 6
+  as a ReShade add-on (`addons/fh6-menu`, opens with F2). Installing asks you to confirm a ban warning; the page can
+  also switch the menu off for online play.
+  - **Live**: car, RPM, gear, speed and position from Data Out, fetched from ModLab (`/api/tele/live?raw=1`).
+  - **Finder**: finds position, RPM and speed in memory by itself by comparing with the telemetry, tests the
+    position (the car briefly goes up 15 m) and then looks for a pointer chain from `forzahorizon6.exe`, so the
+    address also works after a restart. A custom float/int search covers values that are not in the telemetry.
+    Found chains are saved per game version; after an update the Finder searches again.
+  - **Teleport** (saved spots, up 5 m to get unstuck) and **Values** (read, write, freeze).
+  - Deliberately not in the menu: credits, wheelspins, skill points, cars and garage, and nothing that bypasses
+    anti-cheat or anti-debug.
+- GitHub Actions workflow **Add-ons** builds and tests the add-on (artifact `modlab-fh6-menu`).
 
 ### Changed
 - **The ReShade editor recognises many more effects.** The `.fx` reader dropped an effect when a limit was written as
