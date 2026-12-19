@@ -43,6 +43,8 @@ progress{width:260px}.scroll{max-height:340px;overflow:auto}
 <div class="section">
  <h2 data-i18n="styT"></h2>
  <div class="note" data-i18n-html="styTip"></div>
+ <div class="note" id="tip-gta3" hidden data-i18n-html="gta3Tip"></div>
+ <div class="note" id="vcTip" data-i18n-html="vcTip" hidden></div>
  <div class="row">
   <label class="inl"><span data-i18n="preset"></span><select id="preset"></select></label>
   <label class="inl"><span data-i18n="s_photo"></span><input type="range" id="photo" min="0" max="2" step="0.05"><span id="v_photo"></span></label>
@@ -83,6 +85,20 @@ progress{width:260px}.scroll{max-height:340px;overflow:auto}
 </details>
 <div class="section" id="logbox" style="display:none"><h2 data-i18n="log"></h2><pre id="log"></pre></div>
 </main>
+<script>
+// GTA III: eigen Liberty City-stijlen (plugins/gta_map_gta3.py). Apart gehouden van het hoofdscript hieronder.
+I18N.add({
+ 'p_liberty-city':{nl:'Liberty City (satelliet, koele stad)',en:'Liberty City (satellite, cool city)'},
+ 'p_liberty-city-kleur':{nl:'Liberty City (zonder luchtfoto-textuur)',en:'Liberty City (without aerial texture)'},
+ gta3Tip:{nl:'<b>GTA III</b>: de stijl <b>Liberty City</b> is voor deze game gemaakt: donker grijsblauw water, grijze daken in bouwblokken met schaduw, havens met loodsen en containers, parken, beton voor de luchthaven, wegen als asfalt. De gewone satellietstijlen (gemaakt voor groen land) blijven kiesbaar. Experimenteel, nog niet in de game getest.',
+  en:'<b>GTA III</b>: the <b>Liberty City</b> style is made for this game: dark grey-blue water, grey roofs in city blocks with shadows, docks with sheds and containers, parks, concrete for the airport, roads as asphalt. The regular satellite styles (made for green land) can still be chosen. Experimental, not tested in the game yet.'},
+});
+(()=>{const g=document.getElementById('game'),tip=document.getElementById('tip-gta3');
+ const upd=()=>{tip.hidden=g.value!=='gta3'};
+ // andere game: stijl terug naar de eerste stijl van die game (voor GTA III: Liberty City)
+ g.addEventListener('change',()=>{document.getElementById('preset').innerHTML='';upd()});
+ window.addEventListener('DOMContentLoaded',upd)})();
+</script>
 <script>
 I18N.add({
  title:{nl:'Kaart',en:'Map'},back:{nl:'← GTA Trilogy',en:'← GTA Trilogy'},
@@ -132,6 +148,13 @@ I18N.add({
  scSum:{nl:'{n} gevonden: {k}',en:'{n} found: {k}'},scMore:{nl:' (alleen de eerste {m} getoond)',en:' (only the first {m} shown)'},scNone:{nl:'geen',en:'none'},
  k_texture:{nl:'texture',en:'texture'},k_model:{nl:'model',en:'model'},k_materiaal:{nl:'materiaal',en:'material'},k_widget:{nl:'widget',en:'widget'},k_blueprint:{nl:'blueprint',en:'blueprint'},k_anders:{nl:'anders',en:'other'},
  log:{nl:'Verslag',en:'Report'},
+});
+// Vice City: eigen Miami-look (plugins/gta_map_vc.py)
+I18N.add({
+ 'p_vice-satelliet':{nl:'Vice City-satelliet (Miami: turquoise water, stranden, pastel daken)',en:'Vice City satellite (Miami: turquoise water, beaches, pastel roofs)'},
+ 'p_vice-satelliet-foto':{nl:'Vice City-satelliet + luchtfoto-structuur',en:'Vice City satellite + aerial photo structure'},
+ vcTip:{nl:'<b>Vice City-satelliet</b>: eigen kleuren voor Miami. Water wordt bij de kust licht turquoise met zandbanken en verder weg diepblauw, zand bij het water wit strand, groen wordt palmen en bij het water moeras, fel groen wordt golfbaan, stad wordt pastelkleurige daken met straten, bomen en zwembaden. Alles wordt door ModLab zelf getekend, er wordt niets gedownload. De variant met luchtfoto-structuur legt daar de fijne structuur uit de GSI-luchtfoto\'s overheen. Experimenteel, nog niet in de game getest.',
+  en:'<b>Vice City satellite</b>: its own colours for Miami. Water turns light turquoise with sandbanks near the coast and deep blue further out, sand next to the water becomes white beach, green becomes palms and swamp near the water, bright green becomes golf course, the city becomes pastel roofs with streets, trees and pools. ModLab draws all of it itself, nothing is downloaded. The variant with aerial photo structure adds the fine structure from the GSI aerial photos on top. Experimental, not tested in the game yet.'},
 });
 const T=(k,v)=>I18N.t(k,v);const $=id=>document.getElementById(id);
 const esc=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
@@ -183,7 +206,7 @@ async function load(){const my=++LOADS;let s;
  if(my!==LOADS)return;       // er is intussen opnieuw geladen (andere game gekozen): dit antwoord is verouderd
  S=s;
  const cur=$('preset').value;$('preset').innerHTML=Object.keys(S.presets).map(k=>`<option value="${k}">${esc(T('p_'+k))}</option>`).join('');
- if(cur)$('preset').value=cur;else setPreset();
+ if(cur&&S.presets[cur])$('preset').value=cur;else setPreset();$('vcTip').hidden=G()!=='vc';
  const v=$('view').value;$('view').innerHTML=VIEWS.map(([k,x])=>`<option value="${x}">${esc(T('v_'+k))}</option>`).join('');if(v)$('view').value=v;
  render();if(S.job&&S.job.running&&S.job.game===G())poll()}
 function clearImg(img,cap,text){const i=$(img);i.dataset.q=String(++SHOWN);i.removeAttribute('src');$(cap).textContent=text;$(cap).className=''}
