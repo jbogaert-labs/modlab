@@ -4,6 +4,8 @@ All notable changes to ModLab are listed here. Versions follow [Semantic Version
 
 ## [Unreleased]
 
+## [1.14.0] - 2026-12-19
+
 ### Added
 - **GTA V automod: model and textures really in the game** *(experimental, not yet tested in Unreal or in the game)*:
   *Make cook kit* puts a folder `ModLab-cook/<car>/` next to the game on the game PC with an Unreal Engine 4.26 project
