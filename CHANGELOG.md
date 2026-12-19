@@ -4,6 +4,8 @@ All notable changes to ModLab are listed here. Versions follow [Semantic Version
 
 ## [Unreleased]
 
+## [1.15.1] - 2026-12-19
+
 ### Fixed
 - **GTA satellite map: rows shifted and a strip of loose tiles**: tiles from an earlier, bigger recording were still in
   the game folder and were stitched in ("-11 tiles missing"); ModLab now only uses the tiles of the current grid. The
