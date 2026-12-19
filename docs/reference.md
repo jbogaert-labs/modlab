@@ -36,6 +36,12 @@ The detailed feature descriptions are in the [Dutch reference](reference.nl.md#w
   as a ReShade add-on (F2) with live telemetry, an automatic address finder with pointer chains, teleport and
   freezing values. Installing asks you to confirm a ban warning; it only writes its own files next to ReShade. No
   credits, cars or garage, and nothing that bypasses anti-cheat.
+- **Oodle** (`plugins/oodle.py`): the GTA Trilogy DE base paks are compressed with Oodle. `plugins/ue4pak.py` unpacks
+  those entries with the official Oodle library, which ModLab is not allowed to ship: on first use it downloads
+  `liboo2corelinux64.so.9` (Oodle 2.9.10, arm64: `liboo2corelinuxarm64.so.9`) from the OodleUE mirror on GitHub,
+  checks the sha256 and keeps it in `/data/tools/oodle`. Without internet: put the file there yourself or point
+  `MODLAB_OODLE_LIB` at it; `MODLAB_OODLE_DOWNLOAD=0` turns the download off. GTA handling reads `handling.cfg` with
+  it automatically (and again after a game update); uploading by hand stays as a fallback.
 - **GTA mod menu** (experimental; `plugins/gta_menu.py`, add-on in `addons/gta-menu/`): F2 opens a mod menu used with
   the arrow keys (spawn any vehicle, player, weapons, world, teleport); F1 the cheat menu. The add-on queues commands
   and a CLEO Redux script (`CLEO/modlab-menu[mem][dll].js`) runs them with the game's script commands. Needs the ASI

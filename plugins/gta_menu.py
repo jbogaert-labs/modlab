@@ -116,7 +116,8 @@ def register(app, C):
         bp = g.get("base_pak")
         size = f.size(bp) if bp else None
         hit = load(cache, {})
-        if hit and hit.get("size") == size and size is not None:
+        # v2: sinds ue4pak Oodle kan uitpakken; een oude cache (met 'gecomprimeerd met Oodle') wordt opnieuw gelezen
+        if hit and hit.get("size") == size and size is not None and hit.get("v") == 2:
             return hit
         if not bp:
             return {"cars": [], "models": {}, "error": "basis-pak niet gevonden"}
@@ -129,17 +130,19 @@ def register(app, C):
                     hits = [x for x in p.find(name) if "/originaldata/" in x.lower()]
                     if not hits:
                         continue
-                    e = p.info(hits[0])
-                    if e.method and e.method.lower() != "zlib":
-                        errors.append(f"{name}: gecomprimeerd met {e.method}")
-                        continue
-                    texts.append(p.read(hits[0]).decode("latin-1"))
+                    try:
+                        texts.append(p.read(hits[0]).decode("latin-1"))   # zlib of Oodle (plugins/oodle.py)
+                    except ue4pak.PakError as ex:
+                        errors.append(str(ex))
         except ue4pak.PakError as ex:
             return {"cars": [], "models": {}, "error": str(ex)}
         r = MD.merge_ide(texts)
-        out = {"size": size, "cars": r["cars"], "models": r["models"],
+        out = {"v": 2, "size": size, "cars": r["cars"], "models": r["models"],
                "error": None if r["cars"] else ("; ".join(errors) or "geen voertuigen gevonden in de IDE-bestanden")}
-        save(cache, out)   # ook een fout: anders leest elke statusvraag de hele pak opnieuw (nieuwe pakgrootte = opnieuw)
+        # ook een fout bewaren (anders leest elke statusvraag de pak opnieuw), behalve een Oodle-fout: die kan bij de
+        # volgende poging wel lukken (bv. als de server weer internet heeft voor de eenmalige Oodle-download)
+        if not any("oodle" in x.lower() for x in errors):
+            save(cache, out)
         return out
 
     def addon_bytes():
@@ -289,6 +292,9 @@ def register(app, C):
         if not keys:
             raise HTTPException(400, "kies minstens één game")
         blob = addon_bytes()
+        if not BRIDGE.is_file():
+            raise HTTPException(500, "CLEO-brugscript ontbreekt op de server (addons/gta-menu/cleo/modlab-menu.js): "
+                                     "het image is zonder dit bestand gebouwd")
         bridge = BRIDGE.read_bytes()
         a = api()
         f = a.fs()

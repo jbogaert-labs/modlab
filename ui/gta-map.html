@@ -35,6 +35,7 @@ progress{width:260px}.scroll{max-height:340px;overflow:auto}
 <div class="section">
  <h2 data-i18n="carT"></h2>
  <div class="muted" data-i18n-html="carD"></div>
+ <div class="row"><button class="pri" id="btnGame" data-i18n="fromGame"></button><small class="muted" data-i18n="fromGameD"></small></div>
  <div class="row"><input type="file" id="file" accept=".pak"><button id="btnUp" data-i18n="upload"></button><span id="upMsg" class="muted"></span></div>
  <div id="mods"></div>
  <div id="carrier" style="margin-top:8px"></div>
@@ -110,8 +111,10 @@ I18N.add({
  mInfo:{nl:'drager {c}, back-up {b}',en:'carrier {c}, backup {b}'},
  stSrc:{nl:'game draait: {r}',en:'game running: {r}'},yes:{nl:'ja',en:'yes'},no:{nl:'nee',en:'no'},unknown:{nl:'onbekend',en:'unknown'},
  carT:{nl:'1 · Drager (kaart-pak)',en:'1 · Carrier (map pak)'},
- carD:{nl:'Upload een kaart-pak (<code>…_P.pak</code>) die de kaart door een afbeelding vervangt, of kies er een die al in <code>~mods</code> staat. De pak mag niet met Oodle gecomprimeerd zijn (geen compressie of zlib kan wel). Beste resultaat met een kaart in klassieke stijl: groen land, zandkleurige woestijn, grijze steden, blauw water, donkere wegen. Een lichte stratenkaart wordt geen overtuigend satellietbeeld; zet daar dan je eigen kaartbeeld in (stap 2).',
-  en:'Upload a map pak (<code>…_P.pak</code>) that replaces the map with an image, or pick one that is already in <code>~mods</code>. The pak must not be compressed with Oodle (no compression or zlib is fine). Best results with a map in the classic style: green land, sand-coloured desert, grey cities, blue water, dark roads. A light street map does not turn into a convincing satellite image; put your own map image in instead (step 2).'},
+ carD:{nl:'Upload een kaart-pak (<code>…_P.pak</code>) die de kaart door een afbeelding vervangt, of kies er een die al in <code>~mods</code> staat. Beste resultaat met een kaart in klassieke stijl: groen land, zandkleurige woestijn, grijze steden, blauw water, donkere wegen. Een lichte stratenkaart wordt geen overtuigend satellietbeeld; zet daar dan je eigen kaartbeeld in (stap 2).',
+  en:'Upload a map pak (<code>…_P.pak</code>) that replaces the map with an image, or pick one that is already in <code>~mods</code>. Best results with a map in the classic style: green land, sand-coloured desert, grey cities, blue water, dark roads. A light street map does not turn into a convincing satellite image; put your own map image in instead (step 2).'},
+ fromGame:{nl:'Drager uit de game maken',en:'Make carrier from the game'},
+ fromGameD:{nl:'automatisch: ModLab haalt de kaart- en radar-textures uit de paks van je game, je hoeft niets te uploaden. Of upload hieronder een kaart-pak.',en:'automatic: ModLab takes the map and radar textures from your game\'s paks, nothing to upload. Or upload a map pak below.'},
  upload:{nl:'Uploaden',en:'Upload'},busy:{nl:'Bezig…',en:'Working…'},
  inMods:{nl:'Paks in ~mods:',en:'Paks in ~mods:'},useMod:{nl:'als drager gebruiken',en:'use as carrier'},off:{nl:'uit',en:'off'},
  carNone:{nl:'Nog geen drager.',en:'No carrier yet.'},carNow:{nl:'Drager: <b>{n}</b> · {mb} MB · {f} bestanden',en:'Carrier: <b>{n}</b> · {mb} MB · {f} files'},
@@ -208,7 +211,10 @@ async function load(){const my=++LOADS;let s;
  const cur=$('preset').value;$('preset').innerHTML=Object.keys(S.presets).map(k=>`<option value="${k}">${esc(T('p_'+k))}</option>`).join('');
  if(cur&&S.presets[cur])$('preset').value=cur;else setPreset();$('vcTip').hidden=G()!=='vc';
  const v=$('view').value;$('view').innerHTML=VIEWS.map(([k,x])=>`<option value="${x}">${esc(T('v_'+k))}</option>`).join('');if(v)$('view').value=v;
- render();if(S.job&&S.job.running&&S.job.game===G())poll()}
+ render();if(S.job&&S.job.running&&S.job.game===G())poll();
+ // nog geen drager: één keer per game automatisch proberen er een uit de game te maken
+ if(!S.carrier&&!S.error&&!TRIED[G()]){TRIED[G()]=1;$('btnGame').onclick()}}
+const TRIED={};
 function clearImg(img,cap,text){const i=$(img);i.dataset.q=String(++SHOWN);i.removeAttribute('src');$(cap).textContent=text;$(cap).className=''}
 function preview(){if(!S||!S.carrier||!S.carrier.selected){clearImg('pOrig','cOrig',T('orig'));clearImg('pNew','cNew',T('styled'));return}
  const q='?view='+encodeURIComponent($('view').value)+'&max=768'+(image()?'&image='+encodeURIComponent(image()):'')+'&t='+Date.now();
@@ -238,6 +244,9 @@ $('unBtn').onclick=async()=>{try{const p=await post(B()+'/uninstall',{});if(!p.r
   if(!confirm(q))return;await post(B()+'/uninstall',{dry_run:false});msg(T('removed'),'ok');load()}catch(e){msg(e.message,'bad')}};
 $('btnUp').onclick=async()=>{const f=$('file').files[0];if(!f)return;const fd=new FormData();fd.append('file',f);$('upMsg').textContent=T('busy');
  try{await api(B()+'/carrier',{method:'POST',body:fd});$('upMsg').textContent='';await load();preview()}catch(e){$('upMsg').innerHTML=`<span class="bad">${esc(e.message)}</span>`}};
+$('btnGame').onclick=async()=>{$('btnGame').disabled=true;$('upMsg').textContent=T('busy');
+ try{await post(B()+'/carrier/from-game');$('upMsg').textContent='';await load();preview()}
+ catch(e){$('upMsg').innerHTML=`<span class="bad">${esc(e.message)}</span>`}finally{$('btnGame').disabled=false}};
 $('bigfile').onchange=async()=>{const f=$('bigfile').files[0];BIG=null;$('bigMsg').textContent='';if(!f)return;const fd=new FormData();fd.append('file',f);$('bigMsg').textContent=T('busy');
  try{BIG=(await api('/api/uploads',{method:'POST',body:fd})).path;$('bigMsg').textContent=T('uploaded');$('usebig').checked=true;preview()}catch(e){$('bigMsg').innerHTML=`<span class="bad">${esc(e.message)}</span>`}};
 document.body.addEventListener('click',async ev=>{const d=ev.target.dataset;

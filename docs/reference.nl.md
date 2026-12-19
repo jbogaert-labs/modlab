@@ -211,6 +211,12 @@ modding tool** (`ui/fh6.html`, alle FH6-tools hieronder) en **ReShade**. De pagi
   uit (`.off`) voor online spelen. Schrijft alleen zijn eigen bestanden naast ReShade; de gevonden ketens
   (`modlab-fh6-menu-found.txt`, per gameversie) bewaart ModLab ook in `data/fh6menu/`. Bewust niet: credits, wheelspins,
   auto's/garage en niets dat anti-cheat omzeilt. Tests: `python tests/test_fh6_menu.py`, `addons/fh6-menu/test.sh`.
+- **Oodle** (`plugins/oodle.py`): de basis-paks van GTA Trilogy DE zijn met Oodle gecomprimeerd. `plugins/ue4pak.py`
+  pakt die bestanden uit met de officiële Oodle-bibliotheek, die ModLab niet mag meeleveren: bij het eerste gebruik
+  downloadt ModLab `liboo2corelinux64.so.9` (Oodle 2.9.10, arm64: `liboo2corelinuxarm64.so.9`) van de OodleUE-spiegel
+  op GitHub, controleert de sha256 en bewaart hem in `/data/tools/oodle`. Zonder internet: zet het bestand daar zelf of
+  wijs het aan met `MODLAB_OODLE_LIB`; `MODLAB_OODLE_DOWNLOAD=0` zet het downloaden uit. GTA Handling leest
+  `handling.cfg` hiermee automatisch in (ook opnieuw na een game-update); met de hand uploaden blijft als reserve.
 - **GTA Modmenu** *(experimenteel)* (`plugins/gta_menu.py`, `ui/gta-menu.html`, add-on in `addons/gta-menu/`, gebouwd
   in CI naar `vendor/gta-menu/modlab_gta_menu.addon64`): F2 opent het modmenu, met de pijltjes te bedienen (Enter/→
   kiezen, Backspace/← terug, PageUp/PageDown, een letter springt). Elke auto spawnen (model-ID's uit `vehicles.ide`/

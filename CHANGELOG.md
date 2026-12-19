@@ -4,6 +4,26 @@ All notable changes to ModLab are listed here. Versions follow [Semantic Version
 
 ## [Unreleased]
 
+### Changed
+- **GTA handling is automatic again**: ModLab now reads `handling.cfg` straight from the game's base pak, also when it
+  is compressed with Oodle. The first time, ModLab fetches the official Oodle library (Oodle 2.9.10 for Linux, the one
+  FModel and repak use, ~700 kB) and checks its sha256; it is kept in `/data/tools/oodle`, so after that it works
+  offline. After a game update, `handling.cfg` is read again by itself. Uploading the file by hand (FModel) is only
+  needed when the server cannot reach the internet. New `plugins/oodle.py`; `plugins/ue4pak.py` reads Oodle entries.
+  Options: `MODLAB_OODLE_LIB` (your own library) and `MODLAB_OODLE_DOWNLOAD=0` (no download).
+- **GTA map: carrier from the game**: new button *Make carrier from the game* (runs once by itself when there is no
+  carrier yet). ModLab collects the map and radar textures from the game's own paks (Oodle included) into a small
+  uncompressed pak and uses that as carrier, so you no longer need someone else's map pak. Map paks compressed with
+  Oodle can now be used as carrier too. A data mod such as a weapon.dat fix is refused with a clearer message.
+  *Not yet tested in the game*: whether the game shows these textures on the map or radar.
+
+### Fixed
+- **GTA mod menu: installing gave an Internal Server Error** in Docker: the image did not contain the CLEO Redux bridge
+  script (`addons/gta-menu/cleo/modlab-menu.js`), so the F2 menu also showed "missing: bridge script". The Dockerfile
+  now copies it, and a missing script gives a clear message instead of a 500.
+- **GTA mod menu: model IDs are read again** from `vehicles.ide`/`default.ide`, which are compressed with Oodle (spawning
+  any vehicle needs them). An old cached "compressed with Oodle" error is read again by itself.
+
 ## [1.11.1] - 2026-12-19
 
 ### Fixed

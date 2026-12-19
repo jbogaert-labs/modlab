@@ -90,6 +90,12 @@ try:
 except Exception as e:
     check("niet gevonden" in str(getattr(e, "detail", e)), "ontbrekende plugin geeft een fout")
 
+# het image moet de add-on én het CLEO-brugscript bevatten (zonder brugscript gaf installeren een 500)
+docker = (ROOT / "Dockerfile").read_text()
+rel_bridge = MN.BRIDGE.relative_to(ROOT).parent.as_posix()
+check(MN.BRIDGE.is_file() and f"COPY {rel_bridge}/" in docker, "Dockerfile kopieert het CLEO-brugscript")
+check(f"COPY {MN.ADDON.relative_to(ROOT).parent.as_posix()}/" in docker, "Dockerfile kopieert de modmenu-add-on")
+
 print()
 print("ALLES OK" if not fails else f"{len(fails)} FOUT(EN)")
 sys.exit(1 if fails else 0)

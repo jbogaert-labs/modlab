@@ -7,7 +7,8 @@ Hoe de kaart in de Definitive Edition zit (anders dan in FH6):
     kaart kan dus alleen met een pak die die modellen en materialen vervangt door een vlak met een texture. Zulke paks
     bestaan (HD-map-mods) en zijn met de Unreal Editor gecookt.
   - ModLab kan zelf geen modellen of materialen cooken. Daarom werkt GTA Kaart met een DRAGER: een kaart-pak die je
-    uploadt (zelf gemaakt, of een mod die je mag gebruiken). ModLab zoekt de textures erin, toont ze en vervangt
+    uploadt (zelf gemaakt, of een mod die je mag gebruiken), of die ModLab automatisch maakt uit de kaart- en
+    radar-textures in de paks van de game zelf ('Drager uit de game maken', met Oodle via ue4pak). ModLab zoekt de textures erin, toont ze en vervangt
     alleen de pixels van de kaart-texture, op dezelfde grootte en in hetzelfde formaat (plugins/ue4tex.py). Modellen,
     materialen en de .uasset van de texture blijven byte voor byte zoals in de drager.
 
@@ -269,13 +270,25 @@ def read_carrier(f, size=None):
                            for m in (ROOT_RE.match(e.path) for e in ents) if m})
     if len(ents) > MAX_FILES:
         return {**out, "usable": False, "reason": f"deze pak heeft {len(ents)} bestanden: dat is geen kaart-pak"}
-    bad = {e for e in ents if e.encrypted or e.method.lower() not in ("", "zlib")}
+    bad = {e for e in ents if e.encrypted or e.method.lower() not in ("", "zlib", "oodle")}
     big = {e for e in ents if e.usize > MAX_FILE}
+    ood = sorted((e for e in ents if e.method.lower() == "oodle" and e not in bad and e not in big),
+                 key=lambda e: e.offset)
+    if ood and not bad:
+        # Oodle: lukt het uitpakken (ue4pak met de Oodle-bibliotheek), dan is de pak gewoon bruikbaar
+        try:
+            p.read(ood[0].path, limit=MAX_FILE)
+        except ue4pak.PakError as e:
+            bad = set(ood)
+            out["oodle_error"] = str(e)
     if bad:
         first = min(bad, key=lambda e: e.offset)
         if first.encrypted:
             out.update(usable=False, reason=f"{len(bad)} bestand(en) in deze pak zijn versleuteld: ModLab kan ze niet "
                                             f"lezen.")
+        elif out.get("oodle_error"):
+            out.update(usable=False, reason=f"{len(bad)} bestand(en) in deze pak zijn gecomprimeerd met Oodle en ModLab "
+                                            f"kon ze niet uitpakken ({out['oodle_error']})")
         else:
             out.update(usable=False, reason=f"{len(bad)} bestand(en) in deze pak zijn gecomprimeerd met {first.method}: "
                                             f"ModLab kan ze niet lezen. Pak de mod opnieuw in zonder compressie of met "
@@ -312,6 +325,41 @@ def pick_texture(textures):
     """De kaart is de grootste texture die ModLab kan herschrijven."""
     ok = [t for t in textures if t["writable"]]
     return max(ok, key=lambda t: t["width"] * t["height"])["path"] if ok else None
+
+
+def game_textures(pak, max_reads=SCAN_MAX):
+    """Kaart- en radar-textures in een pak van de game zelf (bv. pakchunk0): -> (gevonden, fouten).
+    gevonden = [{'stem', 'paths': [.uasset/.uexp/.ubulk], 'width', 'height', 'writable'}]; fouten = {reden: aantal}.
+    Alleen pakketten waarvan het pad bij SCAN_RE past (radar, minimap, kaart onder een interface-map); eerst de
+    pakketten die met T_ beginnen (textures), dan de rest. In de basis-pak zijn die bestanden meestal met Oodle
+    gecomprimeerd: dat lukt alleen als ue4pak Oodle kan uitpakken (plugins/oodle.py)."""
+    stems = {}
+    for e in pak.entries.values():
+        stem, _, ext = e.path.rpartition(".")
+        if stem and SCAN_RE.search(stem):
+            stems.setdefault(stem, {})[ext.lower()] = e
+    order = sorted((s for s, x in stems.items() if "uexp" in x),
+                   key=lambda s: (not s.rsplit("/", 1)[-1].startswith("T_"), s.lower()))
+    found, errors = [], {}
+    for stem in order[:max_reads]:
+        x = stems[stem]
+        if x["uexp"].usize < 80 or x["uexp"].usize > MAX_FILE:
+            continue
+        try:
+            uexp = pak.read(x["uexp"].path, limit=MAX_FILE)
+        except ue4pak.PakError as e:
+            why = "oodle" if "oodle" in str(e).lower() else str(e)
+            errors[why] = errors.get(why, 0) + 1
+            continue
+        if not X.looks_like_texture(uexp):
+            continue
+        try:
+            info = X.parse(uexp, x["ubulk"].usize if "ubulk" in x else None)
+        except X.TexError:
+            continue
+        found.append({"stem": stem, "paths": [x[k].path for k in ("uasset", "uexp", "ubulk") if k in x],
+                      "width": info["width"], "height": info["height"], "writable": info["writable"]})
+    return found, errors
 
 
 def scan_index(entries):
@@ -436,7 +484,8 @@ def register(app, C):
         if not info["textures"]:
             tmp.unlink(missing_ok=True)
             raise HTTPException(400, "in deze pak zit geen texture die ModLab kan lezen: dit is geen kaart-pak met een "
-                                     "afbeelding")
+                                     "afbeelding (een data-mod zoals een weapon.dat-fix kan geen drager zijn); probeer "
+                                     "'Drager uit de game maken'")
         if info["games"] and k not in info["games"]:
             tmp.unlink(missing_ok=True)
             raise HTTPException(400, f"deze pak is voor {', '.join(T.GAMES[x]['name'] for x in info['games'])}, "
@@ -644,6 +693,68 @@ def register(app, C):
                     break
                 out.write(b)
         return carrier_view(set_carrier(k, tmp, name))
+
+    def carrier_from_game_sync(k):
+        """Drager automatisch maken uit de paks van de game zelf: alle kaart- en radar-textures (met hun .uasset en
+        .ubulk) uit Content/Paks (niet ~mods) in een kleine, ongecomprimeerde pak. Zo is geen kaart-pak van iemand
+        anders nodig. Welke texture de game echt op de kaart of de radar toont, moet de test in de game uitwijzen."""
+        a = api()
+        f = a.fs()
+        g = a.game(k, f)
+        pdir = f.find(G.join(g["path"], T.PAKS))
+        paks = sorted(((e.name, e.size) for e in (f.listdir(pdir) if pdir else [])
+                       if not e.is_dir and e.name.lower().endswith(".pak")), key=lambda x: x[0].lower())
+        if not paks:
+            raise HTTPException(404, "basis-pak niet gevonden")
+        tmp = gdir(k) / "carrier.upload"
+        handles, chosen, errors, total = [], {}, {}, 0
+        try:
+            for name, size in paks:
+                h = f.open(G.join(pdir, name))
+                handles.append(h)
+                try:
+                    p = ue4pak.Pak(h, size)
+                except ue4pak.PakError as e:
+                    errors[str(e)] = errors.get(str(e), 0) + 1
+                    continue
+                found, errs = game_textures(p)
+                for why, n in errs.items():
+                    errors[why] = errors.get(why, 0) + n
+                for t in found:
+                    for path in t["paths"]:
+                        chosen[path] = (p, path)       # een latere pak (hoger nummer) wint, zoals in de game
+            if not chosen:
+                if "oodle" in errors:
+                    raise HTTPException(409, f"de kaart- en radarbestanden in de basis-pak ({errors['oodle']}) zijn "
+                                             f"met Oodle gecomprimeerd en ModLab kan Oodle hier niet uitpakken: upload "
+                                             f"een kaart-pak als drager")
+                raise HTTPException(409, "in de paks van de game staat geen kaart- of radar-texture die ModLab kan lezen: "
+                                         "de kaart bestaat hier alleen uit modellen; upload een kaart-pak als drager")
+            for p, path in chosen.values():
+                total += p.info(path).usize
+            if total > MAX_UPLOAD:
+                raise HTTPException(400, "de kaart-textures uit de game zijn samen groter dan 2 GB")
+            with open(tmp, "wb") as out:
+                ue4pak.write_pak({path: (lambda q=p, r=path: q.read(r, limit=MAX_FILE))
+                                  for path, (p, _) in chosen.items()}, out=out)
+        except ue4pak.PakError as e:
+            tmp.unlink(missing_ok=True)
+            raise HTTPException(409, str(e))
+        except HTTPException:
+            tmp.unlink(missing_ok=True)
+            raise
+        finally:
+            for h in handles:
+                h.close()
+        n = len({x.rpartition(".")[0] for x in chosen})
+        return set_carrier(k, tmp, f"uit de game ({n} pakketten)")
+
+    @app.post("/api/gta/map/{k}/carrier/from-game")
+    async def carrier_from_game(k: str):
+        T.game_key(k)
+        busy(k)
+        c = await asyncio.get_running_loop().run_in_executor(None, carrier_from_game_sync, k)
+        return carrier_view(c)
 
     @app.post("/api/gta/map/{k}/carrier/select")
     def carrier_select(k: str, body: dict):

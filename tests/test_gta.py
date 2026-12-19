@@ -77,6 +77,67 @@ def test_pak():
     print("OK   pak lezen (geen compressie, zlib) en schrijven")
 
 
+def oodle_pak_v3(files, compress, block=4096):
+    """Pak v3 met methode 4 (Oodle) en meerdere blokken van 'block' bytes; compress(bytes) maakt één blok."""
+    out, idx = io.BytesIO(), io.BytesIO()
+    for p, data in files.items():
+        parts = [compress(data[i:i + block]) for i in range(0, len(data), block)]
+        off = out.tell()
+        hdr = 8 + 8 + 8 + 4 + 20 + 4 + 16 * len(parts) + 1 + 4
+        comp = b"".join(parts)
+
+        def entry(o):
+            b, pos = b"", off + hdr
+            for c in parts:  # v3: absolute blokposities
+                b += struct.pack("<qq", pos, pos + len(c))
+                pos += len(c)
+            return (struct.pack("<qqqi", o, len(comp), len(data), 4) + hashlib.sha1(data).digest()
+                    + struct.pack("<I", len(parts)) + b + struct.pack("<BI", 0, block))
+        out.write(entry(0))
+        out.write(comp)
+        idx.write(ue4pak._fstr(p) + entry(off))
+    blob = ue4pak._fstr("../../../") + struct.pack("<i", len(files)) + idx.getvalue()
+    io_ = out.tell()
+    out.write(blob)
+    out.write(struct.pack("<IIqq", ue4pak.MAGIC, 3, io_, len(blob)) + hashlib.sha1(blob).digest())
+    return out.getvalue()
+
+
+def test_pak_oodle():
+    """Oodle-entries: blokken worden per stuk uitgepakt (nep-Oodle op basis van zlib, zodat de test geen bibliotheek
+    nodig heeft) en een fout van de bibliotheek wordt een PakError."""
+    from plugins import oodle
+    data = CFG.encode() * 3  # meer dan één blok
+    real = oodle.decompress
+    try:
+        oodle.decompress = lambda b, n: zlib.decompress(b)[:n]
+        p = ue4pak.Pak(io.BytesIO(oodle_pak_v3({INNER: data}, zlib.compress)))
+        e = p.info(INNER)
+        assert e.method == "Oodle" and len(e.blocks) > 1 and p.read(INNER) == data
+
+        def boom(b, n):
+            raise oodle.OodleError("Oodle-bibliotheek laden mislukt: test")
+        oodle.decompress = boom
+        try:
+            p.read(INNER)
+            raise AssertionError("verwachtte PakError")
+        except ue4pak.PakError as ex:
+            assert "Oodle" in str(ex)
+    finally:
+        oodle.decompress = real
+    # downloaden uitgezet en geen bibliotheek: duidelijke fout, geen crash
+    os.environ["MODLAB_OODLE_DOWNLOAD"] = "0"
+    oodle.configure(tempfile.mkdtemp(prefix="modlab_oodle_"))
+    try:
+        oodle.decompress(b"x", 1)
+        raise AssertionError("verwachtte OodleError")
+    except oodle.OodleError as ex:
+        assert "MODLAB_OODLE_DOWNLOAD" in str(ex) and not oodle.available()
+    finally:
+        os.environ.pop("MODLAB_OODLE_DOWNLOAD")
+    print("OK   pak lezen met Oodle (meerdere blokken, foutmeldingen)")
+
+
 def test_parse_apply():
     cars = H.parse(CFG)
     ids = [c["id"] for c in cars]
@@ -536,6 +597,7 @@ def test_app():
 
 if __name__ == "__main__":
     test_pak()
+    test_pak_oodle()
     test_parse_apply()
     test_package()
     test_app()
