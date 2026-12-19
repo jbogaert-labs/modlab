@@ -429,4 +429,26 @@
   }
   I.markExperimental = markExperimental;
   document.addEventListener('DOMContentLoaded', () => { placeSwitcher(); I.apply(); markExperimental(); });
+  // Crashlog (Beheer): JavaScript-fouten van deze pagina naar de server (hoogstens 10 per pagina; de server maskeert
+  // geheimen en bewaart geen querystring). Uit te zetten op de Beheer-pagina.
+  let sent = 0;
+  const canListen = typeof window !== 'undefined' && typeof window.addEventListener === 'function';
+  const report = (message, source, line, column, stack) => {
+    if (sent >= 10 || !message) return;
+    sent++;
+    try {
+      fetch('/api/crashlog/client', {method: 'POST', keepalive: true, headers: {'Content-Type': 'application/json'},
+        body: JSON.stringify({message: String(message).slice(0, 2000), page: location.pathname,
+          source: String(source || '').split('?')[0], line, column, stack: String(stack || '').slice(0, 6000)})}).catch(() => {});
+    } catch (e) { /* melden mag nooit zelf een fout geven */ }
+  };
+  if (canListen) window.addEventListener('error', ev => { if (ev && ev.message) report(ev.message, ev.filename, ev.lineno, ev.colno, ev.error && ev.error.stack); });
+  if (canListen) window.addEventListener('unhandledrejection', ev => {
+    const r = ev && ev.reason;
+    // alleen echte programmeerfouten: een gewone Error met de melding van de server (409, 404 ...) is verwacht en
+    // een 500 staat al in het serverlog
+    if (!r || !['TypeError', 'ReferenceError', 'SyntaxError', 'RangeError'].includes(r.name)) return;
+    if (/Failed to fetch|NetworkError|Load failed/i.test(r.message || '')) return;   // server even weg (bv. update)
+    report(r && r.message ? 'Unhandled promise: ' + r.message : 'Unhandled promise: ' + String(r), '', null, null, r && r.stack);
+  });
 })();

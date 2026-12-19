@@ -69,7 +69,7 @@ irm https://docs.jbogaert.be/modlab/install.ps1 | iex
 ```
 
 The script checks your system, offers to install Docker, creates a `.env` with random secrets and starts ModLab.
-Running the same command again updates it; your `.env` is never overwritten.
+Running the same command again updates it; your `.env` is never overwritten. Or use **Admin › About & updates** in ModLab (one click with the optional `compose.update.yaml`; with ClusterForge, update through ClusterForge).
 Then open the URL it prints.
 
 ## Windows setup

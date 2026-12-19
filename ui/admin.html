@@ -1,0 +1,131 @@
+<!doctype html>
+<html lang="nl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>ModLab · Admin</title>
+<script src="/i18n.js" data-phrases></script>
+<style>
+:root{color-scheme:dark;--bg:#111018;--panel:#1b1924;--panel2:#242130;--line:#393447;--ac:#ff7a3c;--muted:#a9a2b6;--ok:#78d16b;--warn:#ffc45e;--bad:#ff6b6b}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:#eee;font:14px/1.5 system-ui,Segoe UI,sans-serif}
+main{max-width:1000px;margin:auto;padding:20px}a{color:#ffad83}
+h1{font-size:23px;margin:0}h2{font-size:17px;margin:0 0 8px}h3{font-size:15px;margin:10px 0 4px}
+.top{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:14px}
+button{font:inherit;color:inherit;background:var(--panel2);border:1px solid var(--line);border-radius:7px;padding:6px 10px;cursor:pointer}
+button:hover{border-color:var(--ac)}button.pri{background:var(--ac);border-color:var(--ac);color:#1a1010;font-weight:700}button:disabled{opacity:.5;cursor:default}
+a.btn{display:inline-block;text-decoration:none;color:inherit;background:var(--panel2);border:1px solid var(--line);border-radius:7px;padding:6px 10px}a.btn:hover{border-color:var(--ac)}
+.section{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:16px;margin:12px 0}
+.muted,small{color:var(--muted)}.ok{color:var(--ok)}.warn{color:var(--warn)}.bad{color:var(--bad)}
+.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.note{border-left:3px solid var(--ac);padding:6px 10px;margin:8px 0;background:#211e2b;border-radius:0 8px 8px 0;font-size:13px}
+.note.cf{border-left-color:var(--warn)}
+.kv{display:grid;grid-template-columns:170px 1fr;gap:4px 12px}
+pre{background:#0d0b12;border:1px solid var(--line);border-radius:7px;padding:10px;white-space:pre-wrap;max-height:360px;overflow:auto;font-size:12px;margin:6px 0}
+code{background:#0d0b12;padding:1px 5px;border-radius:4px}
+.rel{border-top:1px solid var(--line);padding-top:6px;margin-top:6px}
+table{width:100%;border-collapse:collapse;font-size:13px}td,th{border-bottom:1px solid var(--line);padding:4px 6px;text-align:left;vertical-align:top}
+tr.e{cursor:pointer}tr.e:hover{background:var(--panel2)}
+</style></head><body><main>
+<div class="top"><div><h1>⚙️ <span data-i18n="title"></span></h1><div class="muted" data-i18n="sub"></div></div>
+<div class="row"><span id="langsw"></span><a href="/" data-i18n="back"></a></div></div>
+
+<div class="section" id="about">
+ <h2 data-i18n="aboutT"></h2>
+ <div class="kv" id="vers">…</div>
+ <div class="note cf" data-i18n-html="cfNote"></div>
+ <div id="how"></div>
+ <div class="row" style="margin-top:8px">
+  <button class="pri" id="btnUpd" disabled data-i18n="update"></button>
+  <button id="btnCheck" data-i18n="check"></button>
+  <a id="relLink" href="https://github.com/jbogaert-labs/modlab/releases" target="_blank" rel="noopener" data-i18n="allRel"></a>
+  <a href="https://docs.jbogaert.be/modlab/updating/" target="_blank" rel="noopener" data-i18n="howUpdate"></a>
+ </div>
+ <div id="logBox" style="display:none"><h3 data-i18n="logT"></h3><div id="jobst" class="muted"></div><pre id="ulog" data-i18n-log></pre></div>
+ <h3 data-i18n="clT"></h3><div id="rels" class="muted">…</div>
+ <h3 data-i18n="supT"></h3>
+ <div class="row" id="sponsors"></div>
+ <p style="margin:.5rem 0 0"><small data-i18n="coffeeTxt"></small></p>
+</div>
+
+<div class="section" id="crash">
+ <h2 data-i18n="crashT"></h2>
+ <div class="note" data-i18n-html="crashD"></div>
+ <div class="row">
+  <label><input type="checkbox" id="clOn"> <span data-i18n="clOn"></span></label>
+  <button id="clRefresh" data-i18n="refresh"></button>
+  <a class="btn" href="/api/crashlog/export" data-i18n="export"></a>
+  <a class="btn" id="clIssue" href="https://github.com/jbogaert-labs/modlab/issues/new" target="_blank" rel="noopener" data-i18n="report"></a>
+  <button id="clClear" data-i18n="clear"></button>
+ </div>
+ <div id="clStat" class="muted" style="margin-top:6px"></div>
+ <table style="margin-top:6px"><thead><tr><th data-i18n="when"></th><th data-i18n="kind"></th><th data-i18n="where"></th><th data-i18n="msg"></th></tr></thead><tbody id="clRows"></tbody></table>
+ <pre id="clDetail" style="display:none"></pre>
+</div>
+
+<script>
+I18N.add({
+ title:{nl:'Beheer',en:'Admin'},sub:{nl:'Versie en updates, crashlog',en:'Version and updates, crash log'},back:{nl:'← Start',en:'← Home'},
+ aboutT:{nl:'Over & updates',en:'About & updates'},cur:{nl:'Huidige versie',en:'Current version'},lat:{nl:'Nieuwste versie',en:'Latest version'},
+ inst:{nl:'Installatie',en:'Installation'},unknown:{nl:'onbekend',en:'unknown'},upToDate:{nl:'je bent bij',en:'up to date'},
+ newAvail:{nl:'nieuwe versie beschikbaar',en:'new version available'},
+ m_docker:{nl:'Docker (image van GitHub)',en:'Docker (image from GitHub)'},m_source:{nl:'zelf gebouwd (git)',en:'built yourself (git)'},
+ m_clusterforge:{nl:'beheerd door ClusterForge',en:'managed by ClusterForge'},m_manual:{nl:'met de hand',en:'manual'},
+ cfNote:{nl:'<b>Gebruik je ClusterForge?</b> Werk ModLab dan <b>niet</b> hier bij, maar in ClusterForge (bijwerken van de dienst). Een container die zichzelf vervangt, haalt hem onder ClusterForge vandaan (andere container, andere instellingen) en kan je cluster beschadigen. Herkent ModLab ClusterForge (<code>MODLAB_INSTALL=clusterforge</code> of een ClusterForge-label), dan staat de knop uit.',
+  en:'<b>Using ClusterForge?</b> Then do <b>not</b> update ModLab here, but in ClusterForge (update the service). A container that replaces itself pulls it out from under ClusterForge (another container, other settings) and can damage your cluster. When ModLab recognises ClusterForge (<code>MODLAB_INSTALL=clusterforge</code> or a ClusterForge label), the button is off.'},
+ update:{nl:'Bijwerken',en:'Update'},check:{nl:'Opnieuw controleren',en:'Check again'},allRel:{nl:'Alle releases',en:'All releases'},howUpdate:{nl:'Hoe bijwerken',en:'How to update'},
+ byHand:{nl:'Bijwerken met de knop kan hier niet. Doe het zo, op de server:',en:'Updating with the button is not possible here. Do it like this, on the server:'},
+ byBtn:{nl:'De knop haalt het nieuwe image op en vervangt de container met dezelfde instellingen; lukt dat niet, dan start de vorige versie weer. ModLab is ongeveer een minuut weg.',en:'The button pulls the new image and replaces the container with the same settings; if that fails, the previous version starts again. ModLab is away for about a minute.'},
+ pinned:{nl:'Let op: deze installatie staat vast op versie {t} (MODLAB_TAG). De knop haalt dan dezelfde versie opnieuw op: zet MODLAB_TAG in .env op latest of de nieuwe versie.',en:'Note: this installation is pinned to version {t} (MODLAB_TAG). The button then pulls the same version again: set MODLAB_TAG in .env to latest or the new version.'},
+ confirm:{nl:'ModLab bijwerken naar {v}? ModLab is ongeveer een minuut niet bereikbaar.',en:'Update ModLab to {v}? ModLab will be unreachable for about a minute.'},
+ logT:{nl:'Updatelog (live)',en:'Update log (live)'},restarting:{nl:'ModLab herstart… de pagina wacht tot hij terug is.',en:'ModLab is restarting… the page waits until it is back.'},
+ j_running:{nl:'bezig…',en:'running…'},j_done:{nl:'klaar',en:'done'},j_failed:{nl:'mislukt',en:'failed'},nowVer:{nl:'nu: {v}',en:'now: {v}'},
+ clT:{nl:'Wat is er nieuw',en:'What\'s new'},noRel:{nl:'geen nieuwere releases',en:'no newer releases'},
+ supT:{nl:'Steun ModLab',en:'Support ModLab'},
+ coffeeTxt:{nl:'Koop me een koffie als je updates, nieuwe features en projecten wil blijven ontvangen.',en:'Buy me a coffee if you want to keep receiving updates, new features and projects.'},
+ crashT:{nl:'Crashlog',en:'Crash log'},
+ crashD:{nl:'ModLab bewaart fouten van de server (onverwachte fouten en antwoorden 500) en van de pagina\'s (JavaScript-fouten) in <code>data/crashlog</code>. Wachtwoorden, tokens en sleutels worden gemaskeerd en er gaat niets naar buiten. Een bug melden: <b>Exporteren</b>, dan <b>Bug melden op GitHub</b> (vult de versie en de laatste fout in) en het bestand eraan hangen.',
+  en:'ModLab keeps errors from the server (unexpected errors and 500 responses) and from the pages (JavaScript errors) in <code>data/crashlog</code>. Passwords, tokens and keys are masked and nothing leaves the server. To report a bug: <b>Export</b>, then <b>Report a bug on GitHub</b> (fills in the version and the last error) and attach the file.'},
+ clOn:{nl:'crashlog aan',en:'crash log on'},refresh:{nl:'Ververs',en:'Refresh'},export:{nl:'⬇ Exporteren',en:'⬇ Export'},report:{nl:'🐞 Bug melden op GitHub',en:'🐞 Report a bug on GitHub'},
+ clear:{nl:'Wissen',en:'Clear'},clearQ:{nl:'Het hele crashlog wissen?',en:'Clear the whole crash log?'},
+ clCount:{nl:'{n} fout(en)',en:'{n} error(s)'},clNone:{nl:'geen fouten 🎉',en:'no errors 🎉'},clOff:{nl:'De crashlog staat uit.',en:'The crash log is off.'},
+ when:{nl:'Wanneer',en:'When'},kind:{nl:'Soort',en:'Kind'},where:{nl:'Waar',en:'Where'},msg:{nl:'Melding',en:'Message'},k_server:{nl:'server',en:'server'},k_page:{nl:'pagina',en:'page'},
+});
+const $=i=>document.getElementById(i),esc=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+$('langsw').innerHTML=I18N.switcher();
+async function api(u,o){const r=await fetch(u,o);let j=null;try{j=await r.json()}catch(e){}if(!r.ok)throw new Error(I18N.err((j&&j.detail)||r.statusText));return j}
+const post=(u,b)=>api(u,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(b||{})});
+let S=null,off=0,polling=false,CL=null;
+
+function renderUpd(){if(!S)return;const i=S.install||{};
+ $('vers').innerHTML=`<span class="muted">${I18N.t('cur')}</span><b data-no-i18n>${esc(S.current||I18N.t('unknown'))}</b>`+
+  `<span class="muted">${I18N.t('lat')}</span><span><b data-no-i18n>${esc(S.latest||I18N.t('unknown'))}</b> ${S.newer===true?`<span class="warn">${I18N.t('newAvail')}</span>`:S.newer===false?`<span class="ok">${I18N.t('upToDate')}</span>`:''}${S.error?` <span class="bad">${esc(I18N.err(S.error))}</span>`:''}</span>`+
+  `<span class="muted">${I18N.t('inst')}</span><span>${I18N.t('m_'+(i.mode||'manual'))}${i.container?` <small data-no-i18n>(${esc(i.container)})</small>`:''}</span>`;
+ let h='';
+ if(i.self_update){h+=`<div class="note">${I18N.t('byBtn')}</div>`;if(i.pinned)h+=`<div class="warn">${esc(I18N.t('pinned',{t:i.tag}))}</div>`}
+ else{if(i.reason)h+=`<div class="${i.mode==='clusterforge'?'warn':'muted'}">${esc(I18N.err(i.reason))}</div>`;
+  if(i.commands&&i.commands.length)h+=`<div style="margin-top:6px">${I18N.t('byHand')}</div><pre data-no-i18n>${esc(i.commands.join('\n'))}</pre>`}
+ $('how').innerHTML=h;
+ $('btnUpd').disabled=!i.self_update||(S.job&&S.job.state==='running');
+ $('rels').innerHTML=(S.releases||[]).length?S.releases.map(r=>`<div class="rel"><b data-no-i18n>${esc(r.name||r.tag)}</b> <small>${r.date?I18N.date(Date.parse(r.date)/1000):''}</small> · <a href="${esc(r.url)}" target="_blank" rel="noopener">GitHub</a><pre data-no-i18n>${esc(r.body||'')}</pre></div>`).join(''):esc(I18N.t('noRel'));
+ $('sponsors').innerHTML=(S.sponsors||[]).map(s=>`<a class="btn" href="${esc(s.url)}" target="_blank" rel="noopener" data-no-i18n>${esc(s.label)}</a>`).join('')}
+
+async function loadUpd(refresh){try{S=await api('/api/update/status'+(refresh?'?refresh=1':''));renderUpd();if(S.job&&S.job.state==='running')startPoll()}catch(e){$('vers').innerHTML=`<span class="bad">${esc(e.message)}</span>`}}
+function startPoll(){$('logBox').style.display='block';if(polling)return;polling=true;poll()}
+async function poll(){let j=null;
+ try{j=await api('/api/update/log?offset='+off)}catch(e){$('jobst').textContent=I18N.t('restarting');setTimeout(poll,2000);return}
+ if(j.text){$('ulog').textContent+=j.text;$('ulog').scrollTop=1e9}off=j.offset;
+ const st=(j.job||{}).state;$('jobst').innerHTML=(st?I18N.t('j_'+st):'')+(j.version?' · '+esc(I18N.t('nowVer',{v:j.version})):'');
+ if(st==='running')setTimeout(poll,1000);else{polling=false;loadUpd(true)}}
+$('btnUpd').onclick=async()=>{if(!confirm(I18N.t('confirm',{v:S.latest||'?'})))return;
+ $('ulog').textContent='';off=0;$('logBox').style.display='block';
+ try{await post('/api/update/start');S.job={state:'running'};$('btnUpd').disabled=true;startPoll()}catch(e){$('jobst').innerHTML=`<span class="bad">${esc(e.message)}</span>`}};
+$('btnCheck').onclick=()=>loadUpd(true);
+
+function renderCl(){if(!CL)return;$('clOn').checked=CL.enabled;$('clIssue').href=CL.issue_url||CL.new_issue;
+ $('clStat').textContent=!CL.enabled?I18N.t('clOff'):CL.count?I18N.t('clCount',{n:CL.count}):I18N.t('clNone');
+ $('clRows').innerHTML=CL.entries.map((e,i)=>`<tr class="e" data-i="${i}"><td>${I18N.date(e.time)}</td><td>${I18N.t('k_'+e.kind)}${e.status?' '+e.status:''}</td><td data-no-i18n><code>${esc([e.method,e.path||e.page].filter(Boolean).join(' '))}</code></td><td data-no-i18n>${esc(e.message).slice(0,240)}</td></tr>`).join('')}
+async function loadCl(){try{CL=await api('/api/crashlog');renderCl()}catch(e){$('clStat').innerHTML=`<span class="bad">${esc(e.message)}</span>`}}
+$('clRows').onclick=ev=>{const tr=ev.target.closest('tr.e');if(!tr)return;const e=CL.entries[+tr.dataset.i];const d=$('clDetail');
+ d.style.display='block';d.textContent=[e.message,e.detail,e.traceback,e.stack,e.source?`${e.source}:${e.line||''}:${e.column||''}`:''].filter(Boolean).join('\n\n')};
+$('clOn').onchange=async()=>{await post('/api/crashlog/enabled',{enabled:$('clOn').checked});loadCl()};
+$('clRefresh').onclick=loadCl;
+$('clClear').onclick=async()=>{if(!confirm(I18N.t('clearQ')))return;await post('/api/crashlog/clear');$('clDetail').style.display='none';loadCl()};
+loadUpd(false);loadCl();I18N.onchange(()=>{renderUpd();renderCl()});
+</script></main></body></html>

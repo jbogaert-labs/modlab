@@ -4,6 +4,21 @@ All notable changes to ModLab are listed here. Versions follow [Semantic Version
 
 ## [Unreleased]
 
+### Added
+- **Admin page** (`/admin.html`, linked from *Admin* on the start page):
+  - **About & updates**: current and latest version, the changelog of every newer release, the two sponsor buttons
+    (GitHub Sponsors, Buy me a coffee) and an **Update** button with a live update log. The button works when ModLab
+    runs the image from GitHub and has the Docker socket (new optional `compose.update.yaml`): a helper container
+    from ModLab's own image pulls the new image, recreates the container with the same settings and starts the
+    previous version again if the new one does not keep running. Nothing typed on the page is run as a command.
+    For an image you built yourself or without the socket the page shows the exact commands.
+  - **ClusterForge**: a clear note to update through ClusterForge, never with the button (a container that replaces
+    itself can damage the cluster); with `MODLAB_INSTALL=clusterforge` or a `clusterforge` label the button is off.
+  - **Crash log**: unexpected server errors, 500 responses and JavaScript errors of the pages are kept in
+    `data/crashlog` (passwords, tokens and keys masked, no query strings). View, export, clear, switch off, and
+    *Report a bug on GitHub* with the version and the last error filled in.
+- The start page shows when a new version is available.
+
 ### Changed
 - **GTA handling is automatic again**: ModLab now reads `handling.cfg` straight from the game's base pak, also when it
   is compressed with Oodle. The first time, ModLab fetches the official Oodle library (Oodle 2.9.10 for Linux, the one
@@ -16,6 +31,8 @@ All notable changes to ModLab are listed here. Versions follow [Semantic Version
   uncompressed pak and uses that as carrier, so you no longer need someone else's map pak. Map paks compressed with
   Oodle can now be used as carrier too. A data mod such as a weapon.dat fix is refused with a clearer message.
   *Not yet tested in the game*: whether the game shows these textures on the map or radar.
+- `docker-entrypoint.sh` keeps the group of a mounted Docker socket when it drops root, so the update button (and the
+  Unreal plugin) can use the socket as the `app` user.
 
 ### Fixed
 - **GTA mod menu: installing gave an Internal Server Error** in Docker: the image did not contain the CLEO Redux bridge

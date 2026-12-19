@@ -47,6 +47,15 @@ The detailed feature descriptions are in the [Dutch reference](reference.nl.md#w
   and a CLEO Redux script (`CLEO/modlab-menu[mem][dll].js`) runs them with the game's script commands. Needs the ASI
   loader and CLEO Redux (`plugins/gta_prereq.py` installs both). Single player only.
 - **AI assistant** (`plugins/ai_*.py`): Ollama or a cloud API on the AI server, with a queue and a GPU window.
+- **Admin** (`ui/admin.html`): *About & updates* (`plugins/self_update.py`) shows the current and latest version, the
+  changelog of every newer release (GitHub releases), the sponsor buttons and an **Update** button with a live log.
+  The button works when ModLab runs the GitHub image and has the Docker socket (`compose.update.yaml`): a helper
+  container from ModLab's own image pulls the new image, recreates the container with the same settings and rolls
+  back if the new one does not keep running. Built yourself, no socket or ClusterForge (`MODLAB_INSTALL=clusterforge`
+  or a `clusterforge` label): the page shows the commands and the button stays off. *Crash log* (`plugins/crashlog.py`):
+  unexpected server errors, 500 responses and JavaScript errors of the pages in `data/crashlog/crashlog.jsonl`
+  (secrets masked, no query strings), view, export, clear, switch off, and a pre-filled bug report on GitHub. Test:
+  `python tests/test_admin.py`.
 
 ModLab never writes game files without a backup first, and refuses to install while `forzahorizon6.exe` is running.
 
