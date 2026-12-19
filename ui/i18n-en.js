@@ -3794,5 +3794,10 @@ I18N.phrases({
 "de add-on ontbreekt op de server: download het CI-artefact of bouw de add-on met build.sh": "the add-on is missing on the server: download the CI artifact or build the add-on with build.sh",
 "het menu is niet geïnstalleerd": "the menu is not installed",
 "ModLab-adres moet beginnen met http:// of https://": "ModLab address must start with http:// or https://",
-"game-bron niet beschikbaar (stel eerst de bron in bij FH6 Audio)": "game source not available (set up the source in FH6 Audio first)"
+"game-bron niet beschikbaar (stel eerst de bron in bij FH6 Audio)": "game source not available (set up the source in FH6 Audio first)",
+"geen voertuigen gevonden in de IDE-bestanden": "no vehicles found in the IDE files",
+"{}: modmenu, gegevens en CLEO-brug geschreven": "{}: mod menu, data and CLEO bridge written",
+"{}: gecomprimeerd met {}": "{}: compressed with {}",
+"download bevat geen leesbare zip": "download contains no readable zip",
+"download van {} wijkt af van de verwachte controlesom": "download of {} does not match the expected checksum"
 });

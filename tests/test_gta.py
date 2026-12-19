@@ -159,6 +159,12 @@ def make_share(tmp):
     (sa_paks / "pakchunk0-WindowsNoEditor.pak").write_bytes(zlib_pak_v3({
         INNER: CFG.encode(), veh + "SKR_infernus.uasset": b"u", veh + "SKR_infernus_skel.uasset": b"s",
         veh + "SKR_admiral.uasset": b"u",
+        # model-ID's voor het F2-modmenu (trein wordt overgeslagen) en een wapenmodel
+        "Gameface/Content/OriginalData/GTASA/data/vehicles.ide":
+            b"# test\ncars\n411, infernus, infernus, car, INFERNUS, INFERNUS, null, ignition, 5, 0, 0, -1, 0.7, 0.7, -1\n"
+            b"445, admiral, admiral, car, ADMIRAL, ADMIRAL, null, executive, 10, 0, 0, -1, 0.68, 0.68, 0\n"
+            b"449, tram, tram, train, TRAM, TRAM, null, ignore, 1, 0, 0, -1, 1.0, 1.0, -1\nend\n",
+        "Gameface/Content/OriginalData/GTASA/data/default.ide": b"weap\n348, desert_eagle, desert_eagle, colt45, 1, 50, 0\nend\n",
         "Gameface/Content/SanAndreas/Audio/SFX/GENRL/PORSCHE_P/S_000.uexp": synth_uexp(18000, 3.0),
         "Gameface/Content/SanAndreas/Audio/SFX/GENRL/PORSCHE_P/S_002.uexp": synth_uexp(18000, 1.0, 330),
         "Gameface/Content/SanAndreas/Audio/SFX/GENRL/WEAPONS/S_001.uexp": synth_uexp(22050, 0.5, 440)}))
@@ -313,25 +319,33 @@ def test_app():
     assert st["addon"] and st["games"]["sa"]["reshade"] and not st["games"]["sa"]["installed"], st
     assert c.post("/api/gta/menu/install", json={"games": []}).status_code == 400
     assert c.post("/api/gta/menu/config", json={"key": "F12"}).status_code == 400
-    assert c.post("/api/gta/menu/config", json={"key": "F2", "lang": "nl"}).json()["key"] == "F2"
+    assert c.post("/api/gta/menu/config", json={"key": "F2", "lang": "nl"}).status_code == 400   # F2 = modmenu
+    assert c.post("/api/gta/menu/config", json={"key": "F3", "lang": "nl"}).json()["key"] == "F3"
+    assert st["games"]["sa"]["cleo"] == {"asi": False, "dylib": False, "bridge": False}, st["games"]["sa"]
+    assert st["ide"]["sa"]["cars"] == 2 and st["ide"]["sa"]["error"] is None, st["ide"]
     r = c.post("/api/gta/menu/descriptions/sa", json={"infernus": {"label": "Ferrari F40", "description": "Twin-turbo V8\tmet tab"},
                                                       "../x": {"label": "x"}})
     assert r.status_code == 400
     r = c.post("/api/gta/menu/descriptions/sa", json={"infernus": {"label": "Ferrari F40", "description": "Twin-turbo V8\tmet tab"}})
     assert r.status_code == 200
     plan = c.post("/api/gta/menu/install", json={"games": ["sa"]}).json()
-    assert plan["dry_run"] and plan["plans"]["sa"]["warnings"] == [] and not (win / MN.ADDON_NAME).exists()
+    warns = plan["plans"]["sa"]["warnings"]
+    assert plan["dry_run"] and len(warns) == 1 and "CLEO Redux" in warns[0]["nl"] and not (win / MN.ADDON_NAME).exists()
     r = c.post("/api/gta/menu/install", json={"games": ["sa", "vc"], "dry_run": False})
     assert r.status_code == 200, r.text
     assert (win / MN.ADDON_NAME).read_bytes() == MN.ADDON.read_bytes()
     data = (win / MN.DATA_NAME).read_text(encoding="utf-8")
     lines = [l.split("\t") for l in data.splitlines() if not l.startswith("#")]
-    assert ["key", "113"] in lines and ["game", "GTA San Andreas"] in lines
+    assert ["key", "114"] in lines and ["modkey", "113"] in lines and ["game", "GTA San Andreas"] in lines
+    assert (win / MN.BRIDGE_DIR / MN.BRIDGE_NAME).read_bytes() == MN.BRIDGE.read_bytes()      # CLEO-brug mee
+    assert ["weapon", "24", "348", "Desert Eagle"] in lines and ["weapon", "22", "0", "Pistool"] in lines
+    assert ["weather", "8", "Regen (SF)"] in lines
     assert ["cheat", "HESOYAM", "gezondheid, bepantsering en geld", "health, armour and money"] in lines
     cars = {l[1]: l for l in lines if l[0] == "car"}
     assert set(cars) == {"infernus", "admiral"}, cars        # modellen uit de basis-pak van de test
     assert cars["infernus"][2] == "Ferrari F40" and cars["infernus"][3] == "Twin-turbo V8 met tab", cars["infernus"]
-    assert all(len(l) == 6 for l in cars.values())
+    assert all(len(l) == 8 for l in cars.values())
+    assert cars["infernus"][6:] == ["411", "car"] and cars["admiral"][6:] == ["445", "car"], cars
     # rhino staat niet in de test-pak: geen spawnknop voor een auto die er niet is
     assert "rhino" not in cars and all(l[4] == "" for l in cars.values())
     vcwin = tri / "GTA Vice City - The Definitive Edition/Gameface/Binaries/Win64"
@@ -349,6 +363,7 @@ def test_app():
     assert c.get("/api/gta/menu/preview/sa").json()["text"].startswith("# ModLab GTA menu")
     r = c.post("/api/gta/menu/uninstall", json={"game": "sa", "dry_run": False})
     assert r.status_code == 200 and not (win / MN.ADDON_NAME).exists() and not (win / MN.DATA_NAME).exists(), r.text
+    assert not (win / MN.BRIDGE_DIR / MN.BRIDGE_NAME).exists()
     assert (win / "dxgi.dll").read_bytes() == b"reshade"
     c.post("/api/gta/cars/uninstall", json={"game": "sa", "file": "800-ModLab-Car-ferrari_P.pak", "dry_run": False})
 
@@ -459,7 +474,15 @@ def test_app():
         fetched.append(url)
         if "reshade.me" in url:
             return zipped("ReShade64.dll", b"MZreshade-addon", prefix=b"MZsetup-stub" * 100)   # setup-exe met zip erin
+        if "CLEO-Redux" in url:
+            return CLEO_ZIP
         return zipped("x64/dinput8.dll", b"MZasiloader")
+    cz = io.BytesIO()
+    with zipfile.ZipFile(cz, "w") as z:
+        z.writestr("cleo_redux64.asi", b"MZcleo")
+        for member, _ in PQ.ITEMS["cleo"]["files"][1:]:
+            z.writestr(member, b"MZplugin-" + member.encode())
+    CLEO_ZIP = cz.getvalue()
     modlab.C.gta_prereq_fetch = fake_fetch
     st = c.get("/api/gta/prereq/status").json()
     assert st["games"]["sa"]["reshade"] == "limited" and st["games"]["vc"]["reshade"] == "unknown", st["games"]
@@ -483,6 +506,19 @@ def test_app():
         raise AssertionError("ontbrekende dll moet een fout geven")
     except Exception as e:
         assert "niet gevonden" in str(getattr(e, "detail", e))
+    # CLEO Redux: meerdere bestanden uit één zip, met sha256-controle
+    real_sha = PQ.ITEMS["cleo"]["sha256"]
+    plan = c.post("/api/gta/prereq/install", json={"item": "cleo", "games": ["sa"]}).json()
+    assert plan["dry_run"] and plan["plans"]["sa"]["warnings"] == [], plan     # winmm.dll staat er nog
+    assert c.post("/api/gta/prereq/install", json={"item": "cleo", "games": ["sa"], "dry_run": False}).status_code == 502
+    PQ.ITEMS["cleo"]["sha256"] = hashlib.sha256(CLEO_ZIP).hexdigest()
+    r = c.post("/api/gta/prereq/install", json={"item": "cleo", "games": ["sa"], "dry_run": False})
+    assert r.status_code == 200, r.text
+    assert (win / "cleo_redux64.asi").read_bytes() == b"MZcleo"
+    assert (win / "CLEO/CLEO_PLUGINS/dylib64.cleo").read_bytes().startswith(b"MZplugin-")
+    assert c.get("/api/gta/prereq/status").json()["games"]["sa"]["cleo"] is True
+    assert c.get("/api/gta/menu/status").json()["games"]["sa"]["cleo"]["dylib"] is True
+    PQ.ITEMS["cleo"]["sha256"] = real_sha
     (win / "winmm.dll").unlink()
 
     # ---------------- gedeelde map: controle en zoeken (startpagina)

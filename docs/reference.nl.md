@@ -211,6 +211,15 @@ modding tool** (`ui/fh6.html`, alle FH6-tools hieronder) en **ReShade**. De pagi
   uit (`.off`) voor online spelen. Schrijft alleen zijn eigen bestanden naast ReShade; de gevonden ketens
   (`modlab-fh6-menu-found.txt`, per gameversie) bewaart ModLab ook in `data/fh6menu/`. Bewust niet: credits, wheelspins,
   auto's/garage en niets dat anti-cheat omzeilt. Tests: `python tests/test_fh6_menu.py`, `addons/fh6-menu/test.sh`.
+- **GTA Modmenu** *(experimenteel)* (`plugins/gta_menu.py`, `ui/gta-menu.html`, add-on in `addons/gta-menu/`, gebouwd
+  in CI naar `vendor/gta-menu/modlab_gta_menu.addon64`): F2 opent het modmenu, met de pijltjes te bedienen (Enter/→
+  kiezen, Backspace/← terug, PageUp/PageDown, een letter springt). Elke auto spawnen (model-ID's uit `vehicles.ide`/
+  `default.ide` in de basis-pak), mijn voertuig, speler, wapens, wereld, teleport (plekken in
+  `modlab-gta-menu-locs.txt`) en de cheats; F1 blijft het cheatmenu. De add-on zet opdrachten in een wachtrij; het CLEO
+  Redux-script `CLEO/modlab-menu[mem][dll].js` (`addons/gta-menu/cleo/modlab-menu.js`) haalt ze op via de
+  Dylib-plugin en voert ze uit met de scriptcommando's van de game. ASI-loader en CLEO Redux installeert
+  `plugins/gta_prereq.py`. Alleen singleplayer. Tests: `python tests/test_gta_modmenu.py`, `python tests/test_gta.py`,
+  `addons/gta-menu/test.sh`.
 - **AI-assistent** (`plugins/ai_assistant.py`, `ai_core.py`, `ai_reshade.py`, `ai_audio.py`, `ui/ai.html`), derde kaart
   op de startpagina. Beheer: per plugin (ReShade, motorgeluid, textures) aan/uit, provider (lokaal **Ollama** op
   `http://ai-server:11434` als standaard, of **cloud**: Anthropic of OpenAI-compatibel), model en een vaste

@@ -22,9 +22,11 @@ pre{background:#0d0b12;border:1px solid var(--line);border-radius:7px;padding:10
 <div class="top"><div><h1>🕹️ <span data-i18n="title"></span></h1><div class="muted" data-i18n="sub"></div></div>
 <div class="row"><span id="langsw"></span><a href="/gta.html" data-i18n="back"></a></div></div>
 
-<div class="section"><div class="note" data-i18n-html="what"></div>
+<div class="section"><div class="note" data-i18n-html="what2"></div><div class="note" data-i18n-html="what"></div>
  <div id="pq" class="section" style="margin:8px 0;background:#211e2b"></div>
- <table><thead><tr><th>Game</th><th>ReShade</th><th data-i18n="state"></th><th></th></tr></thead><tbody id="games"></tbody></table>
+ <div id="pqAsi" class="section" style="margin:8px 0;background:#211e2b"></div>
+ <div id="pqCleo" class="section" style="margin:8px 0;background:#211e2b"></div>
+ <table><thead><tr><th>Game</th><th>ReShade</th><th data-i18n="state"></th><th>F2</th><th></th></tr></thead><tbody id="games"></tbody></table>
 </div>
 
 <div class="section">
@@ -32,6 +34,7 @@ pre{background:#0d0b12;border:1px solid var(--line);border-radius:7px;padding:10
  <div class="row">
   <span id="gameChecks" class="row"></span>
   <label><span data-i18n="key"></span> <select id="key"></select></label>
+  <label><span data-i18n="modkey"></span> <select id="modkey"></select></label>
   <label><span data-i18n="mlang"></span> <select id="mlang"><option value="nl">Nederlands</option><option value="en">English</option></select></label>
  </div>
  <div class="row" style="margin-top:10px"><button class="pri" id="btnInstall" data-i18n="install"></button><button id="btnRefresh" data-i18n="refresh"></button></div>
@@ -49,8 +52,14 @@ pre{background:#0d0b12;border:1px solid var(--line);border-radius:7px;padding:10
 I18N.add({
  title:{nl:'Modmenu',en:'Mod menu'},back:{nl:'← GTA Trilogy',en:'← GTA Trilogy'},
  sub:{nl:'Eigen menu in GTA III, Vice City en San Andreas DE, als ReShade-add-on',en:'Your own menu in GTA III, Vice City and San Andreas DE, as a ReShade add-on'},
- what:{nl:'Het menu is een <b>ReShade-add-on</b> van ModLab (<code>modlab_gta_menu.addon64</code>, broncode in <code>addons/gta-menu</code>). Het menu heeft <b>ReShade with full add-on support</b> nodig; ontbreekt dat, dan installeert ModLab het zelf mee (je presets blijven). In de game opent <b>F1</b> het menu met de tabbladen <b>Cheats</b> (klik = het menu typt de code) en <b>Auto\'s</b> (alle auto\'s van de game, met beschrijving, welke pak ze vervangt en <b>Spawnen</b> voor auto\'s met een spawn-cheat). Het menu verandert niets in het geheugen van de game. Elke andere auto spawnen kan nog niet: dat vraagt interne functies van de game, per versie.',
-  en:'The menu is a <b>ReShade add-on</b> by ModLab (<code>modlab_gta_menu.addon64</code>, source in <code>addons/gta-menu</code>). The menu needs <b>ReShade with full add-on support</b>; if it is missing, ModLab installs it as well (your presets stay). In the game, <b>F1</b> opens the menu with the tabs <b>Cheats</b> (click = the menu types the code) and <b>Cars</b> (all cars of the game, with description, which pak replaces them and <b>Spawn</b> for cars with a spawn cheat). The menu does not change the game\'s memory. Spawning any other car is not possible yet: that needs internal game functions, per version.'},
+ what2:{nl:'<b>F2 = het modmenu</b>, met de <b>pijltjes</b> te bedienen (Enter of → kiezen, Backspace of ← terug, PageUp/PageDown, een letter springt naar de volgende met die letter). Echte mods via de scriptcommando\'s van de game: <b>elke auto spawnen</b> (ook of je meteen instapt), <b>mijn voertuig</b> (repareren, onverwoestbaar, boost, kleur), <b>speler</b> (gezondheid, pantser, wanted, nooit wanted, onkwetsbaar, geld), <b>wapens</b>, <b>wereld</b> (tijd, weer, verkeer, voetgangers, slow motion), <b>teleport</b> (plekken bewaren) en de cheats. Het menu stuurt de opdrachten naar een klein <b>CLEO Redux</b>-script (<code>CLEO/modlab-menu[mem][dll].js</code>) dat ModLab mee installeert; daarvoor zijn de <b>ASI-loader</b> en <b>CLEO Redux</b> nodig (hierboven automatisch te installeren). Alleen voor singleplayer. Nog niet in de game getest.',
+  en:'<b>F2 = the mod menu</b>, used with the <b>arrow keys</b> (Enter or → select, Backspace or ← back, PageUp/PageDown, a letter jumps to the next item starting with it). Real mods through the game\'s script commands: <b>spawn any vehicle</b> (optionally getting in right away), <b>my vehicle</b> (repair, indestructible, boost, colour), <b>player</b> (health, armour, wanted, never wanted, invincible, money), <b>weapons</b>, <b>world</b> (time, weather, traffic, pedestrians, slow motion), <b>teleport</b> (save spots) and the cheats. The menu sends the commands to a small <b>CLEO Redux</b> script (<code>CLEO/modlab-menu[mem][dll].js</code>) that ModLab installs too; that needs the <b>ASI loader</b> and <b>CLEO Redux</b> (installable automatically above). Single player only. Not tested in the game yet.'},
+ modkey:{nl:'Toets modmenu',en:'Mod menu key'},f2ok:{nl:'klaar',en:'ready'},f2no:{nl:'ontbreekt: {x}',en:'missing: {x}'},
+ f2asi:{nl:'ASI-loader',en:'ASI loader'},f2bridge:{nl:'brugscript',en:'bridge script'},
+ ideErr:{nl:'model-ID\'s niet gelezen ({e}): auto spawnen werkt dan niet in {g}',en:'model IDs not read ({e}): spawning vehicles does not work in {g}'},
+ sameKey:{nl:'Kies twee verschillende toetsen.',en:'Pick two different keys.'},
+ what:{nl:'Het menu is een <b>ReShade-add-on</b> van ModLab (<code>modlab_gta_menu.addon64</code>, broncode in <code>addons/gta-menu</code>). Het menu heeft <b>ReShade with full add-on support</b> nodig; ontbreekt dat, dan installeert ModLab het zelf mee (je presets blijven). In de game opent <b>F1</b> het cheatmenu met de tabbladen <b>Cheats</b> (klik = het menu typt de code) en <b>Auto\'s</b> (alle auto\'s van de game, met beschrijving, welke pak ze vervangt en <b>Spawnen</b> voor auto\'s met een spawn-cheat). Het menu verandert niets in het geheugen van de game. Elke auto spawnen doe je in het F2-modmenu.',
+  en:'The menu is a <b>ReShade add-on</b> by ModLab (<code>modlab_gta_menu.addon64</code>, source in <code>addons/gta-menu</code>). The menu needs <b>ReShade with full add-on support</b>; if it is missing, ModLab installs it as well (your presets stay). In the game, <b>F1</b> opens the cheat menu with the tabs <b>Cheats</b> (click = the menu types the code) and <b>Cars</b> (all cars of the game, with description, which pak replaces them and <b>Spawn</b> for cars with a spawn cheat). The menu does not change the game\'s memory. Spawning any vehicle is done in the F2 mod menu.'},
  state:{nl:'Modmenu',en:'Mod menu'},none:{nl:'niet geïnstalleerd',en:'not installed'},on:{nl:'aan',en:'on'},off:{nl:'uit',en:'off'},
  yes:{nl:'ja',en:'yes'},no:{nl:'nee',en:'no'},enable:{nl:'aanzetten',en:'enable'},disable:{nl:'uitzetten',en:'disable'},uninstall:{nl:'verwijderen',en:'uninstall'},
  instT:{nl:'Installeren',en:'Install'},key:{nl:'Toets',en:'Key'},mlang:{nl:'Taal in het menu',en:'Menu language'},
@@ -71,15 +80,21 @@ async function api(u,o){const r=await fetch(u,o);const t=await r.text();let j;tr
 const post=(u,b)=>api(u,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(b||{})});
 const msg=(t,c)=>{$('msg').innerHTML=`<span class="${c||'muted'}">${esc(t)}</span>`};
 let S=null,CARS=[],EDIT={};
+function f2(k,g){const miss=[];if(!g.asi_loader)miss.push(T('f2asi'));if(!g.cleo||!g.cleo.asi||!g.cleo.dylib)miss.push('CLEO Redux');
+ if(g.installed&&g.cleo&&!g.cleo.bridge)miss.push(T('f2bridge'));
+ const ide=S.ide&&S.ide[k];let h=miss.length?`<span class="warn">${esc(T('f2no',{x:miss.join(', ')}))}</span>`:`<span class="ok">${T('f2ok')}</span>`;
+ if(ide&&ide.error)h+=`<br><small class="warn">${esc(T('ideErr',{e:ide.error,g:g.name}))}</small>`;return h}
 function render(){
- if(S.error)$('games').innerHTML=`<tr><td colspan="4" class="bad">${esc(I18N.err(S.error))}</td></tr>`;
+ if(S.error)$('games').innerHTML=`<tr><td colspan="5" class="bad">${esc(I18N.err(S.error))}</td></tr>`;
  else $('games').innerHTML=Object.entries(S.games).map(([k,g])=>`<tr><td><b>${esc(g.name)}</b></td><td>${g.reshade?`<span class="ok">${T('yes')}</span>`:`<span class="warn">${T('no')}</span>`}</td>
   <td>${g.installed?(g.enabled?T('on'):T('off')):`<span class="muted">${T('none')}</span>`}</td>
+  <td>${f2(k,g)}</td>
   <td>${g.installed?`<button class="mini" data-t="${k}" data-en="${g.enabled?0:1}">${g.enabled?T('disable'):T('enable')}</button> <button class="mini" data-u="${k}">${T('uninstall')}</button>`:''}</td></tr>`).join('');
  if(!S.addon)msg(T('noAddon'),'bad');
  const checked=new Set([...document.querySelectorAll('#gameChecks input:checked')].map(x=>x.value));
  $('gameChecks').innerHTML=Object.entries(S.games||{}).map(([k,g])=>`<label class="row"><input type="checkbox" value="${k}" ${checked.has(k)||(!checked.size&&g.reshade)?'checked':''}> ${esc(g.name)}</label>`).join('');
  $('key').innerHTML=S.keys.map(k=>`<option ${k===S.config.key?'selected':''}>${k}</option>`).join('');$('mlang').value=S.config.lang;
+ $('modkey').innerHTML=S.keys.map(k=>`<option ${k===(S.config.modkey||'F2')?'selected':''}>${k}</option>`).join('');
  const cg=$('cgame').value;$('cgame').innerHTML=Object.entries(S.games||{}).map(([k,g])=>`<option value="${k}" ${k===cg?'selected':''}>${esc(g.name)}</option>`).join('');
 }
 async function refresh(){try{S=await api('/api/gta/menu/status');render();loadCars()}catch(e){msg(e.message,'bad')}}
@@ -92,7 +107,8 @@ $('q').oninput=renderCars;$('cgame').onchange=loadCars;
 $('btnSave').onclick=async()=>{try{await post('/api/gta/menu/descriptions/'+$('cgame').value,EDIT);msg(T('saved'),'ok');loadCars()}catch(e){msg(e.message,'bad')}};
 $('btnPrev').onclick=async()=>{try{const r=await api('/api/gta/menu/preview/'+$('cgame').value);$('out').classList.remove('hidden');$('out').textContent=r.text}catch(e){msg(e.message,'bad')}};
 const games=()=>[...document.querySelectorAll('#gameChecks input:checked')].map(x=>x.value);
-async function saveCfg(){await post('/api/gta/menu/config',{key:$('key').value,lang:$('mlang').value})}
+async function saveCfg(){if($('key').value===$('modkey').value)throw new Error(T('sameKey'));
+ await post('/api/gta/menu/config',{key:$('key').value,modkey:$('modkey').value,lang:$('mlang').value})}
 $('btnInstall').onclick=async()=>{const gs=games();if(!gs.length)return msg(T('pickGame'),'warn');
  try{await saveCfg();const p=await post('/api/gta/menu/install',{games:gs});
   // ReShade met add-on-ondersteuning ontbreekt? Dan in dezelfde stap mee installeren (één popup).
@@ -102,10 +118,11 @@ $('btnInstall').onclick=async()=>{const gs=games();if(!gs.length)return msg(T('p
   if(!confirm(T('confirmIn',{g:Object.values(p.plans).map(x=>x.name).join(', ')})+extra))return;
   msg(T('busy'));
   if(needRs.length)await post('/api/gta/prereq/install',{item:'reshade',games:needRs,dry_run:false});
-  const r=await post('/api/gta/menu/install',{games:gs,dry_run:false});msg(T('done',{b:r.backup,k:$('key').value}),'ok');refresh();GtaPrereq.box($('pq'),'reshade',{onDone:refresh})}catch(e){msg(e.message,'bad')}};
+  const r=await post('/api/gta/menu/install',{games:gs,dry_run:false});msg(T('done',{b:r.backup,k:$('modkey').value+' / '+$('key').value}),'ok');refresh();boxes()}catch(e){msg(e.message,'bad')}};
 $('btnRefresh').onclick=async()=>{const gs=games();if(!gs.length)return msg(T('pickGame'),'warn');try{await saveCfg();const r=await post('/api/gta/menu/refresh',{games:gs});msg(T('refreshed',{g:r.refreshed.join(', ')||'–'}),'ok')}catch(e){msg(e.message,'bad')}};
 document.body.addEventListener('click',async ev=>{const d=ev.target.dataset;
  try{if(d.t){await post('/api/gta/menu/toggle',{game:d.t,enabled:d.en==='1'});refresh()}
   else if(d.u){if(!confirm(T('confirmUn')))return;await post('/api/gta/menu/uninstall',{game:d.u,dry_run:false});msg(T('removed'),'ok');refresh()}}catch(e){msg(e.message,'bad')}});
-$('langsw').innerHTML=I18N.switcher();I18N.apply();I18N.onchange(()=>{if(S)render();renderCars();GtaPrereq.box($('pq'),'reshade',{onDone:refresh})});refresh();GtaPrereq.box($('pq'),'reshade',{onDone:refresh});
+const boxes=()=>{GtaPrereq.box($('pq'),'reshade',{onDone:refresh});GtaPrereq.box($('pqAsi'),'asi',{onDone:refresh});GtaPrereq.box($('pqCleo'),'cleo',{onDone:refresh})};
+$('langsw').innerHTML=I18N.switcher();I18N.apply();I18N.onchange(()=>{if(S)render();renderCars();boxes()});refresh();boxes();
 </script></body></html>

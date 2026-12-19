@@ -1,0 +1,19 @@
+#pragma once
+typedef void* HINTERNET; typedef unsigned short INTERNET_PORT;
+enum { INTERNET_SCHEME_HTTP = 1, INTERNET_SCHEME_HTTPS = 2 };
+struct URL_COMPONENTS { DWORD dwStructSize; LPWSTR lpszScheme; DWORD dwSchemeLength; int nScheme; LPWSTR lpszHostName; DWORD dwHostNameLength; INTERNET_PORT nPort; LPWSTR lpszUserName; DWORD dwUserNameLength; LPWSTR lpszPassword; DWORD dwPasswordLength; LPWSTR lpszUrlPath; DWORD dwUrlPathLength; LPWSTR lpszExtraInfo; DWORD dwExtraInfoLength; };
+BOOL WinHttpCrackUrl(LPCWSTR, DWORD, DWORD, URL_COMPONENTS*);
+HINTERNET WinHttpOpen(LPCWSTR, DWORD, LPCWSTR, LPCWSTR, DWORD);
+BOOL WinHttpSetTimeouts(HINTERNET, int, int, int, int);
+HINTERNET WinHttpConnect(HINTERNET, LPCWSTR, INTERNET_PORT, DWORD);
+HINTERNET WinHttpOpenRequest(HINTERNET, LPCWSTR, LPCWSTR, LPCWSTR, LPCWSTR, LPCWSTR*, DWORD);
+BOOL WinHttpSendRequest(HINTERNET, LPCWSTR, DWORD, LPVOID, DWORD, DWORD, ULONG_PTR);
+BOOL WinHttpReceiveResponse(HINTERNET, LPVOID); BOOL WinHttpReadData(HINTERNET, LPVOID, DWORD, LPDWORD); BOOL WinHttpCloseHandle(HINTERNET);
+#define WINHTTP_ACCESS_TYPE_NO_PROXY 1
+#define WINHTTP_NO_PROXY_NAME nullptr
+#define WINHTTP_NO_PROXY_BYPASS nullptr
+#define WINHTTP_NO_REFERER nullptr
+#define WINHTTP_DEFAULT_ACCEPT_TYPES nullptr
+#define WINHTTP_FLAG_SECURE 0x800000
+#define WINHTTP_NO_ADDITIONAL_HEADERS nullptr
+#define WINHTTP_NO_REQUEST_DATA nullptr

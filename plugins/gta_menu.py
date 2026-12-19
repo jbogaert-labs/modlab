@@ -1,7 +1,15 @@
 """Subplugin GTA Trilogy: eigen modmenu in de game (ReShade-add-on), installeren en gegevens bijhouden.
 
 Het menu is een ReShade-add-on (addons/gta-menu, gebouwd als vendor/gta-menu/modlab_gta_menu.addon64). ReShade staat al
-in de drie games (dxgi.dll) en laadt *.addon64 uit Gameface/Binaries/Win64. F1 opent het menu met:
+in de drie games (dxgi.dll) en laadt *.addon64 uit Gameface/Binaries/Win64.
+
+F2 opent het MODMENU (pijltjes, Enter, Backspace): elke auto spawnen (model-ID's uit vehicles.ide/default.ide in de
+basis-pak), mijn voertuig, speler, wapens, wereld, teleport en de cheats. De add-on zet opdrachten in een wachtrij;
+het CLEO Redux-script CLEO/modlab-menu[mem][dll].js (addons/gta-menu/cleo/modlab-menu.js, door ModLab mee
+geïnstalleerd) voert ze uit met de scriptcommando's van de game. Daarvoor zijn de Ultimate ASI Loader en CLEO Redux
+nodig (GTA Benodigdheden). Zonder CLEO Redux werkt alleen het cheatmenu.
+
+F1 opent het CHEATMENU met:
   - Cheats: alle codes van de game; klik = het menu typt de code (geen geheugenpatches).
   - Auto's: alle auto's (modelnamen uit de pak), beschrijving, welke ModLab-pak ze vervangt, en 'Spawnen' voor auto's
     met een spawn-cheat.
@@ -20,6 +28,7 @@ from pathlib import Path
 from fastapi import HTTPException
 
 from plugins import fh6_gamefiles as G
+from plugins import gta_modmenu_data as MD
 from plugins import gta_trainer as TR
 from plugins import gta_trilogy as T
 
@@ -32,7 +41,10 @@ ROOT = Path(__file__).resolve().parent.parent
 ADDON = ROOT / "vendor" / "gta-menu" / "modlab_gta_menu.addon64"
 ADDON_NAME = "modlab_gta_menu.addon64"
 DATA_NAME = "modlab-gta-menu.txt"
-VERSION = "1.0.0"
+BRIDGE = ROOT / "addons" / "gta-menu" / "cleo" / "modlab-menu.js"
+BRIDGE_DIR = "CLEO"
+BRIDGE_NAME = "modlab-menu[mem][dll].js"   # de tokens geven CLEO Redux toestemming voor geheugen en DLL
+VERSION = "1.1.0"
 KEYS = {"F1": 0x70, "F2": 0x71, "F3": 0x72, "F4": 0x73, "F5": 0x74, "F6": 0x75, "F7": 0x76, "F8": 0x77, "F9": 0x78,
         "F10": 0x79, "F11": 0x7A}
 # Spawn-cheats per game: code -> modelnaam. Een auto krijgt alleen een spawnknop als het model echt in de game staat.
@@ -53,14 +65,18 @@ def clean(s, n=300):
     return re.sub(r"[\t\r\n]+", " ", str(s or "")).strip()[:n]
 
 
-def build_data(game_name, lang, key, cheats, cars):
-    """Inhoud van modlab-gta-menu.txt. cars = [{model, label, description, spawn, replaced}]."""
-    out = [f"# ModLab GTA menu: gegevens, geschreven door ModLab op {time.strftime('%Y-%m-%d %H:%M')}",
+def build_data(game_name, lang, key, cheats, cars, modkey=0x71, weapons=(), weathers=()):
+    """Inhoud van modlab-gta-menu.txt. cars = [{model, label, description, spawn, replaced, id, kind}],
+    weapons = [(WeaponType, model-ID, naam)], weathers = [(WeatherType, naam)]."""
+    out = [f"# ModLab GTA menu: data written by ModLab ({time.strftime('%Y-%m-%d %H:%M')})",
            f"version\t{VERSION}", f"game\t{clean(game_name)}", f"lang\t{'en' if lang == 'en' else 'nl'}",
-           f"key\t{int(key)}"]
+           f"key\t{int(key)}", f"modkey\t{int(modkey)}"]
     out += [f"cheat\t{clean(c)}\t{clean(nl)}\t{clean(en)}" for c, nl, en in cheats]
     out += [f"car\t{clean(c['model'], 32)}\t{clean(c.get('label') or c['model'], 60)}\t{clean(c.get('description'))}\t"
-            f"{clean(c.get('spawn'), 32)}\t{clean(c.get('replaced'), 120)}" for c in cars]
+            f"{clean(c.get('spawn'), 32)}\t{clean(c.get('replaced'), 120)}\t{int(c.get('id') or 0)}\t"
+            f"{clean(c.get('kind'), 16)}" for c in cars]
+    out += [f"weapon\t{int(t)}\t{int(m)}\t{clean(n, 60)}" for t, m, n in weapons]
+    out += [f"weather\t{int(t)}\t{clean(n, 60)}" for t, n in weathers]
     return ("\n".join(out) + "\n").encode("utf-8")
 
 
@@ -91,7 +107,40 @@ def register(app, C):
         c = load(CFG, {})
         c.setdefault("lang", "nl")
         c.setdefault("key", "F1")
+        c.setdefault("modkey", "F2")
         return c
+
+    def ide_info(f, g, k):
+        """{'cars': [(id, model, soort)], 'models': {naam: id}, 'error': ...} uit de basis-pak, gecachet per pakgrootte."""
+        cache = base / f"ide-{k}.json"
+        bp = g.get("base_pak")
+        size = f.size(bp) if bp else None
+        hit = load(cache, {})
+        if hit and hit.get("size") == size and size is not None:
+            return hit
+        if not bp:
+            return {"cars": [], "models": {}, "error": "basis-pak niet gevonden"}
+        from plugins import ue4pak
+        texts, errors = [], []
+        try:
+            with f.open(bp) as h:
+                p = ue4pak.Pak(h, size)
+                for name in MD.IDE_FILES.get(k, []):
+                    hits = [x for x in p.find(name) if "/originaldata/" in x.lower()]
+                    if not hits:
+                        continue
+                    e = p.info(hits[0])
+                    if e.method and e.method.lower() != "zlib":
+                        errors.append(f"{name}: gecomprimeerd met {e.method}")
+                        continue
+                    texts.append(p.read(hits[0]).decode("latin-1"))
+        except ue4pak.PakError as ex:
+            return {"cars": [], "models": {}, "error": str(ex)}
+        r = MD.merge_ide(texts)
+        out = {"size": size, "cars": r["cars"], "models": r["models"],
+               "error": None if r["cars"] else ("; ".join(errors) or "geen voertuigen gevonden in de IDE-bestanden")}
+        save(cache, out)   # ook een fout: anders leest elke statusvraag de hele pak opnieuw (nieuwe pakgrootte = opnieuw)
+        return out
 
     def addon_bytes():
         if not ADDON.is_file():
@@ -115,23 +164,40 @@ def register(app, C):
                         replaced[m] = item["file"]
         desc = load(DESC, {}).get(k, {})
         spawn = {m: code for code, m in SPAWN.get(k, {}).items()}
+        ids = {m: (i, kind) for i, m, kind in ide_info(f, g, k).get("cars", [])}
         out = []
-        for m in sorted(models | set(desc)):
+        for m in sorted(models | set(desc) | set(ids)):
             d = desc.get(m, {})
+            i, kind = ids.get(m, (0, ""))
             out.append({"model": m, "label": d.get("label") or m.capitalize(), "description": d.get("description", ""),
-                        "spawn": spawn.get(m, "") if m in models else "", "replaced": replaced.get(m, "")})
+                        "spawn": spawn.get(m, "") if m in models else "", "replaced": replaced.get(m, ""),
+                        "id": i, "kind": kind})
         return out
 
     def data_for(f, g, k):
         c = cfg()
-        return build_data(g["name"], c["lang"], KEYS.get(c["key"], 0x70), TR.CHEATS.get(k, []), car_list(f, g, k))
+        models = ide_info(f, g, k).get("models", {})
+        return build_data(g["name"], c["lang"], KEYS.get(c["key"], 0x70), TR.CHEATS.get(k, []), car_list(f, g, k),
+                          KEYS.get(c["modkey"], 0x71), MD.weapons(k, models, c["lang"]), MD.weathers(k, c["lang"]))
 
     def win_state(f, g):
         names = {e.name.lower(): e.name for e in f.listdir(g["win64"])} if g.get("win64") else {}
         reshade = "dxgi.dll" in names and any(n.startswith("reshade") for n in names)
         on, off = names.get(ADDON_NAME), names.get(ADDON_NAME + ".off")
+        cleo_dir = names.get(BRIDGE_DIR.lower())
+        cleo = {"asi": "cleo_redux64.asi" in names, "dylib": False, "bridge": False}
+        if cleo_dir:
+            try:
+                inner = {e.name.lower() for e in f.listdir(G.join(g["win64"], cleo_dir))}
+                cleo["bridge"] = BRIDGE_NAME.lower() in inner
+                plug = next((e.name for e in f.listdir(G.join(g["win64"], cleo_dir)) if e.name.lower() == "cleo_plugins"), None)
+                if plug:
+                    cleo["dylib"] = "dylib64.cleo" in {e.name.lower() for e in f.listdir(G.join(g["win64"], cleo_dir, plug))}
+            except Exception:
+                pass
         return {"reshade": reshade, "installed": bool(on or off), "enabled": bool(on), "file": on or off,
-                "data": bool(names.get(DATA_NAME.lower()))}
+                "data": bool(names.get(DATA_NAME.lower())), "cleo": cleo,
+                "asi_loader": any(n in names for n in ("version.dll", "winmm.dll", "dinput8.dll"))}
 
     def rel(a, f, *parts):
         rt = a.root(f)
@@ -147,7 +213,7 @@ def register(app, C):
     @app.get("/api/gta/menu/status")
     def status():
         out = {"config": cfg(), "keys": list(KEYS), "addon": ADDON.is_file(), "version": VERSION, "games": {},
-               "error": None}
+               "error": None, "ide": {}}
         if ADDON.is_file():
             out["addon_sha256"] = hashlib.sha256(ADDON.read_bytes()).hexdigest()
         try:
@@ -155,6 +221,8 @@ def register(app, C):
             f = a.fs()
             for k, g in a.games(f).items():
                 out["games"][k] = {"name": g["name"], **win_state(f, g), "running": a.running(f, g)}
+                info = ide_info(f, g, k)
+                out["ide"][k] = {"cars": len(info.get("cars", [])), "error": info.get("error")}
         except HTTPException as e:
             out["error"] = e.detail
         return out
@@ -164,10 +232,14 @@ def register(app, C):
         c = cfg()
         if "lang" in body:
             c["lang"] = "en" if body["lang"] == "en" else "nl"
-        if "key" in body:
-            if body["key"] not in KEYS:
-                raise HTTPException(400, "toets moet F1 t/m F11 zijn")
-            c["key"] = body["key"]
+        for field in ("key", "modkey"):
+            if field in body:
+                if body[field] not in KEYS:
+                    raise HTTPException(400, "toets moet F1 t/m F11 zijn")
+                c[field] = body[field]
+        if c["key"] == c["modkey"]:
+            raise HTTPException(400, {"nl": "het cheatmenu en het modmenu hebben elk een eigen toets nodig",
+                                      "en": "the cheat menu and the mod menu each need their own key"})
         save(CFG, c)
         return c
 
@@ -217,6 +289,7 @@ def register(app, C):
         if not keys:
             raise HTTPException(400, "kies minstens één game")
         blob = addon_bytes()
+        bridge = BRIDGE.read_bytes()
         a = api()
         f = a.fs()
         plans = {}
@@ -227,6 +300,11 @@ def register(app, C):
                 "nl": "ReShade (dxgi.dll) niet gevonden in deze game: het menu werkt alleen met ReShade met add-on-"
                       "ondersteuning.",
                 "en": "ReShade (dxgi.dll) not found in this game: the menu only works with ReShade with add-on support."}]
+            if not (st["cleo"]["asi"] and st["cleo"]["dylib"] and st["asi_loader"]):
+                warn.append({"nl": "CLEO Redux (met de Dylib-plugin) of de ASI Loader ontbreekt: het F2-modmenu toont "
+                                   "dan alleen de cheats. Installeer ze bij Benodigdheden.",
+                             "en": "CLEO Redux (with the Dylib plugin) or the ASI Loader is missing: the F2 mod menu then "
+                                   "only shows the cheats. Install them under Prerequisites."})
             plans[k] = {"name": g["name"], "state": st, "warnings": warn, "running": a.running(f, g)}
         if body.get("dry_run", True):
             return {"dry_run": True, "plans": plans, "bytes": len(blob)}
@@ -241,7 +319,8 @@ def register(app, C):
             for k in keys:
                 g = a.game(k, f)
                 st = win_state(f, g)
-                rels += [rel(a, f, g["win64"], ADDON_NAME), rel(a, f, g["win64"], DATA_NAME)]
+                rels += [rel(a, f, g["win64"], ADDON_NAME), rel(a, f, g["win64"], DATA_NAME),
+                         rel(a, f, g["win64"], BRIDGE_DIR, BRIDGE_NAME)]
                 if st["file"] and st["file"].endswith(".off"):
                     rels.append(rel(a, f, g["win64"], st["file"]))
             man = a.backup(rels, f"Modmenu installeren ({', '.join(T.GAMES[k]['name'] for k in keys)})")
@@ -254,7 +333,9 @@ def register(app, C):
                 write(f, G.join(g["win64"], ADDON_NAME), blob)
                 data = data_for(f, g, k)
                 write(f, G.join(g["win64"], DATA_NAME), data)
-                log.append(f"{g['name']}: modmenu en gegevens geschreven")
+                cleo = f.find(G.join(g["win64"], BRIDGE_DIR)) or G.join(g["win64"], BRIDGE_DIR)
+                write(f, G.join(cleo, BRIDGE_NAME), bridge)
+                log.append(f"{g['name']}: modmenu, gegevens en CLEO-brug geschreven")
         return {"dry_run": False, "plans": plans, "backup": man["id"], "log": log}
 
     def refresh(k):
@@ -299,6 +380,8 @@ def register(app, C):
         g = a.game(k, f)
         st = win_state(f, g)
         files = [x for x in (st["file"], DATA_NAME if st["data"] else None) if x]
+        if st["cleo"]["bridge"]:
+            files.append(f"{BRIDGE_DIR}/{BRIDGE_NAME}")
         if body.get("dry_run", True) or not files:
             return {"dry_run": True, "remove": files}
         a.refuse_if_running(f, g)

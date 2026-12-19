@@ -4,6 +4,38 @@ All notable changes to ModLab are listed here. Versions follow [Semantic Version
 
 ## [Unreleased]
 
+## [1.11.0] - 2026-12-19
+
+ModLab 1.11.0: GTA Trilogy DE gets a real mod menu (**F2**), used with the arrow keys. It runs its commands through the
+game's own script commands with CLEO Redux, so it can spawn any vehicle, change the player, weapons, world and teleport.
+*Experimental*, not yet tested in the game.
+
+### Added
+- **GTA mod menu (F2)** *(experimental, not yet tested in the game)* in the existing ReShade add-on
+  (`addons/gta-menu`), next to the F1 cheat menu.
+  - Arrow keys to move (hold to repeat), Enter or → to select, Backspace or ← to go back, PageUp/PageDown, Home/End,
+    and a letter jumps to the next item starting with it.
+  - **Spawn vehicle**: every vehicle of the game, with its model ID read from `vehicles.ide` / `default.ide` in the
+    base pak (trains left out), optionally getting in right away. **My vehicle**: repair, indestructible, boost (not
+    in GTA III), random colour. **Player**: health, armour, wanted level, never wanted, invincible, money.
+    **Weapons** (the model is loaded first), **World** (time, weather, traffic, pedestrians, slow motion),
+    **Teleport** (up 5 m, save spots, Del deletes) and the cheats.
+  - The add-on puts commands in a queue; a small CLEO Redux script (`addons/gta-menu/cleo/modlab-menu.js`, installed
+    as `CLEO/modlab-menu[mem][dll].js`) reads it through the Dylib plugin, runs the game's script commands and reports
+    position, health and wanted level back. Only commands the game supports are used (checked against the Sanny
+    Builder command lists in the test).
+  - Without an active bridge the menu says so and does not queue anything.
+- **CLEO Redux** (1.5.1 x64 portable, from the official GitHub release, sha256 checked) as a new prerequisite:
+  `cleo_redux64.asi` and its plugins go into `Gameface/Binaries/Win64`, with a backup. The mod menu page shows per game
+  whether the ASI loader, CLEO Redux and the bridge script are in place.
+- Tests: `addons/gta-menu/test.sh` (C++ menu logic without Windows, and the bridge script with node),
+  `tests/test_gta_modmenu.py`; the add-on is built and tested in CI (artifact `modlab-gta-menu`). The old Wine test is
+  now `addons/gta-menu/test-wine.sh`.
+
+### Changed
+- The F1 cheat menu types cheats in its own Windows thread instead of `std::thread`, so the add-on builds with any
+  MinGW thread model.
+
 ## [1.10.0] - 2026-12-19
 
 ModLab 1.10.0: GTA Map gets its own satellite look for GTA III (Liberty City) and Vice City (Miami). Both are

@@ -7,6 +7,9 @@
     gebouwd is (Dear ImGui 1.92.5). Niet bedoeld voor online games met anti-cheat.
   - Ultimate ASI Loader (ThirteenAG, MIT, GitHub): nodig voor .asi-mods. ReShade gebruikt dxgi.dll, dus de loader komt
     als version.dll (of winmm.dll / dinput8.dll).
+  - CLEO Redux 1.5.1 x64 portable (cleolibrary, GitHub): scriptruntime voor de drie DE-games, nodig voor het F2-modmenu.
+    ModLab zet cleo_redux64.asi en de plugins (CLEO/CLEO_PLUGINS/*.cleo, o.a. dylib64.cleo) in Gameface/Binaries/Win64.
+    Werkt alleen samen met de ASI Loader.
 Downloaden gebeurt alleen op verzoek (de pagina toont eerst bestandsnaam, bron en grootte). De download wordt op de
 server bewaard (data/gta/downloads) met sha256; installeren maakt eerst een back-up op de game-pc.
 """
@@ -45,6 +48,18 @@ ITEMS = {
         "file": "Ultimate-ASI-Loader-NoPDB_x64.zip", "size": 958880, "license": "MIT",
         "member": "dinput8.dll", "target": "version.dll",
     },
+    "cleo": {
+        "name": "CLEO Redux 1.5.1 (x64, portable)",
+        "url": "https://github.com/cleolibrary/CLEO-Redux/releases/download/1.5.1/cleo_redux_1.5.1.x64.zip",
+        "file": "cleo_redux_1.5.1.x64.zip", "size": 3234744, "license": "CLEO Redux EULA (gratis)",
+        "sha256": "4205147c6b62a0393e4ed77f0e59cbbf52715601c5a1ec09c755b0a1320185dd",
+        # meerdere bestanden: (pad in de zip, doel onder Win64); member = het bestand dat er zeker in moet zitten
+        "member": "cleo_redux64.asi", "target": "cleo_redux64.asi",
+        "files": [("cleo_redux64.asi", "cleo_redux64.asi")] + [
+            (f"CLEO/CLEO_PLUGINS/{n}", f"CLEO/CLEO_PLUGINS/{n}") for n in (
+                "dylib64.cleo", "Events64.cleo", "FxtLoader64.cleo", "IdeLoader64.cleo", "IniFiles64.cleo",
+                "Input64.cleo", "TextLoader64.cleo")],
+    },
 }
 ASI_NAMES = ("version.dll", "winmm.dll", "dinput8.dll")
 LIMITED = "limited add-on functionality"
@@ -63,6 +78,22 @@ def extract_member(blob: bytes, member: str) -> bytes:
                 raise HTTPException(502, f"{member} in de download is geen Windows-dll")
             return data
     raise HTTPException(502, f"{member} niet gevonden in de download")
+
+
+def extract_files(blob: bytes, files) -> dict:
+    """{doel: bytes} voor elk (pad in de zip, doel). Ontbreekt een bestand, dan een fout (verkeerde download)."""
+    try:
+        z = zipfile.ZipFile(io.BytesIO(blob))
+    except zipfile.BadZipFile:
+        raise HTTPException(502, "download bevat geen leesbare zip")
+    names = {n.replace("\\", "/").lower(): n for n in z.namelist()}
+    out = {}
+    for member, target in files:
+        n = names.get(member.lower())
+        if not n:
+            raise HTTPException(502, f"{member} niet gevonden in de download")
+        out[target] = z.read(n)
+    return out
 
 
 def reshade_build(log_text: str | None):
@@ -146,7 +177,7 @@ def register(app, C):
         asi = [names[n] for n in ASI_NAMES if n in names]
         return {"name": g["name"], "reshade": reshade, "reshade_ini": any(n == "reshade.ini" for n in names),
                 "asi_loader": asi, "asi_modlab": bool(inst.get("asi")) and inst["asi"].get("target", "").lower()
-                in [a.lower() for a in asi], "running": api().running(f, g)}
+                in [a.lower() for a in asi], "cleo": "cleo_redux64.asi" in names, "running": api().running(f, g)}
 
     # ------------------------------------------------------------------ endpoints
     @app.get("/api/gta/prereq/status")
@@ -171,7 +202,11 @@ def register(app, C):
         key = str(body.get("item") or "")
         it = item(key)
         blob = C.gta_prereq_fetch(it["url"])
+        if it.get("sha256") and hashlib.sha256(blob).hexdigest() != it["sha256"]:
+            raise HTTPException(502, f"download van {it['name']} wijkt af van de verwachte controlesom")
         dll = extract_member(blob, it["member"])
+        if it.get("files"):
+            extract_files(blob, it["files"])
         p = dl / it["file"]
         p.write_bytes(blob)
         st = load()
@@ -205,6 +240,9 @@ def register(app, C):
             if key == "reshade" and gs["reshade"] == "absent":
                 warn.append({"nl": "Er staat nog geen ReShade in deze game: ModLab zet ReShade erin zonder presets.",
                              "en": "There is no ReShade in this game yet: ModLab adds ReShade without presets."})
+            if key == "cleo" and not gs["asi_loader"]:
+                warn.append({"nl": "Er staat nog geen ASI Loader in deze game: CLEO Redux laadt pas als die er ook is.",
+                             "en": "There is no ASI Loader in this game yet: CLEO Redux only loads once it is there too."})
             if key == "asi" and gs["asi_loader"] and not gs["asi_modlab"]:
                 warn.append({"nl": f"Er staat al een loader ({', '.join(gs['asi_loader'])}): niet nodig, tenzij die "
                                    f"niet werkt.",
@@ -218,7 +256,9 @@ def register(app, C):
         if not p:
             download({"item": key})
             p = downloaded(key)
-        dll = extract_member(p.read_bytes(), it["member"])
+        blob = p.read_bytes()
+        payload = extract_files(blob, it["files"]) if it.get("files") else {target: extract_member(blob, it["member"])}
+        dll = payload.get(target) or next(iter(payload.values()))
         log = []
         with lock:
             for k in keys:
@@ -227,20 +267,21 @@ def register(app, C):
             for k in keys:
                 g = a.game(k, f)
                 rt = a.root(f)
-                rels.append(G.join(g["win64"], target)[len(rt):].lstrip("/"))
+                rels += [G.join(g["win64"], t)[len(rt):].lstrip("/") for t in payload]
             man = a.backup(rels, f"Benodigdheid installeren: {it['name']}")
             log.append(f"back-up op de game-pc: {man['id']}")
             st = load()
             for k in keys:
                 g = a.game(k, f)
-                dst = f.find(G.join(g["win64"], target)) or G.join(g["win64"], target)
-                with G.open_write(f, dst) as out:
-                    out.write(dll)
-                if f.size(dst) != len(dll):
-                    raise HTTPException(502, f"controle mislukt: {dst} (terugzetten: back-up {man['id']})")
+                for t, data in payload.items():
+                    dst = f.find(G.join(g["win64"], t)) or G.join(g["win64"], t)
+                    with G.open_write(f, dst) as out:
+                        out.write(data)
+                    if f.size(dst) != len(data):
+                        raise HTTPException(502, f"controle mislukt: {dst} (terugzetten: back-up {man['id']})")
                 st.setdefault("installed", {}).setdefault(k, {})[key] = {
                     "target": target, "size": len(dll), "sha256": hashlib.sha256(dll).hexdigest(), "at": time.time(),
                     "backup": man["id"]}
-                log.append(f"{g['name']}: {target} geschreven")
+                log.append(f"{g['name']}: {', '.join(payload)} geschreven")
             save(st)
         return {"dry_run": False, "item": key, "source": info, "backup": man["id"], "log": log}

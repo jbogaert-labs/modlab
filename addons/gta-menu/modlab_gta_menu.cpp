@@ -1,12 +1,19 @@
 // ModLab GTA-menu: ReShade-add-on voor GTA III, Vice City en San Andreas (The Definitive Edition).
 //
-// F1 (instelbaar) opent het menu. Tabbladen:
+// Twee menu's:
+//   F2 (instelbaar) - het MODMENU, met de pijltjes te bedienen (Enter/rechts = kiezen, Backspace/links = terug,
+//             PageUp/PageDown, Home/End, een letter = naar het volgende item met die letter). Echte mods via de
+//             scriptcommando's van de game: elke auto spawnen, speler, wapens, wereld, teleport. Het menu zet de
+//             opdracht in een wachtrij; het CLEO Redux-script CLEO/modlab-menu[mem][dll].js (cleo/modlab-menu.js)
+//             haalt die op via de geëxporteerde functies hieronder (modlab_cmd_next ...) en voert ze uit. Zonder
+//             CLEO Redux toont het menu dat de brug ontbreekt.
+//   F1 (instelbaar) - het cheatmenu. Tabbladen:
 //   Cheats  - alle cheatcodes van de game; klik = het menu typt de code voor je (zoals de game cheats verwacht).
 //   Auto's  - alle auto's in de game (modelnamen uit de pak), met beschrijving en welke ModLab-pak ze vervangt;
 //             auto's waarvoor een spawn-cheat bestaat kun je hier spawnen.
 //   Info    - versie en uitleg.
 // Het menu leest zijn gegevens uit modlab-gta-menu.txt naast deze add-on; ModLab schrijft dat bestand per game.
-// Het menu verandert niets in het geheugen van de game: cheats worden als toetsaanslagen verstuurd.
+// Het F1-menu verandert niets in het geheugen van de game: cheats worden als toetsaanslagen verstuurd.
 //
 // Bouwen (op Linux): ./build.sh  ->  modlab_gta_menu.addon64
 // Licenties: ReShade-API (BSD-3), Dear ImGui (MIT), zie third_party/.
@@ -21,11 +28,15 @@
 #include <imgui.h>
 #include <reshade.hpp>
 
+#include <algorithm>
 #include <atomic>
+#include <cctype>
+#include <cmath>
 #include <cstdio>
+#include <cstdlib>
 #include <cstring>
+#include <deque>
 #include <string>
-#include <thread>
 #include <vector>
 
 extern "C" {
@@ -34,15 +45,20 @@ __declspec(dllexport) extern const char *DESCRIPTION;
 }
 const char *NAME = "ModLab GTA menu";
 const char *DESCRIPTION =
-    "F1: cheats en auto's voor GTA III, Vice City en San Andreas DE (gegevens van ModLab).";
+    "F2: modmenu (pijltjes, via CLEO Redux), F1: cheats en auto's voor GTA III, Vice City en San Andreas DE.";
 
 namespace
 {
 struct Cheat { std::string code, nl, en; };
-struct Car { std::string model, label, description, spawn, replaced; };
+struct Car { std::string model, label, description, spawn, replaced, kind; int id = 0; };
+struct Weapon { int type, model; std::string label; };
+struct Weather { int id; std::string label; };
 
 std::vector<Cheat> g_cheats;
 std::vector<Car> g_cars;
+std::vector<Weapon> g_weapons;
+std::vector<Weather> g_weathers;
+UINT g_modkey = VK_F2;
 std::string g_game = "?", g_lang = "nl", g_version = "1.0.0", g_error;
 UINT g_key = VK_F1;
 bool g_open = false;
@@ -80,11 +96,17 @@ std::wstring data_path()
 // Formaat (UTF-8, tab-gescheiden, één regel per item):
 //   version <v> | game <naam> | lang nl|en | key <virtuele toetscode>
 //   cheat <CODE> <nl> <en>
-//   car <model> <label> <beschrijving> <spawn-cheat of leeg> <vervangen door (pak) of leeg>
+//   car <model> <label> <beschrijving> <spawn-cheat of leeg> <vervangen door (pak) of leeg> <model-ID> <soort>
+//   modkey <virtuele toetscode> | weapon <WeaponType> <model-ID of 0> <naam> | weather <WeatherType> <naam>
+void build_menus();
+void load_locations();
+
 void load_data()
 {
     g_cheats.clear();
     g_cars.clear();
+    g_weapons.clear();
+    g_weathers.clear();
     g_error.clear();
     FILE *f = _wfopen(data_path().c_str(), L"rb");
     if (!f)
@@ -109,37 +131,55 @@ void load_data()
         else if (t[0] == "lang") g_lang = at(1) == "en" ? "en" : "nl";
         else if (t[0] == "key") { UINT k = (UINT)strtoul(at(1).c_str(), nullptr, 10); if (k > 0 && k < 256) g_key = k; }
         else if (t[0] == "cheat" && !at(1).empty()) g_cheats.push_back({at(1), at(2), at(3)});
-        else if (t[0] == "car" && !at(1).empty()) g_cars.push_back({at(1), at(2).empty() ? at(1) : at(2), at(3), at(4), at(5)});
+        else if (t[0] == "modkey") { UINT k = (UINT)strtoul(at(1).c_str(), nullptr, 10); if (k > 0 && k < 256) g_modkey = k; }
+        else if (t[0] == "car" && !at(1).empty())
+        {
+            Car c{at(1), at(2).empty() ? at(1) : at(2), at(3), at(4), at(5), at(7)};
+            c.id = atoi(at(6).c_str());
+            g_cars.push_back(c);
+        }
+        else if (t[0] == "weapon" && !at(3).empty()) g_weapons.push_back({atoi(at(1).c_str()), atoi(at(2).c_str()), at(3)});
+        else if (t[0] == "weather" && !at(2).empty()) g_weathers.push_back({atoi(at(1).c_str()), at(2)});
     }
     fclose(f);
 }
 
 // Cheat typen: letters/cijfers als scancodes (games lezen vaak scancodes), met korte pauzes. Eigen thread, zodat
 // het beeld niet blokkeert; eerst even wachten tot het ReShade-menu dicht is en de game de toetsen weer krijgt.
+DWORD WINAPI type_thread(LPVOID p)
+{
+    std::string *code = (std::string *)p;
+    Sleep(450);
+    for (char c : *code)
+    {
+        SHORT vk = VkKeyScanA(c);
+        if (vk == -1)
+            continue;
+        UINT sc = MapVirtualKeyA(LOBYTE(vk), MAPVK_VK_TO_VSC);
+        INPUT in[2] = {};
+        in[0].type = in[1].type = INPUT_KEYBOARD;
+        in[0].ki.wScan = in[1].ki.wScan = (WORD)sc;
+        in[0].ki.dwFlags = KEYEVENTF_SCANCODE;
+        in[1].ki.dwFlags = KEYEVENTF_SCANCODE | KEYEVENTF_KEYUP;
+        SendInput(1, &in[0], sizeof(INPUT));
+        Sleep(30);
+        SendInput(1, &in[1], sizeof(INPUT));
+        Sleep(30);
+    }
+    delete code;
+    g_typing = false;
+    return 0;
+}
+
 void type_code(std::string code)
 {
     if (g_typing.exchange(true))
         return;
-    std::thread([code]() {
-        Sleep(450);
-        for (char c : code)
-        {
-            SHORT vk = VkKeyScanA(c);
-            if (vk == -1)
-                continue;
-            UINT sc = MapVirtualKeyA(LOBYTE(vk), MAPVK_VK_TO_VSC);
-            INPUT in[2] = {};
-            in[0].type = in[1].type = INPUT_KEYBOARD;
-            in[0].ki.wScan = in[1].ki.wScan = (WORD)sc;
-            in[0].ki.dwFlags = KEYEVENTF_SCANCODE;
-            in[1].ki.dwFlags = KEYEVENTF_SCANCODE | KEYEVENTF_KEYUP;
-            SendInput(1, &in[0], sizeof(INPUT));
-            Sleep(30);
-            SendInput(1, &in[1], sizeof(INPUT));
-            Sleep(30);
-        }
+    HANDLE h = CreateThread(nullptr, 0, type_thread, new std::string(code), 0, nullptr);
+    if (h)
+        CloseHandle(h);
+    else
         g_typing = false;
-    }).detach();
 }
 
 bool matches(const std::string &s)
@@ -270,27 +310,587 @@ void draw_menu(reshade::api::effect_runtime *runtime)
         runtime->open_overlay(false, reshade::api::input_source::keyboard);
 }
 
+// ================================================================================================ F2-modmenu
+// Opdrachtcodes en statussleutels: dezelfde als in cleo/modlab-menu.js.
+enum Cmd
+{
+    C_SPAWN = 1, C_HEAL, C_ARMOUR, C_WANTED_CLEAR, C_WANTED_ADD, C_NEVER_WANTED, C_MONEY, C_GOD, C_CAR_FIX, C_CAR_GOD,
+    C_CAR_BOOST, C_CAR_COLOR, C_TIME, C_WEATHER, C_WEATHER_RELEASE, C_TRAFFIC, C_PEDS, C_TIMESCALE, C_TELEPORT, C_UP,
+    C_WEAPON
+};
+enum Stat
+{
+    S_TICK = 0, S_HOST, S_X, S_Y, S_Z, S_HEADING, S_IN_CAR, S_HEALTH, S_WANTED, S_RESULT, S_ERROR, S_VERSION, S_COUNT
+};
+
+struct Order
+{
+    int cmd;
+    int a[4];
+};
+SRWLOCK g_q_lock = SRWLOCK_INIT;
+std::deque<Order> g_queue;
+Order g_current{0, {0, 0, 0, 0}};
+volatile LONG g_stat[S_COUNT] = {};
+volatile LONG g_last_poll = 0;   // GetTickCount bij de laatste vraag van de brug
+volatile LONG g_bridge = 0;      // versie van de brug (0 = nooit gezien)
+volatile LONG g_result_seen = 0; // aantal gemelde resultaten (om een melding te tonen)
+volatile LONG g_result_count = 0;
+
+void send(int cmd, int a0 = 0, int a1 = 0, int a2 = 0, int a3 = 0)
+{
+    AcquireSRWLockExclusive(&g_q_lock);
+    if (g_queue.size() < 64)
+        g_queue.push_back({cmd, {a0, a1, a2, a3}});
+    ReleaseSRWLockExclusive(&g_q_lock);
+}
+
+bool bridge_ok() { return g_bridge && GetTickCount() - (DWORD)g_last_poll < 1500; }
+
+// ------------------------------------------------------------------------------------------------ menuboom
+enum Kind { K_SUB, K_ACT, K_TOGGLE, K_CHEAT, K_LOC };
+struct Item
+{
+    std::string label, hint;
+    int kind = K_ACT, target = 0, cmd = 0;
+    int a[4] = {0, 0, 0, 0};
+    bool *flag = nullptr;
+    std::string code;  // K_CHEAT
+    int loc = -1;      // K_LOC
+};
+struct Menu
+{
+    std::string title;
+    std::vector<Item> items;
+};
+struct Loc
+{
+    std::string name;
+    float x, y, z;
+};
+
+std::vector<Menu> g_menus;
+std::vector<std::pair<int, int>> g_stack;  // (menu, selectie)
+std::vector<Loc> g_locs;
+bool g_mod_open = false, g_warp = true, g_never = false, g_god = false, g_cargod = false, g_slowmo = false;
+bool g_scroll = false;  // selectie veranderd: in beeld schuiven
+std::string g_toast;
+DWORD g_toast_at = 0;
+
+void toast(const std::string &m)
+{
+    g_toast = m;
+    g_toast_at = GetTickCount();
+}
+
+std::wstring side_path(const wchar_t *name)
+{
+    wchar_t buf[MAX_PATH] = {};
+    GetModuleFileNameW(g_module, buf, MAX_PATH);
+    std::wstring p(buf);
+    size_t s = p.find_last_of(L"\\/");
+    return (s == std::wstring::npos ? L"" : p.substr(0, s + 1)) + name;
+}
+
+// Opgeslagen plekken: modlab-gta-menu-locs.txt naast de add-on (naam, x, y, z; tab-gescheiden), per game.
+void load_locations()
+{
+    g_locs.clear();
+    FILE *f = _wfopen(side_path(L"modlab-gta-menu-locs.txt").c_str(), L"rb");
+    if (!f)
+        return;
+    char buf[512];
+    while (fgets(buf, sizeof(buf), f))
+    {
+        std::string line(buf);
+        while (!line.empty() && (line.back() == '\n' || line.back() == '\r'))
+            line.pop_back();
+        auto t = split_tabs(line);
+        if (t.size() >= 4 && !t[0].empty() && t[0][0] != '#')
+            g_locs.push_back({t[0], (float)atof(t[1].c_str()), (float)atof(t[2].c_str()), (float)atof(t[3].c_str())});
+    }
+    fclose(f);
+}
+
+void save_locations()
+{
+    std::wstring p = side_path(L"modlab-gta-menu-locs.txt"), tmp = p + L".part";
+    FILE *f = _wfopen(tmp.c_str(), L"wb");
+    if (!f)
+        return toast(tr("Opslaan mislukt (schrijfrechten?)", "Saving failed (write access?)"));
+    fprintf(f, "# ModLab GTA-menu: opgeslagen plekken (naam, x, y, z)\n");
+    for (auto &l : g_locs)
+        fprintf(f, "%s\t%.2f\t%.2f\t%.2f\n", l.name.c_str(), l.x, l.y, l.z);
+    fclose(f);
+    MoveFileExW(tmp.c_str(), p.c_str(), MOVEFILE_REPLACE_EXISTING);
+}
+
+Item sub(const char *nl, const char *en, int target)
+{
+    Item i;
+    i.label = tr(nl, en);
+    i.kind = K_SUB;
+    i.target = target;
+    return i;
+}
+Item act(const std::string &label, int cmd, int a0 = 0, int a1 = 0, int a2 = 0, int a3 = 0)
+{
+    Item i;
+    i.label = label;
+    i.cmd = cmd;
+    i.a[0] = a0; i.a[1] = a1; i.a[2] = a2; i.a[3] = a3;
+    return i;
+}
+Item toggle(const char *nl, const char *en, int cmd, bool *flag)
+{
+    Item i;
+    i.label = tr(nl, en);
+    i.kind = K_TOGGLE;
+    i.cmd = cmd;
+    i.flag = flag;
+    return i;
+}
+
+enum MenuId { M_MAIN = 0, M_CARS, M_MYCAR, M_PLAYER, M_WEAPONS, M_WORLD, M_TELEPORT, M_CHEATS, M_COUNT };
+
+void build_menus()
+{
+    g_menus.assign(M_COUNT, Menu());
+    auto &m = g_menus[M_MAIN];
+    m.title = std::string("ModLab - ") + g_game;
+    m.items = {sub("Auto spawnen", "Spawn vehicle", M_CARS), sub("Mijn voertuig", "My vehicle", M_MYCAR),
+               sub("Speler", "Player", M_PLAYER), sub("Wapens", "Weapons", M_WEAPONS), sub("Wereld", "World", M_WORLD),
+               sub("Teleport", "Teleport", M_TELEPORT), sub("Cheats (getypt)", "Cheats (typed)", M_CHEATS)};
+
+    auto &c = g_menus[M_CARS];
+    c.title = tr("Auto spawnen", "Spawn vehicle");
+    Item w;
+    w.label = tr("Meteen instappen", "Get in right away");
+    w.kind = K_TOGGLE;
+    w.flag = &g_warp;
+    c.items.push_back(w);
+    std::vector<const Car *> cars;
+    for (auto &x : g_cars)
+        if (x.id > 0)
+            cars.push_back(&x);
+    std::sort(cars.begin(), cars.end(), [](const Car *a, const Car *b) { return a->label < b->label; });
+    for (auto *x : cars)
+    {
+        Item i = act(x->label, C_SPAWN, x->id);
+        i.hint = x->model + (x->kind.empty() || x->kind == "car" ? "" : " - " + x->kind) +
+                 (x->replaced.empty() ? "" : std::string(" - ") + tr("vervangen: ", "replaced: ") + x->replaced);
+        c.items.push_back(i);
+    }
+    if (cars.empty())
+    {
+        Item i;
+        i.label = tr("(geen model-ID's: ModLab kon vehicles.ide niet lezen)", "(no model IDs: ModLab could not read vehicles.ide)");
+        i.kind = K_ACT;
+        c.items.push_back(i);
+    }
+
+    auto &v = g_menus[M_MYCAR];
+    v.title = tr("Mijn voertuig", "My vehicle");
+    v.items = {act(tr("Repareren", "Repair"), C_CAR_FIX), toggle("Onverwoestbaar", "Indestructible", C_CAR_GOD, &g_cargod),
+               act(tr("Boost (vooruit)", "Boost (forward)"), C_CAR_BOOST),
+               act(tr("Willekeurige kleur", "Random colour"), C_CAR_COLOR, -1)};
+
+    auto &p = g_menus[M_PLAYER];
+    p.title = tr("Speler", "Player");
+    p.items = {act(tr("Gezondheid vol", "Full health"), C_HEAL), act(tr("Pantser", "Armour"), C_ARMOUR),
+               act(tr("Wanted wissen", "Clear wanted level"), C_WANTED_CLEAR), act(tr("Wanted +1", "Wanted +1"), C_WANTED_ADD),
+               toggle("Nooit wanted", "Never wanted", C_NEVER_WANTED, &g_never),
+               toggle("Onkwetsbaar", "Invincible", C_GOD, &g_god), act(tr("Geld +10.000", "Money +10,000"), C_MONEY, 10000)};
+
+    auto &wp = g_menus[M_WEAPONS];
+    wp.title = tr("Wapens", "Weapons");
+    for (auto &x : g_weapons)
+        wp.items.push_back(act(x.label, C_WEAPON, x.type, x.model, 500));
+    if (g_weapons.empty())
+        wp.items.push_back(act(tr("(geen wapenlijst van ModLab)", "(no weapon list from ModLab)"), 0));
+
+    auto &wo = g_menus[M_WORLD];
+    wo.title = tr("Wereld", "World");
+    const int hours[] = {0, 6, 9, 12, 15, 18, 21};
+    for (int h : hours)
+    {
+        char b[48];
+        snprintf(b, sizeof(b), "%s %02d:00", tr("Tijd", "Time"), h);
+        wo.items.push_back(act(b, C_TIME, h, 0));
+    }
+    for (auto &x : g_weathers)
+        wo.items.push_back(act(std::string(tr("Weer: ", "Weather: ")) + x.label, C_WEATHER, x.id));
+    wo.items.push_back(act(tr("Weer: normaal", "Weather: normal"), C_WEATHER_RELEASE));
+    wo.items.push_back(act(tr("Verkeer: geen", "Traffic: none"), C_TRAFFIC, 0));
+    wo.items.push_back(act(tr("Verkeer: normaal", "Traffic: normal"), C_TRAFFIC, 100));
+    wo.items.push_back(act(tr("Verkeer: druk", "Traffic: busy"), C_TRAFFIC, 250));
+    wo.items.push_back(act(tr("Voetgangers: geen", "Pedestrians: none"), C_PEDS, 0));
+    wo.items.push_back(act(tr("Voetgangers: normaal", "Pedestrians: normal"), C_PEDS, 100));
+    wo.items.push_back(act(tr("Voetgangers: druk", "Pedestrians: busy"), C_PEDS, 250));
+    wo.items.push_back(toggle("Slow motion", "Slow motion", C_TIMESCALE, &g_slowmo));
+
+    auto &tp = g_menus[M_TELEPORT];
+    tp.title = "Teleport";
+    tp.items = {act(tr("5 m omhoog (los komen)", "Up 5 m (get unstuck)"), C_UP, 5),
+                act(tr("Huidige plek bewaren", "Save current spot"), -1)};
+    for (size_t i = 0; i < g_locs.size(); ++i)
+    {
+        Item it;
+        it.label = g_locs[i].name;
+        it.kind = K_LOC;
+        it.loc = (int)i;
+        char b[64];
+        snprintf(b, sizeof(b), "%.0f, %.0f, %.0f  (Del = %s)", g_locs[i].x, g_locs[i].y, g_locs[i].z, tr("wissen", "delete"));
+        it.hint = b;
+        tp.items.push_back(it);
+    }
+
+    auto &ch = g_menus[M_CHEATS];
+    ch.title = tr("Cheats (getypt)", "Cheats (typed)");
+    for (auto &x : g_cheats)
+    {
+        Item i;
+        i.label = g_lang == "en" && !x.en.empty() ? x.en : x.nl;
+        i.hint = x.code;
+        i.kind = K_CHEAT;
+        i.code = x.code;
+        ch.items.push_back(i);
+    }
+
+    // stapel geldig houden na opnieuw opbouwen
+    if (g_stack.empty())
+        g_stack.push_back({M_MAIN, 0});
+    for (auto &s : g_stack)
+    {
+        int n = (int)g_menus[s.first].items.size();
+        s.second = n ? std::min(s.second, n - 1) : 0;
+    }
+}
+
+const char *error_text(int e)
+{
+    switch (e)
+    {
+    case 0: return tr("gedaan", "done");
+    case 1: return tr("niet mogelijk in deze game", "not possible in this game");
+    case 3: return tr("je zit niet in een voertuig", "you are not in a vehicle");
+    case 4: return tr("model laadt niet", "model does not load");
+    default: return tr("mislukt (zie CLEO/cleo_redux.log)", "failed (see CLEO/cleo_redux.log)");
+    }
+}
+
+void activate(reshade::api::effect_runtime *runtime)
+{
+    auto &top = g_stack.back();
+    auto &menu = g_menus[top.first];
+    if (menu.items.empty())
+        return;
+    Item &it = menu.items[top.second];
+    // opdrachten voor de game alleen als de brug luistert (anders zouden ze later alsnog uitgevoerd worden)
+    bool needs_bridge = it.kind == K_LOC || (it.kind == K_TOGGLE && it.cmd) || (it.kind == K_ACT && it.cmd > 0);
+    if (needs_bridge && !bridge_ok())
+        return toast(tr("CLEO Redux-brug niet actief: installeer CLEO Redux via ModLab (GTA -> Modmenu)",
+                        "CLEO Redux bridge not active: install CLEO Redux via ModLab (GTA -> Mod menu)"));
+    switch (it.kind)
+    {
+    case K_SUB:
+        g_stack.push_back({it.target, 0});
+        g_scroll = true;
+        return;
+    case K_CHEAT:
+        g_mod_open = false;
+        g_last = it.code;
+        runtime->open_overlay(false, reshade::api::input_source::keyboard);
+        type_code(it.code);
+        return;
+    case K_LOC:
+    {
+        const Loc &l = g_locs[it.loc];
+        send(C_TELEPORT, (int)lround(l.x * 100), (int)lround(l.y * 100), (int)lround(l.z * 100 + 100));
+        break;
+    }
+    case K_TOGGLE:
+        *it.flag = !*it.flag;
+        if (it.cmd == C_TIMESCALE)
+            send(C_TIMESCALE, g_slowmo ? 40 : 100);
+        else if (it.cmd)
+            send(it.cmd, *it.flag ? 1 : 0);
+        if (!it.cmd)
+            return;
+        break;
+    default:
+        if (it.cmd == -1)  // huidige plek bewaren
+        {
+            if (!bridge_ok())
+                return toast(tr("Geen positie: de CLEO Redux-brug is niet actief", "No position: the CLEO Redux bridge is not active"));
+            char name[48];
+            snprintf(name, sizeof(name), "%s %zu", tr("Plek", "Spot"), g_locs.size() + 1);
+            g_locs.push_back({name, g_stat[S_X] / 100.0f, g_stat[S_Y] / 100.0f, g_stat[S_Z] / 100.0f});
+            save_locations();
+            build_menus();
+            return toast(std::string(tr("Bewaard: ", "Saved: ")) + name);
+        }
+        if (!it.cmd)
+            return;
+        if (it.cmd == C_CAR_COLOR)
+            send(C_CAR_COLOR, rand() % 64, rand() % 64);
+        else
+            send(it.cmd, it.a[0], it.a[1] ? it.a[1] : (it.cmd == C_SPAWN ? (g_warp ? 1 : 0) : 0), it.a[2], it.a[3]);
+    }
+    toast(std::string(tr("Bezig: ", "Working: ")) + it.label);
+}
+
+// ------------------------------------------------------------------------------------------------ toetsen
+// Pijltjes met herhalen bij ingedrukt houden (350 ms, daarna elke 60 ms).
+struct KeyRep
+{
+    bool down = false;
+    DWORD next = 0;
+};
+KeyRep g_rep[256];
+
+bool key_hit(int vk, bool repeat)
+{
+    bool d = (GetAsyncKeyState(vk) & 0x8000) != 0;
+    KeyRep &r = g_rep[vk & 255];
+    DWORD now = GetTickCount();
+    bool hit = false;
+    if (d && !r.down)
+    {
+        hit = true;
+        r.next = now + 350;
+    }
+    else if (d && repeat && now >= r.next)
+    {
+        hit = true;
+        r.next = now + 60;
+    }
+    r.down = d;
+    return hit;
+}
+
+bool foreground()
+{
+    DWORD pid = 0;
+    GetWindowThreadProcessId(GetForegroundWindow(), &pid);
+    return pid == GetCurrentProcessId();
+}
+
+void move_sel(int delta, bool wrap)
+{
+    auto &top = g_stack.back();
+    int n = (int)g_menus[top.first].items.size();
+    if (!n)
+        return;
+    int s = top.second + delta;
+    if (wrap)
+        s = (s % n + n) % n;
+    else
+        s = std::max(0, std::min(n - 1, s));
+    top.second = s;
+    g_scroll = true;
+}
+
+void mod_keys(reshade::api::effect_runtime *runtime)
+{
+    if (!foreground())
+        return;
+    if (key_hit(VK_UP, true)) move_sel(-1, true);
+    if (key_hit(VK_DOWN, true)) move_sel(1, true);
+    if (key_hit(VK_PRIOR, true)) move_sel(-12, false);
+    if (key_hit(VK_NEXT, true)) move_sel(12, false);
+    if (key_hit(VK_HOME, false)) move_sel(-100000, false);
+    if (key_hit(VK_END, false)) move_sel(100000, false);
+    if (key_hit(VK_RETURN, false) || key_hit(VK_RIGHT, false))
+        activate(runtime);
+    if (key_hit(VK_BACK, false) || key_hit(VK_LEFT, false))
+    {
+        if (g_stack.size() > 1)
+        {
+            g_stack.pop_back();
+            g_scroll = true;
+        }
+    }
+    if (key_hit(VK_DELETE, false))
+    {
+        auto &top = g_stack.back();
+        auto &items = g_menus[top.first].items;
+        if (!items.empty() && items[top.second].kind == K_LOC)
+        {
+            g_locs.erase(g_locs.begin() + items[top.second].loc);
+            save_locations();
+            build_menus();
+        }
+    }
+    // letter: naar het volgende item dat ermee begint
+    for (int vk = 'A'; vk <= 'Z'; ++vk)
+        if (key_hit(vk, false))
+        {
+            auto &top = g_stack.back();
+            auto &items = g_menus[top.first].items;
+            int n = (int)items.size();
+            for (int k = 1; k <= n; ++k)
+            {
+                int i = (top.second + k) % n;
+                if (!items[i].label.empty() && toupper((unsigned char)items[i].label[0]) == vk)
+                {
+                    top.second = i;
+                    g_scroll = true;
+                    break;
+                }
+            }
+        }
+}
+
+// ------------------------------------------------------------------------------------------------ tekenen
+void draw_mod_menu(reshade::api::effect_runtime *runtime)
+{
+    if (!g_mod_open)
+        return;
+    if (g_menus.empty())
+        build_menus();
+    ImGui::SetNextWindowSize(ImVec2(470, 560), ImGuiCond_FirstUseEver);
+    auto &top = g_stack.back();
+    Menu &menu = g_menus[top.first];
+    std::string title = menu.title + "###modlab_gta_modmenu";
+    if (!ImGui::Begin(title.c_str(), &g_mod_open, ImGuiWindowFlags_NoCollapse))
+    {
+        ImGui::End();
+        return;
+    }
+    if (bridge_ok())
+    {
+        ImGui::TextColored(ImVec4(0.47f, 0.82f, 0.42f, 1), "%s", tr("brug actief", "bridge active"));
+        ImGui::SameLine();
+        ImGui::TextDisabled("%.0f, %.0f, %.0f   %s %d   wanted %d", g_stat[S_X] / 100.0, g_stat[S_Y] / 100.0,
+                            g_stat[S_Z] / 100.0, tr("gezondheid", "health"), (int)g_stat[S_HEALTH], (int)g_stat[S_WANTED]);
+    }
+    else
+        ImGui::TextColored(ImVec4(1, 0.6f, 0.25f, 1), "%s", tr("CLEO Redux-brug niet actief (alleen cheats werken)",
+                                                              "CLEO Redux bridge not active (only cheats work)"));
+    if (g_result_count != g_result_seen)
+    {
+        g_result_seen = g_result_count;
+        toast(error_text((int)g_stat[S_ERROR]));
+    }
+    if (!g_toast.empty() && GetTickCount() - g_toast_at < 4000)
+        ImGui::TextWrapped("%s", g_toast.c_str());
+    else
+        ImGui::TextDisabled("%s", tr("pijltjes: kiezen   Enter: ok   Backspace: terug", "arrows: select   Enter: ok   Backspace: back"));
+    ImGui::Separator();
+    if (ImGui::BeginChild("##items", ImVec2(0, 0), ImGuiChildFlags_None, 0))
+    {
+        for (size_t i = 0; i < menu.items.size(); ++i)
+        {
+            const Item &it = menu.items[i];
+            bool sel = (int)i == top.second;
+            std::string line = (sel ? "> " : "  ") + it.label;
+            if (it.kind == K_SUB)
+                line += "  >";
+            if (it.kind == K_TOGGLE)
+                line += *it.flag ? tr("  [aan]", "  [on]") : tr("  [uit]", "  [off]");
+            if (sel)
+                ImGui::TextColored(ImVec4(1.0f, 0.62f, 0.3f, 1), "%s", line.c_str());
+            else
+                ImGui::Text("%s", line.c_str());
+            if (sel && g_scroll)
+            {
+                ImGui::SetScrollHereY(0.5f);
+                g_scroll = false;
+            }
+            if (sel && !it.hint.empty())
+                ImGui::TextDisabled("     %s", it.hint.c_str());
+        }
+    }
+    ImGui::EndChild();
+    ImGui::End();
+    if (!g_mod_open)
+        runtime->open_overlay(false, reshade::api::input_source::keyboard);
+}
+
 void on_present(reshade::api::effect_runtime *runtime)
 {
     if (runtime->is_key_pressed(g_key))
     {
         g_open = !g_open;
+        g_mod_open = false;
         runtime->open_overlay(g_open, reshade::api::input_source::keyboard);
     }
+    else if (runtime->is_key_pressed(g_modkey))
+    {
+        g_mod_open = !g_mod_open;
+        g_open = false;
+        if (g_mod_open)
+        {
+            build_menus();
+            g_scroll = true;
+            for (auto &r : g_rep)  // toetsen die al ingedrukt waren niet meteen laten tellen
+                r.down = true;
+        }
+        runtime->open_overlay(g_mod_open, reshade::api::input_source::keyboard);
+    }
+    if (g_mod_open)
+        mod_keys(runtime);
 }
 
 bool on_open_overlay(reshade::api::effect_runtime *, bool open, reshade::api::input_source)
 {
     if (!open)
-        g_open = false;  // ReShade-menu dicht (bv. met Home) -> ons menu ook
+        g_open = g_mod_open = false;  // ReShade-menu dicht (bv. met Home) -> onze menu's ook
     return false;        // ReShade zelf laten beslissen
 }
 
 void on_overlay(reshade::api::effect_runtime *runtime)
 {
     draw_menu(runtime);
+    draw_mod_menu(runtime);
 }
 }  // namespace
+
+// ------------------------------------------------------------------------------------------------ brug (CLEO Redux)
+// Aangeroepen door CLEO/modlab-menu[mem][dll].js via de Dylib-plugin (DynamicLibrary.Load + Memory.Fn.X64I32).
+extern "C" {
+__declspec(dllexport) int modlab_bridge_hello(int version)
+{
+    InterlockedExchange(&g_bridge, version > 0 ? version : 1);
+    InterlockedExchange(&g_last_poll, (LONG)GetTickCount());
+    return 1;  // versie van de add-on-kant
+}
+
+// Volgende opdracht uit de wachtrij (0 = geen); de argumenten daarna met modlab_cmd_arg.
+__declspec(dllexport) int modlab_cmd_next()
+{
+    InterlockedExchange(&g_last_poll, (LONG)GetTickCount());
+    if (!g_bridge)
+        InterlockedExchange(&g_bridge, 1);
+    AcquireSRWLockExclusive(&g_q_lock);
+    if (g_queue.empty())
+        g_current = {0, {0, 0, 0, 0}};
+    else
+    {
+        g_current = g_queue.front();
+        g_queue.pop_front();
+    }
+    int c = g_current.cmd;
+    ReleaseSRWLockExclusive(&g_q_lock);
+    return c;
+}
+
+__declspec(dllexport) int modlab_cmd_arg(int i)
+{
+    return i >= 0 && i < 4 ? g_current.a[i] : 0;
+}
+
+__declspec(dllexport) int modlab_status(int key, int value)
+{
+    if (key < 0 || key >= S_COUNT)
+        return 0;
+    InterlockedExchange(&g_stat[key], value);
+    if (key == S_ERROR)
+        InterlockedIncrement(&g_result_count);
+    return 1;
+}
+}
 
 BOOL APIENTRY DllMain(HMODULE module, DWORD reason, LPVOID)
 {
@@ -301,6 +901,7 @@ BOOL APIENTRY DllMain(HMODULE module, DWORD reason, LPVOID)
         if (!reshade::register_addon(module))
             return FALSE;
         load_data();
+        load_locations();
         reshade::register_event<reshade::addon_event::reshade_present>(on_present);
         reshade::register_event<reshade::addon_event::reshade_open_overlay>(on_open_overlay);
         reshade::register_event<reshade::addon_event::reshade_overlay>(on_overlay);

@@ -1,5 +1,5 @@
-/* ModLab GTA: benodigdheden (ReShade met add-on-ondersteuning, ASI-loader) installeren na een popup.
-   Gebruik: GtaPrereq.box(el, 'reshade'|'asi', {onDone}) tekent status + knop in el. */
+/* ModLab GTA: benodigdheden (ReShade met add-on-ondersteuning, ASI-loader, CLEO Redux) installeren na een popup.
+   Gebruik: GtaPrereq.box(el, 'reshade'|'asi'|'cleo', {onDone}) tekent status + knop in el. */
 (function () {
   I18N.add({
     pq_reshade_t: {nl: 'ReShade met add-on-ondersteuning', en: 'ReShade with add-on support'},
@@ -8,6 +8,10 @@
     pq_reshade_ok: {nl: 'ReShade met add-on-ondersteuning staat in: {g}', en: 'ReShade with add-on support is in: {g}'},
     pq_asi_need: {nl: '.asi-mods hebben een ASI-loader nodig. Nog geen loader in:', en: '.asi mods need an ASI loader. No loader yet in:'},
     pq_asi_ok: {nl: 'ASI-loader aanwezig in: {g}', en: 'ASI loader present in: {g}'},
+    pq_cleo_t: {nl: 'CLEO Redux', en: 'CLEO Redux'},
+    pq_cleo_need: {nl: 'Het F2-modmenu voert zijn opdrachten uit via CLEO Redux (heeft ook de ASI-loader nodig). Nog niet in:', en: 'The F2 mod menu runs its commands through CLEO Redux (also needs the ASI loader). Not yet in:'},
+    pq_cleo_ok: {nl: 'CLEO Redux aanwezig in: {g}', en: 'CLEO Redux present in: {g}'},
+    pq_cleo_files: {nl: 'cleo_redux64.asi en CLEO/CLEO_PLUGINS/*.cleo', en: 'cleo_redux64.asi and CLEO/CLEO_PLUGINS/*.cleo'},
     pq_btn: {nl: 'Automatisch installeren…', en: 'Install automatically…'},
     pq_confirm: {nl: 'ModLab gaat dit downloaden en installeren:\n\n{n}\nBestand: {f} ({mb} MB)\nBron: {u}\nLicentie: {l}\n\nIn: {g}\nAls: {t} in Gameface/Binaries/Win64 (eerst een back-up op de game-pc{x}).\n\nDoorgaan?',
                  en: 'ModLab will download and install this:\n\n{n}\nFile: {f} ({mb} MB)\nSource: {u}\nLicense: {l}\n\nInto: {g}\nAs: {t} in Gameface/Binaries/Win64 (backup on the game PC first{x}).\n\nContinue?'},
@@ -25,7 +29,8 @@
     try { st = await api('/api/gta/prereq/status') } catch (e) { el.innerHTML = `<span class="bad">${esc(e.message)}</span>`; return }
     if (st.error) { el.innerHTML = ''; return }
     const gs = Object.entries(st.games);
-    const need = item === 'reshade' ? gs.filter(([k, g]) => g.reshade !== 'full') : gs.filter(([k, g]) => !g.asi_loader.length);
+    const need = item === 'reshade' ? gs.filter(([k, g]) => g.reshade !== 'full')
+      : item === 'cleo' ? gs.filter(([k, g]) => !g.cleo) : gs.filter(([k, g]) => !g.asi_loader.length);
     const ok = gs.filter(([k]) => !need.find(([n]) => n === k));
     const T = (k, v) => I18N.t(k, v);
     let h = `<b>${T('pq_' + item + '_t')}</b> `;
@@ -39,7 +44,7 @@
       const games = need.map(([k]) => k), m = el.querySelector('.pqmsg');
       try {
         const p = await post('/api/gta/prereq/install', {item, games});
-        const s = p.source, t = Object.values(p.plans)[0].target;
+        const s = p.source, t = item === 'cleo' ? T('pq_cleo_files') : Object.values(p.plans)[0].target;
         if (!confirm(T('pq_confirm', {n: s.name, f: s.file, mb: (s.size / 1e6).toFixed(1), u: s.url, l: s.license,
           g: Object.values(p.plans).map(x => x.name).join(', '), t, x: item === 'reshade' ? T('pq_keep') : ''}))) return;
         m.textContent = T('pq_busy');
