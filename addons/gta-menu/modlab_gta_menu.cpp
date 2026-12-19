@@ -41,6 +41,7 @@
 #include <cstdlib>
 #include <cstring>
 #include <cwchar>
+#include <ctime>
 #include <deque>
 #include <string>
 #include <vector>
@@ -487,7 +488,8 @@ struct SatJob
     int state = SAT_IDLE, rows = 0, cols = 0, i = 0, done = 0, skipped = 0, failed = 0;
     float x0 = 0, y0 = 0;   // linksboven (noordwest) van het raster
     bool resume = false;
-    bool fx_was = true, fx_set = false;   // ReShade-effecten tijdens de opname uit (geen DOF/kleurfilters op de kaart)
+    bool fx_was = true, fx_set = false;
+    unsigned long run = 0;   // nummer van deze opname: ModLab gooit zijn kopie van oudere tegels dan weg   // ReShade-effecten tijdens de opname uit (geen DOF/kleurfilters op de kaart)
     DWORD t = 0;
 };
 SatJob g_sat;
@@ -509,6 +511,31 @@ std::wstring sat_tile_path(int r, int c)
     wchar_t b[64];
     swprintf(b, 64, L"\\tile_%03d_%03d.bmp", r, c);
     return sat_dir() + b;
+}
+
+// Sommige games (ook de DE) hebben een 10-bits backbuffer (R10G10B10A2): dan geeft capture_screenshot de ruwe 32-bits
+// pixels terug in plaats van RGBA8, en als RGBA8 gelezen worden dat felle valse kleuren. Herkennen aan de vierde byte:
+// bij echte RGBA8 is die (alfa) bijna overal 255, bij 10:10:10:2 bevat hij de hoogste bits van blauw.
+bool looks_rgb10(const unsigned char *px, size_t pixels)
+{
+    size_t step = std::max<size_t>(1, pixels / 4096), n = 0, opaque = 0;
+    for (size_t i = 0; i < pixels; i += step, ++n)
+        opaque += px[i * 4 + 3] == 255;
+    return n && opaque * 100 < n * 95;
+}
+
+// R10G10B10A2 (little endian, rood in de laagste bits) omzetten naar RGBA8, ter plaatse.
+void rgb10_to_rgba8(unsigned char *px, size_t pixels)
+{
+    for (size_t i = 0; i < pixels; ++i)
+    {
+        unsigned char *p = px + i * 4;
+        uint32_t v = (uint32_t)p[0] | ((uint32_t)p[1] << 8) | ((uint32_t)p[2] << 16) | ((uint32_t)p[3] << 24);
+        p[0] = (unsigned char)((v & 1023) >> 2);
+        p[1] = (unsigned char)(((v >> 10) & 1023) >> 2);
+        p[2] = (unsigned char)(((v >> 20) & 1023) >> 2);
+        p[3] = 255;
+    }
 }
 
 // Midden van het beeld (side x side, side = crop promille van de korte kant) verkleinen naar n x n (gemiddelde per
@@ -573,7 +600,7 @@ void sat_write_index(bool finished)
         return;
     const SatCfg &c = g_satcfg;
     fprintf(f, "# ModLab satellietkaart: tegels tile_<rij>_<kolom>.bmp, rij 0 = noord, kolom 0 = west\n");
-    fprintf(f, "fov\t%d\n", c.fov);
+    fprintf(f, "fov\t%d\nrun\t%lu\n", c.fov, g_sat.run);
     fprintf(f, "game\t%s\nx0\t%.1f\ny0\t%.1f\nstep\t%.1f\nrows\t%d\ncols\t%d\nabove\t%.1f\ncrop\t%d\nout\t%d\n",
             g_game.c_str(), g_sat.x0, g_sat.y0, c.step, g_sat.rows, g_sat.cols, c.height, c.crop, c.out);
     fprintf(f, "done\t%d\nskipped\t%d\nfailed\t%d\nfinished\t%d\n", g_sat.done, g_sat.skipped, g_sat.failed, finished ? 1 : 0);
@@ -597,6 +624,7 @@ void sat_start(reshade::api::effect_runtime *runtime, bool resume, bool around)
     g_sat.x0 = xmin;
     g_sat.y0 = ymax;
     g_sat.resume = resume;
+    g_sat.run = (unsigned long)time(nullptr);
     CreateDirectoryW(sat_dir().c_str(), nullptr);
     sat_write_index(false);
     send(C_SAT_BEGIN, c.fov);
@@ -683,7 +711,11 @@ void sat_tick(reshade::api::effect_runtime *runtime)
                 int r = 0, cc = 0;
                 sat_rc(g_sat.i, r, cc);
                 if (runtime->capture_screenshot(px.data()))
+                {
+                    if (looks_rgb10(px.data(), (size_t)w * h))
+                        rgb10_to_rgba8(px.data(), (size_t)w * h);
                     ok = write_file(sat_tile_path(r, cc), encode_tile(px.data(), (int)w, (int)h, c.crop, c.out));
+                }
             }
         }
         if (ok)

@@ -182,6 +182,19 @@ int main()
         CHECK(bmp[pix0 + 2] == 200 && bmp[pix0] == 0 && bmp[pix0 + 9] == 200 && bmp[pix0 + 11] == 0,
               "tegel: midden van het beeld uitgesneden (links rood, rechts blauw)");
     }
+    {
+        // 10-bits backbuffer: ruwe R10G10B10A2 wordt herkend en omgezet (rood 1000, groen 400, blauw 100 van 1023)
+        std::vector<unsigned char> px(64 * 4);
+        for (int i = 0; i < 64; ++i)
+        {
+            uint32_t v = 1000u | (400u << 10) | (100u << 20) | (3u << 30);
+            memcpy(&px[i * 4], &v, 4);
+        }
+        CHECK(looks_rgb10(px.data(), 64), "10-bits beeld herkend");
+        rgb10_to_rgba8(px.data(), 64);
+        CHECK(px[0] == 250 && px[1] == 100 && px[2] == 25 && px[3] == 255 && !looks_rgb10(px.data(), 64),
+              "10-bits omgezet naar gewone kleuren");
+    }
     g_stack = {{M_MAIN, 7}};
     press(VK_RETURN);
     CHECK(g_stack.back().first == M_SATMAP && g_menus[M_SATMAP].items.size() == 3 &&

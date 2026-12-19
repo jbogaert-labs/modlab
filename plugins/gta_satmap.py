@@ -259,6 +259,14 @@ def register(app, C):
             if not index or not index.get("rows") or not index.get("cols"):
                 raise HTTPException(409, "satmap.txt ontbreekt of is onvolledig: neem opnieuw op")
             job.update(step="tegels ophalen", done=0, total=len(names))
+            # nieuwe opname (ander 'run'-nummer in satmap.txt): oude kopieën weg, ook als de bestanden even groot zijn
+            run_file = d / "tiles" / "run.txt"
+            run_id = str(index.get("run") or "")
+            if not run_id or not run_file.is_file() or run_file.read_text().strip() != run_id:
+                for old in (d / "tiles").glob("tile_*.bmp"):
+                    old.unlink()
+            if run_id:
+                run_file.write_text(run_id)
             keep = set()
             for name, size in names:
                 local = d / "tiles" / name.lower()

@@ -286,6 +286,10 @@ class Pak:
             bs = e.block_size or e.usize
             base = e.offset if self.version >= 5 else 0
             shift = 0
+            if len(e.blocks) == 1 or bs * len(e.blocks) < e.usize:
+                # één blok = het hele bestand. De blokgrootte in de index is dan vaak afgerond (in v10+ alleen in
+                # stappen van 2048 bytes: 64123 bytes wordt 63488), dus die niet gebruiken.
+                bs = -(-e.usize // len(e.blocks))
             for i, (a, b) in enumerate(e.blocks):
                 # elk blok pakt uit tot blokgrootte, het laatste tot de rest
                 raw = min(bs, e.usize - i * bs)

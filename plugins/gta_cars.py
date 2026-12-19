@@ -236,6 +236,9 @@ def register(app, C):
             C.gta_handling.set_real_speeds(k, {m: v.get("real_kmh") for m, v in hl.items() if v})
         return {"dry_run": False, **plan, "backup": man["id"], "bytes": n}
 
+    C.gta_cars.install = install
+    C.gta_cars.root = root
+
     @app.post("/api/gta/cars/toggle")
     def toggle(body: dict):
         k = T.game_key(str(body.get("game") or ""))

@@ -77,7 +77,7 @@ def test_pak():
     print("OK   pak lezen (geen compressie, zlib) en schrijven")
 
 
-def oodle_pak_v3(files, compress, block=4096, skew=0):
+def oodle_pak_v3(files, compress, block=4096, skew=0, stored_block=None):
     """Pak v3 met methode 4 (Oodle) en meerdere blokken van 'block' bytes; compress(bytes) maakt één blok.
     skew = de blokposities in de index zoveel bytes te vroeg (zoals een afwijkende kopgrootte)."""
     out, idx = io.BytesIO(), io.BytesIO()
@@ -93,7 +93,7 @@ def oodle_pak_v3(files, compress, block=4096, skew=0):
                 b += struct.pack("<qq", pos - skew, pos - skew + len(c))
                 pos += len(c)
             return (struct.pack("<qqqi", o, len(comp), len(data), 4) + hashlib.sha1(data).digest()
-                    + struct.pack("<I", len(parts)) + b + struct.pack("<BI", 0, block))
+                    + struct.pack("<I", len(parts)) + b + struct.pack("<BI", 0, stored_block or block))
         out.write(entry(0))
         out.write(comp)
         idx.write(ue4pak._fstr(p) + entry(off))
@@ -119,6 +119,12 @@ def test_pak_oodle():
         # blokposities 3 bytes naast de echte data: read() vindt de Oodle-kop terug
         p2 = ue4pak.Pak(io.BytesIO(oodle_pak_v3({INNER: data}, fake, skew=3)))
         assert p2.read(INNER) == data, "Oodle-kop niet teruggevonden"
+        # één blok met een afgeronde blokgrootte in de index (zoals de DE: 63488 voor een groter bestand)
+        one = CFG.encode() * 3   # 6141 bytes: in de index afgerond tot 4096
+        seen = []
+        oodle.decompress = lambda b, n: (seen.append(n), zlib.decompress(b[2:]))[1][:n]
+        p3 = ue4pak.Pak(io.BytesIO(oodle_pak_v3({INNER: one}, fake, block=len(one), stored_block=len(one) // 2048 * 2048)))
+        assert p3.read(INNER) == one and seen == [len(one)], f"één blok: uitpakken tot de hele bestandsgrootte ({seen})"
 
         def boom(b, n):
             raise oodle.OodleError("Oodle-bibliotheek laden mislukt: test")

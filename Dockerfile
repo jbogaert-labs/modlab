@@ -14,6 +14,8 @@ COPY vendor/python_fsb5/ /app/vendor/python_fsb5/
 COPY vendor/gta-menu/ /app/vendor/gta-menu/
 # CLEO Redux-brugscript van het F2-modmenu (plugins/gta_menu.py zet het als CLEO/modlab-menu[mem][dll].js in de game)
 COPY addons/gta-menu/cleo/ /app/addons/gta-menu/cleo/
+# cookset voor de GTA V-automod (Unreal-project, cook.bat/cook.ps1, cook_vehicle.py): plugins/gta_cookkit.py
+COPY addons/unreal/ /app/addons/unreal/
 COPY plugins/ /app/plugins/
 COPY app.py .
 COPY ui/ /app/ui/

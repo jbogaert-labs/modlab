@@ -33,6 +33,9 @@ from fastapi.responses import FileResponse, Response
 
 from plugins import gta_handling as GH
 from plugins import gta_trilogy as T
+from plugins import fh6_gamefiles as G
+from plugins import gta_cookkit as CK
+from plugins import ue4asset
 from plugins import ue4pak
 from plugins.gta5 import awc, dlc, export, meta, rpf, rsc, texture
 
@@ -863,6 +866,151 @@ def register(app, C):
                     inst[name] = {"ok": False, "error": str(e.detail)}
             plan["installed"] = inst
         return {"dry_run": False, **plan}
+
+    # ------------------------------------------------------------------ model echt in de game (cookset, Windows)
+    def target_info(f, g, target):
+        """Skelet en materiaalslots van de doelauto uit de gecookte bestanden in de basis-pak (gecachet per
+        pakgrootte). Fouten worden waarschuwingen: dan krijgt het model standaardbotten."""
+        bp = g.get("base_pak")
+        assets = target_assets(f, g, target) or []
+        if not bp:
+            return {"bones": None, "materials": None, "warnings": ["basis-pak niet gevonden"]}
+        size = f.size(bp)
+        cp = root / "vehicle-info.json"
+        c = load_json(cp, {})
+        key = f"{g['key']}/{target}"
+        hit = c.get(key)
+        if hit and hit.get("size") == size:
+            return hit["info"]
+        try:
+            paths = CK.target_paths(target, assets)
+        except ValueError as e:
+            return {"bones": None, "materials": None, "warnings": [str(e)]}
+        try:
+            with f.open(bp) as h:
+                p = ue4pak.Pak(h, size)
+                info = ue4asset.vehicle_info(lambda rel: p.read(rel), paths["base"])
+        except ue4pak.PakError as e:
+            info = {"bones": None, "materials": None, "warnings": [str(e)]}
+        if info.get("bones"):           # alleen een gelukte lezing bewaren (Oodle kan later wel lukken)
+            c[key] = {"size": size, "info": info}
+            save_json(cp, c)
+        return info
+
+    def kit_rel(g, target):
+        return G.join(g["path"], CK.DIR_NAME, target)
+
+    @app.post("/api/gta/automod/cook/kit")
+    def cook_kit(body: dict):
+        """Cookset maken voor package/model -> game/target (yaw = draaiing in graden, 0/90/180/270) en in
+        <game>/ModLab-cook/<target>/ op de game-pc zetten. Daarna op Windows cook.bat dubbelklikken."""
+        name = str(body.get("package") or "")
+        model = str(body.get("model") or "").lower()
+        k = T.game_key(str(body.get("game") or ""))
+        target = str(body.get("target") or "").lower()
+        if not MODEL_RE.fullmatch(target):
+            raise HTTPException(400, "kies de auto van de game die vervangen wordt")
+        yaw = float(body.get("yaw") or 0)
+        if yaw not in (0, 90, 180, 270):
+            raise HTTPException(400, "draaiing moet 0, 90, 180 of 270 graden zijn")
+        a = api()
+        f = a.fs()
+        g = a.game(k, f)
+        if not g.get("path"):
+            raise HTTPException(404, "gamemap niet gevonden")
+        assets = target_assets(f, g, target)
+        if not assets:
+            raise HTTPException(404, f"de bestanden van {target} staan niet in de basis-pak van {g['name']}")
+        info = target_info(f, g, target)
+        with heavy:
+            with Opened(name) as pkg:
+                car = car_of(pkg, model)
+                if not car["has_model"]:
+                    raise HTTPException(400, f"in dit pakket zit geen model (.yft) voor {model}")
+                m, tx = guard(lambda: pkg.car_model(car))
+                try:
+                    kit = CK.build(m, tx, target, assets, info, yaw, source=model, label=car.get("label") or model)
+                except ValueError as e:
+                    raise HTTPException(409, str(e))
+        local = exp / k / f"cook-{target}"
+        shutil.rmtree(local, ignore_errors=True)
+        for rel, data in kit["files"].items():
+            p = local / rel
+            p.parent.mkdir(parents=True, exist_ok=True)
+            p.write_bytes(data)
+        zip_dir(local, exp / k / f"cook-{target}.zip")
+        dest = kit_rel(g, target)
+        for rel, data in kit["files"].items():
+            with G.open_write(f, G.join(dest, rel)) as out:
+                out.write(data)
+        rt = a.root(f)
+        return {**kit["info"], "game": k, "target": target, "folder": dest[len(rt):].lstrip("/") if rt else dest,
+                "zip": f"/api/gta/automod/cook/{k}/{target}.zip"}
+
+    @app.get("/api/gta/automod/cook/{k}/{target}.zip")
+    def cook_zip(k: str, target: str):
+        T.game_key(k)
+        if not MODEL_RE.fullmatch(target):
+            raise HTTPException(400, "ongeldige modelnaam")
+        p = exp / k / f"cook-{target}.zip"
+        if not p.is_file():
+            raise HTTPException(404, "nog geen cookset voor deze auto")
+        return FileResponse(p, media_type="application/zip", filename=f"modlab-cook-{k}-{target}.zip")
+
+    def cook_out(f, g, target):
+        out = G.join(kit_rel(g, target), "out")
+        d = f.find(out)
+        res = {"pak": None, "size": None, "done": None, "log": ""}
+        if not d:
+            return d, res
+        for e in f.listdir(d):
+            low = e.name.lower()
+            if low.endswith(".pak") and not e.is_dir:
+                res["pak"], res["size"] = e.name, e.size
+            elif low == "done.txt":
+                res["done"] = f.read_bytes(G.join(d, e.name)).decode("utf-8", "replace").strip().split("\t")
+            elif low == "cook.log":
+                res["log"] = f.read_bytes(G.join(d, e.name))[-6000:].decode("utf-8", "replace")
+        return d, res
+
+    @app.get("/api/gta/automod/cook/{k}/{target}/status")
+    def cook_status(k: str, target: str):
+        T.game_key(k)
+        if not MODEL_RE.fullmatch(target):
+            raise HTTPException(400, "ongeldige modelnaam")
+        a = api()
+        f = a.fs()
+        g = a.game(k, f)
+        kit = f.find(kit_rel(g, target))
+        _d, res = cook_out(f, g, target) if kit else (None, {"pak": None, "size": None, "done": None, "log": ""})
+        return {"kit": bool(kit), **res}
+
+    @app.post("/api/gta/automod/cook/{k}/{target}/install")
+    def cook_install(k: str, target: str, body: dict):
+        """De pak die cook.bat in out/ gezet heeft naar Auto's vervangen halen en installeren (met back-up)."""
+        T.game_key(k)
+        if not MODEL_RE.fullmatch(target):
+            raise HTTPException(400, "ongeldige modelnaam")
+        if not getattr(C, "gta_cars", None) or not hasattr(C.gta_cars, "install"):
+            raise HTTPException(503, "de plugin Auto's vervangen is niet geladen")
+        a = api()
+        f = a.fs()
+        g = a.game(k, f)
+        d, res = cook_out(f, g, target)
+        if not res["pak"]:
+            raise HTTPException(404, "nog geen gecookte pak: dubbelklik eerst cook.bat in de cookset op de game-pc")
+        name = re.sub(r"[^A-Za-z0-9._-]+", "_", res["pak"])
+        dest = C.gta_cars.root / name
+        tmp = dest.with_suffix(".part")
+        with f.open(G.join(d, res["pak"])) as src, open(tmp, "wb") as out:
+            shutil.copyfileobj(src, out, 1 << 20)
+        tmp.replace(dest)
+        dry = body.get("dry_run", True)
+        r = C.gta_cars.install({"package": name, "game": k, "dry_run": dry})
+        if not dry and target not in (r.get("cars") or []):
+            r.setdefault("warnings", []).append({"nl": f"De pak vervangt niet {target} maar {', '.join(r.get('cars') or [])}.",
+                                                 "en": f"The pak does not replace {target} but {', '.join(r.get('cars') or [])}."})
+        return r
 
     @app.get("/api/gta/automod/export/{k}/{target}.zip")
     def export_zip(k: str, target: str):
