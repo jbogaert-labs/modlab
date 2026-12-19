@@ -4,6 +4,8 @@ All notable changes to ModLab are listed here. Versions follow [Semantic Version
 
 ## [Unreleased]
 
+## [1.13.0] - 2026-12-19
+
 ### Added
 - **GTA: real satellite map from the game** *(experimental, not yet tested in the game)*: new item *Record satellite map*
   in the F2 mod menu. The CLEO Redux bridge hangs the camera straight down above every tile of a grid (noon, sunny, no
