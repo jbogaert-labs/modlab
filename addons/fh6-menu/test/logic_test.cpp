@@ -1,0 +1,101 @@
+// Linux-test van de zoek-/pointerscanlogica: Windows-geheugen-API nagebootst met echte buffers.
+#include <windows.h>
+#include <winhttp.h>
+#include <vector>
+#include <string>
+#include <cstring>
+#include <cstdlib>
+#include <cstdio>
+#include <unistd.h>
+static std::vector<std::pair<uintptr_t,size_t>> R; // regio's (gesorteerd)
+static uintptr_t IMG; static int TYPE_IMG_IDX = 0;
+SIZE_T VirtualQuery(LPCVOID a, MEMORY_BASIC_INFORMATION* m, SIZE_T) {
+  uintptr_t x=(uintptr_t)a;
+  for (size_t i=0;i<R.size();++i){ auto r=R[i];
+    if (x < r.first){ m->BaseAddress=(void*)x; m->RegionSize=r.first-x; m->State=0; m->Protect=PAGE_NOACCESS; m->Type=0; return sizeof(*m);} 
+    if (x < r.first+r.second){ m->BaseAddress=(void*)r.first; m->RegionSize=r.second; m->State=MEM_COMMIT; m->Protect=PAGE_READWRITE; m->Type=(r.first==IMG?MEM_IMAGE:MEM_PRIVATE); return sizeof(*m);} }
+  m->BaseAddress=(void*)x; m->RegionSize=0x7FFFFFFF0000ull-x; m->State=0; m->Protect=PAGE_NOACCESS; m->Type=0; return sizeof(*m);
+}
+static bool ok(uintptr_t a,size_t n){ for(auto r:R) if(a>=r.first && a+n<=r.first+r.second) return true; return false; }
+HANDLE GetCurrentProcess(){return 0;}
+extern "C" BOOL K32EnumProcessModules(HANDLE,HMODULE*,DWORD,LPDWORD n){*n=0;return 0;}
+BOOL ReadProcessMemory(HANDLE,LPCVOID a,LPVOID o,SIZE_T n,SIZE_T*g){ if(!ok((uintptr_t)a,n)){*g=0;return 0;} memcpy(o,a,n);*g=n;return 1;}
+BOOL WriteProcessMemory(HANDLE,LPVOID a,LPCVOID i,SIZE_T n,SIZE_T*g){ if(!ok((uintptr_t)a,n)){*g=0;return 0;} memcpy(a,i,n);*g=n;return 1;}
+HMODULE GetModuleHandleW(LPCWSTR){return (HMODULE)IMG;}
+DWORD GetModuleFileNameW(HMODULE, LPWSTR b, DWORD){ wcscpy(b,L"./modlab_fh6_menu.addon64"); return 1;}
+BOOL GetModuleHandleExW(DWORD, LPCWSTR, HMODULE*h){*h=0;return 0;}
+void* GetProcAddress(HMODULE, LPCSTR){return nullptr;} HMODULE LoadLibraryW(LPCWSTR){return 0;}
+HANDLE CreateThread(void*,SIZE_T,LPTHREAD_START_ROUTINE,LPVOID,DWORD,LPDWORD){return 0;}
+void Sleep(DWORD){} DWORD GetTickCount(){return 0;} LONG InterlockedExchange(volatile LONG*p,LONG v){LONG o=*p;*p=v;return o;}
+void AcquireSRWLockExclusive(PSRWLOCK){} void ReleaseSRWLockExclusive(PSRWLOCK){}
+static std::string n(const wchar_t*w){std::string s; for(;*w;++w) s+=(char)*w; return s;}
+BOOL MoveFileExW(LPCWSTR a,LPCWSTR b,DWORD){return rename(n(a).c_str(),n(b).c_str())==0;}
+FILE* _wfopen(const wchar_t*p,const wchar_t*m){return fopen(n(p).c_str(),n(m).c_str());}
+BOOL WinHttpCrackUrl(LPCWSTR,DWORD,DWORD,URL_COMPONENTS*){return 0;} HINTERNET WinHttpOpen(LPCWSTR,DWORD,LPCWSTR,LPCWSTR,DWORD){return 0;}
+BOOL WinHttpSetTimeouts(HINTERNET,int,int,int,int){return 0;} HINTERNET WinHttpConnect(HINTERNET,LPCWSTR,INTERNET_PORT,DWORD){return 0;}
+HINTERNET WinHttpOpenRequest(HINTERNET,LPCWSTR,LPCWSTR,LPCWSTR,LPCWSTR,LPCWSTR*,DWORD){return 0;}
+BOOL WinHttpSendRequest(HINTERNET,LPCWSTR,DWORD,LPVOID,DWORD,DWORD,ULONG_PTR){return 0;}
+BOOL WinHttpReceiveResponse(HINTERNET,LPVOID){return 0;} BOOL WinHttpReadData(HINTERNET,LPVOID,DWORD,LPDWORD){return 0;} BOOL WinHttpCloseHandle(HINTERNET){return 0;}
+
+#include "../modlab_fh6_menu.cpp"
+
+#define CHECK(c) do{ if(!(c)){ printf("FOUT: %s (regel %d)\n", #c, __LINE__); return 1;} else printf("ok: %s\n", #c);}while(0)
+int main(){
+  const size_t IS=0x10000, HS=0x100000;
+  uint8_t* img=(uint8_t*)aligned_alloc(4096,IS); uint8_t* A=(uint8_t*)aligned_alloc(4096,HS); uint8_t* B=(uint8_t*)aligned_alloc(4096,HS);
+  memset(img,0,IS); memset(A,0,HS); memset(B,0,HS);
+  IMG=(uintptr_t)img;
+  std::vector<std::pair<uintptr_t,size_t>> v={{(uintptr_t)img,IS},{(uintptr_t)A,HS},{(uintptr_t)B,HS}};
+  std::sort(v.begin(),v.end()); R=v;
+  // PE-header
+  IMAGE_DOS_HEADER* d=(IMAGE_DOS_HEADER*)img; d->e_magic=IMAGE_DOS_SIGNATURE; d->e_lfanew=0x80;
+  IMAGE_NT_HEADERS64* nt=(IMAGE_NT_HEADERS64*)(img+0x80); nt->Signature=IMAGE_NT_SIGNATURE; nt->FileHeader.TimeDateStamp=0x6650aaaa; nt->OptionalHeader.SizeOfImage=IS;
+  // positie in A, plus een kopie (telemetriebuffer) elders in A
+  float pos[3]={1234.5f, 87.25f, -4321.75f};
+  uintptr_t target=(uintptr_t)A+0x500; memcpy((void*)target,pos,12); memcpy(A+0x9000,pos,12);
+  // keten: img+0x2000 -> B ; B+0x80 -> target-0x30
+  *(uintptr_t*)(img+0x2000)=(uintptr_t)B; *(uintptr_t*)(B+0x80)=target-0x30;
+  unlink("./modlab-fh6-menu-found.txt");
+  init_module();
+  CHECK(g_exe_id=="6650aaaa-00010000");
+  g_tele.ok=true; g_tele.x=pos[0]; g_tele.y=pos[1]; g_tele.z=pos[2]; g_tele.speed=0; g_tele.rpm=812;
+  first_scan(K_POS);
+  printf("  %s\n", g_s.msg.c_str());
+  CHECK(g_s.cand.size()==2);
+  CHECK(std::find(g_s.cand.begin(),g_s.cand.end(),target)!=g_s.cand.end());
+  // verfijnen: de echte positie beweegt, de kopie niet
+  float pos2[3]={1300.f, 90.f, -4400.f}; memcpy((void*)target,pos2,12);
+  g_tele.x=pos2[0]; g_tele.y=pos2[1]; g_tele.z=pos2[2];
+  next_scan();
+  CHECK(g_s.cand.size()==1 && g_s.cand[0]==target);
+  // pointerscan
+  { Entry e; e.name="Positie"; e.kind=K_POS; e.addr=target; g_entries.push_back(e); }
+  g_s.target=target; pointer_scan();
+  printf("  %s\n", g_s.msg.c_str());
+  CHECK(!g_s.chains.empty());
+  for (auto&c:g_s.chains) printf("  keten: %s\n", chain_text(c).c_str());
+  CHECK(g_s.chains[0].rva==0x2000 && g_s.chains[0].offs.size()==2 && g_s.chains[0].offs[0]==0x80 && g_s.chains[0].offs[1]==0x30);
+  // opslaan, opnieuw laden, oplossen
+  g_locs.push_back({"Thuis", 1.f, 2.f, 3.f});
+  save_found();
+  FILE*f=fopen("./modlab-fh6-menu-found.txt","r"); char buf[4096]; size_t r=fread(buf,1,sizeof(buf)-1,f); buf[r]=0; fclose(f); printf("%s", buf);
+  g_entries.clear(); g_locs.clear(); load_found();
+  CHECK(g_entries.size()==1 && g_locs.size()==1 && g_locs[0].name=="Thuis");
+  resolve_all();
+  CHECK(g_entries[0].addr==target);
+  // teleport schrijft op de gevonden plek
+  teleport(10.f, 20.f, 30.f); float now[3]; memcpy(now,(void*)target,12);
+  CHECK(now[0]==10.f && now[1]==20.f && now[2]==30.f);
+  // andere gameversie: regels blijven bewaard maar worden niet gebruikt
+  nt->FileHeader.TimeDateStamp=0x66600000; init_module(); load_found();
+  CHECK(g_entries.empty() && g_other_lines.size()>=1);
+  // RPM zoeken: float 812 +/- 25
+  *(float*)(B+0x400)=812.f; *(float*)(B+0x404)=5000.f;
+  g_tele.rpm=812; first_scan(K_RPM); size_t c1=g_s.cand.size();
+  *(float*)(B+0x400)=3500.f; g_tele.rpm=3500; next_scan();
+  CHECK(c1>=1 && g_s.cand.size()==1 && g_s.cand[0]==(uintptr_t)B+0x400);
+  // JSON
+  std::string js="{\"status\":\"ok\",\"age_s\":0.1,\"car\":{\"ordinal\":3390,\"name\":\"Ford GT 2017\"},\"gear\":3,\"raw_rpm\":4321.5,\"raw_speed\":22.25,\"raw_x\":-1.5,\"raw_y\":2,\"raw_z\":3}";
+  double x; CHECK(json_num(js,"raw_rpm",x) && x==4321.5); CHECK(json_str(js,"name")=="Ford GT 2017"); CHECK(json_num(js,"ordinal",x)&&x==3390);
+  printf("ALLES OK\n"); return 0;
+}

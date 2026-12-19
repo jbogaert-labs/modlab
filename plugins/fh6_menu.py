@@ -1,0 +1,265 @@
+"""Plugin: FH6 Menu, eigen modmenu in Forza Horizon 6 als ReShade-add-on. ALLEEN VOOR OFFLINE SPELEN.
+
+Het menu is een ReShade-add-on (addons/fh6-menu, gebouwd als vendor/fh6-menu/modlab_fh6_menu.addon64; CI:
+.github/workflows/addons.yml). ReShade met add-on-ondersteuning moet al in de game staan (dxgi.dll naast
+forzahorizon6.exe, of de map die bij 'ReShade in-game testen' is ingesteld). F2 (instelbaar) opent het menu met:
+  - Live: telemetrie die ModLab via Data Out ontvangt (/api/tele/live?raw=1);
+  - Zoeker: vindt zelf positie, RPM en snelheid in het geheugen door te vergelijken met die telemetrie, test de
+    positie (auto even omhoog) en zoekt een pointerketen vanaf forzahorizon6.exe; plus een eigen zoekopdracht;
+  - Teleport en Waarden (lezen, schrijven, bevriezen) met wat gevonden is.
+Bewust NIET in het menu: credits, wheelspins, skillpunten, auto's/garage (synchroniseren naar je account) en alles
+wat anti-cheat of anti-debug omzeilt.
+
+Installeren vraagt een bevestiging van de banwaarschuwing (ack). ModLab schrijft de add-on en modlab-fh6-menu.txt
+(taal, toets, ModLab-adres, ack). Het menu schrijft zelf modlab-fh6-menu-found.txt (pointerketens per gameversie en
+opgeslagen locaties); ModLab leest dat terug en bewaart een kopie in data/fh6menu/, zodat verwijderen of een nieuwe
+installatie niets kwijtraakt.
+"""
+from __future__ import annotations
+
+import hashlib
+import json
+import re
+import threading
+import time
+from pathlib import Path
+
+from fastapi import HTTPException, Request
+
+from plugins import fh6_gamefiles as G
+
+ID = "fh6_menu"
+NAME = "FH6 Menu"
+SCRIPT = ""
+OPS = []
+
+ROOT = Path(__file__).resolve().parent.parent
+ADDON = ROOT / "vendor" / "fh6-menu" / "modlab_fh6_menu.addon64"
+ADDON_NAME = "modlab_fh6_menu.addon64"
+DATA_NAME = "modlab-fh6-menu.txt"
+FOUND_NAME = "modlab-fh6-menu-found.txt"
+VERSION = "1.0.0"
+KEYS = {"F1": 0x70, "F2": 0x71, "F3": 0x72, "F4": 0x73, "F5": 0x74, "F6": 0x75, "F7": 0x76, "F8": 0x77, "F9": 0x78,
+        "F10": 0x79, "F11": 0x7A}
+URL_RE = re.compile(r"https?://[A-Za-z0-9.\-]+(:\d{1,5})?")
+KINDS = {"pos", "rpm", "speed", "float", "int"}
+
+WARNING = {
+    "nl": "Alleen offline gebruiken. Playground Games bant voor geheugenaanpassingen (anti-cheatgolven sinds "
+          "december 2026). Speel je online (Horizon Life, veilinghuis, races), verwijder of schakel het menu dan eerst "
+          "uit. Geheugen aanpassen kan de game laten crashen. Credits, auto's en garage zitten bewust niet in het menu.",
+    "en": "Offline use only. Playground Games bans for memory changes (anti-cheat waves since December 2026). If you "
+          "play online (Horizon Life, auction house, races), remove or disable the menu first. Changing memory can "
+          "crash the game. Credits, cars and garage are deliberately not in the menu.",
+}
+
+
+def clean(s, n=300):
+    return re.sub(r"[\t\r\n]+", " ", str(s or "")).strip()[:n]
+
+
+def build_data(lang, key, url, ack):
+    """Inhoud van modlab-fh6-menu.txt."""
+    out = [f"# ModLab FH6 menu settings ({time.strftime('%Y-%m-%d %H:%M')})",
+           f"version\t{VERSION}", f"lang\t{'en' if lang == 'en' else 'nl'}", f"key\t{int(key)}",
+           f"url\t{clean(url, 200)}", f"ack\t{1 if ack else 0}"]
+    return ("\n".join(out) + "\n").encode("utf-8")
+
+
+def parse_found(text):
+    """modlab-fh6-menu-found.txt -> {exe, versions: {exe-id: [{name, kind, chain}]}, locations: [...]}."""
+    out = {"exe": None, "versions": {}, "locations": []}
+    for line in (text or "").splitlines():
+        t = line.rstrip("\r").split("\t")
+        if not t or not t[0] or t[0].startswith("#"):
+            continue
+        if t[0] == "exe" and len(t) >= 2:
+            out["exe"] = t[1]
+        elif t[0] == "addr" and len(t) >= 6 and t[3] in KINDS:
+            offs = [o for o in t[5].split(",") if o]
+            chain = f"forzahorizon6.exe+{t[4]}" + "".join(f" > +{o}" for o in offs)
+            out["versions"].setdefault(t[1], []).append({"name": t[2], "kind": t[3], "chain": chain})
+        elif t[0] == "loc" and len(t) >= 5:
+            try:
+                out["locations"].append({"name": t[1], "x": float(t[2]), "y": float(t[3]), "z": float(t[4])})
+            except ValueError:
+                continue
+    return out
+
+
+def register(app, C):
+    base = C.DATA / "fh6menu"
+    base.mkdir(parents=True, exist_ok=True)
+    CFG = base / "menu.json"
+    ARCHIVE = base / FOUND_NAME
+    lock = threading.Lock()
+
+    def load(p, default):
+        try:
+            return json.loads(p.read_text())
+        except (OSError, ValueError):
+            return default
+
+    def cfg():
+        c = load(CFG, {})
+        c.setdefault("lang", "nl")
+        c.setdefault("key", "F2")
+        c.setdefault("url", "")
+        return c
+
+    def save_cfg(c):
+        tmp = CFG.with_suffix(".part")
+        tmp.write_text(json.dumps(c, indent=1))
+        tmp.replace(CFG)
+
+    def game():
+        if not getattr(C, "game_fs", None):
+            raise HTTPException(503, "game-bron niet beschikbaar (stel eerst de bron in bij FH6 Audio)")
+        return C.game_fs()
+
+    def target_dir(f):
+        """Map van ReShade: de map uit 'ReShade in-game testen', anders die van forzahorizon6.exe."""
+        rcfg = load(C.DATA / "reshade" / "game.json", {})
+        d = "/".join(p for p in re.split(r"[\\/]+", rcfg.get("dir", "") or "") if p and p not in (".", ".."))
+        if d and f.find(d) is not None:
+            return f.find(d)
+        exe = f.find(G.GAME_EXE)
+        return exe.rsplit("/", 1)[0] if exe and "/" in exe else ""
+
+    def state(f):
+        d = target_dir(f)
+        try:
+            names = {e.name.lower(): e.name for e in f.listdir(d)}
+        except Exception:
+            names = {}
+        on, off = names.get(ADDON_NAME), names.get(ADDON_NAME + ".off")
+        return {"dir": d or "/", "reshade": "dxgi.dll" in names or "reshade.ini" in names,
+                "installed": bool(on or off), "enabled": bool(on), "file": on or off,
+                "data": DATA_NAME in names, "found": names.get(FOUND_NAME)}
+
+    def default_url(request: Request):
+        return str(request.base_url).rstrip("/")
+
+    def write(f, rel, data):
+        with G.open_write(f, rel) as out:
+            out.write(data)
+        if f.size(rel) != len(data):
+            raise HTTPException(502, f"controle mislukt: {rel}")
+
+    def read_found(f, st):
+        """Leest het bestand van het menu en bewaart een kopie; valt terug op de kopie."""
+        text = None
+        if st.get("found"):
+            try:
+                raw = f.read_bytes(G.join(st["dir"].strip("/"), st["found"]))
+                text = raw.decode("utf-8", "replace")
+                ARCHIVE.write_text(text)
+            except Exception:
+                text = None
+        source = "game"
+        if text is None and ARCHIVE.is_file():
+            text, source = ARCHIVE.read_text(), "archief"
+        return (parse_found(text), source) if text is not None else (None, None)
+
+    @app.get("/api/fh6/menu/status")
+    def status(request: Request):
+        c = cfg()
+        out = {"config": c, "default_url": default_url(request), "keys": list(KEYS), "version": VERSION,
+               "addon": ADDON.is_file(), "warning": WARNING, "game": None, "found": None, "error": None}
+        if ADDON.is_file():
+            out["addon_sha256"] = hashlib.sha256(ADDON.read_bytes()).hexdigest()
+        try:
+            f = game()
+            st = state(f)
+            out["game"] = {**st, "running": G.game_running(f)}
+            found, src = read_found(f, st)
+            out["found"] = found and {**found, "source": src}
+        except HTTPException as e:
+            out["error"] = e.detail
+            if ARCHIVE.is_file():
+                out["found"] = {**parse_found(ARCHIVE.read_text()), "source": "archief"}
+        return out
+
+    @app.post("/api/fh6/menu/config")
+    def set_cfg(body: dict):
+        c = cfg()
+        if "lang" in body:
+            c["lang"] = "en" if body["lang"] == "en" else "nl"
+        if "key" in body:
+            if body["key"] not in KEYS:
+                raise HTTPException(400, "toets moet F1 t/m F11 zijn")
+            c["key"] = body["key"]
+        if "url" in body:
+            u = str(body["url"] or "").strip().rstrip("/")
+            if u and not URL_RE.fullmatch(u):
+                raise HTTPException(400, "ModLab-adres moet beginnen met http:// of https://")
+            c["url"] = u
+        save_cfg(c)
+        return c
+
+    @app.post("/api/fh6/menu/install")
+    def install(body: dict, request: Request):
+        """ack (verplicht true), dry_run (standaard true). Schrijft add-on + instellingen naast ReShade."""
+        f = game()
+        st = state(f)
+        c = cfg()
+        url = c["url"] or default_url(request)
+        warnings = []
+        if not st["reshade"]:
+            warnings.append({"nl": "ReShade (dxgi.dll/ReShade.ini) niet gevonden in deze map: het menu werkt alleen met "
+                                   "ReShade met add-on-ondersteuning. Stel de map in bij 'ReShade in-game testen'.",
+                             "en": "ReShade (dxgi.dll/ReShade.ini) not found in this folder: the menu only works with "
+                                   "ReShade with add-on support. Set the folder in 'ReShade in-game testing'."})
+        if re.search(r"//(localhost|127\.)", url):
+            warnings.append({"nl": f"ModLab-adres {url} werkt niet vanaf de game-pc: vul het LAN-adres van ModLab in.",
+                             "en": f"ModLab address {url} does not work from the game PC: enter ModLab's LAN address."})
+        plan = {"dir": st["dir"], "state": st, "url": url, "warnings": warnings, "running": G.game_running(f),
+                "files": [ADDON_NAME, DATA_NAME]}
+        if body.get("dry_run", True):
+            return {"dry_run": True, **plan, "warning": WARNING}
+        if body.get("ack") is not True:
+            raise HTTPException(400, {"nl": "bevestig eerst de waarschuwing (alleen offline)",
+                                      "en": "confirm the warning first (offline only)"})
+        if not ADDON.is_file():
+            raise HTTPException(500, "de add-on ontbreekt op de server: download het CI-artefact of bouw de add-on met build.sh")
+        with lock:
+            G.refuse_if_running(f)
+            d = st["dir"].strip("/")
+            if st["file"] and st["file"].endswith(".off"):
+                f.remove(G.join(d, st["file"]))
+            write(f, G.join(d, ADDON_NAME), ADDON.read_bytes())
+            write(f, G.join(d, DATA_NAME), build_data(c["lang"], KEYS[c["key"]], url, True))
+            # een eerder bewaard found-bestand terugzetten als het in de game ontbreekt
+            if not st["found"] and ARCHIVE.is_file():
+                write(f, G.join(d, FOUND_NAME), ARCHIVE.read_bytes())
+        return {"dry_run": False, **plan, "state": state(f)}
+
+    @app.post("/api/fh6/menu/toggle")
+    def toggle(body: dict):
+        f = game()
+        st = state(f)
+        if not st["installed"]:
+            raise HTTPException(404, "het menu is niet geïnstalleerd")
+        want = bool(body.get("enabled"))
+        if want != st["enabled"]:
+            G.refuse_if_running(f)
+            d = st["dir"].strip("/")
+            f.rename(G.join(d, st["file"]), G.join(d, ADDON_NAME if want else ADDON_NAME + ".off"))
+        return state(f)
+
+    @app.post("/api/fh6/menu/uninstall")
+    def uninstall(body: dict):
+        """Verwijdert add-on en instellingen; het found-bestand blijft (en staat ook in het archief)."""
+        f = game()
+        st = state(f)
+        files = [x for x in (st["file"], DATA_NAME if st["data"] else None) if x]
+        if body.get("dry_run", True) or not files:
+            return {"dry_run": True, "remove": files}
+        G.refuse_if_running(f)
+        read_found(f, st)  # kopie bijwerken
+        d = st["dir"].strip("/")
+        for x in files:
+            real = f.find(G.join(d, x))
+            if real:
+                f.remove(real)
+        return {"dry_run": False, "remove": files, "state": state(f)}

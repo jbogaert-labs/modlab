@@ -316,6 +316,15 @@ class Tracker:
                 "gate": bool(self.gate),
             }
 
+    def raw(self):
+        """Onafgeronde waarden voor het FH6-menu (adreszoeker): rpm, snelheid (m/s) en positie."""
+        with self.lock:
+            p = self.p
+            if not p:
+                return {}
+            return {"raw_rpm": p["CurrentEngineRpm"], "raw_speed": p["Speed"], "raw_x": p["PositionX"],
+                    "raw_y": p["PositionY"], "raw_z": p["PositionZ"]}
+
     def track_tail(self, n=400):
         with self.lock:
             return list(self.s["points"][-n:]) if self.s else []
@@ -385,9 +394,11 @@ def register(app, C):
         return f
 
     @app.get("/api/tele/live")
-    def live(tail: int = 0):
+    def live(tail: int = 0, raw: int = 0):
         st = tel().status()
         out = tr.live(st)
+        if raw:
+            out.update(tr.raw())
         if out.get("car"):
             out["car"] = {**out["car"], "name": car_names().get(out["car"]["ordinal"])}
         if tail:
