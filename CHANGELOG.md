@@ -4,6 +4,12 @@ All notable changes to ModLab are listed here. Versions follow [Semantic Version
 
 ## [Unreleased]
 
+## [1.11.1] - 2026-12-19
+
+### Fixed
+- The 1.11.0 release still contained the old GTA add-on (`vendor/gta-menu/modlab_gta_menu.addon64`) without the F2 mod
+  menu, because the CI build could not overwrite the existing file. 1.11.1 ships the add-on built by CI.
+
 ## [1.11.0] - 2026-12-19
 
 ModLab 1.11.0: GTA Trilogy DE gets a real mod menu (**F2**), used with the arrow keys. It runs its commands through the
