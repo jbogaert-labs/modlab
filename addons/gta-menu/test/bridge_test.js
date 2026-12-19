@@ -1,0 +1,163 @@
+// Test van het CLEO Redux-brugscript (cleo/modlab-menu.js) zonder game: native(), DynamicLibrary en Memory zijn
+// nagebootst. Controleert per opdracht welke scriptcommando's met welke argumenten worden aangeroepen, en dat de
+// namen bestaan in de commandolijst van de game (test/commands.json, uit de Sanny Builder-bibliotheek).
+//   node addons/gta-menu/test/bridge_test.js
+"use strict";
+const fs = require("fs");
+const path = require("path");
+const vm = require("vm");
+
+const src = fs.readFileSync(path.join(__dirname, "..", "cleo", "modlab-menu.js"), "utf8");
+const known = JSON.parse(fs.readFileSync(path.join(__dirname, "commands.json"), "utf8"));
+let fails = 0;
+function check(cond, name) {
+  console.log((cond ? "OK   " : "FOUT ") + name);
+  if (!cond) fails++;
+}
+
+function sandbox(state) {
+  const calls = [];
+  const ctx = {
+    MODLAB_TEST: true, console, Math, String, JSON,
+    log: (m) => state.logs.push(String(m)),
+    wait: () => {},
+    native: (name, ...args) => {
+      calls.push([name, ...args]);
+      if (!known[state.game].includes(name)) throw new Error("onbekend commando in " + state.game + ": " + name);
+      switch (name) {
+        case "GET_PLAYER_CHAR": return 7;
+        case "GET_CHAR_COORDINATES": return { x: 10, y: 20, z: 5 };
+        case "GET_CHAR_HEADING": return state.heading;
+        case "IS_CHAR_IN_ANY_CAR": return state.inCar;
+        case "STORE_CAR_CHAR_IS_IN_NO_SAVE": return 33;
+        case "HAS_MODEL_LOADED": return state.loads-- <= 0;
+        case "CREATE_CAR": return 44;
+        case "STORE_WANTED_LEVEL": return 2;
+        case "GET_CAR_SPEED": return 10;
+        case "GET_GROUND_Z_FOR_3D_COORD": return 12;
+        case "GET_CHAR_HEALTH": return 87;
+        default: return undefined;
+      }
+    },
+  };
+  ctx.globalThis = ctx;
+  vm.createContext(ctx);
+  vm.runInContext(src, ctx);
+  return { M: ctx.MODLAB, calls, ctx };
+}
+
+function fresh(game, extra) {
+  const state = Object.assign({ game, heading: 90, inCar: false, loads: 2, logs: [] }, extra || {});
+  return { state, ...sandbox(state) };
+}
+
+// ------------------------------------------------------------------ host
+{
+  const { M } = fresh("sa");
+  check(M.hostCode("gta3_unreal") === 1 && M.hostCode("vc") === 2 && M.hostCode("SA_UNREAL") === 3 && M.hostCode("bully") === 0,
+        "host herkend (gta3/vc/sa, ook _unreal)");
+}
+
+// ------------------------------------------------------------------ opdrachten
+const hosts = { gta3: 1, vc: 2, sa: 3 };
+for (const game of ["gta3", "vc", "sa"]) {
+  const t = fresh(game);
+  const g = t.M.makeGame(hosts[game]);
+  const C = t.M.CMD, E = t.M.ERR;
+
+  t.calls.length = 0;
+  check(g.execute(C.SPAWN, [400, 1, 0, 0]) === E.OK, game + ": auto spawnen lukt");
+  const create = t.calls.find((c) => c[0] === "CREATE_CAR");
+  // heading 90 graden: 6 m voor de speler = x - 6, y + 0
+  check(create && create[1] === 400 && Math.abs(create[2] - 4) < 1e-9 && Math.abs(create[3] - 20) < 1e-9 && create[4] === 6,
+        game + ": auto 6 m voor de speler, iets boven de grond " + JSON.stringify(create));
+  const names = t.calls.map((c) => c[0]);
+  check(names.indexOf("REQUEST_MODEL") < names.indexOf("CREATE_CAR") && names.includes("WARP_CHAR_INTO_CAR") &&
+        names.includes("MARK_CAR_AS_NO_LONGER_NEEDED") && names.includes("MARK_MODEL_AS_NO_LONGER_NEEDED"),
+        game + ": model eerst geladen, instappen, daarna vrijgegeven");
+
+  t.calls.length = 0;
+  g.execute(C.SPAWN, [400, 0, 0, 0]);
+  check(!t.calls.some((c) => c[0] === "WARP_CHAR_INTO_CAR"), game + ": zonder instappen geen warp");
+
+  const t2 = fresh(game, { loads: 1000 });
+  check(t2.M.makeGame(hosts[game]).execute(C.SPAWN, [400, 0, 0, 0]) === E.MODEL &&
+        !t2.calls.some((c) => c[0] === "CREATE_CAR"), game + ": model laadt niet -> geen auto, foutcode MODEL");
+
+  t.calls.length = 0;
+  check(g.execute(C.CAR_FIX, []) === E.NO_CAR, game + ": repareren zonder auto -> NO_CAR");
+  t.state.inCar = true;
+  g.execute(C.CAR_FIX, []);
+  check(t.calls.some((c) => c[0] === (game === "sa" ? "FIX_CAR" : "SET_CAR_HEALTH")), game + ": repareren met het juiste commando");
+  const boost = g.execute(C.CAR_BOOST, []);
+  check(game === "gta3" ? boost === E.UNSUPPORTED : t.calls.some((c) => c[0] === "SET_CAR_FORWARD_SPEED" && c[2] === 25),
+        game + ": boost (GTA III: niet ondersteund)");
+  t.state.inCar = false;
+
+  t.calls.length = 0;
+  g.execute(C.WANTED_ADD, []);
+  check(t.calls.some((c) => c[0] === "ALTER_WANTED_LEVEL" && c[2] === 3), game + ": wanted +1");
+  g.execute(C.NEVER_WANTED, [1]);
+  check(t.calls.some((c) => c[0] === "SET_MAX_WANTED_LEVEL" && c[1] === 0), game + ": nooit wanted");
+  g.execute(C.GOD, [1]);
+  check(t.calls.some((c) => c[0] === "SET_CHAR_PROOFS" && c.slice(2).every((x) => x === true)), game + ": onkwetsbaar");
+  g.execute(C.TRAFFIC, [0]);
+  g.execute(C.TIMESCALE, [50]);
+  check(t.calls.some((c) => c[0] === "SET_CAR_DENSITY_MULTIPLIER" && c[1] === 0) &&
+        t.calls.some((c) => c[0] === "SET_TIME_SCALE" && c[1] === 0.5), game + ": verkeer en slow motion");
+
+  t.calls.length = 0;
+  g.execute(C.TELEPORT, [12345, -6789, t.M.NO_Z, 0]);
+  const tp = t.calls.find((c) => c[0] === "SET_CHAR_COORDINATES");
+  check(tp && tp[2] === 123.45 && tp[3] === -67.89 && tp[4] === 13, game + ": teleport zoekt de grond " + JSON.stringify(tp));
+  g.execute(C.UP, [5]);
+  check(t.calls.some((c) => c[0] === "SET_CHAR_COORDINATES" && c[4] === 10), game + ": 5 m omhoog");
+
+  t.calls.length = 0;
+  g.execute(C.WEAPON, [24, 348, 300, 0]);
+  const give = t.calls.find((c) => c[0] === "GIVE_WEAPON_TO_CHAR");
+  check(give && give[2] === 24 && give[3] === 300 && t.calls[0][0] === "REQUEST_MODEL", game + ": wapen met model laden");
+  check(g.execute(999, []) === E.UNSUPPORTED, game + ": onbekende opdracht -> UNSUPPORTED");
+}
+
+// ------------------------------------------------------------------ wachtrij en status via de add-on
+{
+  const t = fresh("vc");
+  const queue = [[t.M.CMD.HEAL, 0, 0, 0, 0], [t.M.CMD.TIME, 21, 30, 0, 0]];
+  let cur = null;
+  const status = {};
+  const addon = {
+    next: () => { cur = queue.shift() || null; return cur ? cur[0] : 0; },
+    arg: (i) => cur[1 + i],
+    status: (k, v) => { status[k] = v; },
+  };
+  t.M.step(addon, t.M.makeGame(2), 5);
+  check(t.calls.some((c) => c[0] === "SET_CHAR_HEALTH" && c[2] === 100) &&
+        t.calls.some((c) => c[0] === "SET_TIME_OF_DAY" && c[1] === 21 && c[2] === 30), "wachtrij: beide opdrachten uitgevoerd");
+  const S = t.M.STAT;
+  check(status[S.RESULT] === t.M.CMD.TIME && status[S.ERROR] === 0 && status[S.TICK] === 5, "resultaat en tick gemeld");
+  check(status[S.X] === 1000 && status[S.Y] === 2000 && status[S.Z] === 500 && status[S.HEADING] === 9000 &&
+        status[S.HEALTH] === 87 && status[S.WANTED] === 2 && status[S.IN_CAR] === 0, "positie, heading, gezondheid, wanted gemeld (x100)");
+}
+
+// ------------------------------------------------------------------ add-on laden via Dylib
+{
+  const t = fresh("sa");
+  const loaded = [];
+  t.ctx.DynamicLibrary = {
+    Load: (p) => { loaded.push(p); return p.includes("..") && p.includes("\\") ? { getProcedure: (n) => 0x1000 + n.length } : null; },
+  };
+  const fnCalls = [];
+  t.ctx.Memory = { Fn: { X64I32: (addr) => (...a) => { fnCalls.push([addr, ...a]); return 3; } } };
+  const addon = t.M.loadAddon("C:\\Games\\SA\\Gameface\\Binaries\\Win64\\CLEO");
+  check(addon && loaded[0].endsWith("CLEO\\..\\modlab_gta_menu.addon64"), "add-on gevonden naast de CLEO-map");
+  addon.hello();
+  addon.status(2, 12.7);
+  check(fnCalls[0][1] === t.M.BRIDGE_VERSION && fnCalls[1][1] === 2 && fnCalls[1][2] === 12, "functies van de add-on aangeroepen, status als geheel getal");
+  t.ctx.DynamicLibrary = { Load: () => null };
+  check(t.M.loadAddon("x") === null, "zonder add-on: null (het script probeert later opnieuw)");
+}
+
+console.log();
+console.log(fails ? fails + " FOUT(EN)" : "ALLES OK");
+process.exit(fails ? 1 : 0);

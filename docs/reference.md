@@ -36,6 +36,10 @@ The detailed feature descriptions are in the [Dutch reference](reference.nl.md#w
   as a ReShade add-on (F2) with live telemetry, an automatic address finder with pointer chains, teleport and
   freezing values. Installing asks you to confirm a ban warning; it only writes its own files next to ReShade. No
   credits, cars or garage, and nothing that bypasses anti-cheat.
+- **GTA mod menu** (experimental; `plugins/gta_menu.py`, add-on in `addons/gta-menu/`): F2 opens a mod menu used with
+  the arrow keys (spawn any vehicle, player, weapons, world, teleport); F1 the cheat menu. The add-on queues commands
+  and a CLEO Redux script (`CLEO/modlab-menu[mem][dll].js`) runs them with the game's script commands. Needs the ASI
+  loader and CLEO Redux (`plugins/gta_prereq.py` installs both). Single player only.
 - **AI assistant** (`plugins/ai_*.py`): Ollama or a cloud API on the AI server, with a queue and a GPU window.
 
 ModLab never writes game files without a backup first, and refuses to install while `forzahorizon6.exe` is running.

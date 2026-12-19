@@ -1,7 +1,8 @@
-# Bouwt en test de ReShade-add-ons (FH6-menu) bij elke push/PR die addons/ raakt, of met de hand (Actions > Add-ons >
-# Run workflow). Het resultaat staat als artefact 'modlab-fh6-menu' bij de run; zet het in vendor/fh6-menu/ zodat
-# ModLab het kan installeren:
+# Bouwt en test de ReShade-add-ons (FH6-menu, GTA-menu) bij elke push/PR die addons/ raakt, of met de hand (Actions >
+# Add-ons > Run workflow). De resultaten staan als artefacten 'modlab-fh6-menu' en 'modlab-gta-menu' bij de run; zet ze
+# in vendor/ zodat ModLab ze kan installeren:
 #   gh run download --repo jbogaert-labs/modlab -n modlab-fh6-menu -D vendor/fh6-menu
+#   gh run download --repo jbogaert-labs/modlab -n modlab-gta-menu -D vendor/gta-menu
 name: Add-ons
 
 on:
@@ -29,4 +30,20 @@ jobs:
         with:
           name: modlab-fh6-menu
           path: addons/fh6-menu/modlab_fh6_menu.addon64
+          if-no-files-found: error
+
+  gta-menu:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - name: MinGW-w64, clang en node
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends g++-mingw-w64-x86-64 clang nodejs
+      - name: Logicatest (F2-menu, toetsen, wachtrij) en CLEO Redux-brugscript
+        run: addons/gta-menu/test.sh
+      - name: Bouwen
+        run: addons/gta-menu/build.sh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: modlab-gta-menu
+          path: addons/gta-menu/modlab_gta_menu.addon64
           if-no-files-found: error
