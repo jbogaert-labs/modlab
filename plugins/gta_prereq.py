@@ -166,7 +166,10 @@ def register(app, C):
                 log = None
         inst = st.get("installed", {}).get(g["key"], {})
         dxgi = names.get("dxgi.dll")
-        dxgi_size = f.size(G.join(g["win64"], dxgi)) if dxgi else None
+        try:
+            dxgi_size = f.size(G.join(g["win64"], dxgi)) if dxgi else None
+        except Exception:   # bv. in gebruik door de draaiende game (SMB: sharing violation)
+            dxgi_size = None
         rs = inst.get("reshade")
         if not dxgi:
             reshade = "absent"
@@ -191,7 +194,12 @@ def register(app, C):
             a = api()
             f = a.fs()
             for k, g in a.games(f).items():
-                out["games"][k] = game_status(f, g, st)
+                try:
+                    out["games"][k] = game_status(f, g, st)
+                except HTTPException:
+                    raise
+                except Exception as e:  # noqa: BLE001 - één game die niet leesbaar is mag de pagina niet breken
+                    out["games"][k] = {"name": g["name"], "error": f"{type(e).__name__}: {e}"}
         except HTTPException as e:
             out["error"] = e.detail
         return out

@@ -197,7 +197,8 @@ function makeGame(host) {
     const c = char();
     if (has.collision) native("REQUEST_COLLISION", x, y);
     native("SET_CHAR_COORDINATES", c, x, y, 100);
-    native("LOAD_SCENE", x, y, 50);
+    // geen LOAD_SCENE: dat dwong de DE om alles in één keer te laden en liet de engine crashen; de add-on wacht na
+    // dit vak zelf tot de omgeving (en de scherpe texturen) geladen is
     wait(250);
     const gz = groundZ(x, y);
     native("SET_CHAR_COORDINATES", c, x, y, gz + 2);

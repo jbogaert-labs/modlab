@@ -112,7 +112,7 @@ async function saveCfg(){if($('key').value===$('modkey').value)throw new Error(T
 $('btnInstall').onclick=async()=>{const gs=games();if(!gs.length)return msg(T('pickGame'),'warn');
  try{await saveCfg();const p=await post('/api/gta/menu/install',{games:gs});
   // ReShade met add-on-ondersteuning ontbreekt? Dan in dezelfde stap mee installeren (één popup).
-  const pq=await api('/api/gta/prereq/status');const needRs=gs.filter(k=>pq.games[k]&&pq.games[k].reshade!=='full');
+  const pq=await api('/api/gta/prereq/status');const needRs=gs.filter(k=>pq.games[k]&&!pq.games[k].error&&pq.games[k].reshade!=='full');
   let extra='';
   if(needRs.length){const s=pq.items.reshade;extra='\n\n'+T('alsoRs',{n:s.name,f:s.file,mb:(s.size/1e6).toFixed(1),u:s.url,g:needRs.map(k=>pq.games[k].name).join(', ')})}
   if(!confirm(T('confirmIn',{g:Object.values(p.plans).map(x=>x.name).join(', ')})+extra))return;

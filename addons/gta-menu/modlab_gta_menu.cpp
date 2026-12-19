@@ -65,7 +65,7 @@ struct Weather { int id; std::string label; };
 struct SatCfg
 {
     float xmin = -3000, ymin = -3000, xmax = 3000, ymax = 3000, step = 200, height = 420;
-    int crop = 640, out = 512, settle = 1500, fov = 0;   // fov 0 = die van de game (alleen SA kan hem vastzetten)
+    int crop = 640, out = 512, settle = 3000, fov = 0;   // fov 0 = die van de game (alleen SA kan hem vastzetten)
 };
 SatCfg g_satcfg;
 
@@ -487,12 +487,23 @@ struct SatJob
     int state = SAT_IDLE, rows = 0, cols = 0, i = 0, done = 0, skipped = 0, failed = 0;
     float x0 = 0, y0 = 0;   // linksboven (noordwest) van het raster
     bool resume = false;
+    bool fx_was = true, fx_set = false;   // ReShade-effecten tijdens de opname uit (geen DOF/kleurfilters op de kaart)
     DWORD t = 0;
 };
 SatJob g_sat;
 std::string g_sat_msg;  // laatste opname, getoond in het submenu
 
 std::wstring sat_dir() { return side_path(L"modlab-satmap"); }
+
+// Volgorde als een slang (rij 0 west -> oost, rij 1 oost -> west, ...): opeenvolgende vakken liggen altijd naast
+// elkaar, zodat de game nooit kilometers ver moet laden (grote sprongen lieten de DE crashen).
+void sat_rc(int i, int &r, int &c)
+{
+    r = i / g_sat.cols;
+    c = i % g_sat.cols;
+    if (r % 2)
+        c = g_sat.cols - 1 - c;
+}
 std::wstring sat_tile_path(int r, int c)
 {
     wchar_t b[64];
@@ -592,14 +603,22 @@ void sat_start(reshade::api::effect_runtime *runtime, bool resume, bool around)
     g_sat.state = SAT_MOVE;
     g_mod_open = false;   // geen menu op de screenshots
     if (runtime)
+    {
         runtime->open_overlay(false, reshade::api::input_source::keyboard);
+        g_sat.fx_was = runtime->get_effects_state();
+        runtime->set_effects_state(false);
+        g_sat.fx_set = true;
+    }
 }
 
-void sat_stop(const char *nl, const char *en)
+void sat_stop(reshade::api::effect_runtime *runtime, const char *nl, const char *en)
 {
     if (g_sat.state == SAT_IDLE)
         return;
     send(C_SAT_END);
+    if (runtime && g_sat.fx_set)
+        runtime->set_effects_state(g_sat.fx_was);
+    g_sat.fx_set = false;
     g_sat.state = SAT_IDLE;
     sat_write_index(g_sat.i >= g_sat.rows * g_sat.cols);
     char b[160];
@@ -618,22 +637,28 @@ void sat_tick(reshade::api::effect_runtime *runtime)
     int total = g_sat.rows * g_sat.cols;
     DWORD now = GetTickCount();
     if (!bridge_ok() && g_sat.state != SAT_MOVE)
-        return sat_stop("Opname gestopt (brug weg)", "Recording stopped (bridge gone)");
+        return sat_stop(runtime, "Opname gestopt (brug weg)", "Recording stopped (bridge gone)");
     switch (g_sat.state)
     {
     case SAT_MOVE:
-        while (g_sat.i < total && g_sat.resume && file_exists(sat_tile_path(g_sat.i / g_sat.cols, g_sat.i % g_sat.cols)))
+    {
+        int r = 0, cc = 0;
+        for (;;)
         {
+            if (g_sat.i >= total)
+                return sat_stop(runtime, "Satellietkaart klaar", "Satellite map done");
+            sat_rc(g_sat.i, r, cc);
+            if (!(g_sat.resume && file_exists(sat_tile_path(r, cc))))
+                break;
             g_sat.skipped++;
             g_sat.i++;
         }
-        if (g_sat.i >= total)
-            return sat_stop("Satellietkaart klaar", "Satellite map done");
-        send(C_SAT_CAM, (int)lround((g_sat.x0 + (g_sat.i % g_sat.cols) * c.step) * 100),
-             (int)lround((g_sat.y0 - (g_sat.i / g_sat.cols) * c.step) * 100), (int)lround(c.height * 100), g_sat.i + 1);
+        send(C_SAT_CAM, (int)lround((g_sat.x0 + cc * c.step) * 100), (int)lround((g_sat.y0 - r * c.step) * 100),
+             (int)lround(c.height * 100), g_sat.i + 1);
         g_sat.state = SAT_WAIT;
         g_sat.t = now;
         return;
+    }
     case SAT_WAIT:
         if (g_stat[S_SAT] == g_sat.i + 1 || now - g_sat.t > 15000)
         {
@@ -655,9 +680,10 @@ void sat_tick(reshade::api::effect_runtime *runtime)
             if (w && h)
             {
                 std::vector<unsigned char> px((size_t)w * h * 4);
+                int r = 0, cc = 0;
+                sat_rc(g_sat.i, r, cc);
                 if (runtime->capture_screenshot(px.data()))
-                    ok = write_file(sat_tile_path(g_sat.i / g_sat.cols, g_sat.i % g_sat.cols),
-                                    encode_tile(px.data(), (int)w, (int)h, c.crop, c.out));
+                    ok = write_file(sat_tile_path(r, cc), encode_tile(px.data(), (int)w, (int)h, c.crop, c.out));
             }
         }
         if (ok)
@@ -1086,7 +1112,7 @@ void on_present(reshade::api::effect_runtime *runtime)
     if (g_sat.state != SAT_IDLE)
     {
         if (runtime->is_key_pressed(g_modkey) || runtime->is_key_pressed(VK_ESCAPE))
-            sat_stop("Opname gestopt", "Recording stopped");
+            sat_stop(runtime, "Opname gestopt", "Recording stopped");
         else
             sat_tick(runtime);
         return;

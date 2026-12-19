@@ -203,7 +203,7 @@ int main()
     sat_tick(nullptr);
     CHECK(modlab_cmd_next() == C_SAT_CAM && modlab_cmd_arg(0) == -10000 && modlab_cmd_arg(1) == 10000 && modlab_cmd_arg(3) == 2,
           "tweede vak: 100 m oostelijker");
-    sat_stop("Opname gestopt", "Recording stopped");
+    sat_stop(nullptr, "Opname gestopt", "Recording stopped");
     CHECK(g_sat.state == SAT_IDLE && modlab_cmd_next() == C_SAT_END && g_sat_msg.find("Opname gestopt") == 0, "stoppen: brug krijgt END");
     FILE *ix = fopen("modlab-satmap/satmap.txt", "rb");
     char ib[512] = {};
@@ -216,7 +216,9 @@ int main()
     while (modlab_cmd_next() == C_SAT_BEGIN) {}
     sat_tick(nullptr);
     CHECK(g_sat.skipped == 1 && modlab_cmd_next() == C_SAT_CAM && modlab_cmd_arg(3) == 2, "doorgaan: bestaande tegel overgeslagen");
-    sat_stop("x", "x");
+    sat_stop(nullptr, "x", "x");
+    { g_sat.cols = 5; int r, c; sat_rc(5, r, c); int r2, c2; sat_rc(9, r2, c2);
+      CHECK(r == 1 && c == 4 && r2 == 1 && c2 == 0, "slangvolgorde: rij 1 loopt van oost naar west"); }
     remove("modlab-satmap/tile_000_000.bmp"); remove("modlab-satmap/satmap.txt"); rmdir("modlab-satmap");
 
     printf("\n%s\n", fails ? "FOUTEN" : "ALLES OK");
