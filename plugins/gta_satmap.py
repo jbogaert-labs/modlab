@@ -106,7 +106,9 @@ def lattice(tiles: dict, rows: int, cols: int, out: int, fallback: float):
             if b is None:
                 continue
             s = pair_shift(a, b, axis)
-            if s and s[2] > 0.02:   # ruis geeft pieken rond 0,01; echte overlap duidelijk hoger
+            # ruis geeft pieken rond 0,01; en een stap van meer dan 93 % van de tegel (bijna geen overlap) is niet te
+            # vertrouwen
+            if s and s[2] > 0.02 and s[0] <= 0.93 * out:   # ruis geeft pieken rond 0,01; echte overlap duidelijk hoger
                 bucket.append(s)
 
     def med(xs, i, default):
@@ -283,8 +285,11 @@ def register(app, C):
                     old.unlink()
             job.update(step="aan elkaar zetten", done=0, total=0)
             images = {}
+            rows, cols = int(index["rows"]), int(index["cols"])
             for p in sorted((d / "tiles").glob("tile_*.bmp")):
                 m = TILE_RE.fullmatch(p.name)
+                if int(m.group(1)) >= rows or int(m.group(2)) >= cols:
+                    continue    # tegel van een vorige, grotere opname: hoort niet bij dit raster
                 try:
                     im = Image.open(p)
                     im.load()
