@@ -202,6 +202,15 @@ modding tool** (`ui/fh6.html`, alle FH6-tools hieronder) en **ReShade**. De pagi
   (`data/telemetry2/sessions/`, CSV-export), rondes uit de race zelf of over een eigen start/finish-lijn in de vrije
   wereld, delta t.o.v. je beste ronde (zelfde auto en lijn) op dezelfde afstand, en de lijn op de kaarttegels van FH6
   Kaart na een ijking met 2-3 punten. Raakt geen gamebestanden. Test: `python tests/test_fh6_telemetry2.py`.
+- **FH6 Menu** *(experimenteel, alleen offline)* (`plugins/fh6_menu.py`, `ui/fh6-menu.html`, add-on in
+  `addons/fh6-menu/`, gebouwd in CI naar `vendor/fh6-menu/modlab_fh6_menu.addon64`): eigen modmenu in FH6 als
+  ReShade-add-on (F2; ReShade met add-on-ondersteuning nodig). Tabbladen Live (Data Out via
+  `/api/tele/live?raw=1`), Zoeker (vindt positie, RPM en snelheid in het geheugen door met de telemetrie te
+  vergelijken, test de positie en zoekt een pointerketen vanaf `forzahorizon6.exe`; plus een eigen float/int-zoekopdracht),
+  Teleport en Waarden (lezen, schrijven, bevriezen). Installeren vraagt een bevestigde banwaarschuwing; het menu kan
+  uit (`.off`) voor online spelen. Schrijft alleen zijn eigen bestanden naast ReShade; de gevonden ketens
+  (`modlab-fh6-menu-found.txt`, per gameversie) bewaart ModLab ook in `data/fh6menu/`. Bewust niet: credits, wheelspins,
+  auto's/garage en niets dat anti-cheat omzeilt. Tests: `python tests/test_fh6_menu.py`, `addons/fh6-menu/test.sh`.
 - **AI-assistent** (`plugins/ai_assistant.py`, `ai_core.py`, `ai_reshade.py`, `ai_audio.py`, `ui/ai.html`), derde kaart
   op de startpagina. Beheer: per plugin (ReShade, motorgeluid, textures) aan/uit, provider (lokaal **Ollama** op
   `http://ai-server:11434` als standaard, of **cloud**: Anthropic of OpenAI-compatibel), model en een vaste

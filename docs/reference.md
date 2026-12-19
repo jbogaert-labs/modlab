@@ -32,6 +32,10 @@ The detailed feature descriptions are in the [Dutch reference](reference.nl.md#w
   in-game testing. *Download all effects* in the editor (`plugins/reshade_packs.py`) shows the list from the
   ReShade installer ("Select effect packages to install") and downloads the ticked packages from GitHub to
   `data/reshade/shaders/<package>/`, so the editor knows every effect. Nothing changes on the game PC.
+- **FH6 Menu** (experimental, offline only; `plugins/fh6_menu.py`, add-on in `addons/fh6-menu/`): an in-game mod menu
+  as a ReShade add-on (F2) with live telemetry, an automatic address finder with pointer chains, teleport and
+  freezing values. Installing asks you to confirm a ban warning; it only writes its own files next to ReShade. No
+  credits, cars or garage, and nothing that bypasses anti-cheat.
 - **AI assistant** (`plugins/ai_*.py`): Ollama or a cloud API on the AI server, with a queue and a GPU window.
 
 ModLab never writes game files without a backup first, and refuses to install while `forzahorizon6.exe` is running.
