@@ -4,6 +4,28 @@ All notable changes to ModLab are listed here. Versions follow [Semantic Version
 
 ## [Unreleased]
 
+## [1.10.0] - 2026-12-19
+
+ModLab 1.10.0: GTA Map gets its own satellite look for GTA III (Liberty City) and Vice City (Miami). Both are
+*experimental* and not yet tested in the game; they need a map pak as a carrier, like the other GTA Map styles.
+
+### Added
+- **GTA Map: Liberty City style for GTA III** *(experimental, not yet tested in the game)*. Two new styles for
+  GTA III (`liberty-city`, `liberty-city-kleur`, the default for that game) give the map a cool, grey New York look
+  instead of the green-land satellite look: dark grey-blue water (also from black "classic radar" water), city
+  blocks with grey roofs and cast shadows, some suburbs with gardens, docks with sheds and containers, parks,
+  concrete for the airport, roads as asphalt. Its own recognition of the drawn map, so dark grey city no longer
+  becomes forest. Procedural texture on world coordinates (seamless between tiles, scaled to a ~4 km map), optionally
+  with the GSI aerial texture on top. The regular styles stay available. Code: `plugins/gta_map_gta3.py`, test:
+  `tests/test_gta_map_gta3.py`.
+- **GTA Map: Vice City satellite look** *(experimental, not yet tested in the game)*: two new styles for GTA Vice City,
+  *Vice City satellite* and *Vice City satellite + aerial photo structure* (`plugins/gta_map_vc.py`). Instead of the
+  Japanese aerial look it paints Miami: light turquoise water with sandbanks near the coast and deep blue further out
+  (from the distance to the coast over the whole map, so tiles stay seamless), white beaches, palms and swamp near the
+  water, golf courses, and pastel roofs with streets, trees and pools. Drawn by ModLab itself, nothing is downloaded
+  (the photo variant adds the GSI structure on top). Only shown for Vice City. Still needs a Vice City map pak as
+  carrier. Test: `tests/test_gta_map_vc.py`.
+
 ## [1.9.0] - 2026-12-19
 
 ModLab 1.9.0: Forza Horizon 6 gets its own in-game mod menu (**FH6 Menu**), a ReShade add-on for offline play

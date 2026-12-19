@@ -34,6 +34,8 @@ from fastapi import File, HTTPException, UploadFile
 from fastapi.responses import Response
 
 from plugins import fh6_gamefiles as G
+from plugins import gta_map_gta3
+from plugins import gta_map_vc as VC
 from plugins import gta_trilogy as T
 from plugins import satmap as S
 from plugins import ue4pak
@@ -73,6 +75,9 @@ PRESETS = {
     "eigen-beeld": {"photo": 0.0, "grade": 0.0, "lines": 1.0, "water": 0.0, "variation": 0.0, "saturation": 1.0,
                     "contrast": 1.0, "brightness": 1.0},
 }
+# eigen satellietlook per game (plugins/gta_map_<game>.py): extra stijlen (PRESETS) en een eigen look()
+GAME_STYLES = {"gta3": gta_map_gta3}
+PRESETS.update(VC.PRESETS)    # Vice City: eigen Miami-look (gta_map_vc), alleen bij die game getoond ('for_game')
 LIMITS = {"photo": (0, 2), "grade": (0, 1), "lines": (0, 2), "water": (0, 1), "variation": (0, 1),
           "saturation": (0, 2), "contrast": (0.5, 2), "brightness": (0.3, 1.7)}
 
@@ -85,17 +90,34 @@ def clamp(v, lo, hi, default):
     return default if v != v else max(lo, min(hi, v))
 
 
-def style_opts(body):
-    """Stijl uit het verzoek: preset + losse schuiven (die overschrijven de preset)."""
+def presets(k=None):
+    """Stijlen voor game k: eerst die van de game zelf (GAME_STYLES, of PRESETS met 'for_game' == k), dan de
+    algemene. Stijlen van een andere game worden niet getoond."""
+    own = {n: p for n, p in PRESETS.items() if p.get("for_game") == k}
+    common = {n: p for n, p in PRESETS.items() if not p.get("for_game")}
+    return {**getattr(GAME_STYLES.get(k), "PRESETS", {}), **own, **common}
+
+
+game_presets = presets  # naam die gta_map_vc en zijn test gebruiken
+
+
+def style_opts(body, k=None, side=None):
+    """Stijl uit het verzoek: preset + losse schuiven (die overschrijven de preset). Zonder preset: de eerste stijl
+    van de game. side = grootste zijde van de kaart-texture (voor de schaal van een eigen look)."""
     body = body or {}
-    name = str(body.get("preset") or "satelliet-foto")
-    if name not in PRESETS:
-        raise HTTPException(400, "stijl: " + ", ".join(PRESETS))
-    o = dict(PRESETS[name])
-    for k, (lo, hi) in LIMITS.items():
-        if body.get(k) is not None:
-            o[k] = clamp(body.get(k), lo, hi, o[k])
+    ps = presets(k)
+    name = str(body.get("preset") or next(iter(ps)))
+    if name not in ps:
+        raise HTTPException(400, "stijl: " + ", ".join(ps))
+    o = dict(ps[name])
+    for n, (lo, hi) in LIMITS.items():
+        if body.get(n) is not None:
+            o[n] = clamp(body.get(n), lo, hi, o[n])
     o["preset"] = name
+    if name not in PRESETS:
+        o["engine"] = k
+    if side:
+        o["side"] = int(side)
     return o
 
 
@@ -141,6 +163,10 @@ def look(rgb, x0, y0, lib, o, scale=1.0, zoom=1.0):
     Alles hier is per pixel of op globale coördinaten: stukken die naast elkaar liggen sluiten aan.
     zoom > 1 = dit beeld is een verkleinde kaart (alleen voor het overzicht; zie mottle)."""
     from PIL import Image
+    if o.get("engine") in GAME_STYLES:
+        return GAME_STYLES[o["engine"]].look(rgb, x0, y0, lib, o, scale, zoom)
+    if o.get("palette") == VC.PALETTE:
+        return VC.look(rgb, x0, y0, lib, o, scale, zoom)
     styled = o["photo"] > 0 or o["grade"] > 0
     if o["photo"] > 0:
         if lib is None:
@@ -176,6 +202,7 @@ def render_all(src, lib, o, scale=1.0, progress=None, out=None):
     """Hele kaart (uint8 H,W,3 of 4; mag een memmap zijn) -> uint8 (H,W,3), stuk voor stuk. Met out (H,W,>=3) komt
     het resultaat in de eerste drie kanalen daarvan (scheelt geheugen bij een grote kaart)."""
     h, w = src.shape[:2]
+    o = VC.prepare(src, o)
     if out is None:
         out = np.empty((h, w, 3), np.uint8)
     cells = [(ty, tx) for ty in range(0, h, TILE) for tx in range(0, w, TILE)]
@@ -552,7 +579,7 @@ def register(app, C):
         lib = S.Library(C.DATA / "satmap" / "gsi")
         out = {"key": k, "game": T.GAMES[k]["name"], "error": None, "running": None, "carrier": carrier_view(c),
                "staged": staged(k, c), "mod": {"installed": False, "enabled": False, "file": None}, "mods": [],
-               "presets": PRESETS, "limits": LIMITS, "pak": PAK_NAME, "library_ready": lib.ready(),
+               "presets": presets(k), "limits": LIMITS, "pak": PAK_NAME, "library_ready": lib.ready(),
                "attribution": S.ATTRIBUTION, "job": dict(job), "installed": state(k).get("installed"),
                "max_side": MAX_SIDE}
         try:
@@ -671,7 +698,7 @@ def register(app, C):
         o = None
         if style:
             try:
-                o = style_opts(json.loads(style))
+                o = style_opts(json.loads(style), k, w if w > h else h)  # max is hier de parameter
             except ValueError:
                 raise HTTPException(400, "stijl is geen geldige JSON")
         if view == "all":
@@ -688,7 +715,7 @@ def register(app, C):
         y0, ch = crop_window(float(m.group(2)), h)
         rgb = np.ascontiguousarray(src[y0:y0 + ch, x0:x0 + cw, :3])
         if o:
-            rgb = look(rgb, x0, y0, satlib(o), o, map_scale(w, h))
+            rgb = look(rgb, x0, y0, satlib(o), VC.prepare(src, o), map_scale(w, h))
         return png_response(Image.fromarray(rgb), mx)
 
     def _step(h, w):
@@ -762,7 +789,7 @@ def register(app, C):
         t = selected(k)
         if not t["writable"]:
             raise HTTPException(400, f"deze texture kan ModLab niet vervangen: {t['reason']}")
-        o = style_opts(body)
+        o = style_opts(body, k, max(t["width"], t["height"]))
         image = image_path(body)
         with lock:
             if job.get("running"):
