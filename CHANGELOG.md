@@ -4,6 +4,8 @@ All notable changes to ModLab are listed here. Versions follow [Semantic Version
 
 ## [Unreleased]
 
+## [1.12.0] - 2026-12-19
+
 ### Added
 - **Admin page** (`/admin.html`, linked from *Admin* on the start page):
   - **About & updates**: current and latest version, the changelog of every newer release, the two sponsor buttons
