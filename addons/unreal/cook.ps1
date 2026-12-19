@@ -7,13 +7,23 @@
 #   3. met UnrealPak een pak maken van alleen de bestanden van deze auto -> out\<naam>_P.pak;
 #   4. ModLab ziet de pak in out\ en installeert hem (met back-up) bij GTA V-automod.
 # Het log staat in out\cook.log. Er wordt niets in de game zelf veranderd.
+# Het ModLab-hulpje (helper\modlab-helper.ps1) start dit script met -Kit <werkmap> -Out <out-map van de cookset>.
+param([string]$Kit = "", [string]$Out = "")
 $ErrorActionPreference = "Stop"
-$Kit = Split-Path -Parent $MyInvocation.MyCommand.Path
-$Out = Join-Path $Kit "out"
+if (-not $Kit) { $Kit = Split-Path -Parent $MyInvocation.MyCommand.Path }
+if (-not $Out) { $Out = Join-Path $Kit "out" }
 New-Item -ItemType Directory -Force -Path $Out | Out-Null
 $Log = Join-Path $Out "cook.log"
 Start-Transcript -Path $Log -Force | Out-Null
 $Cfg = Get-Content (Join-Path $Kit "modlab\vehicle.json") -Raw | ConvertFrom-Json
+# vehicle.json komt van de gedeelde map: alleen veilige paden en namen aanvaarden
+function Assert-Cfg {
+    if ($Cfg.content_dir -notmatch '^/Game/[A-Za-z0-9_/]+$') { throw "ongeldige content_dir in vehicle.json" }
+    if ($Cfg.material_dir -and $Cfg.material_dir -notmatch '^/Game/[A-Za-z0-9_/]+$') { throw "ongeldige material_dir in vehicle.json" }
+    if ($Cfg.pak_name -notmatch '^[A-Za-z0-9_.-]{1,80}\.pak$') { throw "ongeldige pak_name in vehicle.json" }
+    foreach ($n in @($Cfg.mesh, $Cfg.skeleton)) { if ($n -notmatch '^[A-Za-z0-9_]{1,64}$') { throw "ongeldige naam in vehicle.json" } }
+    if ($Cfg.fbx -notmatch '^[A-Za-z0-9_.-]{1,64}\.fbx$') { throw "ongeldig fbx-bestand in vehicle.json" }
+}
 
 function Find-UE {
     if ($env:UE4_ROOT -and (Test-Path (Join-Path $env:UE4_ROOT "Engine\Binaries\Win64\UE4Editor-Cmd.exe"))) { return $env:UE4_ROOT }
@@ -27,6 +37,7 @@ function Find-UE {
 }
 
 try {
+    Assert-Cfg
     $UE = Find-UE
     if (-not $UE) { throw "Unreal Engine 4.26 niet gevonden. Installeer hem via de Epic Games Launcher, of zet UE4_ROOT op de map (bv. C:\Program Files\Epic Games\UE_4.26)." }
     $Editor = Join-Path $UE "Engine\Binaries\Win64\UE4Editor-Cmd.exe"

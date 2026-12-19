@@ -4,6 +4,21 @@ All notable changes to ModLab are listed here. Versions follow [Semantic Version
 
 ## [Unreleased]
 
+### Added
+- **ModLab helper on the game PC** (Windows): put it on the PC from the GTA V automod page and double-click
+  `install-helper.bat` once (no admin rights; it starts hidden at logon). After that *Put the model in the game* does
+  everything from ModLab: ModLab writes the cook kit and a request, the helper cooks it with Unreal Engine 4.26 and
+  ModLab installs the pak by itself (with backup, when the game is closed), with live status and log on the page. The
+  helper only runs its own installed copy of the project and scripts (in `%LOCALAPPDATA%\ModLab\helper`), never a
+  script from the shared folder; `cook.ps1` checks the paths and names in `vehicle.json`. Unreal Engine 4.26 itself
+  still has to be installed once through the Epic Games Launcher.
+- **GTA mod menu (F2): many more options** (based on what other trainers offer, only with the game's own script
+  commands): my vehicle (flip upright, explode, delete, SA: nitro and open all doors, VC: open trunk); spawned vehicles
+  are tracked (above 30 the oldest goes, *Clear spawned vehicles*); player (never tired, fast reload, police / everyone
+  ignore me, more maximum health, money +1,000,000, suicide); SA stats (ripped, stamina and lung capacity, all driving
+  and weapon skills max, reset body); weapons (all weapons, remove all weapons); world (freeze time, clear cars around
+  me, put out fires, free resprays). Without model IDs, *Spawn vehicle* still offers the cars that have a spawn cheat.
+
 ## [1.14.0] - 2026-12-19
 
 ### Added

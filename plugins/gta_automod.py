@@ -940,12 +940,61 @@ def register(app, C):
             p.write_bytes(data)
         zip_dir(local, exp / k / f"cook-{target}.zip")
         dest = kit_rel(g, target)
+        old_out = f.find(G.join(dest, "out"))
+        if old_out:     # resultaat van een vorige cook weg, zodat de status niet de oude pak toont
+            for e in f.listdir(old_out):
+                if not e.is_dir:
+                    try:
+                        f.remove(G.join(old_out, e.name))
+                    except Exception:  # noqa: BLE001 - bv. nog open op de game-pc: dan blijft hij staan
+                        pass
         for rel, data in kit["files"].items():
             with G.open_write(f, G.join(dest, rel)) as out:
                 out.write(data)
+        auto = bool(body.get("auto", True))
+        if auto:        # opdracht voor het hulpje op de game-pc (als dat draait, begint het meteen)
+            with G.open_write(f, G.join(dest, "request.txt")) as out:
+                out.write(f"cook\t{int(time.time())}\n".encode())
         rt = a.root(f)
         return {**kit["info"], "game": k, "target": target, "folder": dest[len(rt):].lstrip("/") if rt else dest,
-                "zip": f"/api/gta/automod/cook/{k}/{target}.zip"}
+                "zip": f"/api/gta/automod/cook/{k}/{target}.zip", "requested": auto, "helper": helper_state(f, g)}
+
+    def helper_state(f, g):
+        """Draait het hulpje op de game-pc? Het schrijft elke 5 s <game>/ModLab-cook/helper.txt."""
+        p = f.find(G.join(g["path"], CK.DIR_NAME, "helper.txt")) if g.get("path") else None
+        if not p:
+            return {"installed": False, "active": False}
+        try:
+            info = CK.read_helper(f.read_bytes(p).decode("utf-8", "replace"))
+        except Exception:  # noqa: BLE001 - bestand net in gebruik: volgende keer
+            return {"installed": True, "active": False}
+        age = None
+        try:
+            import datetime as _dt
+            seen = _dt.datetime.strptime(info.get("seen", "").rstrip("Z"), "%Y-%m-%dT%H:%M:%S")
+            age = (_dt.datetime.utcnow() - seen).total_seconds()
+        except ValueError:
+            pass
+        return {"installed": True, "active": age is not None and age < 30, "age": age, "version": info.get("version"),
+                "outdated": info.get("version") != CK.HELPER_VERSION, "ue": info.get("ue") or None}
+
+    @app.post("/api/gta/automod/cook/helper/{k}")
+    def cook_helper(k: str):
+        """Het hulpje (en de installatie) in <game>/ModLab-cook/_helper/ op de game-pc zetten. Daar één keer
+        install-helper.bat dubbelklikken; daarna cookt het hulpje vanzelf als ModLab daarom vraagt."""
+        T.game_key(k)
+        a = api()
+        f = a.fs()
+        g = a.game(k, f)
+        if not g.get("path"):
+            raise HTTPException(404, "gamemap niet gevonden")
+        dest = G.join(g["path"], CK.DIR_NAME, CK.HELPER_DIR)
+        for rel, data in CK.helper_files().items():
+            with G.open_write(f, G.join(dest, rel)) as out:
+                out.write(data)
+        rt = a.root(f)
+        return {"folder": dest[len(rt):].lstrip("/") if rt else dest, "version": CK.HELPER_VERSION,
+                "helper": helper_state(f, g)}
 
     @app.get("/api/gta/automod/cook/{k}/{target}.zip")
     def cook_zip(k: str, target: str):
@@ -960,11 +1009,14 @@ def register(app, C):
     def cook_out(f, g, target):
         out = G.join(kit_rel(g, target), "out")
         d = f.find(out)
-        res = {"pak": None, "size": None, "done": None, "log": ""}
+        res = {"pak": None, "size": None, "done": None, "log": "", "state": None}
         if not d:
             return d, res
         for e in f.listdir(d):
             low = e.name.lower()
+            if low == "state.txt":
+                res["state"] = f.read_bytes(G.join(d, e.name)).decode("utf-8", "replace").strip().split("\t")
+                continue
             if low.endswith(".pak") and not e.is_dir:
                 res["pak"], res["size"] = e.name, e.size
             elif low == "done.txt":
@@ -982,8 +1034,11 @@ def register(app, C):
         f = a.fs()
         g = a.game(k, f)
         kit = f.find(kit_rel(g, target))
-        _d, res = cook_out(f, g, target) if kit else (None, {"pak": None, "size": None, "done": None, "log": ""})
-        return {"kit": bool(kit), **res}
+        _d, res = cook_out(f, g, target) if kit else (None, {"pak": None, "size": None, "done": None, "log": "",
+                                                              "state": None})
+        pending = bool(kit and f.find(G.join(kit_rel(g, target), "request.txt")))
+        return {"kit": bool(kit), "pending": pending, "running": bool(res["state"] and res["state"][0] == "running"),
+                "helper": helper_state(f, g), "game_running": a.running(f, g), **res}
 
     @app.post("/api/gta/automod/cook/{k}/{target}/install")
     def cook_install(k: str, target: str, body: dict):

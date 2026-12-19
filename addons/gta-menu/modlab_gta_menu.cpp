@@ -344,7 +344,10 @@ enum Cmd
 {
     C_SPAWN = 1, C_HEAL, C_ARMOUR, C_WANTED_CLEAR, C_WANTED_ADD, C_NEVER_WANTED, C_MONEY, C_GOD, C_CAR_FIX, C_CAR_GOD,
     C_CAR_BOOST, C_CAR_COLOR, C_TIME, C_WEATHER, C_WEATHER_RELEASE, C_TRAFFIC, C_PEDS, C_TIMESCALE, C_TELEPORT, C_UP,
-    C_WEAPON, C_SAT_BEGIN, C_SAT_CAM, C_SAT_END
+    C_WEAPON, C_SAT_BEGIN, C_SAT_CAM, C_SAT_END,
+    C_CAR_FLIP, C_CAR_EXPLODE, C_CAR_DELETE, C_CAR_NITRO, C_CAR_DOORS, C_CLEAR_SPAWNED, C_STAMINA, C_FAST_RELOAD,
+    C_POLICE_IGNORE, C_ALL_IGNORE, C_MAX_HEALTH, C_SUICIDE, C_STATS, C_NO_WEAPONS, C_FREEZE_TIME, C_CLEAR_CARS, C_FIRES,
+    C_RESPRAYS
 };
 enum Stat
 {
@@ -401,6 +404,7 @@ std::vector<Menu> g_menus;
 std::vector<std::pair<int, int>> g_stack;  // (menu, selectie)
 std::vector<Loc> g_locs;
 bool g_mod_open = false, g_warp = true, g_never = false, g_god = false, g_cargod = false, g_slowmo = false;
+bool g_stamina = false, g_reload = false, g_police = false, g_ignore = false, g_freeze = false, g_resprays = false;
 bool g_scroll = false;  // selectie veranderd: in beeld schuiven
 std::string g_toast;
 DWORD g_toast_at = 0;
@@ -479,7 +483,10 @@ Item toggle(const char *nl, const char *en, int cmd, bool *flag)
     return i;
 }
 
-enum MenuId { M_MAIN = 0, M_CARS, M_MYCAR, M_PLAYER, M_WEAPONS, M_WORLD, M_TELEPORT, M_CHEATS, M_SATMAP, M_COUNT };
+enum MenuId { M_MAIN = 0, M_CARS, M_MYCAR, M_PLAYER, M_WEAPONS, M_WORLD, M_TELEPORT, M_CHEATS, M_SATMAP, M_STATS, M_COUNT };
+
+// Welke game (uit modlab-gta-menu.txt): sommige opdrachten bestaan alleen in San Andreas of Vice City.
+bool game_is(const char *word) { return g_game.find(word) != std::string::npos; }
 
 // ------------------------------------------------------------------------------------------------ satellietkaart
 enum SatState { SAT_IDLE = 0, SAT_MOVE, SAT_WAIT, SAT_SETTLE, SAT_CAPTURE };
@@ -766,20 +773,65 @@ void build_menus()
         i.label = tr("(geen model-ID's: ModLab kon vehicles.ide niet lezen)", "(no model IDs: ModLab could not read vehicles.ide)");
         i.kind = K_ACT;
         c.items.push_back(i);
+        // dan in elk geval de auto's met een spawn-cheat (die typt het menu, zoals in F1)
+        for (auto &x : g_cars)
+            if (!x.spawn.empty())
+            {
+                Item k;
+                k.label = x.label + tr(" (cheat)", " (cheat)");
+                k.hint = x.spawn;
+                k.kind = K_CHEAT;
+                k.code = x.spawn;
+                c.items.push_back(k);
+            }
+    }
+    {
+        Item cl = act(tr("Gespawnde auto's opruimen", "Clear spawned vehicles"), C_CLEAR_SPAWNED);
+        cl.hint = tr("alle auto's die het menu gespawnd heeft, behalve die waarin je zit; boven de 30 verdwijnt de oudste vanzelf",
+                     "every car the menu spawned except the one you are in; above 30 the oldest goes by itself");
+        c.items.push_back(cl);
     }
 
     auto &v = g_menus[M_MYCAR];
     v.title = tr("Mijn voertuig", "My vehicle");
     v.items = {act(tr("Repareren", "Repair"), C_CAR_FIX), toggle("Onverwoestbaar", "Indestructible", C_CAR_GOD, &g_cargod),
                act(tr("Boost (vooruit)", "Boost (forward)"), C_CAR_BOOST),
-               act(tr("Willekeurige kleur", "Random colour"), C_CAR_COLOR, -1)};
+               act(tr("Willekeurige kleur", "Random colour"), C_CAR_COLOR, -1),
+               act(tr("Rechtzetten (op zijn wielen)", "Flip upright"), C_CAR_FLIP)};
+    if (game_is("San Andreas"))
+    {
+        v.items.push_back(act(tr("Nitro erop", "Add nitro"), C_CAR_NITRO));
+        v.items.push_back(act(tr("Alle deuren, motorkap en koffer open", "Open all doors, hood and trunk"), C_CAR_DOORS));
+    }
+    else if (game_is("Vice City"))
+        v.items.push_back(act(tr("Kofferbak open", "Open trunk"), C_CAR_DOORS));
+    v.items.push_back(act(tr("Opblazen", "Explode"), C_CAR_EXPLODE));
+    v.items.push_back(act(tr("Verwijderen (je stapt uit)", "Delete (you get out)"), C_CAR_DELETE));
 
     auto &p = g_menus[M_PLAYER];
     p.title = tr("Speler", "Player");
     p.items = {act(tr("Gezondheid vol", "Full health"), C_HEAL), act(tr("Pantser", "Armour"), C_ARMOUR),
                act(tr("Wanted wissen", "Clear wanted level"), C_WANTED_CLEAR), act(tr("Wanted +1", "Wanted +1"), C_WANTED_ADD),
                toggle("Nooit wanted", "Never wanted", C_NEVER_WANTED, &g_never),
-               toggle("Onkwetsbaar", "Invincible", C_GOD, &g_god), act(tr("Geld +10.000", "Money +10,000"), C_MONEY, 10000)};
+               toggle("Onkwetsbaar", "Invincible", C_GOD, &g_god), act(tr("Geld +10.000", "Money +10,000"), C_MONEY, 10000),
+               act(tr("Geld +1.000.000", "Money +1,000,000"), C_MONEY, 1000000),
+               toggle("Nooit moe (sprinten)", "Never tired (sprint)", C_STAMINA, &g_stamina),
+               toggle("Snel herladen", "Fast reload", C_FAST_RELOAD, &g_reload),
+               toggle("Politie negeert mij", "Police ignore me", C_POLICE_IGNORE, &g_police),
+               toggle("Iedereen negeert mij", "Everyone ignores me", C_ALL_IGNORE, &g_ignore)};
+    if (!game_is("III"))
+        p.items.push_back(act(tr("Meer maximale gezondheid", "More maximum health"), C_MAX_HEALTH));
+    if (game_is("San Andreas"))
+        p.items.push_back(sub("Statistieken (lichaam, vaardigheden)", "Stats (body, skills)", M_STATS));
+    p.items.push_back(act(tr("Zelfmoord", "Suicide"), C_SUICIDE));
+
+    auto &st = g_menus[M_STATS];
+    st.title = tr("Statistieken", "Stats");
+    st.items = {act(tr("Gespierd (spieren max, geen vet)", "Ripped (max muscle, no fat)"), C_STATS, 1),
+                act(tr("Uithouding en longinhoud max", "Max stamina and lung capacity"), C_STATS, 2),
+                act(tr("Alle rijvaardigheden max (auto, motor, fiets, vliegen)", "All driving skills max (car, bike, cycle, flying)"), C_STATS, 3),
+                act(tr("Alle wapenvaardigheden max", "All weapon skills max"), C_STATS, 4),
+                act(tr("Lichaam terugzetten (normaal)", "Reset body (normal)"), C_STATS, 5)};
 
     auto &wp = g_menus[M_WEAPONS];
     wp.title = tr("Wapens", "Weapons");
@@ -787,6 +839,10 @@ void build_menus()
         wp.items.push_back(act(x.label, C_WEAPON, x.type, x.model, 500));
     if (g_weapons.empty())
         wp.items.push_back(act(tr("(geen wapenlijst van ModLab)", "(no weapon list from ModLab)"), 0));
+    else
+        wp.items.push_back(act(tr("Alle wapens", "All weapons"), -5));
+    if (!game_is("III"))
+        wp.items.push_back(act(tr("Alle wapens weg", "Remove all weapons"), C_NO_WEAPONS));
 
     auto &wo = g_menus[M_WORLD];
     wo.title = tr("Wereld", "World");
@@ -807,6 +863,10 @@ void build_menus()
     wo.items.push_back(act(tr("Voetgangers: normaal", "Pedestrians: normal"), C_PEDS, 100));
     wo.items.push_back(act(tr("Voetgangers: druk", "Pedestrians: busy"), C_PEDS, 250));
     wo.items.push_back(toggle("Slow motion", "Slow motion", C_TIMESCALE, &g_slowmo));
+    wo.items.push_back(toggle("Tijd stilzetten", "Freeze time", C_FREEZE_TIME, &g_freeze));
+    wo.items.push_back(act(tr("Auto's rond mij weghalen", "Clear cars around me"), C_CLEAR_CARS));
+    wo.items.push_back(act(tr("Branden blussen", "Put out fires"), C_FIRES));
+    wo.items.push_back(toggle("Gratis overspuiten (Pay 'n' Spray)", "Free resprays (Pay 'n' Spray)", C_RESPRAYS, &g_resprays));
 
     auto &tp = g_menus[M_TELEPORT];
     tp.title = "Teleport";
@@ -927,6 +987,14 @@ void activate(reshade::api::effect_runtime *runtime)
             save_locations();
             build_menus();
             return toast(std::string(tr("Bewaard: ", "Saved: ")) + name);
+        }
+        if (it.cmd == -5)  // alle wapens: één opdracht per wapen
+        {
+            if (!bridge_ok())
+                return toast(tr("De CLEO Redux-brug is niet actief", "The CLEO Redux bridge is not active"));
+            for (auto &x : g_weapons)
+                send(C_WEAPON, x.type, x.model, 500);
+            return toast(tr("Alle wapens gegeven", "All weapons given"));
         }
         if (it.cmd == -2 || it.cmd == -3 || it.cmd == -4)  // satellietkaart
         {
