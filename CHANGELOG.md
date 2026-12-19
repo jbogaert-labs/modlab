@@ -4,6 +4,8 @@ All notable changes to ModLab are listed here. Versions follow [Semantic Version
 
 ## [Unreleased]
 
+## [1.13.1] - 2026-12-19
+
 ### Fixed
 - **Oodle still failed in 1.13.0** ("got 0 of … bytes", with a correct Kraken block): ModLab now gives the Oodle
   decoder its own memory (`OodleLZDecoder_MemorySizeNeeded`); the Oodle library from Unreal does not always have an
