@@ -2569,7 +2569,8 @@ I18N.phrases({
 "Zwaarte van het stuur bij stilstand": "Steering weight when standing still",
 "Zwaartepunt van het spectrum gaat in de build van": "Spectral centroid goes in the build from",
 "back-up (game-pc)": "backup (game PC)",
-"# bijgewerkt": "# updated"
+"# bijgewerkt": "# updated",
+"Geweigerd: verzoek van een andere site (CSRF-bescherming)": "Refused: request from another site (CSRF protection)"
 });
 
 /* Aanvulling 17-12: volledige tweetaligheid (server- en paginatekst). {} = willekeurige tekst, zie i18n.js. */
@@ -3889,5 +3890,6 @@ I18N.phrases({
 "(herstart ModLab)": "(restart ModLab)",
 "(leeg)": "(empty)",
 "update mislukt: {}": "update failed: {}",
-"mislukt: {}": "failed: {}"
+"mislukt: {}": "failed: {}",
+"bestand groter dan {} MB (MODLAB_MAX_UPLOAD_MB)": "file larger than {} MB (MODLAB_MAX_UPLOAD_MB)"
 });
