@@ -180,15 +180,17 @@ check(nv == 16 * 3 and npoly == 8 * 3 and sum(1 for p in poly if p < 0) == 8, "F
 clusters = re.findall(r'"SubDeformer::(\w+)", "Cluster" \{\s*Version: 100\s*UserData: "", ""\s*Indexes: \*(\d+)', fb)
 check(sorted(clusters) == sorted([("chassis_dummy", "8"), ("wheel_front", "4"), ("wheel_rear", "4")]),
       "FBX: clusters per bot met geometrie (carrosserie krijgt chassis + misc)")
-check(len(re.findall(r'"Model::\w+", "LimbNode" \{', fb)) == 7 and fb.count("NodeAttribute::") == 7 and "UnitScaleFactor\", \"double\", \"Number\", \"\",100" in fb,
-      "FBX: 7 botten, meter als eenheid")
+check(len(re.findall(r'"Model::\w+", "LimbNode" \{', fb)) == 7 and fb.count("NodeAttribute::") == 7 and '"UnitScaleFactor", "double", "Number", "",1\n' in fb
+      and '"UpAxisSign", "int", "Integer", "",1\n' in fb and '"FrontAxisSign", "int", "Integer", "",-1\n' in fb
+      and '"CoordAxisSign", "int", "Integer", "",1\n' in fb,
+      "FBX: 7 botten, assen en eenheid van Unreal zelf (centimeter, voorkant -y): geen schaal in het wortelbot")
 m = re.search(r'"Model::wheel_front", "LimbNode" \{.*?"Lcl Translation", "Lcl Translation", "", "A",([^\n]+)', fb, re.S)
-check(m and np.allclose([float(x) for x in m.group(1).split(",")], [0, 0.1, -0.3]), "FBX: botplaats ten opzichte van de ouder")
+check(m and np.allclose([float(x) for x in m.group(1).split(",")], [0, 10, -30]), "FBX: botplaats in centimeter ten opzichte van de ouder")
 _, mats_l = arr("Materials", fb)
 check(mats_l == [0, 0, 0, 0, 0, 0, 1, 1], "FBX: materiaal per driehoek")
 fb90 = fbx.to_fbx(model, fbx.build_rig(model, [{"name": b, "parent": p} for b, p in BONES], yaw=90), yaw=90)
 _, v90 = arr("Vertices", fb90)
-check(np.allclose(v90[3:6], [0, 0.1, 0.5], atol=1e-6), "draaiing 90°: x wordt y")
+check(np.allclose(v90[3:6], [0, 10, 50], atol=1e-4), "draaiing 90°: x wordt y")
 rig0 = fbx.build_rig(model, None)
 check(not rig0["from_game"] and rig0["bones"][0]["name"] == "chassis_dummy", "zonder skelet uit de game: standaardbotten")
 
