@@ -15,7 +15,7 @@ import struct
 
 import numpy as np
 
-from plugins import ue4de, ue4pkg
+from plugins import ue4asset, ue4de, ue4pkg
 
 USER_DATA = "GTAVehicleUserData"
 USER_DATA_MODULE = "/Script/GTABase"
@@ -422,6 +422,11 @@ def finish_pak(src, dst, cfg, wheel, read) -> dict:
             w = disk(wheel_path)
             a, b, info["wheel"] = wheel_mesh((read(w + ".uasset"), read(w + ".uexp")), wheel, mats)
             new[w + ".uasset"], new[w + ".uexp"] = a, b
+        if cfg.get("seats"):                    # trucks: the driver sits in the cab of the new model
+            k = disk(cfg["content_dir"] + "/" + cfg["skeleton"])
+            a, b, info["seats"] = ue4asset.move_sockets(read(k + ".uasset"), read(k + ".uexp"), cfg["seats"])
+            if info["seats"]:
+                new[k + ".uasset"], new[k + ".uexp"] = a, b
         files = {q: new[q] if q in new else (lambda q=q: p.read(q, ue4de.READ_LIMIT)) for q in paths.values()}
         files.update(new)
         with open(dst, "wb") as out:

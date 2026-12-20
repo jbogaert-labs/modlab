@@ -30,6 +30,7 @@ from fastapi import HTTPException
 from plugins import fh6_gamefiles as G
 from plugins import gta_modmenu_data as MD
 from plugins import gta_trainer as TR
+from plugins import gta_names
 from plugins import gta_trilogy as T
 
 ID = "gta_menu"
@@ -204,7 +205,7 @@ def register(app, C):
         for m in sorted(models | set(desc) | set(ids)):
             d = desc.get(m, {})
             i, kind = ids.get(m, (0, ""))
-            out.append({"model": m, "label": d.get("label") or m.capitalize(), "description": d.get("description", ""),
+            out.append({"model": m, "label": d.get("label") or gta_names.name(k, m), "description": d.get("description", ""),
                         "spawn": spawn.get(m, "") if m in models else "", "replaced": replaced.get(m, ""),
                         "id": i, "kind": kind})
         return out

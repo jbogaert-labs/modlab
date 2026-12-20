@@ -184,5 +184,24 @@ out, damage = ue4car._order_damage(mesh, 0, names, False)
 check(damage == [([2], [3])] and struct.pack("<9H", 0, 1, 2, 6, 7, 8, 3, 4, 5) in out and len(out) == len(mesh),
       "damage: triangles of _dam bones go to the end of the section and are counted")
 
+# trucks: two axles on a target with three
+long = [dict(s, location=list(s["location"])) for s in SOCKETS]
+rear = {s["name"]: s["location"] for s in long}
+for side in ("l", "r"):
+    mid = list(rear[f"wheel_{side}b"])
+    long.append({"name": f"wheel_{side}m", "bone": "chassis", "location": list(mid)})
+    rear[f"wheel_{side}b"][1] += 140.0
+long.append({"name": "driver_frontseat", "bone": "chassis", "location": [0.0, 0.0, 0.0]})
+tr = carfit.Truck(m2, carfit.wheel_sockets(long), carfit.middle_axle(long))
+ax = carfit._axles(m2)
+check(abs(tr((ax["wheel_lf"] + ax["wheel_rf"]) / 2)[1] + (rear["wheel_lf"][1] + rear["wheel_rf"][1]) / 200) < 1e-6
+      and abs(tr((ax["wheel_lr"] + ax["wheel_rr"]) / 2)[1] + (rear["wheel_lb"][1] - 140.0) / 100) < 1e-6,
+      "truck: front and rear axle land on the first and second axle of the target")
+ys = tr(np.stack([np.zeros(200), np.linspace(-6, 6, 200), np.zeros(200)], axis=1))[:, 1]
+check((np.diff(ys) > 0).all(), "truck: nothing folds over when the frame is made longer")
+ft = carfit.fit(m2, BONES, long)
+check(ft is not None and "seats" in ft and carfit.fit(m2, BONES, SOCKETS)["seats"] == {}, "truck: seats only move on trucks")
+
+
 print("\n" + (f"{len(fails)} FAILED" if fails else "ALL OK"))
 sys.exit(1 if fails else 0)
