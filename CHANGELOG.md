@@ -5,6 +5,15 @@ All notable changes to ModLab are listed here. Versions follow [Semantic Version
 ## [Unreleased]
 
 ### Fixed
+- **GTA V automod: skeleton still in the pak**: the skeleton the import created did not always carry the expected
+  name, so it was neither renamed to the game's path nor left out of the pak. ModLab now asks the model which skeleton
+  and physics asset it uses, renames exactly those to the paths of the original car, and leaves every skeleton and
+  physics asset out of the pak. `cook.log` lists all cooked files and what stayed out. Helper version 6: put the
+  helper on the PC again, run `install-helper.bat` and cook again.
+
+## [1.16.4] - 2026-12-20
+
+### Fixed
 - **GTA V automod: game froze when spawning the cooked car**: the pak also replaced the car's skeleton and physics
   asset. The game's animations and vehicle physics are built on its own skeleton, so a new one can hang the game. The
   pak now holds only the model, its materials and textures; the model uses the same bones and paths, so it fits the

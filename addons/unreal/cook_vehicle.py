@@ -109,6 +109,17 @@ def make_material(spec, mat_dir, textures):
     return mat
 
 
+def asset_path(obj):
+    """'/Game/map/Naam' van een geladen asset (zonder '.Naam'), of None."""
+    if obj is None:
+        return None
+    try:
+        p = unreal.EditorAssetLibrary.get_path_name_for_loaded_asset(obj)
+    except Exception:  # noqa: BLE001 - nep-objecten in de tests, of geen asset
+        return None
+    return str(p).split(".")[0] if p else None
+
+
 def rename(src, dst):
     if src == dst or not unreal.EditorAssetLibrary.does_asset_exist(src):
         return False
@@ -151,11 +162,22 @@ def run(cfg, base=HERE):
                 unreal.EditorAssetLibrary.delete_asset(left)
     if mesh is None:
         raise RuntimeError("het model is niet geïmporteerd uit " + " of ".join(tried) + " (zie het log hierboven)")
-    # 4. skelet en PhysicsAsset onder de namen van het origineel
-    rename(content + "/" + mesh_name + "_Skeleton", content + "/" + cfg["skeleton"])
-    if cfg.get("physics"):
-        rename(content + "/" + mesh_name + "_PhysicsAsset", content + "/" + cfg["physics"])
+    # 4. skelet en PhysicsAsset onder de namen van het origineel: het model verwijst dan naar de paden van de game, en
+    # die bestanden zelf gaan niet mee in de pak (de game houdt zijn eigen skelet en physics). Welke assets de import
+    # maakte, vragen we het model zelf (de namen verschillen per FBX-versie).
+    for prop, suffix, target in (("skeleton", "_Skeleton", cfg["skeleton"]),
+                                 ("physics_asset", "_PhysicsAsset", cfg.get("physics"))):
+        if not target:
+            continue
+        src = asset_path(mesh.get_editor_property(prop)) or (content + "/" + mesh_name + suffix)
+        dst = content + "/" + target
+        done = rename(src, dst)
+        log(f"{prop}: {src} -> {dst}" + ("" if done or src == dst else " (niet gelukt)"))
     mesh = unreal.EditorAssetLibrary.load_asset(mesh_path)
+    for prop, target in (("skeleton", cfg["skeleton"]), ("physics_asset", cfg.get("physics"))):
+        got = asset_path(mesh.get_editor_property(prop))
+        if target and got and got != content + "/" + target:
+            log(f"LET OP: het model verwijst naar {got}, niet naar {content}/{target}")
     # 5. materialen in de slots (de slots heten zoals de materialen in car.fbx: mat_00, mat_01 ...)
     slots = []
     for sm in mesh.get_editor_property("materials"):
