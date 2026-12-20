@@ -39,6 +39,7 @@ function sandbox(state) {
         case "GET_CAR_SPEED": return 10;
         case "GET_GROUND_Z_FOR_3D_COORD": return 12;
         case "GET_CHAR_HEALTH": return 87;
+        case "IS_PLAYER_PLAYING": return !state.dead;
         default: return undefined;
       }
     },
@@ -208,8 +209,18 @@ for (const [game, host] of [["gta3", 1], ["vc", 2], ["sa", 3]]) {
   check(t.calls.some((c) => c[0] === "DISPLAY_RADAR" && c[1] === false) && t.calls.some((c) => c[0] === "DISPLAY_RADAR" && c[1] === true) &&
         t.calls.some((c) => c[0] === "SET_PLAYER_CONTROL" && c[2] === true) &&
         t.calls.filter((c) => c[0] === "SET_CHAR_COORDINATES").pop()[2] === 10, game + ": radar/controle terug en speler terug op zijn plek");
+  const put = t.calls.filter((c) => c[0] === "SET_CHAR_COORDINATES")[1];
+  check(put && put[4] === (game === "gta3" ? 14 : 30), game + ": speler boven het water geparkeerd (VC: niet verdrinken) " + JSON.stringify(put));
   check(t.calls.some((c) => c[0] === "CAMERA_SET_LERP_FOV" && c[1] === 30) === (game === "sa") &&
         t.calls.some((c) => c[0] === "DISPLAY_HUD") === (game === "sa"), game + ": FOV en HUD alleen waar de game ze kent");
+  // dood/gearresteerd: vak niet uitvoeren, fout DEAD melden
+  t.calls.length = 0;
+  t.state.dead = true;
+  queue.push([C.SAT_CAM, 150000, -20000, 75000, 8]);
+  t.M.step(addon, t.M.makeGame(host), 2);
+  check(!t.calls.some((c) => c[0] === "SET_FIXED_CAMERA_POSITION") && status[t.M.STAT.ERROR] === t.M.ERR.DEAD &&
+        status[t.M.STAT.RESULT] === C.SAT_CAM && status[t.M.STAT.SAT] === 8, game + ": speler dood -> geen vak, fout DEAD");
+  t.state.dead = false;
 }
 
 // ------------------------------------------------------------------ add-on laden via Dylib

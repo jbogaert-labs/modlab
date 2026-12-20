@@ -499,6 +499,7 @@ struct SatJob
     float x0 = 0, y0 = 0;   // linksboven (noordwest) van het raster
     bool resume = false;
     bool fx_was = true, fx_set = false;
+    long results = 0;   // g_result_count bij het begin: een nieuwe melding van de brug = een fout bij een vak
     unsigned long run = 0;   // nummer van deze opname: ModLab gooit zijn kopie van oudere tegels dan weg   // ReShade-effecten tijdens de opname uit (geen DOF/kleurfilters op de kaart)
     DWORD t = 0;
 };
@@ -635,6 +636,7 @@ void sat_start(reshade::api::effect_runtime *runtime, bool resume, bool around)
     g_sat.y0 = ymax;
     g_sat.resume = resume;
     g_sat.run = (unsigned long)time(nullptr);
+    g_sat.results = g_result_count;
     CreateDirectoryW(sat_dir().c_str(), nullptr);
     sat_write_index(false);
     send(C_SAT_BEGIN, c.fov);
@@ -698,6 +700,9 @@ void sat_tick(reshade::api::effect_runtime *runtime)
         return;
     }
     case SAT_WAIT:
+        if (g_result_count != g_sat.results && g_stat[S_RESULT] == C_SAT_CAM && g_stat[S_ERROR] == 5)
+            return sat_stop(runtime, "Opname gestopt: de speler is dood of gearresteerd (daarna verder met 'Doorgaan')",
+                            "Recording stopped: the player is dead or busted (then carry on with 'Continue')");
         if (g_stat[S_SAT] == g_sat.i + 1 || now - g_sat.t > 15000)
         {
             g_sat.state = SAT_SETTLE;
@@ -937,6 +942,7 @@ const char *error_text(int e)
     case 1: return tr("niet mogelijk in deze game", "not possible in this game");
     case 3: return tr("je zit niet in een voertuig", "you are not in a vehicle");
     case 4: return tr("model laadt niet", "model does not load");
+    case 5: return tr("de speler is dood of gearresteerd", "the player is dead or busted");
     default: return tr("mislukt (zie CLEO/cleo_redux.log)", "failed (see CLEO/cleo_redux.log)");
     }
 }

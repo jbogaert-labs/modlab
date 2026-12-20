@@ -5,6 +5,16 @@ All notable changes to ModLab are listed here. Versions follow [Semantic Version
 ## [Unreleased]
 
 ### Fixed
+- **GTA satellite map in Vice City: player drowned and the recording restarted in a loop**: during the recording the
+  (invisible, frozen) player was put 2 m above the ground, which above the sea is the sea bed; Vice City's water lies
+  higher than 0 m, so he drowned (*wasted*), was put back and drowned again. He is now parked at least 30 m up (frozen,
+  so he does not fall). If the player still dies or gets busted, the recording stops with a clear message instead of
+  starting over; carry on later with *Continue (skip existing tiles)*. Install the mod menu again from ModLab
+  (GTA -> Mod menu) to update the script and the add-on.
+
+## [1.16.1] - 2026-12-20
+
+### Fixed
 - **GTA V automod: 'car has no bones' when cooking**: Unreal 4.26 imported the model without its skeleton. The cook
   kit now holds the car as a binary FBX 7.4 written the way Blender writes it (the form Unreal reads most reliably),
   with the ASCII FBX (now with property templates and skeleton attributes like the FBX SDK writes them) as a fallback:

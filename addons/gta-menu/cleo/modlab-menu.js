@@ -35,7 +35,7 @@ const STAT = {
   TICK: 0, HOST: 1, X: 2, Y: 3, Z: 4, HEADING: 5, IN_CAR: 6, HEALTH: 7, WANTED: 8, RESULT: 9, ERROR: 10,
   VERSION: 11, SAT: 12,
 };
-const ERR = { OK: 0, UNSUPPORTED: 1, FAILED: 2, NO_CAR: 3, MODEL: 4 };
+const ERR = { OK: 0, UNSUPPORTED: 1, FAILED: 2, NO_CAR: 3, MODEL: 4, DEAD: 5 };
 const NO_Z = -100000000;   // teleport zonder hoogte: de grond zoeken
 
 function hostCode(h) {
@@ -283,6 +283,7 @@ function makeGame(host) {
   // FOV-commando's; alleen SA kan de FOV vastzetten).
   const has = { hud: host === 3, freeze: host !== 1, collision: host !== 1, fov: host === 3 };
   let sat = null;
+  const SAT_SAFE_Z = 30;     // hoger dan het water in elke game (Vice City ~6 m)
   function groundZ(x, y) {
     let z = native("GET_GROUND_Z_FOR_3D_COORD", x, y, 1000);
     if (!(z > -50 && z < 2000)) z = 0;   // niets gevonden (nog niet geladen): zeeniveau
@@ -306,6 +307,8 @@ function makeGame(host) {
     return ERR.OK;
   };
   run[CMD.SAT_CAM] = (a) => {
+    // speler dood of gearresteerd (wasted/busted): stoppen, anders zet de opname hem steeds opnieuw neer
+    if (!native("IS_PLAYER_PLAYING", P)) return ERR.DEAD;
     if (!sat) run[CMD.SAT_BEGIN]([0]);
     const x = a[0] / 100, y = a[1] / 100, above = a[2] / 100;
     const c = char();
@@ -315,7 +318,10 @@ function makeGame(host) {
     // dit vak zelf tot de omgeving (en de scherpe texturen) geladen is
     wait(250);
     const gz = groundZ(x, y);
-    native("SET_CHAR_COORDINATES", c, x, y, gz + 2);
+    // de speler (onzichtbaar, vastgezet) hoog genoeg boven de grond en boven het water: boven zee geeft de grond de
+    // zeebodem, en in Vice City ligt het water hoger dan 0 m: op 2 m verdronk hij (wasted). Zonder vastzetten (III)
+    // zou hij vallen: daar op de grond.
+    native("SET_CHAR_COORDINATES", c, x, y, has.freeze ? Math.max(gz + 2, SAT_SAFE_Z) : gz + 2);
     native("SET_TIME_OF_DAY", 12, 0);    // de klok loopt door
     native("SET_FIXED_CAMERA_POSITION", x, y, gz + above, 0, 0, 0);
     native("POINT_CAMERA_AT_POINT", x, y + 0.5, gz, 2);   // 2 = jump cut; 0,5 m noordelijker: noorden boven
