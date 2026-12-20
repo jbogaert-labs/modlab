@@ -225,6 +225,12 @@ modding tool** (`ui/fh6.html`, alle FH6-tools hieronder) en **ReShade**. De pagi
   `handling.cfg` hiermee automatisch in (ook opnieuw na een game-update); met de hand uploaden blijft als reserve.
   GTA Geluid gebruikt hem voor geluiden die met Oodle in de pak staan; zonder bibliotheek tonen die als *Oodle
   (bibliotheek niet beschikbaar)*.
+- **GTA Bank uit opname** (`plugins/gta_bankrec.py`): vult elk sample van een motorbank van de GTA Trilogy (bv.
+  `GENRL/PORSCHE_P`, desgewenst ook `_D`) uit één opname van een echte auto. Het toerental wordt gevolgd met
+  `audiocore.rpmtrack` (stationair, gas erop, gas los), elk stuk wordt in motorcycli gedeeld en `gta_bankfit` bouwt
+  de samples op de toonhoogtes van de originelen; GTA Geluid codeert ze. *Automatisch maken* gebruikt de zoek- en
+  scoreregels van de automatische audiomod van FH6 (YouTube, origineel, juiste model) en heeft geen bestand nodig.
+  Vervangingen komen pas in de game na *Installeren* in GTA Geluid. Uploads blijven één dag in `/data/gta/bankrec`.
 - **Beheer** (`ui/admin.html`): *Over & updates* (`plugins/self_update.py`) toont de huidige en nieuwste versie, de
   changelog van elke nieuwere release (GitHub-releases), de sponsorknoppen en een knop **Bijwerken** met een live log.
   De knop werkt als ModLab het image van GitHub draait en de Docker-socket heeft (`compose.update.yaml`): een
