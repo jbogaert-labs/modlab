@@ -22,6 +22,12 @@ All notable changes to ModLab are listed here. Versions follow [Semantic Version
   cylinders: ModLab searches YouTube for stock recordings with the same rules as the FH6 automatic audio mod (right
   model and version, no tuning, 1–15 min), scores the best two, picks the best idle, on-throttle and off-throttle
   parts and fills the bank with them. Nothing is written to the game until you install.
+- **GTA Sound: own engine sound per car** *(experimental, San Andreas)*. San Andreas shares engine banks between cars,
+  so replacing the Admiral's bank also changed the Sentinel, taxi and police cars. *Give own slot* now moves a car to
+  one of nine engine banks that are in the game but used by no vehicle; fill that slot like any bank (own recording
+  or *Make automatically*). *Install slots* adds a small CLEO Redux script to the CLEO folder (with a backup) that
+  points those cars at their slot when the game starts. The game executable is not changed, and the script leaves the
+  game alone if its table does not look as expected.
 
 ### Fixed
 - **GTA V automod: flickering number plate**: GTA V cars can have several loose plates on the same spot. Only one is kept
