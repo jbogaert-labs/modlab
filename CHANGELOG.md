@@ -12,6 +12,16 @@ All notable changes to ModLab are listed here. Versions follow [Semantic Version
   next to the rotation gives one colour from a palette, with the same gloss. Bikes now also get the glass of the game.
 - **GTA Handling: damage per car** (San Andreas): the new column *Damage* sets how sensitive a car is in a crash. Higher
   means dents and broken windows sooner, but the car also breaks down sooner.
+- **GTA Sound: whole engine bank from one recording** *(experimental)*. Upload a recording of a real car (audio or
+  video) and pick a bank such as `GENRL/PORSCHE_P`: ModLab follows the RPM, finds idle, on-throttle and off-throttle
+  parts, splits them into engine cycles and rebuilds every sample of the bank at the pitches of the original (steady
+  tones as seamless loops, ramps along the original). *Preview* shows what happens to each sample and changes nothing;
+  *Apply* stores the replacements, and *Install* puts them in the game as before. The bank of the other cars (`_D`
+  next to `_P`) can be filled at the same time.
+- **GTA Sound: Make automatically** *(experimental)*. Enter the real car (make, model, engine) and the number of
+  cylinders: ModLab searches YouTube for stock recordings with the same rules as the FH6 automatic audio mod (right
+  model and version, no tuning, 1–15 min), scores the best two, picks the best idle, on-throttle and off-throttle
+  parts and fills the bank with them. Nothing is written to the game until you install.
 
 ### Fixed
 - **GTA V automod: flickering number plate**: GTA V cars can have several loose plates on the same spot. Only one is kept
