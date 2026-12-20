@@ -10,7 +10,7 @@ attributen, zodat elke plugin (FH6, GTA, ...) hetzelfde module-object krijgt:
     from plugins.audio_core import wavio
 
 Modules: analysis, rpmtrack (toerental), resynth (hersynthese), granular (granules, uitlijning, klankmodel, loops),
-wavio (wav in/uit), msadpcm (codec), fmod_fsb5 / fmod_bank (FMOD-banks), freesound, spectacle (plofjes/knetters).
+wavio (wav in/uit), ffsafe (veilige ffmpeg-invoer), msadpcm (codec), fmod_fsb5 / fmod_bank (FMOD-banks), freesound, spectacle (plofjes/knetters).
 Zie audiocore/README.md.
 """
 from __future__ import annotations
@@ -22,7 +22,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 MODULES = ("analysis", "rpmtrack", "resynth", "granular", "wavio", "msadpcm", "fmod_fsb5", "fmod_bank", "freesound",
-           "spectacle")
+           "spectacle", "ffsafe")
 
 
 def path() -> Path:

@@ -15,6 +15,7 @@ from scipy.signal import resample
 import analysis as an
 import msadpcm
 import ziputil
+from ffsafe import INPUT as FF_IN  # audiocore: geen playlists/URLs uit een mediabestand
 
 SR = 48000
 BLOCK = 128  # samples per MS-ADPCM-blok bij blockAlign 70
@@ -42,7 +43,7 @@ def load_audio(path, start=None, end=None):
     if not shutil.which('ffmpeg'):
         raise SystemExit(f'{path}: geen WAV. Installeer ffmpeg (Debian: sudo apt install ffmpeg, '
                          f'Windows: winget install Gyan.FFmpeg) of zet de opname eerst om naar WAV.')
-    cmd = ['ffmpeg', '-v', 'error', '-i', path, '-ac', '1', '-ar', str(SR), '-f', 's16le', '-']
+    cmd = ['ffmpeg', '-v', 'error', *FF_IN, '-i', path, '-ac', '1', '-ar', str(SR), '-f', 's16le', '-']
     raw = subprocess.run(cmd, check=True, capture_output=True).stdout
     x = np.frombuffer(raw, dtype=np.int16).astype(np.float64)
     return _trim(x, start, end)
