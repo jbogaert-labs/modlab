@@ -158,6 +158,10 @@ def test_parse_apply():
     assert inf["steer"] == 30.0 and inf["mass"] == 1400.0 and inf["drive"] == "R" and inf["gears"] == 5
     vc = H.parse(VC_ROW)[0]
     assert vc["maxvel"] == 240.0 and vc["accel"] == 35.0 and vc["brake"] == 11.1 and vc["steer"] == 30.0, vc
+    assert 0.2 <= inf["damage"] <= 5 and vc["damage"] is None, (inf["damage"], vc["damage"])
+    hit, hc = H.apply(CFG + VC_ROW, {"global": {"damage": 1.5}, "cars": {"INFERNUS": {"damage": 1.6}}})
+    assert {c["id"]: c for c in H.parse(hit)}["INFERNUS"]["damage"] == 1.6 and VC_ROW in hit
+    assert {x["field"] for x in hc} == {"damage"}
     new, ch = H.apply(CFG, {"global": {"traction": 1.5}, "cars": {"infernus": {"maxvel": 144}}})
     after = {c["id"]: c for c in H.parse(new)}
     assert after["INFERNUS"]["maxvel"] == 144.0 and after["INFERNUS"]["traction"] == 1.05

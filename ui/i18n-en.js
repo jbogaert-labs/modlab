@@ -3524,6 +3524,7 @@ I18N.phrases({
 "pakket met versienummers: niet ondersteund": "package with version numbers: not supported",
 "onverwachte kop": "unexpected header",
 "onverwachte indeling van de exports": "unexpected layout of the exports",
+"kleur moet als #rrggbb": "colour must be #rrggbb",
 "het model SKR_{}.uasset staat niet bij de bestanden van deze auto": "the model SKR_{}.uasset is not among the files of this car",
 "ongeldige tekst in het pakket": "invalid text in the package",
 "geen Unreal-pakket (.uasset)": "not an Unreal package (.uasset)",

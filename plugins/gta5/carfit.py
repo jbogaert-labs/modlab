@@ -24,6 +24,7 @@ PARTS = {
     "bodyshell": ("chassis", "chassis_dummy"),
 }
 WHEELS = {"wheel_lf": "wheel_lf", "wheel_rf": "wheel_rf", "wheel_lr": "wheel_lb", "wheel_rr": "wheel_rb"}
+INSIDE = ("engine", "seat", "steering")        # parts that keep their shape in a crash
 GLASS_BROKEN = "glass_broken"
 SCRATCH = "scratch"
 
@@ -77,15 +78,17 @@ class Dent:
     The sizes follow the damaged parts of the game (SKR_zr350, SKR_infernus): most points move 3 to 12 cm, the worst
     ones 20 to 30 cm. The same part always gets the same dents."""
 
-    def __init__(self, base, points):
+    def __init__(self, base, points, start=None):
         self.base, self.lo, self.hi = base, points.min(0), points.max(0)
         self.size = np.maximum(self.hi - self.lo, 1e-3)
         rng = np.random.default_rng(sum(base.encode()))
         flat = base.startswith(("bonnet", "boot"))
-        self.axis = 2 if flat else 1 if base.startswith("bump") else 0
+        self.start = start                      # nose: no shift behind this y, so it joins the rest of the body
+        self.axis = 2 if flat else 1 if base.startswith(("bump", "nose")) else 0
         middle = points.mean(0)[self.axis]
         self.side = 1.0 if flat else (1.0 if middle >= 0 else -1.0)         # outwards
         deep = {2: 0.11, 1: 0.16, 0: 0.12}[self.axis]
+        points = points[points[:, 1] > self.hi[1] - 0.35] if start is not None else points
         spots = points[rng.choice(len(points), size=3, replace=len(points) < 3)]
         self.dents = [(c, r, deep * k) for c, r, k in zip(spots, (0.34, 0.26, 0.20), (1.0, 0.8, 0.6))]
         self.waves = [(v / np.linalg.norm(v) * k, rng.uniform(0, 6.28), a)
@@ -103,6 +106,11 @@ class Dent:
             fold = 1.0 - np.abs(2.0 * t[:, 1] - 1.0)
             out[:, 2] += 0.20 * fold ** 1.5
             out[:, 1] -= 0.05 * (t[:, 1] - 0.5)
+        elif self.start is not None:            # nose: pushed in, most at one corner
+            out[:, 1] -= 0.16 + 0.20 * t[:, 0] ** 1.5
+            out[:, 2] -= 0.05 * t[:, 0]
+            k = np.clip((p[:, 1] - self.start) / max(self.hi[1] - self.start, 1e-3), 0.0, 1.0)
+            out *= (k * k * (3.0 - 2.0 * k))[:, None]
         elif a == 1:                            # bumper: hangs down at one end
             out[:, 2] -= 0.13 * t[:, 0] ** 1.5
             out[:, 1] += self.side * 0.10 * t[:, 0] ** 2
@@ -154,6 +162,30 @@ def _refine(p, n, uv, tri, longest=0.09, most=24000):
     return p, n, uv, tri
 
 
+def _single_plates(model):
+    """Meshes of the model without number plates that lie on top of each other, and a better material for the rest.
+
+    GTA V cars often have several plates as loose extras (extra_1, extra_2 ...) of which the game shows one. Drawn
+    together they flicker. The plate with a picture of the mod stays, and other plates get that picture too."""
+    boxes, drop, swap = {}, set(), {}
+    kind = lambda m: model.materials[m.material].kind if 0 <= m.material < len(model.materials) else "other"  # noqa: E731
+    for i, m in enumerate(model.meshes):
+        if m.part.startswith("extra") and len(m.triangles):
+            p = np.asarray(m.positions, dtype=np.float64)
+            boxes.setdefault(tuple(np.round(np.r_[p.min(0), p.max(0)] / 0.004).astype(int)), []).append(i)
+    for group in boxes.values():
+        if len({model.meshes[i].part for i in group}) < 2 or not any(kind(model.meshes[i]) == "plate" for i in group):
+            continue
+        own = [i for i in group if kind(model.meshes[i]) != "plate"]
+        keep = own[0] if own else group[0]
+        for i in group:
+            if i != keep:
+                drop.add(i)
+                if own and kind(model.meshes[i]) == "plate":
+                    swap[model.meshes[i].material] = model.meshes[keep].material
+    return [m for i, m in enumerate(model.meshes) if i not in drop], swap
+
+
 def fit(model, bones, sockets, scratches=False):
     """Model fitted onto the target: {'model', 'rig', 'wheel': [Mesh], 'scale', 'offset', 'mapped'} or None when the
     target is not a car with wheel sockets. bones and sockets come from plugins/ue4asset.py (vehicle_info).
@@ -202,10 +234,15 @@ def fit(model, bones, sockets, scratches=False):
             out.materials.append(_Extra(len(out.materials), GLASS_BROKEN, m))
         return broken[index]
 
-    part_bone, mapped, wheel, spots = {}, {}, {}, {}
-    for n, m in enumerate(model.meshes):
+    part_bone, mapped, wheel, spots, noses = {}, {}, {}, {}, []
+    meshes, plates = _single_plates(model)
+    nose = names.get("windscreen_ok"), names.get("windscreen_dam")
+    axle = max(_flip(v)[1] for v in wheels.values()) / 100.0
+    for m in meshes:
         if not len(m.triangles):
             continue
+        if m.material in plates:
+            m = drawable.Mesh(m.positions, m.normals, m.uvs, m.colours, m.triangles, None, plates[m.material], m.part)
         p = np.asarray(m.positions, dtype=np.float64)
         w = wheel_of(m.part)
         if w:
@@ -216,7 +253,24 @@ def fit(model, bones, sockets, scratches=False):
         name = bones[ok]["name"]
         part_bone[name] = ok
         mapped[m.part] = name
-        out.meshes.append(drawable.Mesh(q, m.normals, m.uvs, m.colours, m.triangles, None, m.material, name))
+        tri = np.asarray(m.triangles, dtype=np.int64)
+        if dam is None and None not in nose and not m.part.startswith(INSIDE):
+            # The nose has no bones of its own: it goes along with the windscreen, which breaks in a hard crash at the
+            # front and, unlike the bonnet, never falls off.
+            front = q[tri][:, :, 1].max(1) > axle + 0.05
+            if front.any():
+                for k in (0, 1):
+                    part_bone[bones[nose[k]]["name"]] = nose[k]
+                used, t = np.unique(tri[front], return_inverse=True)
+                cut = drawable.Mesh(q[used], None if m.normals is None else np.asarray(m.normals)[used],
+                                    None if m.uvs is None else np.asarray(m.uvs)[used], None, t.reshape(-1, 3), None,
+                                    m.material, bones[nose[0]]["name"])
+                out.meshes.append(cut)
+                noses.append((cut.positions, cut))
+                tri = tri[~front]
+                if not len(tri):
+                    continue
+        out.meshes.append(drawable.Mesh(q, m.normals, m.uvs, m.colours, tri, None, m.material, name))
         if dam is not None:
             dname = bones[dam]["name"]
             part_bone[dname] = dam
@@ -231,8 +285,12 @@ def fit(model, bones, sockets, scratches=False):
         door = base.replace("win_", "door_", 1)
         dents.setdefault(door, []).extend(q for q, _m in items)
     dents = {k: Dent(k, np.vstack(v)) for k, v in dents.items()}
-    for dname, items in spots.items():
-        base = dname.lower()[:-4]
+    work = list(spots.items())
+    if noses:
+        dents["nose"] = Dent("nose", np.vstack([q for q, _m in noses]), start=axle + 0.05)
+        work.append((bones[nose[1]]["name"], noses))
+    for dname, items in work:
+        base = "nose" if items is noses else dname.lower()[:-4]
         dent = dents[base.replace("win_", "door_", 1)]
         for q, m in items:
             n = np.asarray(m.normals, dtype=np.float64) if m.normals is not None else np.tile([0.0, 0.0, 1.0], (len(q), 1))

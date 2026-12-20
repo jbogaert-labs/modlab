@@ -58,6 +58,11 @@ try:
 except ue4pkg.PackageError:
     check(True, "package: truncated header refused")
 
+game = make_package()
+game.import_asset("/Game/SA/Base/MI_VehicleGrunge1", "MaterialInstanceConstant")
+check(ue4car._game_paint(game) == "/Game/SA/Base" and ue4car._game_paint(make_package()) is None,
+      "paint: the folder of the game's paint comes from the original car")
+
 # ------------------------------------------------------------------------------------------------ car fit
 IDENT = {"rotation": [0.0, 0.0, 0.0, 1.0], "scale": [1.0, 1.0, 1.0]}
 BONES = [{"name": n, "parent": pa, "translation": t, **IDENT} for n, pa, t in (
@@ -135,6 +140,22 @@ p1, n1, u1, t1 = carfit._refine(np.array([[0, 0, 0], [1, 0, 0], [0, 1, 0.0]]), n
 area = np.linalg.norm(np.cross(p1[t1[:, 1]] - p1[t1[:, 0]], p1[t1[:, 2]] - p1[t1[:, 0]]), axis=1).sum() / 2
 check(abs(area - 0.5) < 1e-9 and (np.cross(p1[t1[:, 1]] - p1[t1[:, 0]], p1[t1[:, 2]] - p1[t1[:, 0]])[:, 2] > 0).all(),
       "damage: splitting keeps the surface and the direction of the triangles")
+
+glassy = BONES + [{"name": "windscreen_ok", "parent": 0, "translation": [0, 0, 0], **IDENT},
+                  {"name": "windscreen_dam", "parent": 0, "translation": [0, 0, 0], **IDENT}]
+f3 = carfit.fit(m2, glassy, SOCKETS)
+n_ok, n_dam = part(f3, "windscreen_ok"), part(f3, "windscreen_dam")
+check(n_ok[:, 1].max() > 2.2 and n_dam[:, 1].max() < n_ok[:, 1].max() - 0.1, "nose: pushed in when the windscreen breaks")
+check(part(f, "chassis")[:, 1].max() > 2.2 and "windscreen_ok" not in {x.part for x in f["model"].meshes},
+      "nose: stays on the body when the car has no windscreen bones")
+m4 = copy.copy(m2)
+m4.materials = [*m2.materials, Mat(3, "plate"), Mat(4, "other")]
+m4.bones = m2.bones + [bone(8, "extra_1", 0, (0, 0, 0)), bone(9, "extra_2", 0, (0, 0, 0))]
+m4.meshes = m2.meshes + [box((0, 1.8, 0), (0.2, 0.01, 0.1), 3, "extra_1"), box((0, 1.8, 0), (0.2, 0.01, 0.1), 4, "extra_2"),
+                         box((0, -1.8, 0), (0.2, 0.01, 0.1), 3, "chassis")]
+left, swap = carfit._single_plates(m4)
+check([x.part for x in left].count("extra_1") == 0 and [x.part for x in left].count("extra_2") == 1 and swap == {3: 4},
+      "plates: of two on the same spot one stays; its picture goes on the other plates")
 
 # ------------------------------------------------------------------------------------------------ wheel buffers
 pos, frame, uv, tri, sections = ue4car._wheel_buffers(f["wheel"], 38.0)

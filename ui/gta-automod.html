@@ -74,6 +74,8 @@ progress{width:220px}
   <div class="in"><div class="note" data-i18n-html="modelNote"></div><div id="assets" class="muted"></div>
    <div class="note" style="margin-top:10px" data-i18n-html="cookNote"></div>
    <div class="row"><label><span data-i18n="yaw"></span> <select id="yaw"><option value="0">0°</option><option value="90">90°</option><option value="180">180°</option><option value="270">270°</option></select></label>
+    <label><span data-i18n="paint"></span> <select id="paint"><option value="game" data-i18n="paintGame"></option><option value="own" data-i18n="paintOwn"></option></select></label>
+    <input type="color" id="paintRgb" value="#b01218" hidden data-i18n-title="paintOwn">
     <button class="pri" id="btnKit" data-i18n="cookGo"></button><label class="row"><input type="checkbox" id="cookAuto" checked> <span data-i18n="cookAuto"></span></label></div>
    <div class="row"><span id="cookHelper" class="muted"></span><button id="btnHelper" data-i18n="helperPut" hidden></button></div>
    <div class="row"><button id="btnCookSt" data-i18n="cookCheck"></button><button id="btnCookInst" data-i18n="cookInstall" disabled></button></div>
@@ -106,7 +108,7 @@ I18N.add({
  cookGameOn:{nl:'Gecookte pak klaar, maar de game draait: sluit de game, dan installeert ModLab hem.',en:'Cooked pak ready, but the game is running: close the game and ModLab installs it.'},
  cookNote:{nl:'<b>Model en texturen echt in de game</b> <i>(experimenteel, nog niet in de game getest)</i>: ModLab maakt een <b>cookset</b> en zet die op de game-pc in <code>ModLab-cook\\&lt;auto&gt;</code> naast de game. Daar dubbelklik je <code>cook.bat</code>: Unreal Engine 4.26 (gratis via de Epic Games Launcher, op Windows) importeert het model op het skelet van de auto die vervangen wordt, cookt het voor Windows en maakt een pak. Daarna druk je hier op <i>Gecookte pak installeren</i>. Waarom op Windows: de game wil shaders voor DirectX, en die kan Unreal alleen op Windows maken. De materialen zijn eenvoudig (textuur of kleur; de game kan de lak niet van kleur veranderen). Staat de auto dwars of achterstevoren in de game, maak de set dan opnieuw met een andere draaiing.',
   en:'<b>Model and textures really in the game</b> <i>(experimental, not tested in the game yet)</i>: ModLab makes a <b>cook kit</b> and puts it on the game PC in <code>ModLab-cook\\&lt;car&gt;</code> next to the game. Double-click <code>cook.bat</code> there: Unreal Engine 4.26 (free through the Epic Games Launcher, on Windows) imports the model onto the skeleton of the car being replaced, cooks it for Windows and makes a pak. Then press <i>Install cooked pak</i> here. Why on Windows: the game wants shaders for DirectX, and Unreal can only make those on Windows. The materials are simple (texture or colour; the game cannot change the paint colour). If the car is sideways or backwards in the game, make the kit again with a different rotation.'},
- yaw:{nl:'Draaiing',en:'Rotation'},cookKit:{nl:'Cookset maken',en:'Make cook kit'},cookCheck:{nl:'Status nakijken',en:'Check status'},cookInstall:{nl:'Gecookte pak installeren',en:'Install cooked pak'},
+ yaw:{nl:'Draaiing',en:'Rotation'},paint:{nl:'Lak',en:'Paint'},paintGame:{nl:'Kleuren van de game (spuiterij werkt)',en:'Colours of the game (respray works)'},paintOwn:{nl:'Eigen vaste kleur',en:'Own fixed colour'},cookKit:{nl:'Cookset maken',en:'Make cook kit'},cookCheck:{nl:'Status nakijken',en:'Check status'},cookInstall:{nl:'Gecookte pak installeren',en:'Install cooked pak'},
  cookMade:{nl:'Cookset staat in <code>{f}</code> ({b} botten, {m} materialen, {t} texturen{s}). Dubbelklik daar <code>cook.bat</code> op de game-pc. <a href="{z}">⬇ als zip</a>',en:'Cook kit is in <code>{f}</code> ({b} bones, {m} materials, {t} textures{s}). Double-click <code>cook.bat</code> there on the game PC. <a href="{z}">⬇ as zip</a>'},
  cookSkel:{nl:', skelet uit de game',en:', skeleton from the game'},cookNoKit:{nl:'Nog geen cookset voor deze auto.',en:'No cook kit for this car yet.'},
  cookWait:{nl:'Cookset staat klaar; nog geen pak (cook.bat nog niet gedraaid of nog bezig).',en:'Cook kit is ready; no pak yet (cook.bat not run yet or still busy).'},
@@ -343,9 +345,10 @@ async function cookPoll(){clearTimeout(cookTimer);const t=$('target').value;if(!
  if(COOK.running||COOK.pending){cmsg(esc(T(COOK.running?'cookRunning':'cookQueued',{b:'?',m:'?',t:'?',s:''}))+(COOK.running&&COOK.log?`<pre style="max-height:160px;overflow:auto">${esc(COOK.log.split('\n').slice(-12).join('\n'))}</pre>`:'')+cookWarn,'muted');
   cookTimer=setTimeout(cookPoll,3000);return}
  cmsg(esc(T('cookWait')),'muted')}
+$('paint').onchange=()=>{$('paintRgb').hidden=$('paint').value!=='own'};
 $('btnKit').onclick=async()=>{if(!sel)return;if(!$('target').value){cmsg(esc(T('needTarget')),'warn');return}
  cmsg(esc(T('busy')),'muted');
- try{const r=await post(`${A}/cook/kit`,{package:sel.pkg,model:sel.model,game,target:$('target').value,yaw:+$('yaw').value,auto:true});
+ try{const r=await post(`${A}/cook/kit`,{package:sel.pkg,model:sel.model,game,target:$('target').value,yaw:+$('yaw').value,color:$('paint').value==='own'?$('paintRgb').value:'',auto:true});
   cookWarn=warnList(r.warnings);helperLine(r.helper);cookArmed=!!r.requested;
   if(r.helper&&r.helper.active){cmsg(esc(T('cookQueued',{b:r.bones,m:r.materials,t:r.textures,s:r.skeleton_from_game?T('cookSkel'):''}))+cookWarn,'muted');cookTimer=setTimeout(cookPoll,3000)}
   else cmsg(T('cookMade',{f:esc(r.folder),b:r.bones,m:r.materials,t:r.textures,s:r.skeleton_from_game?T('cookSkel'):'',z:r.zip})+cookWarn)}

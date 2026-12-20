@@ -49,7 +49,7 @@ pre{background:#0d0b12;border:1px solid var(--line);border-radius:7px;padding:10
 
 <div class="section">
  <div class="row"><h2 style="margin:0" data-i18n="carsT"></h2><span style="flex:1"></span><input id="q" data-i18n-ph="search"><label class="row"><input type="checkbox" id="onlyCh"> <small data-i18n="onlyCh"></small></label></div>
- <div class="wrap" style="margin-top:8px"><table><thead><tr><th data-i18n="car"></th><th data-i18n="real"></th><th data-i18n="maxvel"></th><th data-i18n="accel"></th><th data-i18n="traction"></th><th data-i18n="brake"></th><th data-i18n="steer"></th><th data-i18n="mass"></th><th data-i18n="drive"></th><th></th></tr></thead><tbody id="cars"></tbody></table></div>
+ <div class="wrap" style="margin-top:8px"><table><thead><tr><th data-i18n="car"></th><th data-i18n="real"></th><th data-i18n="maxvel"></th><th data-i18n="accel"></th><th data-i18n="traction"></th><th data-i18n="brake"></th><th data-i18n="steer"></th><th data-i18n="mass"></th><th data-i18n="damage" data-i18n-title="damageD"></th><th data-i18n="drive"></th><th></th></tr></thead><tbody id="cars"></tbody></table></div>
 </div>
 
 <div class="section">
@@ -82,7 +82,8 @@ I18N.add({
  factorD:{nl:'GTA-waarde = echte km/u × factor. Standaard 0,6: een auto die echt 200 km/u haalt krijgt 120.',en:'GTA value = real km/h × factor. Default 0.6: a car that really does 200 km/h gets 120.'},
  carsT:{nl:'Per auto',en:'Per car'},search:{nl:'zoek auto…',en:'search car…'},onlyCh:{nl:'alleen aangepast',en:'changed only'},
  car:{nl:'Auto',en:'Car'},real:{nl:'Echt km/u',en:'Real km/h'},maxvel:{nl:'GTA top',en:'GTA top'},accel:{nl:'Acceleratie',en:'Acceleration'},
- traction:{nl:'Grip',en:'Grip'},brake:{nl:'Remmen',en:'Braking'},steer:{nl:'Stuurhoek',en:'Steering lock'},mass:{nl:'Massa',en:'Mass'},drive:{nl:'Aandr.',en:'Drive'},
+ traction:{nl:'Grip',en:'Grip'},brake:{nl:'Remmen',en:'Braking'},steer:{nl:'Stuurhoek',en:'Steering lock'},mass:{nl:'Massa',en:'Mass'},damage:{nl:'Schade',en:'Damage'},
+ damageD:{nl:'Hoe gevoelig de auto is bij een botsing (0,2 tot 5): hoger = sneller deuken en gebroken ruiten, maar ook sneller kapot. Alleen San Andreas.',en:'How sensitive the car is in a crash (0.2 to 5): higher = dents and broken windows sooner, but the car also breaks down sooner. San Andreas only.'},drive:{nl:'Aandr.',en:'Drive'},
  reset:{nl:'origineel',en:'original'},
  instT:{nl:'Installeren',en:'Install'},saveEd:{nl:'Opslaan',en:'Save'},plan:{nl:'Wat verandert er?',en:'What changes?'},install:{nl:'Bouwen & installeren',en:'Build & install'},
  uninstall:{nl:'Verwijderen',en:'Uninstall'},enable:{nl:'Aanzetten',en:'Enable'},disable:{nl:'Uitzetten',en:'Disable'},
@@ -104,7 +105,8 @@ const T=(k,v)=>I18N.t(k,v);const $=id=>document.getElementById(id);
 const esc=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 async function api(u,o){const r=await fetch(u,o);const t=await r.text();let j;try{j=JSON.parse(t)}catch{j=t}if(!r.ok)throw new Error(I18N.err((j&&j.detail)||t||r.status));return j}
 const post=(u,b)=>api(u,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(b||{})});
-const FIELDS=['maxvel','accel','traction','brake','steer','mass'];
+const FIELDS=['maxvel','accel','traction','brake','steer','mass','damage'];
+const fields=()=>FIELDS.filter(f=>D.cars.some(c=>c[f]!=null));   // damage: only San Andreas
 let game=new URLSearchParams(location.search).get('game')||'sa',D=null,P={},E={factor:.6,global:{},cars:{},preset:null};
 const msg=(t,c)=>{$('msg').innerHTML=`<span class="${c||'muted'}">${esc(t)}</span>`};
 async function tabs(){const st=await api('/api/gta/status');const ks=Object.keys(st.games||{});
@@ -130,7 +132,7 @@ async function load(){
 }
 function renderGlobal(){
  $('presets').innerHTML=Object.entries(P).map(([k,p])=>`<button data-p="${k}" class="${E.preset===k?'on':''}">${esc(I18N.pick(p.nl,p.en))}</button>`).join('');
- $('glob').innerHTML=FIELDS.map(f=>`<label>${T(f)} ×<input type="number" step="0.01" min="0.1" max="10" data-gf="${f}" value="${E.global[f]??1}"></label>`).join('');
+ $('glob').innerHTML=fields().map(f=>`<label>${T(f)} ×<input type="number" step="0.01" min="0.1" max="10" data-gf="${f}" value="${E.global[f]??1}"></label>`).join('');
  $('factor').value=E.factor;
 }
 const fmt=(v,d)=>v==null||v===''?'':(+v).toFixed(d);
@@ -140,7 +142,7 @@ function renderCars(){
   const mv=o.maxvel??c.maxvel;
   const inp=(f,d)=>`<input type="number" step="any" data-c="${esc(c.id)}" data-f="${f}" class="${o[f]!=null?'ch':''}" value="${fmt(o[f]??c[f],d)}" title="${fmt(c[f],d)}">`;
   return `<tr><td><b>${esc(c.id)}</b></td><td><input type="number" step="1" data-c="${esc(c.id)}" data-real="1" class="${o.maxvel!=null?'ch':''}" value="${Math.round(mv/fac)}"></td>
-  <td>${inp('maxvel',1)}</td><td>${inp('accel',1)}</td><td>${inp('traction',2)}</td><td>${inp('brake',1)}</td><td>${inp('steer',1)}</td><td>${inp('mass',0)}</td><td>${esc(c.drive)}</td>
+  <td>${inp('maxvel',1)}</td><td>${inp('accel',1)}</td><td>${inp('traction',2)}</td><td>${inp('brake',1)}</td><td>${inp('steer',1)}</td><td>${inp('mass',0)}</td><td>${c.damage==null?'':inp('damage',2)}</td><td>${esc(c.drive)}</td>
   <td>${E.cars[c.id]?`<button class="mini" data-rs="${esc(c.id)}">${T('reset')}</button>`:''}</td></tr>`}).join('');
 }
 function renderMod(){const m=D.mod;
