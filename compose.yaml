@@ -34,5 +34,10 @@ services:
       MODLAB_AI_WORKER_TOKEN: ${MODLAB_AI_WORKER_TOKEN:-}
       # key that encrypts stored API keys (Fernet); empty = data/ai/secret.key
       MODLAB_SECRET_KEY: ${MODLAB_SECRET_KEY:-}
+      # Mod catalog: mods repository and GitHub login for publishing (optional; can also be set on the page)
+      MODLAB_MODS_REPO: ${MODLAB_MODS_REPO:-}
+      MODLAB_RELEASE_APP_ID: ${MODLAB_RELEASE_APP_ID:-}
+      MODLAB_RELEASE_APP_KEY_FILE: ${MODLAB_RELEASE_APP_KEY_FILE:-}
+      MODLAB_GITHUB_TOKEN: ${MODLAB_GITHUB_TOKEN:-}
       # local time for the GPU window
       TZ: ${TZ:-Europe/Brussels}

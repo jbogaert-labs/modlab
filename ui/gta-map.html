@@ -97,6 +97,12 @@ progress{width:260px}.scroll{max-height:340px;overflow:auto}
  <div class="row"><button id="btnScan" data-i18n="scanBtn"></button><button id="btnCopy" data-i18n="copyBtn" hidden></button><span id="scanMsg" class="muted"></span></div>
  <div class="scroll"><table id="scanTbl" hidden><thead><tr><th data-i18n="scFile"></th><th data-i18n="scKind"></th><th data-i18n="scSize"></th><th data-i18n="scComp"></th></tr></thead><tbody id="scan"></tbody></table></div>
 </details>
+<div class="section" id="shareSec">
+ <h2 data-i18n="shareT"></h2>
+ <div class="muted" data-i18n-html="shareD"></div>
+ <div class="row"><a id="aiZip" href="#" data-i18n="shareAi"></a><a id="pubLink" href="/catalog.html" data-i18n="sharePub"></a></div>
+</div>
+
 <div class="section" id="logbox" style="display:none"><h2 data-i18n="log"></h2><pre id="log"></pre></div>
 </main>
 <script>
@@ -112,6 +118,18 @@ I18N.add({
  // andere game: stijl terug naar de eerste stijl van die game (voor GTA III: Liberty City)
  g.addEventListener('change',()=>{document.getElementById('preset').innerHTML='';upd()});
  window.addEventListener('DOMContentLoaded',upd)})();
+</script>
+<script>
+// Delen: bundel voor AI-chat en publiceren via de Mod-catalogus (plugins/mod_catalog.py)
+I18N.add({
+ shareT:{nl:'4 · Delen en verder verbeteren',en:'4 · Share and improve further'},
+ shareD:{nl:'<b>Bundel voor AI-chat</b>: een zip met de kaart-texture (vol formaat en 2048 px), screenshots, manifest en een opdrachttekst, om in een aparte chat de kaart realistischer te laten maken; het resultaat zet je hierboven terug als eigen kaartbeeld. <b>Publiceren</b>: de geïnstalleerde kaart met bron-PNG\'s en screenshots als download op GitHub, via de Mod-catalogus.',en:'<b>Bundle for AI chat</b>: a zip with the map texture (full size and 2048 px), screenshots, manifest and a task text, to have a separate chat make the map more realistic; put the result back above as your own map image. <b>Publish</b>: the installed map with source PNGs and screenshots as a download on GitHub, through the Mod catalog.'},
+ shareAi:{nl:'Bundel voor AI-chat',en:'Bundle for AI chat'},sharePub:{nl:'Publiceren in de Mod-catalogus…',en:'Publish in the Mod catalog…'},
+});
+(()=>{const g=document.getElementById('game');
+ const upd=()=>{document.getElementById('aiZip').href='/api/catalog/ai/gta_map/'+g.value+'.zip?lang='+I18N.lang;
+  document.getElementById('pubLink').href='/catalog.html?from=gta_map&game='+g.value};
+ g.addEventListener('change',upd);I18N.onchange(upd);window.addEventListener('DOMContentLoaded',upd)})();
 </script>
 <script>
 I18N.add({

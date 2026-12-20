@@ -4,6 +4,18 @@ All notable changes to ModLab are listed here. Versions follow [Semantic Version
 
 ## [Unreleased]
 
+### Added
+- **Mod catalog** (*Home → Mod catalog*): publish your own mods as a GitHub Release in a public mods repository
+  (default `jbogaert-labs/modlab-mods`), with the mod files, source PNGs, automatic screenshots and a manifest (name,
+  game, version, description, licence and sources, sha256 of every file and of the zip). *From GTA Map* fills a draft
+  with the installed `970-ModLab-Map_P.pak`, the map textures and screenshots made from the map. Publishing uses the
+  organisation's release app or a fine-grained token (from `.env` or stored encrypted); without one, download the
+  bundle and upload it yourself. The catalog lists the published mods with previews and installs them after checking
+  every sha256, always backing up the original first; *Remove* restores it. `addons/modlab-mods` holds the workflow
+  that builds the repository's `index.json` and README gallery.
+- **Bundle for AI chat** (Mod catalog and GTA Map, step 4): a zip with the map texture (full size and 2048 px),
+  screenshots, manifest and a task text, to have a separate chat make the map more realistic.
+
 ### Security
 - ModLab refuses writing requests (POST, PUT, DELETE) that come from another website (CSRF). Behind Authentik the
   browser sends the login cookie along, so a foreign page could post uploads or forms to ModLab. ModLab's own pages,
@@ -33,6 +45,10 @@ All notable changes to ModLab are listed here. Versions follow [Semantic Version
 ## [1.16.6] - 2026-12-20
 
 ### Fixed
+- **GTA V automod: game still crashed while loading with the cooked car**: the model was written in metres with a
+  mirrored axis, so Unreal put the conversion in the root bone (scale -100, 100, 100 and half a turn), while the game
+  keeps its own skeleton (scale 1, centimetres). The FBX now uses Unreal's own units and axes, so the root bone should
+  stay at scale 1. Not yet tested in the game. Cook the car again after updating; the helper stays at version 7.
 - **GTA V automod: game hung while loading with the cooked car**: the car brought its own materials, with shaders
   made by a stock Unreal 4.26; the Definitive Edition hangs on those while loading. The materials are now material
   instances of a material that is already in the game (`MI_Env_Base`, the one HD map mods use too): texture in
