@@ -293,16 +293,23 @@ def register(app, C):
         sounds = [it for it in a.bank_sounds(k, bank) if it["readable"]]
         if not sounds:
             raise HTTPException(404, f"motorbank {bank} heeft geen leesbare geluiden in deze game")
-        originals = []
+        originals, rows = [], []
         for it in sounds:
-            y, rate, _ch = a.original_audio(k, it["path"])
+            try:
+                y, rate, _ch = a.original_audio(k, it["path"])
+            except HTTPException as e:          # a bank also holds small assets without sound (S_001 next to S_001_Loop)
+                rows.append({"path": it["path"], "bank": bank, "name": it["name"], "status": "skipped", "duration": None,
+                             "reason": str(e.detail), "kind": None, "layer": None, "rpm": None})
+                continue
             originals.append({"key": it["path"], "x": y, "rate": rate})
+        if not originals:
+            raise HTTPException(404, f"motorbank {bank} heeft geen leesbare geluiden in deze game")
         try:
             res = B.fit(originals, src, semi, "both")
         except B.FitError as e:
             raise HTTPException(400, str(e)) from None
         names = {it["path"]: it["name"] for it in sounds}
-        rows, out = [], {}
+        out = {}
         for r in res:
             rows.append({"path": r["key"], "bank": bank, "name": names.get(r["key"], ""), "status": r["status"],
                          "duration": r.get("duration"), "reason": r.get("reason"), "kind": r.get("kind"),
