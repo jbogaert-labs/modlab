@@ -33,6 +33,10 @@ All notable changes to ModLab are listed here. Versions follow [Semantic Version
 ## [1.16.6] - 2026-12-20
 
 ### Fixed
+- **GTA V automod: game still crashed while loading with the cooked car**: the model was written in metres with a
+  mirrored axis, so Unreal put the conversion in the root bone (scale -100, 100, 100 and half a turn), while the game
+  keeps its own skeleton (scale 1, centimetres). The FBX now uses Unreal's own units and axes, so the root bone should
+  stay at scale 1. Not yet tested in the game. Cook the car again after updating; the helper stays at version 7.
 - **GTA V automod: game hung while loading with the cooked car**: the car brought its own materials, with shaders
   made by a stock Unreal 4.26; the Definitive Edition hangs on those while loading. The materials are now material
   instances of a material that is already in the game (`MI_Env_Base`, the one HD map mods use too): texture in
