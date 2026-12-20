@@ -4066,5 +4066,10 @@ I18N.phrases({
 "geen vrij slot meer: geef eerst een andere auto zijn gedeelde bank terug": "no free slot left: give another car its shared bank back first",
 "modlab_gta_audio.dll of het CLEO-script ontbreekt op de server (addons/gta-audio)": "modlab_gta_audio.dll or the CLEO script is missing on the server (addons/gta-audio)",
 "Eigen geluid per auto verwijderen ({})": "Remove own sound per car ({})",
-"Eigen geluid per auto installeren ({})": "Install own sound per car ({})"
+"Eigen geluid per auto installeren ({})": "Install own sound per car ({})",
+"Bestand is in gebruik op de game-pc ({}). Sluit eerst de game af en probeer opnieuw": "File is in use on the game PC ({}). Close the game first and try again",
+"Er staat al een bestand met deze naam op de game-pc ({}). Vernieuw de pagina en probeer opnieuw": "A file with this name already exists on the game PC ({}). Refresh the page and try again",
+"Geen schrijfrechten op de game-pc ({}). Controleer de rechten van de gedeelde map": "No write permission on the game PC ({}). Check the permissions of the shared folder",
+"Verbinding met de game-pc was verbroken en is vernieuwd. Probeer opnieuw": "The connection to the game PC was lost and has been renewed. Try again",
+"Downloadserver niet bereikbaar. Controleer de internetverbinding van ModLab en probeer later opnieuw": "Download server unreachable. Check ModLab's internet connection and try again later"
 });

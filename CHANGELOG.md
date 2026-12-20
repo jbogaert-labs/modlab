@@ -18,6 +18,23 @@ All notable changes to ModLab are listed here. Versions follow [Semantic Version
 - Game PC agent version 2 (new actions `aiworker`, `aiworker-mode`, `aiworker-hours`): download the installer zip
   again and run `install-gamepc.bat` or `install-aiworker.bat` to update it.
 
+### Fixed
+- **FH6 Tire smoke: the real effect files are now understood.** `TireEffectsDefinitions.xml` and `BreakEffects.xml`
+  store most values as four numbers in one attribute (`DustRGBDepth`, `GrassAmountSize`, `DepthAmountSizeAIQual`,
+  ...). ModLab only recognised six loose fields and changed the wrong ones; it now edits the right component of each
+  vector (colour, opacity, amount, size), has a new *Grass, leaves and crops* type, and treats start thresholds such as
+  the minimum tyre temperature for smoke the other way round (lower threshold = more smoke). The *colour* preset is gone
+  because the game's smoke colour comes from the surface, not from these files.
+- **FH6 Sky & time: sliders now hit the real fields** of `TimeOfDay_Brio.ppr` (`Sun.LightingIntensity`,
+  `Fog.Distant.Density`, `ConvolvedDiffuse.Intensity`, `Clouds.SunShadowIntensity`, `Stars.IntensityScale`, ...).
+  Sky, ambient light and clouds changed nothing before. *Clouds* is now *Cloud shadows*, because that is what the file
+  controls. Flat day-long curves are no longer changed by an hour-window slider such as *night*; the night presets
+  change the night blocks as a whole instead.
+- **FH6 HUD & buttons: recognition based on the real UI zips.** Buttons now come from `ControllerIcons.zip`
+  (`Controller_A`, `Controller_LB`, ...), gauges from the `Speedo_*.zip` files, radar and reticle from the HUD folders.
+  Broad words like *speed*, *boost* or *controller* anywhere in a name gave hundreds of false hits (skill perks, upgrade
+  and steering-wheel icons, notifications); those are gone. Saved scans are redone once.
+
 ## [1.19.0] - 2026-12-20
 
 ### Added

@@ -1,4 +1,4 @@
-FROM python:3.12-slim
+FROM python:3.12-slim@sha256:d348349087e79cfc52b4a3eda389c62ff9cee8f71f01cafb9e0f4e3e7eb70c14
 ENV PYTHONUNBUFFERED=1 PYTHONDONTWRITEBYTECODE=1 PIP_NO_CACHE_DIR=1
 RUN apt-get update && apt-get install -y --no-install-recommends \
     ffmpeg libsndfile1 libvorbis0a libogg0 tzdata && rm -rf /var/lib/apt/lists/*
@@ -31,4 +31,7 @@ ENTRYPOINT ["/usr/local/bin/docker-entrypoint.sh"]
 # webcheck 9: versie/commit zichtbaar in de UI (docker compose geeft MODLAB_VERSION door, zie README)
 ARG MODLAB_VERSION=
 ENV MODLAB_VERSION=${MODLAB_VERSION}
+# container health: the web server accepts connections (no HTTP call, so it also works with the login on)
+HEALTHCHECK --interval=30s --timeout=5s --start-period=30s --retries=3 \
+  CMD ["python","-c","import socket; socket.create_connection(('127.0.0.1', 8000), 3).close()"]
 CMD ["uvicorn","app:app","--host","0.0.0.0","--port","8000"]
