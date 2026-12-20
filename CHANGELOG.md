@@ -5,6 +5,15 @@ All notable changes to ModLab are listed here. Versions follow [Semantic Version
 ## [Unreleased]
 
 ### Fixed
+- **GTA V automod: still 'car has no bones'**: both FBX files were read, so the problem was in the scene itself. Every
+  node now carries the properties Blender writes (among them `DefaultAttributeIndex`, without which the FBX SDK may not
+  find a node's skeleton attribute), and the kit holds a third version with the bones under an `Armature` node, the way
+  Blender exports a skeleton. The cook tries the three in turn and logs which one worked. Helper version 4: put the
+  helper on the PC again and run `install-helper.bat`.
+
+## [1.16.2] - 2026-12-20
+
+### Fixed
 - **GTA satellite map in Vice City: player drowned and the recording restarted in a loop**: during the recording the
   (invisible, frozen) player was put 2 m above the ground, which above the sea is the sea bed; Vice City's water lies
   higher than 0 m, so he drowned (*wasted*), was put back and drowned again. He is now parked at least 30 m up (frozen,

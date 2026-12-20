@@ -204,7 +204,8 @@ kit = CK.build(model, {"pcj_body": Tex("pcj_body"), "unused": Tex("unused")}, "p
 fs = kit["files"]
 cfg = json.loads(fs["modlab/vehicle.json"])
 check(fs["modlab/car_bin.fbx"].startswith(b"Kaydara FBX Binary  \x00\x1a\x00") and cfg["fbx"] == "car_bin.fbx"
-      and cfg["fbx_alt"] == ["car.fbx"], "cookset: binaire FBX eerst, ASCII als reserve")
+      and cfg["fbx_alt"] == ["car_arm.fbx", "car.fbx"] and fs["modlab/car_arm.fbx"] != fs["modlab/car_bin.fbx"],
+      "cookset: binaire FBX eerst, dan onder een Armature-knoop, ASCII als reserve")
 check({"cook.bat", "cook.ps1", "find-ue.ps1", "Gameface.uproject", "Config/DefaultGame.ini", "modlab/car.fbx", "modlab/cook_vehicle.py",
        "modlab/textures/pcj_body.png", "LEESMIJ.txt"} <= set(fs) and "modlab/textures/unused.png" not in fs,
       "cookset: project, scripts, FBX en alleen de gebruikte texturen")
@@ -369,7 +370,7 @@ calls.clear()
 assets_db.clear()
 res2 = CV.run(cfg, base="/kit/modlab")
 imps2 = [c[1] for c in calls if c[0] == "import" and c[1].endswith(".fbx")]
-check(imps2 == ["car_bin.fbx", "car.fbx"] and res2["slots"] == 2, "Unreal: binaire FBX mislukt -> de ASCII-versie")
+check(imps2 == ["car_bin.fbx", "car_arm.fbx"] and res2["slots"] == 2, "Unreal: binaire FBX mislukt -> de volgende versie")
 Tools.import_asset_tasks = _imp
 
 docker = (ROOT / "Dockerfile").read_text()
