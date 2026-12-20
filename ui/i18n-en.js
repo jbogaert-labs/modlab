@@ -4004,6 +4004,8 @@ I18N.phrases({
 "stel eerst het adres van de game-pc in": "set the game PC's address first",
 "stel eerst de Windows-gebruiker in": "set the Windows user first",
 "game-pc niet bereikbaar: {}": "game PC not reachable: {}",
+"wacht op de AI-worker": "waiting for the AI worker",
+"AI-worker al {} uur weg: {}": "AI worker gone for {} hours: {}",
 "{} beelden overgenomen{}": "{} images taken over{}",
 "{} textures geïnstalleerd": "{} textures installed",
 "pak bouwen": "building pak",

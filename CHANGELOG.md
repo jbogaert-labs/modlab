@@ -4,6 +4,11 @@ All notable changes to ModLab are listed here. Versions follow [Semantic Version
 
 ## [Unreleased]
 
+### Changed
+- **GTA HD textures: making a pack waits for the AI worker** instead of failing when it goes away for a while (a game
+  started on the game PC, outside the worker's hours, the GPU window closed or the GPU busy). The job shows that it
+  waits, tries again every minute for up to 24 hours and can still be stopped.
+
 ## [1.20.0] - 2026-12-20
 
 ### Added
