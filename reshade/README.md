@@ -13,7 +13,7 @@ with titles and the packages each one needs, is in [`examples.json`](examples.js
 | [`fh6/FH6_Jonas_Clean.ini`](fh6/FH6_Jonas_Clean.ini) | Forza Horizon 6 | 16 | The maintainer's own FH6 look: colour correction, MXAO contact shadows, light haze, bloom with eye adaptation, rich but natural colours, CMAA 2 and sharpening. 4K, SDR. |
 | [`fh6/FH6_VividPhotoreal.ini`](fh6/FH6_VividPhotoreal.ini) | Forza Horizon 6 | 6 | A lighter look with MXAO, haze, bloom, Lightroom, Vibrance and CAS. See [`fh6/README.md`](fh6/README.md) (Dutch). |
 | [`gta-sa-de/GTASA_DE_Jonas_Clean.ini`](gta-sa-de/GTASA_DE_Jonas_Clean.ini) | GTA San Andreas – Definitive Edition | 16 | The *FH6 · Jonas Clean* effects with Unreal Engine 4 depth settings, weaker sand-coloured fog and slightly lower saturation. |
-| [`gta-sa-de/GTASA_DE_Jonas_RT.ini`](gta-sa-de/GTASA_DE_Jonas_RT.ini) | GTA San Andreas – Definitive Edition | 19 | *Jonas Clean* plus subtle ray-marched global illumination, screen-space shadows and a faint floor sheen. Heavy. See [`gta-sa-de/README.md`](gta-sa-de/README.md). |
+| [`gta-sa-de/GTASA_DE_Jonas_RT.ini`](gta-sa-de/GTASA_DE_Jonas_RT.ini) | GTA San Andreas – Definitive Edition | 19 | **Experimental.** *Jonas Clean* plus subtle ray-marched global illumination, screen-space shadows and a faint floor sheen. Heavy. In-game testing preferred *Jonas Clean*, which is the recommended SA preset. See [`gta-sa-de/README.md`](gta-sa-de/README.md). |
 | [`acvalhalla/ACV_VividPhotoreal.ini`](acvalhalla/ACV_VividPhotoreal.ini) | Assassin's Creed Valhalla | 5 | Vivid, photorealistic look. See [`acvalhalla/README.md`](acvalhalla/README.md) (Dutch). |
 
 ## Effect packages per preset

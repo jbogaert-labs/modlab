@@ -101,6 +101,7 @@ check("SA RT: geen glaslaag (geen luchtreflectie als terugval, zwakke en ruwe re
       and float(rt["sections"]["BaBa_SSR.fx"]["SurfaceGlossiness"]) <= 0.2)
 check("SA RT: geen zonnewidget in beeld", rt["sections"]["BaBa_GI.fx"]["Show_Sun_Widget"] == "0")
 check("SA RT: reflecties alleen op de grond", rt["sections"]["BaBa_SSR.fx"]["ReflectionMode"] == "0")
+check("SA RT: als experimenteel gemarkeerd, Clean aanbevolen", "experimental" in by["gtasa-de-jonas-rt"]["title"]["en"] and "recommended" in by["gtasa-de-jonas-clean"]["title"]["en"])
 check("SA RT: Barbatos-pakket nodig", "reshade-shaders by Barbatos" in by["gtasa-de-jonas-rt"]["packages"])
 
 # ---------------------------------------------------------------- load_examples: foute regels overslaan

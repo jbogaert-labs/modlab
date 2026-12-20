@@ -29,7 +29,7 @@
       "id": "gtasa-de-jonas-clean",
       "file": "gta-sa-de/GTASA_DE_Jonas_Clean.ini",
       "game": "gta-sa-de",
-      "title": {"nl": "GTA SA DE · Jonas Clean", "en": "GTA SA DE · Jonas Clean"},
+      "title": {"nl": "GTA SA DE · Jonas Clean (aanbevolen)", "en": "GTA SA DE · Jonas Clean (recommended)"},
       "description": {
         "nl": "De look van FH6 · Jonas Clean met Unreal Engine 4-diepte, minder en warmere nevel en iets minder verzadiging (SA heeft zelf al blauwe nevel).",
         "en": "The FH6 · Jonas Clean look with Unreal Engine 4 depth, less and warmer fog and slightly lower saturation (SA already has blue distance fog)."
@@ -42,10 +42,10 @@
       "id": "gtasa-de-jonas-rt",
       "file": "gta-sa-de/GTASA_DE_Jonas_RT.ini",
       "game": "gta-sa-de",
-      "title": {"nl": "GTA SA DE · Jonas RT (zwaar)", "en": "GTA SA DE · Jonas RT (heavy)"},
+      "title": {"nl": "GTA SA DE · Jonas RT (experimenteel, zwaar)", "en": "GTA SA DE · Jonas RT (experimental, heavy)"},
       "description": {
-        "nl": "Jonas Clean plus subtiele ray-marched global illumination, schaduwen in beeld en een lichte glans op de grond. Zwaar: richt op een RTX 3080 of beter.",
-        "en": "Jonas Clean plus subtle ray-marched global illumination, screen-space shadows and a faint sheen on the ground. Heavy: aim for an RTX 3080 or better."
+        "nl": "Experimenteel. Jonas Clean plus subtiele ray-marched global illumination, schaduwen in beeld en een lichte glans op de grond. In de test zag SA er zonder deze effecten beter uit: kies Jonas Clean als standaard. Zwaar: richt op een RTX 3080 of beter.",
+        "en": "Experimental. Jonas Clean plus subtle ray-marched global illumination, screen-space shadows and a faint sheen on the ground. In testing SA looked better without these effects: use Jonas Clean as the default. Heavy: aim for an RTX 3080 or better."
       },
       "packages": ["Standard effects", "SweetFX by CeeJay.dk", "Legacy effects", "OtisFX by Otis_Inf",
                    "qUINT by Marty McFly", "Color effects by prod80", "Insane-Shaders by Lord of Lunacy",
