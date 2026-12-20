@@ -169,6 +169,14 @@ session = {"saved": 1, "data": {"recs": [
 sess_hash = hashlib.sha256((tmp / "audio-workbench" / "session.json").read_bytes()).hexdigest()
 
 
+def raises_http(fn):
+    try:
+        fn()
+    except HTTPException:
+        return True
+    return False
+
+
 class Ctx:
     DATA = tmp
 
@@ -698,6 +706,24 @@ try:
 except ValueError:
     check("extract_json: fout bij geen JSON", True)
 check("scrub: sk-sleutel gemaskeerd", "ABCDEFGHIJ" not in A.scrub("fout sk-abcdefABCDEFGHIJ"))
+
+# ---------------------------------------------------------------- 11b. worker with its own key (Game PC control)
+old_url = C.ai.worker()
+os.environ["MODLAB_AI_WORKER_TOKEN"] = "env-key"
+C.ai.set_worker("http://gamepc.example:7860", "k" * 43)
+cfg_raw = json.loads((tmp / "ai" / "config.json").read_text())
+check("set_worker: address and key saved, key encrypted", C.ai.worker() == "http://gamepc.example:7860"
+      and cfg_raw["worker"]["token_enc"] and "k" * 43 not in json.dumps(cfg_raw))
+check("set_worker: own key wins over .env", A.worker_headers() == {"Authorization": "Bearer " + "k" * 43})
+pc = c.get("/api/ai/config").json()
+check("set_worker: key never shown, only that it is set", pc["worker"]["token_set"] is True
+      and "token_enc" not in pc["worker"] and "k" * 43 not in json.dumps(pc))
+c.put("/api/ai/config", json={"worker": {"url": "http://other.example:7860"}})
+check("another worker address forgets the key", A.worker_headers() == {"Authorization": "Bearer env-key"}
+      and c.get("/api/ai/config").json()["worker"]["token_set"] is False)
+check("set_worker: bad address refused", raises_http(lambda: C.ai.set_worker("file:///etc", "")))
+C.ai.set_worker(old_url, "")
+os.environ.pop("MODLAB_AI_WORKER_TOKEN", None)
 
 # ---------------------------------------------------------------- 12. herstart
 qf = tmp / "ai" / "queue.json"

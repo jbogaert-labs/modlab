@@ -12,6 +12,12 @@ How it works
   - The game PC's host key is pinned on first contact (compare it with the fingerprint the installer prints);
     a different key afterwards is refused until you forget the old one on the page.
 
+AI worker (optional, addons/gamepc/install-aiworker.ps1): the game PC's NVIDIA GPU runs ModLab's AI worker
+(upscaler/app.py) from C:\\ProgramData\\ModLab\\aiworker, started and stopped by a scheduled task following a switch:
+off / only while no game runs (default) / always, with an optional hour window. ModLab flips the switch through the
+agent (aiworker-mode, aiworker-hours) and can point its AI settings at the game PC ('Use as AI worker'). The worker
+answers only ModLab's address (firewall) and only with the key ModLab generated (aiworker_token).
+
 Settings: address, port and user on the page, or MODLAB_GAMEPC_HOST / _PORT / _USER in .env; the address ModLab
 connects from (for the firewall rule) in MODLAB_GAMEPC_ALLOW_FROM or on the page. Never in the code.
 Every action is written to <data>/gamepc/history.jsonl.
@@ -25,6 +31,7 @@ import ipaddress
 import json
 import os
 import re
+import secrets
 import socket
 import threading
 import time
@@ -43,7 +50,12 @@ HERE = Path(__file__).resolve().parent.parent
 ADDON = HERE / "addons" / "gamepc"
 if not ADDON.is_dir():  # in the image the add-ons sit next to plugins/ in /app
     ADDON = Path("/app/addons/gamepc")
-AGENT_VERSION = 1
+UPSCALER = HERE / "upscaler"
+if not UPSCALER.is_dir():
+    UPSCALER = Path("/app/upscaler")
+AGENT_VERSION = 2
+AIWORKER_PORT = 7860
+AIWORKER_TOKEN_RE = re.compile(r"^[A-Za-z0-9_-]{32,128}$")
 KEY_COMMENT = "modlab-gamepc"
 CONNECT_S = 8
 ACTION_S = 60
@@ -68,6 +80,9 @@ ACTIONS = {
     "kill": (re.compile(r"^[1-9][0-9]{0,6}$"), True),
     "restart": (None, True),
     "restart-cancel": (None, True),
+    "aiworker": (None, False),
+    "aiworker-mode": (re.compile(r"^(off|idle|always)$"), True),
+    "aiworker-hours": (re.compile(r"^(all|([01][0-9]|2[0-3])-([01][0-9]|2[0-3]))$"), True),
 }
 
 _lock = threading.Lock()
@@ -109,7 +124,23 @@ class Store:
             "user": c.get("user") or env.get("MODLAB_GAMEPC_USER", ""),
             "allow_from": c.get("allow_from") or env.get("MODLAB_GAMEPC_ALLOW_FROM", ""),
             "hostkey": c.get("hostkey") or None,
+            "aiworker_prev_url": c.get("aiworker_prev_url"),
         }
+
+    def aiworker_token(self):
+        """Key the game PC's AI worker asks for; made once, goes to the game PC in the installer zip."""
+        with _lock:
+            c = {}
+            try:
+                c = json.loads(self.cfg_file.read_text())
+            except (OSError, ValueError):
+                pass
+            t = c.get("aiworker_token") or ""
+            if AIWORKER_TOKEN_RE.fullmatch(t):
+                return t
+        t = secrets.token_urlsafe(32)
+        self.save(aiworker_token=t)
+        return t
 
     def save(self, **kw):
         with _lock:
@@ -337,34 +368,45 @@ def agent_error(res):
 
 
 # ==================================================================== installer zip
+ADDON_FILES = ("install-gamepc.bat", "install-gamepc.ps1", "uninstall-gamepc.bat", "uninstall-gamepc.ps1",
+               "modlab-gamepc.ps1", "install-aiworker.bat", "install-aiworker.ps1", "uninstall-aiworker.bat",
+               "uninstall-aiworker.ps1", "modlab-aiworker.ps1")
+
+
 def installer_zip(store: Store, lang="en"):
     c = store.config()
     allow = valid_allow_from(c["allow_from"])
     if not allow:
         raise GamePCError(400, "vul eerst het adres van de ModLab-server in (vanaf waar ModLab verbindt)")
     settings = {"allow_from": allow, "user": c["user"], "port": c["port"], "lang": lang,
-                "agent_version": AGENT_VERSION}
+                "agent_version": AGENT_VERSION, "aiworker_port": AIWORKER_PORT,
+                "aiworker_token": store.aiworker_token()}
     buf = io.BytesIO()
     with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED) as z:
-        for n in ("install-gamepc.bat", "install-gamepc.ps1", "uninstall-gamepc.bat", "uninstall-gamepc.ps1",
-                  "modlab-gamepc.ps1"):
+        for n in ADDON_FILES:
             data = (ADDON / n).read_bytes()
             if n.endswith(".bat"):   # cmd.exe wants CRLF
                 data = data.replace(b"\r\n", b"\n").replace(b"\n", b"\r\n")
             z.writestr(f"modlab-gamepc/{n}", data)
+        for n in ("app.py", "audio_clean.py"):   # the same AI worker as on a Linux AI server
+            z.writestr(f"modlab-gamepc/aiworker/{n}", (UPSCALER / n).read_bytes())
         z.writestr("modlab-gamepc/modlab.pub", store.public_key() + "\n")
         z.writestr("modlab-gamepc/settings.json", json.dumps(settings, indent=1) + "\n")
         readme = ("ModLab game PC control\r\n\r\n"
                   "1. Copy this folder to the game PC.\r\n"
                   "2. Double-click install-gamepc.bat (Windows asks for administrator rights).\r\n"
                   "3. Compare the host key fingerprint it prints with the one ModLab shows after 'Test connection'.\r\n"
-                  "Remove again: uninstall-gamepc.bat.\r\n") if lang == "en" else (
+                  "Remove again: uninstall-gamepc.bat.\r\n\r\n"
+                  "AI worker (optional): double-click install-aiworker.bat to let this PC's NVIDIA GPU upscale for\r\n"
+                  "ModLab while you are not gaming. Remove: uninstall-aiworker.bat.\r\n") if lang == "en" else (
                   "ModLab game-pc beheer\r\n\r\n"
                   "1. Kopieer deze map naar de game-pc.\r\n"
                   "2. Dubbelklik install-gamepc.bat (Windows vraagt om beheerdersrechten).\r\n"
                   "3. Vergelijk de vingerafdruk van de host key die het toont met die in ModLab na 'Verbinding "
                   "testen'.\r\n"
-                  "Weer weghalen: uninstall-gamepc.bat.\r\n")
+                  "Weer weghalen: uninstall-gamepc.bat.\r\n\r\n"
+                  "AI-worker (optioneel): dubbelklik install-aiworker.bat om de NVIDIA-GPU van deze pc voor ModLab\r\n"
+                  "te laten opschalen terwijl je niet gamet. Weghalen: uninstall-aiworker.bat.\r\n")
         z.writestr("modlab-gamepc/README.txt", readme)
     return buf.getvalue()
 
@@ -542,6 +584,66 @@ def register(app, C):
     @app.post("/api/gamepc/restart-cancel")
     def restart_cancel():
         return act("restart-cancel")
+
+    # ---------------------------------------------------------------- AI worker on the game PC
+    def aiworker_url():
+        c = store.config()
+        if not c["host"] or not HOST_RE.match(c["host"]):
+            raise HTTPException(400, "stel eerst het adres van de game-pc in")
+        host = f"[{c['host']}]" if ":" in c["host"] else c["host"]
+        return f"http://{host}:{AIWORKER_PORT}"
+
+    def ai_hook():
+        hook = getattr(C, "ai", None)
+        if hook is None or not hasattr(hook, "set_worker"):
+            raise HTTPException(503, "de AI-assistent-plugin is niet geladen")
+        return hook
+
+    def aiworker_info(res):
+        hook = getattr(C, "ai", None)
+        cur = hook.worker() if hook is not None and hasattr(hook, "worker") else ""
+        try:
+            url = aiworker_url()
+        except HTTPException:
+            url = ""
+        res["url"] = url
+        res["in_use"] = bool(url) and cur == url
+        res["ai_worker_url"] = cur
+        res["prev_url"] = store.config().get("aiworker_prev_url") or ""
+        return res
+
+    @app.get("/api/gamepc/aiworker")
+    def aiworker():
+        return aiworker_info(act("aiworker"))
+
+    @app.post("/api/gamepc/aiworker")
+    def aiworker_set(body: dict):
+        mode, hours = body.get("mode"), body.get("hours")
+        if mode is None and hours is None:
+            raise HTTPException(400, "geef mode en/of hours")
+        if mode is not None:
+            act("aiworker-mode", str(mode))
+        if hours is not None:
+            act("aiworker-hours", str(hours).strip() or "all")
+        return aiworker_info(act("aiworker"))
+
+    @app.post("/api/gamepc/aiworker/use")
+    def aiworker_use(body: dict):
+        hook = ai_hook()
+        url = aiworker_url()
+        cur = hook.worker()
+        if body.get("on", True):
+            if cur != url:
+                store.save(aiworker_prev_url=cur)
+            hook.set_worker(url, store.aiworker_token())
+            store.log("aiworker-use", "", True, url)
+        else:
+            prev = store.config().get("aiworker_prev_url") or ""
+            if cur == url:
+                hook.set_worker(prev, "")
+            store.save(aiworker_prev_url=None)
+            store.log("aiworker-use", "off", True, prev)
+        return aiworker_info({"ok": True})
 
     @app.get("/api/gamepc/history")
     def history():

@@ -54,3 +54,33 @@ use keys for it too.
 
 Double-click `uninstall-gamepc.bat`: it removes ModLab's key, the agent, the sshd block and the firewall rule.
 OpenSSH itself stays installed (`uninstall-gamepc.ps1 -StopSshd` also stops it; remove it under *Settings → Apps*).
+
+## AI worker on the game PC (optional)
+
+The game PC's NVIDIA GPU can work as ModLab's AI worker (HD textures, FH6 Textures) while you are not gaming. The
+installer zip also holds `install-aiworker.bat`. Double-click it on the game PC (administrator rights; once about
+3 GB for PyTorch). It:
+
+- puts a private Python (the official python.org build from NuGet, pinned version, sha256 and signature checked),
+  PyTorch with CUDA, the AI worker (the same `upscaler/app.py` as on a Linux AI server) and the Real-ESRGAN x4plus
+  model (sha256 checked) in `C:\ProgramData\ModLab\aiworker`. Nothing goes on `PATH`, no other Python is touched and
+  the game folder is never touched;
+- adds one firewall rule, *ModLab AI worker*, for port 7860 from the ModLab server only. The worker also asks for a
+  key that ModLab made for it (it is in `settings.json` of the zip);
+- adds a scheduled task, *ModLab AI worker*, running as LOCAL SERVICE (`-AsSystem` runs it as SYSTEM if the GPU is
+  not visible to that account). It starts and stops the worker following the switch;
+- updates the game PC control agent, so ModLab can flip the switch.
+
+On the *Game PC control* page, section **AI worker**:
+
+| Switch | What it does |
+|---|---|
+| Off | The worker never runs. |
+| Only while not gaming (default) | Runs while no game from the agent's list runs, starting 2 minutes after the last game closed. Start a game and the worker stops at once, so the game gets the GPU and its memory back. |
+| Always | Also runs while gaming. |
+
+*Only between* limits both on-modes to a window of hours, such as 22–8 for nights. **Use as ModLab's AI worker**
+points ModLab's AI settings at the game PC (address and key); the button then turns into *Back to the previous AI
+worker*. The GPU window on the AI page still applies: set it to *always* if the game PC is the only worker.
+
+Remove: `uninstall-aiworker.bat` (task, firewall rule and the whole `C:\ProgramData\ModLab\aiworker` folder).

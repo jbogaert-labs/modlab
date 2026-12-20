@@ -95,6 +95,7 @@ def register(app, C):
 
     def public_cfg(cfg=None):
         cfg = json.loads(json.dumps(cfg or load()))
+        cfg["worker"]["token_set"] = bool(cfg["worker"].pop("token_enc", ""))
         k = box.dec(cfg["cloud"].pop("key_enc", "") or "")
         cfg["cloud"]["key_set"] = bool(k)
         cfg["cloud"]["key_last4"] = A.last4(k)
@@ -102,6 +103,11 @@ def register(app, C):
 
     def window():
         return A.window_open(load()["window"])
+
+    def apply_worker_token(cfg=None):
+        A.set_worker_token(box.dec((cfg or load())["worker"].get("token_enc") or ""))
+
+    apply_worker_token()
 
     # ---------------------------------------------------------------- bereikbaarheid
     def h_ollama(fresh=False):
@@ -388,6 +394,24 @@ def register(app, C):
             return cfg["worker"]["url"].rstrip("/") if cfg["plugins"]["textures"].get("enabled") else ""
 
         @staticmethod
+        def worker():
+            """Current worker address (also when texture AI is off), for Game PC control."""
+            return load()["worker"]["url"].rstrip("/")
+
+        @staticmethod
+        def set_worker(url, token=""):
+            """Point ModLab at another AI worker (Game PC control: 'Use as AI worker'), with its own key."""
+            url = (url or "").strip().rstrip("/")
+            if url and not A.URL_RE.fullmatch(url):
+                raise HTTPException(400, "worker: adres als http://host:poort")
+            with lock:
+                cfg = load()
+                cfg["worker"]["url"] = url
+                cfg["worker"]["token_enc"] = box.enc(token) if token else ""
+                save(cfg)
+            apply_worker_token(cfg)
+
+        @staticmethod
         @contextmanager
         def gpu_gate(label="textures", timeout=600, ollama_plugin=None):
             ok, why = window()
@@ -554,6 +578,8 @@ def register(app, C):
                 url = str((body[sec] or {}).get("url", cfg[sec]["url"])).strip().rstrip("/")
                 if url and not A.URL_RE.fullmatch(url):
                     raise HTTPException(400, f"{sec}: adres als http://host:poort")
+                if sec == "worker" and url != cfg[sec]["url"]:
+                    cfg[sec]["token_enc"] = ""   # a saved key belongs to the old worker only
                 cfg[sec]["url"] = url
                 if sec == "ollama" and body[sec].get("keep_alive"):
                     ka = str(body[sec]["keep_alive"]).strip()
@@ -654,6 +680,7 @@ def register(app, C):
                     raise HTTPException(400, "schaal 2 of 4")
                 cur["scale"] = int(p["scale"])
         save(cfg)
+        apply_worker_token(cfg)
         mark_used(*[p.get("model") for p in cfg["plugins"].values() if p.get("provider") == "ollama"])
         Q.wake.set()
         return public_cfg(cfg)

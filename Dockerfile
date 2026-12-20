@@ -18,6 +18,8 @@ COPY addons/gta-menu/cleo/ /app/addons/gta-menu/cleo/
 COPY addons/unreal/ /app/addons/unreal/
 # game PC control: install script and agent that ModLab hands out as a zip (plugins/gamepc.py)
 COPY addons/gamepc/ /app/addons/gamepc/
+# the AI worker the game PC installer hands out (Game PC control > AI worker)
+COPY upscaler/app.py upscaler/audio_clean.py /app/upscaler/
 COPY plugins/ /app/plugins/
 COPY app.py .
 COPY ui/ /app/ui/
