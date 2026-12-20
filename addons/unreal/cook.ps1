@@ -22,6 +22,7 @@ function Assert-Cfg {
     if ($Cfg.material_dir -and $Cfg.material_dir -notmatch '^/Game/[A-Za-z0-9_/]+$') { throw "ongeldige material_dir in vehicle.json" }
     if ($Cfg.pak_name -notmatch '^[A-Za-z0-9_.-]{1,80}\.pak$') { throw "ongeldige pak_name in vehicle.json" }
     foreach ($n in @($Cfg.mesh, $Cfg.skeleton)) { if ($n -notmatch '^[A-Za-z0-9_]{1,64}$') { throw "ongeldige naam in vehicle.json" } }
+    if ($Cfg.physics -and $Cfg.physics -notmatch '^[A-Za-z0-9_]{1,64}$') { throw "ongeldige naam in vehicle.json" }
     foreach ($f in @($Cfg.fbx) + @($Cfg.fbx_alt | Where-Object { $_ })) {
         if ($f -notmatch '^[A-Za-z0-9_.-]{1,64}\.fbx$') { throw "ongeldig fbx-bestand in vehicle.json" }
     }
@@ -64,7 +65,12 @@ try {
     $Src = Join-Path $Cooked ($Rel -replace "/", "\")
     if (-not (Test-Path $Src)) { throw "gecookte bestanden niet gevonden in $Src" }
     $List = Join-Path $Out "files.txt"
+    # skelet en PhysicsAsset NIET in de pak: de game houdt zijn eigen (de animaties en de rijphysica van de motor zijn
+    # op het originele skelet gebouwd; een nieuw skelet laat de game vastlopen bij het spawnen). Het model gebruikt
+    # dezelfde botten en verwijst naar dezelfde paden, dus het past op het originele skelet.
+    $Skip = @($Cfg.skeleton, $Cfg.physics) | Where-Object { $_ }
     $Lines = foreach ($f in Get-ChildItem -Path $Src -Recurse -File) {
+        if ($Skip -contains [IO.Path]::GetFileNameWithoutExtension($f.Name)) { Write-Host "ModLab: niet in de pak (origineel blijft): $($f.Name)"; continue }
         $inner = $f.FullName.Substring($Cooked.Length).TrimStart("\") -replace "\\", "/"
         '"{0}" "../../../Gameface/Content/{1}"' -f $f.FullName, $inner
     }

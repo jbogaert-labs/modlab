@@ -5,6 +5,14 @@ All notable changes to ModLab are listed here. Versions follow [Semantic Version
 ## [Unreleased]
 
 ### Fixed
+- **GTA V automod: game froze when spawning the cooked car**: the pak also replaced the car's skeleton and physics
+  asset. The game's animations and vehicle physics are built on its own skeleton, so a new one can hang the game. The
+  pak now holds only the model, its materials and textures; the model uses the same bones and paths, so it fits the
+  original skeleton. Helper version 5: put the helper on the PC again, run `install-helper.bat` and cook again.
+
+## [1.16.3] - 2026-12-20
+
+### Fixed
 - **GTA V automod: still 'car has no bones'**: both FBX files were read, so the problem was in the scene itself. Every
   node now carries the properties Blender writes (among them `DefaultAttributeIndex`, without which the FBX SDK may not
   find a node's skeleton attribute), and the kit holds a third version with the bones under an `Armature` node, the way
