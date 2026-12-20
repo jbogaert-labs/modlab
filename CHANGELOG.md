@@ -15,6 +15,10 @@ All notable changes to ModLab are listed here. Versions follow [Semantic Version
   that builds the repository's `index.json` and README gallery.
 - **Bundle for AI chat** (Mod catalog and GTA Map, step 4): a zip with the map texture (full size and 2048 px),
   screenshots, manifest and a task text, to have a separate chat make the map more realistic.
+- **FH6 Audio: Load AI proposal**: a motor sound proposal from the AI assistant can now be loaded straight into the
+  workbench (above *Sources per part*). It fills the source per part and role with the newest cut of the proposed
+  recording, sets the peak and the idle gain, and fills the Acc/Dec levels for *Rebuild*. Recordings that have not
+  been cut yet or are no longer in the session are listed.
 
 ### Security
 - ModLab refuses writing requests (POST, PUT, DELETE) that come from another website (CSRF). Behind Authentik the
@@ -35,12 +39,6 @@ All notable changes to ModLab are listed here. Versions follow [Semantic Version
 - **English**: parts of the explanations on Backup all, Sound per car, ReShade and Handling stayed Dutch (text that
   ran over more than one line). My own copies now shows server errors fully in English.
 - Weather God and Sky & time: the chosen preset was dark text on a dark background.
-
-### Added
-- **FH6 Audio: Load AI proposal**: a motor sound proposal from the AI assistant can now be loaded straight into the
-  workbench (above *Sources per part*). It fills the source per part and role with the newest cut of the proposed
-  recording, sets the peak and the idle gain, and fills the Acc/Dec levels for *Rebuild*. Recordings that have not
-  been cut yet or are no longer in the session are listed.
 
 ## [1.16.6] - 2026-12-20
 
