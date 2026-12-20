@@ -284,6 +284,16 @@ async def readable_validation(request: Request, exc: RequestValidationError):
 gamepc_errors.register(app)      # vergrendeld bestand / naamconflict / vastgelopen SMB / download weg: geen 500
 
 
+@app.exception_handler(OSError)
+async def name_too_long(request: Request, exc: OSError):
+    """Een pad of bestandsnaam uit een aanvraag die het bestandssysteem te lang vindt (ENAMETOOLONG): 400 i.p.v. een
+    500 met stacktrace in het log. Andere OSErrors blijven echte serverfouten."""
+    import errno
+    if exc.errno == errno.ENAMETOOLONG:
+        return JSONResponse({"detail": "Ongeldige aanvraag: naam of pad is te lang",
+                             "detail_en": "Invalid request: name or path is too long"}, status_code=400)
+    raise exc
+
 with C.db() as c:
     c.execute("""CREATE TABLE IF NOT EXISTS jobs(
         id TEXT PRIMARY KEY, plugin TEXT, op TEXT, status TEXT, argv TEXT,
@@ -365,6 +375,9 @@ def plugins():
 @app.post("/api/uploads")
 async def upload(file: UploadFile = File(...)):
     name = SAFE.sub("_", file.filename or "upload.bin").lstrip(".") or "upload.bin"   # nooit '.' of '..'
+    if len(name) > 150:   # bestandssystemen kappen af bij 255 bytes: lange namen inkorten, extensie behouden
+        stem, dot, ext = name.rpartition(".")
+        name = (stem[:140] + "." + ext[:9]) if dot and stem and len(ext) <= 9 else name[:150]
     d = UPLOAD / uuid.uuid4().hex[:8]; d.mkdir(parents=True)
     n = 0
     with (d / name).open("wb") as f:

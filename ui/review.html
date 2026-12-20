@@ -60,11 +60,14 @@ small{color:#8d869c}#msg{color:var(--ac);margin:.4rem 0}.grp{background:#241f31;
 <script>
 let B=null,R=[],cur=null,sk=null,sd=1,open={};const $=i=>document.getElementById(i);
 const say=t=>$('msg').textContent=t;
+// bank, group and file names come from uploaded zips/folders: always escaped before they go into HTML
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+let CMPG=[];
 const src=r=>($('usepatch').checked&&r.has_patch)?'patch':'orig';
 const aud=(r,s)=>`/api/banks/${B.id}/audio?src=${s||src(r)}&name=${encodeURIComponent(r.name)}&t=${Date.now()}`;
 function tab(n){for(const k of[1,2]){$('p'+k).classList.toggle('hide',k!==n);$('t'+k).classList.toggle('on',k===n)}if(n===2)drawCompare()}
 async function banks(){const l=await (await fetch('/api/banks')).json();
- $('bank').innerHTML=l.map(b=>`<option value="${b.id}">${String(b.name).replace(/[&<>"]/g,c=>'&#'+c.charCodeAt(0)+';')} (${b.wavs} wav${b.patches?', '+b.patches+' patch':''})</option>`).join('');
+ $('bank').innerHTML=l.map(b=>`<option value="${esc(b.id)}">${esc(b.name)} (${b.wavs} wav${b.patches?', '+b.patches+' patch':''})</option>`).join('');
  const q=new URLSearchParams(location.search).get('open');if(q)$('msg').textContent='Build '+q+': maak er een bank van via + zip'}
 $('zipfile').onchange=async e=>{const fd=new FormData();fd.append('file',e.target.files[0]);
  e.target.value='';say('uploaden en uitpakken …');
@@ -86,9 +89,9 @@ function srt(k){sd=(sk===k)?-sd:1;sk=k;R.sort((a,b)=>{const x=a[k],y=b[k];if(x==
  return (typeof x==='number'?x-y:String(x).localeCompare(String(y)))*sd});draw()}
 const cls=v=>v>1.5?'bad':v>0.6?'warn':'ok';
 function draw(){let h='',last=null;
- R.forEach((r,i)=>{if(r.group!==last){h+=`<tr class="grp"><td colspan="10">${r.group}</td></tr>`;last=r.group}
-  const m=r;h+=`<tr><td>${r.group}</td><td>${r.rpm??'—'}</td>
-  <td>${r.name}${r.has_patch?' <span class="ok">●</span>':''}${r.meta_src!=='manifest'?' <small>('+r.meta_src+')</small>':''}</td>
+ R.forEach((r,i)=>{if(r.group!==last){h+=`<tr class="grp"><td colspan="10">${esc(r.group)}</td></tr>`;last=r.group}
+  const m=r;h+=`<tr><td>${esc(r.group)}</td><td>${r.rpm??'—'}</td>
+  <td>${esc(r.name)}${r.has_patch?' <span class="ok">●</span>':''}${r.meta_src!=='manifest'?' <small>('+esc(r.meta_src)+')</small>':''}</td>
   <td>${m.dur??'?'}s</td><td class="${m.clipped?'bad':''}">${m.peak??'?'}</td>
   <td class="${r.kind==='loop'?cls(m.loop_click||0):''}">${r.kind==='loop'?(m.loop_click??'?'):'—'}</td>
   <td>${m.head_ms??'?'} / ${m.tail_ms??'?'} ms</td>
@@ -140,20 +143,20 @@ async function batch(mode){const res=await fetch(`/api/banks/${B.id}/fixbatch`,{
  const j=await res.json();say(`✓ ${j.fixed.length} gefixt, ${j.skipped} overgeslagen`);load()}
 function drawCompare(){if(!B)return;const thr=+$('devthr').value;const groups={};
  R.forEach(r=>{if(r.kind==='loop'&&r.rpm)(groups[r.group]=groups[r.group]||[]).push(r)});
- let h='';for(const g in groups){const rs=groups[g].sort((a,b)=>a.rpm-b.rpm);
-  h+=`<h2>${g} (${rs.length})</h2><table><thead><tr><th>rpm</th><th>naam</th><th>dB</th><th>piek Hz</th>
+ let h='';CMPG=Object.keys(groups);CMPG.forEach((g,gi)=>{const rs=groups[g].sort((a,b)=>a.rpm-b.rpm);
+  h+=`<h2>${esc(g)} (${rs.length})</h2><table><thead><tr><th>rpm</th><th>naam</th><th>dB</th><th>piek Hz</th>
   <th>verwacht Hz</th><th>cents ernaast</th><th>t.o.v. vorige</th><th>t.o.v. volgende</th><th>afwijking</th><th>spectrum</th><th>afspelen</th></tr></thead><tbody>`;
   rs.forEach((r,i)=>{const flag=r.dev>thr&&!r.edge;
-   h+=`<tr><td>${r.rpm}</td><td>${r.name}${r.has_patch?' <span class="ok">●</span>':''}</td><td>${r.db}</td>
+   h+=`<tr><td>${r.rpm}</td><td>${esc(r.name)}${r.has_patch?' <span class="ok">●</span>':''}</td><td>${r.db}</td>
    <td>${r.peak_hz}</td><td>${r.fire_hz??'—'}</td><td class="${Math.abs(r.cents||0)>200?'warn':''}">${r.cents??'—'}</td>
    <td>${r.d_prev??'—'}</td><td>${r.d_next??'—'}</td>
    <td class="${flag?'bad':(r.dev>thr/2?'warn':'ok')}">${r.dev}${r.edge?' <small>rand</small>':''}</td>
-   <td><canvas id="sp_${g}_${i}" width="200" height="46"></canvas></td>
-   <td><button onclick="playIdx('${g}',${i})">▶</button><button onclick="trio('${g}',${i})">◀▶▶</button></td></tr>`});
-  h+='</tbody></table>'}
+   <td><canvas id="sp_${gi}_${i}" width="200" height="46"></canvas></td>
+   <td><button onclick="playIdx(CMPG[${gi}],${i})">▶</button><button onclick="trio(CMPG[${gi}],${i})">◀▶▶</button></td></tr>`});
+  h+='</tbody></table>'});
  $('cmp').innerHTML=h||'<small>geen loops met rpm</small>';
- for(const g in groups)groups[g].forEach((r,i)=>spec(g,i))}
-function spec(g,i){const c=$(`sp_${g}_${i}`);if(!c)return;const x=c.getContext('2d');
+ CMPG.forEach((g,gi)=>groups[g].forEach((r,i)=>spec(g,i,gi)))}
+function spec(g,i,gi){const c=$(`sp_${gi}_${i}`);if(!c)return;const x=c.getContext('2d');
  const rs=R.filter(r=>r.group===g&&r.rpm).sort((a,b)=>a.rpm-b.rpm);
  const line=(r,col,w)=>{if(!r||!r.bands)return;x.strokeStyle=col;x.lineWidth=w;x.beginPath();
   r.bands.forEach((v,k)=>{const px=k/(r.bands.length-1)*198+1,py=45-Math.min(44,v*70);k?x.lineTo(px,py):x.moveTo(px,py)});x.stroke()};
