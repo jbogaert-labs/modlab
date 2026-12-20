@@ -1,0 +1,30 @@
+# HD textures (GTA Trilogy DE)
+
+*GTA Trilogy → HD textures* makes game textures larger and sharper with AI upscaling and installs them as one pak of
+their own in `~mods`.
+
+## How a pack works
+
+A pack is a **recipe**: the list of textures, the scale and the AI model. ModLab ships the recipe only, never images
+from the game. The images come from one of three sources:
+
+| Source | What happens |
+| --- | --- |
+| **Create locally** | ModLab reads each texture from your own game paks and upscales it through the AI worker (`upscaler/`, Real-ESRGAN). Resumable: finished images are kept. |
+| **Download link** | If you set a link, *Create or download* fetches a ready-made pack zip from there instead. |
+| **Import** | Upload a pack zip by hand. |
+
+A pack zip holds `manifest.json` (with the pack id) and `images/*.png`. ModLab only takes images whose names are in the
+recipe. *Export* turns your finished images into such a zip, for example to keep them on your own storage.
+
+## Installing
+
+*Install in the game* writes every texture that has an image at its new size (same pixel format, all mips rebuilt,
+package header updated) into `960-ModLab-HDTextures_P.pak` in `~mods`. A backup is made first and the game must be
+closed. *Turn off* renames the pak to `.off`; *Remove* deletes it (with a backup).
+
+## The first pack
+
+*San Andreas HD · part 1* covers the 1,640 smallest colour textures of San Andreas (256 px or less), upscaled four
+times. Masks, normal maps and signs with text are left out: an AI upscaler does not make distorted letters readable
+and can upset material lighting.
