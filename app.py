@@ -44,6 +44,7 @@ from plugins import gamepc  # noqa: E402  Game PC control over OpenSSH
 from plugins import fh6audio  # noqa: E402  FH6 Audio: alle audio-onderdelen in één plugin (plugins/fh6audio/)
 from plugins import gta_trilogy, gta_handling, gta_trainer, gta_cars, gta_menu, gta_audio, gta_carlist, gta_prereq, gta_map, gta_satmap, gta_automod, gta_bankrec, gta_audioslots, unreal_engine, source_health  # noqa: E402
 from plugins import mod_catalog  # noqa: E402
+from plugins import gamepc_errors  # noqa: E402  leesbare 409/503/502 voor fouten van de game-pc
 
 SAFE = re.compile(r"[^A-Za-z0-9._-]")
 # Controleronde 20-12: bovengrens voor /api/uploads (opnames, video's, game-zips); standaard 4 GB
@@ -279,6 +280,8 @@ async def readable_validation(request: Request, exc: RequestValidationError):
     if bad:
         parts.append("Ongeldige aanvraag, ongeldige waarde: " + ", ".join(dict.fromkeys(bad)))
     return JSONResponse({"detail": "; ".join(parts) or "Ongeldige aanvraag", "fields": missing + bad}, status_code=400)
+
+gamepc_errors.register(app)      # vergrendeld bestand / naamconflict / vastgelopen SMB / download weg: geen 500
 
 
 @app.exception_handler(OSError)
