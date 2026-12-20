@@ -31,6 +31,7 @@ BINS_PER_OCT = 30
 MIN_SECONDS = 0.12
 PITCHED = 0.45          # gemiddelde gelijkenis van cyclus tot cyclus waarboven een sample een toonhoogte heeft
 STEADY = 1.08           # verhouding hoog/laag waaronder de toon als vast geldt
+LONG_RATE, LONG_SECONDS = 44100, 6.0       # rebuilt sounds: full quality, and a loop that is not one frozen tone
 REACH = 1.35            # zoveel mag een korrel hoger/lager gemaakt worden buiten het bereik van de opname
 
 

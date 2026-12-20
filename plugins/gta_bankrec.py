@@ -34,13 +34,13 @@ import numpy as np
 from fastapi import File, Form, HTTPException, UploadFile
 
 from plugins import gta_trilogy as T
+from plugins.gta_bankfit import LONG_RATE, LONG_SECONDS
 
 ID = "gta_bankrec"
 NAME = "GTA Bank uit opname"
 SCRIPT = ""
 OPS = []
 
-LONG_RATE, LONG_SECONDS = 44100, 6.0       # rebuilt sounds: full quality, and a loop that is not one frozen tone
 RATE = 48000                 # audiocore rekent op 48 kHz
 MAX_UPLOAD = 300 << 20
 MAX_SECONDS = 600
