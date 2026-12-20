@@ -32,6 +32,8 @@ The detailed feature descriptions are in the [Dutch reference](reference.nl.md#w
   in-game testing. *Download all effects* in the editor (`plugins/reshade_packs.py`) shows the list from the
   ReShade installer ("Select effect packages to install") and downloads the ticked packages from GitHub to
   `data/reshade/shaders/<package>/`, so the editor knows every effect. Nothing changes on the game PC.
+  *Example presets* loads one of the presets in `reshade/` (listed in `reshade/examples.json`) and can tick the
+  packages it needs.
 - **FH6 Menu** (experimental, offline only; `plugins/fh6_menu.py`, add-on in `addons/fh6-menu/`): an in-game mod menu
   as a ReShade add-on (F2) with live telemetry, an automatic address finder with pointer chains, teleport and
   freezing values. Installing asks you to confirm a ban warning; it only writes its own files next to ReShade. No
@@ -54,7 +56,9 @@ The detailed feature descriptions are in the [Dutch reference](reference.nl.md#w
   `gta_bankfit` builds the samples at the pitches of the originals; GTA Sound encodes them. *Make automatically*
   uses the search and scoring rules of the FH6 automatic audio mod (YouTube, stock, right model) and needs no file.
   Replacements only reach the game after *Install* in GTA Sound. Uploads are kept for one day in
-  `/data/gta/bankrec`.
+  `/data/gta/bankrec`. *Adjust the sound* filters each made sample before it is stored: a low shelf below 220 Hz
+  (*more bass*), a cut of spectral peaks that stand more than 6 dB above the other harmonics within ±35 %
+  (*tame whine*; circular for loops) and extra gain for the idle and off-throttle samples.
 - **GTA own sound per car** (`plugins/gta_audioslots.py`, `addons/gta-audio`): San Andreas links each vehicle model to
   a player (`_P`) and dummy (`_D`) engine bank in a table inside the game's memory, so many cars share one bank (the
   Admiral shares `GENRL/MERC_P` with the Sentinel, taxi and police cars). ModLab can give a car one of the nine engine

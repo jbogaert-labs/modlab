@@ -18,6 +18,11 @@ COPY addons/gta-menu/cleo/ /app/addons/gta-menu/cleo/
 COPY addons/unreal/ /app/addons/unreal/
 # game PC control: install script and agent that ModLab hands out as a zip (plugins/gamepc.py)
 COPY addons/gamepc/ /app/addons/gamepc/
+# Own engine sound per car in San Andreas: DLL (built by addons/gta-audio/build.sh) and CLEO Redux script
+COPY vendor/gta-audio/ /app/vendor/gta-audio/
+COPY addons/gta-audio/cleo/ /app/addons/gta-audio/cleo/
+# the AI worker the game PC installer hands out (Game PC control > AI worker)
+COPY upscaler/app.py upscaler/audio_clean.py /app/upscaler/
 COPY plugins/ /app/plugins/
 COPY app.py .
 COPY ui/ /app/ui/

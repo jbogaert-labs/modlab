@@ -231,6 +231,9 @@ modding tool** (`ui/fh6.html`, alle FH6-tools hieronder) en **ReShade**. De pagi
   de samples op de toonhoogtes van de originelen; GTA Geluid codeert ze. *Automatisch maken* gebruikt de zoek- en
   scoreregels van de automatische audiomod van FH6 (YouTube, origineel, juiste model) en heeft geen bestand nodig.
   Vervangingen komen pas in de game na *Installeren* in GTA Geluid. Uploads blijven één dag in `/data/gta/bankrec`.
+  *Klank bijsturen* filtert elk gemaakt sample voor het bewaard wordt: een bas-plank onder 220 Hz (*meer bas*), een
+  demping van spectrale pieken die meer dan 6 dB boven de andere harmonischen binnen ±35 % uitsteken (*zoemtonen
+  dempen*; circulair voor loops) en extra versterking voor de samples van stationair en gas los.
 - **GTA Eigen geluid per auto** (`plugins/gta_audioslots.py`, `addons/gta-audio`): San Andreas koppelt elk
   voertuigmodel aan een motorbank voor de speler (`_P`) en een voor andere auto's (`_D`) in een tabel in het geheugen
   van de game, waardoor veel auto's één bank delen (de Admiral deelt `GENRL/MERC_P` met de Sentinel, de taxi en de
@@ -298,7 +301,9 @@ modding tool** (`ui/fh6.html`, alle FH6-tools hieronder) en **ReShade**. De pagi
   bron, sha256 en datum), zodat de editor alle effecten kent. Per pakket dezelfde regels als de installer (de map
   `Shaders`, `DenyEffectFiles`, geen add-ons); een pakket dat mislukt houdt de rest niet tegen, eigen mappen in
   `shaders/` blijven staan en op de game-pc verandert niets. Hetzelfde `.fx`-bestand in twee mappen toont de editor
-  één keer. Test: `python tests/test_reshade_packs.py`.
+  één keer. Test: `python tests/test_reshade_packs.py`. **Voorbeeldpresets** (keuzelijst in de editor) laadt een
+  preset uit `reshade/` (lijst in `reshade/examples.json`), toont welke pakketten hij nodig heeft en vinkt die aan in
+  *Alle effecten downloaden*. Test: `python tests/test_reshade_examples.py`.
 - **Audio-bibliotheek**: originele en gemodde bestanden naast elkaar bewaren en vergelijken.
 
 ### FH6 telemetrie aanzetten

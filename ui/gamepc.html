@@ -63,6 +63,29 @@ ol{margin:4px 0 4px 18px;padding:0}
  <div id="actMsg" style="margin-top:6px"></div>
 </div>
 
+<div class="section" id="aiBox">
+ <div class="row" style="justify-content:space-between"><h2 data-i18n="aiT"></h2><button id="aiLoad" data-i18n="refresh"></button></div>
+ <div class="note" data-i18n-html="aiHow"></div>
+ <div class="row" style="margin:6px 0">
+  <label><input type="radio" name="aimode" value="off"> <span data-i18n="mOff"></span></label>
+  <label><input type="radio" name="aimode" value="idle"> <span data-i18n="mIdle"></span></label>
+  <label><input type="radio" name="aimode" value="always"> <span data-i18n="mAlways"></span></label>
+ </div>
+ <div class="row" style="margin:6px 0">
+  <label><input type="checkbox" id="aiHoursOn"> <span data-i18n="hoursOn"></span></label>
+  <input id="aiFrom" type="number" min="0" max="23" style="width:70px" aria-label="from"> <span>–</span>
+  <input id="aiTo" type="number" min="0" max="23" style="width:70px" aria-label="to"> <small data-i18n="hoursTip"></small>
+ </div>
+ <div class="row" style="margin-top:8px">
+  <button class="pri" id="aiSave" data-i18n="aiSave"></button>
+  <button id="aiUse"></button>
+ </div>
+ <div id="aiMsg" style="margin-top:6px"></div>
+ <div class="kv" id="aiState" style="margin-top:8px"><span class="muted" data-i18n="notYet"></span></div>
+ <h3 data-i18n="aiStepsT"></h3>
+ <ol><li data-i18n="ai1"></li><li data-i18n="ai2"></li><li data-i18n="ai3"></li></ol>
+</div>
+
 <div class="section">
  <div class="row" style="justify-content:space-between"><h2 data-i18n="procT"></h2><button id="procLoad" data-i18n="load"></button></div>
  <div id="procInfo" class="muted"></div>
@@ -145,6 +168,29 @@ I18N.add({
  a_ping:{nl:'verbinding getest',en:'connection tested'},'a_kill-game':{nl:'game gesloten',en:'game closed'},a_kill:{nl:'proces gesloten',en:'process closed'},
  a_restart:{nl:'herstart',en:'restart'},'a_restart-cancel':{nl:'herstart geannuleerd',en:'restart cancelled'},a_dump:{nl:'crashdump opgehaald',en:'crash dump fetched'},
  'a_forget-hostkey':{nl:'host key vergeten',en:'host key forgotten'},
+ 'a_aiworker-mode':{nl:'AI-worker-schakelaar',en:'AI worker switch'},'a_aiworker-hours':{nl:'AI-worker-uren',en:'AI worker hours'},
+ 'a_aiworker-use':{nl:'AI-worker van ModLab gewijzigd',en:'ModLab AI worker changed'},
+ aiT:{nl:'AI-worker (GPU van de game-pc)',en:'AI worker (game PC GPU)'},
+ aiHow:{nl:'Laat de NVIDIA-GPU van de game-pc voor ModLab werken (HD-textures, FH6 Textures) terwijl je niet gamet. <b>install-aiworker.bat</b> (in dezelfde zip) zet een eigen Python, PyTorch en de AI-worker in <code>C:\\ProgramData\\ModLab\\aiworker</code>, een firewallregel alleen voor de ModLab-server en een taak die de worker start en stopt volgens de schakelaar hieronder. Start een game, dan stopt de worker meteen en krijgt de game de GPU terug. De gamemap wordt nooit aangeraakt.',
+       en:'Let the game PC\'s NVIDIA GPU work for ModLab (HD textures, FH6 Textures) while you are not gaming. <b>install-aiworker.bat</b> (in the same zip) sets up a private Python, PyTorch and the AI worker in <code>C:\\ProgramData\\ModLab\\aiworker</code>, a firewall rule for the ModLab server only and a task that starts and stops the worker following the switch below. Start a game and the worker stops at once, so the game gets the GPU back. The game folder is never touched.'},
+ mOff:{nl:'Uit',en:'Off'},mIdle:{nl:'Alleen als er niet gegamed wordt',en:'Only while not gaming'},mAlways:{nl:'Altijd (ook tijdens gamen)',en:'Always (also while gaming)'},
+ hoursOn:{nl:'Alleen tussen',en:'Only between'},hoursTip:{nl:'uur (bv. 22 – 8 = \'s nachts)',en:'h (e.g. 22 – 8 = at night)'},
+ aiSave:{nl:'Schakelaar opslaan',en:'Save switch'},
+ useOn:{nl:'Gebruik als AI-worker van ModLab',en:'Use as ModLab\'s AI worker'},useOff:{nl:'Terug naar de vorige AI-worker',en:'Back to the previous AI worker'},
+ useQ:{nl:'ModLab gebruikt dan {u} als AI-worker (in plaats van {o}). Let ook op het GPU-venster op de AI-pagina.',en:'ModLab then uses {u} as its AI worker (instead of {o}). Mind the GPU window on the AI page too.'},
+ noneSet:{nl:'geen',en:'none'},
+ inUse:{nl:'ModLab gebruikt deze worker nu.',en:'ModLab uses this worker now.'},
+ notInstalled:{nl:'De AI-worker is nog niet geïnstalleerd op de game-pc (install-aiworker.bat).',en:'The AI worker is not installed on the game PC yet (install-aiworker.bat).'},
+ st_run:{nl:'Worker',en:'Worker'},st_on:{nl:'draait (PID {p}) sinds {t}',en:'running (PID {p}) since {t}'},st_off:{nl:'staat uit',en:'stopped'},
+ st_why:{nl:'Reden',en:'Reason'},st_games:{nl:'Game draait',en:'Game running'},st_err:{nl:'Laatste fout',en:'Last error'},
+ st_task:{nl:'Taak',en:'Task'},st_seen:{nl:'Laatst gezien',en:'Last seen'},st_url:{nl:'Adres',en:'Address'},
+ r_off:{nl:'schakelaar staat uit',en:'switch is off'},r_idle:{nl:'niemand gamet',en:'nobody is gaming'},r_always:{nl:'altijd aan',en:'always on'},
+ r_gaming:{nl:'er wordt gegamed',en:'a game is running'},r_cooldown:{nl:'game net gesloten, even wachten',en:'game just closed, waiting a moment'},
+ 'r_outside-hours':{nl:'buiten de ingestelde uren',en:'outside the set hours'},r_crashing:{nl:'worker crasht steeds; zie logs\\worker.err.log op de game-pc',en:'worker keeps crashing; see logs\\worker.err.log on the game PC'},
+ aiStepsT:{nl:'Eenmalig op de game-pc',en:'Once on the game PC'},
+ ai1:{nl:'Download het installatiescript hierboven opnieuw (het bevat nu ook de AI-worker en zijn sleutel) en kopieer de map naar de game-pc.',en:'Download the install script above again (it now also holds the AI worker and its key) and copy the folder to the game PC.'},
+ ai2:{nl:'Dubbelklik install-aiworker.bat (beheerdersrechten; eenmalig ~3 GB voor PyTorch). Het werkt ook het agentscript bij.',en:'Double-click install-aiworker.bat (administrator rights; once ~3 GB for PyTorch). It also updates the agent script.'},
+ ai3:{nl:'Kies hier de schakelaar en klik "Gebruik als AI-worker van ModLab".',en:'Choose the switch here and click "Use as ModLab\'s AI worker".'},
 });
 const $=i=>document.getElementById(i),T=(k,v)=>I18N.t(k,v),esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 $('langsw').innerHTML=I18N.switcher();
@@ -223,6 +269,34 @@ function renderHist(){if(!HIST)return;$('hist').innerHTML=HIST.length?HIST.map(h
 async function loadHist(){try{HIST=(await api('/api/gamepc/history')).items;renderHist()}catch(e){}}
 $('histLoad').onclick=loadHist;
 
-I18N.onchange(()=>{renderCfg();renderStatus();renderProc();renderLogs();renderDumps();renderHist()});
-loadCfg().then(()=>{if(CFG&&CFG.configured)loadStatus()});loadHist();
+let AI=null;
+const pad2=n=>String(n).padStart(2,'0');
+function renderAi(){const a=AI;
+ $('aiUse').textContent=T(a&&a.in_use?'useOff':'useOn');
+ for(const b of ['aiLoad','aiSave','aiUse'])$(b).disabled=!CFG||!CFG.configured;
+ if(!a)return;
+ for(const r of document.querySelectorAll('input[name=aimode]'))r.checked=r.value===a.mode;
+ const m=/^(\d\d)-(\d\d)$/.exec(a.hours||'');$('aiHoursOn').checked=!!m;$('aiFrom').value=m?+m[1]:22;$('aiTo').value=m?+m[2]:8;
+ if(!a.installed){$('aiState').innerHTML=`<span class="warn">${T('notInstalled')}</span>`;return}
+ const s=a.state||{};
+ $('aiState').innerHTML=
+  `<span class="muted">${T('st_run')}</span><span class="${s.running?'ok':'muted'}">${s.running?esc(T('st_on',{p:s.pid,t:I18N.date(s.since)})):T('st_off')}</span>`+
+  (s.reason?`<span class="muted">${T('st_why')}</span><span>${T('r_'+s.reason)}</span>`:'')+
+  ((s.games_running||[]).length?`<span class="muted">${T('st_games')}</span><span class="warn" data-no-i18n>${esc(s.games_running.join(', '))}</span>`:'')+
+  (s.last_error?`<span class="muted">${T('st_err')}</span><span class="bad" data-no-i18n><small>${esc(s.last_error)}</small></span>`:'')+
+  `<span class="muted">${T('st_task')}</span><span data-no-i18n>${esc(a.task||'?')}</span>`+
+  (s.time?`<span class="muted">${T('st_seen')}</span><span>${I18N.date(s.time)}</span>`:'')+
+  `<span class="muted">${T('st_url')}</span><span><code data-no-i18n>${esc(a.url||'')}</code>${a.in_use?` <span class="ok">${T('inUse')}</span>`:''}</span>`}
+async function loadAi(){if(!CFG||!CFG.configured){renderAi();return}msg('aiMsg',T('working'));
+ try{AI=await api('/api/gamepc/aiworker');msg('aiMsg','');renderAi()}catch(e){msg('aiMsg',e.message,'bad');renderAi()}}
+$('aiLoad').onclick=loadAi;
+$('aiSave').onclick=async()=>{const r=document.querySelector('input[name=aimode]:checked');
+ const hours=$('aiHoursOn').checked?pad2(Math.max(0,Math.min(23,+$('aiFrom').value||0)))+'-'+pad2(Math.max(0,Math.min(23,+$('aiTo').value||0))):'all';
+ msg('aiMsg',T('working'));try{AI=await post('/api/gamepc/aiworker',{mode:r?r.value:'idle',hours});msg('aiMsg',T('saved'),'ok');renderAi()}catch(e){msg('aiMsg',e.message,'bad')}loadHist()};
+$('aiUse').onclick=async()=>{const on=!(AI&&AI.in_use);
+ if(on&&!confirm(T('useQ',{u:(AI&&AI.url)||'',o:(AI&&AI.ai_worker_url)||T('noneSet')})))return;
+ try{const r=await post('/api/gamepc/aiworker/use',{on});AI=Object.assign(AI||{},r);msg('aiMsg',T('saved'),'ok');renderAi()}catch(e){msg('aiMsg',e.message,'bad')}loadHist()};
+
+I18N.onchange(()=>{renderCfg();renderStatus();renderAi();renderProc();renderLogs();renderDumps();renderHist()});
+loadCfg().then(()=>{renderAi();if(CFG&&CFG.configured){loadStatus();loadAi()}});loadHist();
 </script></main></body></html>

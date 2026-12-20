@@ -4,6 +4,54 @@ All notable changes to ModLab are listed here. Versions follow [Semantic Version
 
 ## [Unreleased]
 
+## [1.20.0] - 2026-12-20
+
+### Added
+- **Built-in login with password and authenticator app**. ModLab now asks everyone to sign in. After updating, the first
+  visit asks for a one-time setup code from the container log (`docker compose logs modlab | grep "Setup code"`) and
+  shows a QR code to create the account. Set `MODLAB_AUTH=off` in `.env` to keep relying on a login proxy such as
+  Authentik. Forgot it? `docker compose exec modlab python -m plugins.auth reset`.
+- **GTA Sound: Adjust the sound** for *Whole bank from one recording* and *Make automatically*: *more bass* (low
+  shelf), *tame whine* (single tones that stick out above the other harmonics are lowered; loops stay seamless) and
+  *idle and off-throttle louder*. Defaults are 4, 10 and 6 dB; set them to 0 for the recording as it is.
+- **ReShade: example presets in the editor**. *📚 Example presets* loads a preset that ships with ModLab, shows which
+  effect packages of the ReShade installer it needs and which of its effects are not on the server yet, and
+  *Download this preset's packages* ticks exactly those packages in *Download all effects*. *→ game PC* suggests the
+  preset's own file name. Only `.ini` files ship; the effects still come from the installer list.
+- **ReShade: GTA San Andreas – Definitive Edition presets**: *Jonas Clean* (recommended; the FH6 look with Unreal
+  Engine 4 depth settings, weaker sand-coloured fog and lower saturation, as SA already has blue distance fog) and
+  *Jonas RT* (experimental), a heavy variant with subtle ray-marched global illumination, screen-space shadows and a
+  faint floor sheen from Barbatos' MIT-licensed shaders. See `reshade/README.md` for the packages per preset.
+
+- **GTA HD textures** *(San Andreas, experimental)*: texture packs that make game textures four times larger and sharper
+  with AI upscaling, installed as one pak of their own in `~mods` with backup, on/off and removal. A pack is a recipe
+  (which textures, scale and model); the images are created from your own game through the AI worker, downloaded from
+  a link you set, or imported from a zip. ModLab itself ships no game images. The first pack covers the 1,640 smallest
+  colour textures of San Andreas (256 px or less); signs with text are left out.
+- **Unreal textures at a new size**: `ue4tex.rebuild()` writes a cooked Texture2D at any size in the same pixel format,
+  with all mips and the package header (export size, bulk data offset) updated.
+- **Game PC control: AI worker on the game PC.** `install-aiworker.bat` (in the installer zip) turns the Windows game
+  PC's NVIDIA GPU into ModLab's AI worker for texture upscaling: a private, pinned Python with PyTorch and the same
+  worker as the Linux image in `C:\ProgramData\ModLab\aiworker`, a firewall rule for the ModLab server only, a key
+  ModLab generates, and a scheduled task (LOCAL SERVICE) that starts and stops the worker. A switch on the Game PC
+  control page sets *Off*, *Only while not gaming* (default; the worker stops the moment a game starts) or *Always*,
+  with an optional hour window, and *Use as ModLab's AI worker* points the AI settings at the game PC.
+- **GTA V automod: trucks** *(experimental)*. A truck with two axles now fits the trucks of San Andreas with three
+  (Roadtrain, Linerunner, Tanker, DFT-30 ...): the size follows the width, only the open frame behind the cab is made
+  longer, the doors turn around their own hinges and the driver sits in the cab of the new model.
+
+### Changed
+- **ReShade: `FH6_Jonas_Clean.ini` updated to the current version** of the maintainer's FH6 preset (same effects and
+  values; Lightroom is no longer active), with `TechniqueSorting` reduced to the 16 active effects and settings of
+  disabled effects removed.
+
+- The AI settings can keep a worker key next to the worker address (encrypted, never shown); it is forgotten when the
+  address changes and wins over `MODLAB_AI_WORKER_TOKEN`.
+- Game PC agent version 2 (new actions `aiworker`, `aiworker-mode`, `aiworker-hours`): download the installer zip
+  again and run `install-gamepc.bat` or `install-aiworker.bat` to update it.
+- **Readable vehicle names** in the target list of the GTA V automod, the car list, the engine sound list and the in-game
+  menu of San Andreas: *Roadtrain (rdtrain)* instead of *Rdtrain*. The lists with a model choice are sorted by name.
+
 ### Fixed
 - **FH6 Tire smoke: the real effect files are now understood.** `TireEffectsDefinitions.xml` and `BreakEffects.xml`
   store most values as four numbers in one attribute (`DustRGBDepth`, `GrassAmountSize`, `DepthAmountSizeAIQual`,
@@ -20,6 +68,9 @@ All notable changes to ModLab are listed here. Versions follow [Semantic Version
   (`Controller_A`, `Controller_LB`, ...), gauges from the `Speedo_*.zip` files, radar and reticle from the HUD folders.
   Broad words like *speed*, *boost* or *controller* anywhere in a name gave hundreds of false hits (skill perks, upgrade
   and steering-wheel icons, notifications); those are gone. Saved scans are redone once.
+- **GTA Sound: filling a whole bank stopped with "no Ogg data"**: some banks hold a small asset without sound. It is
+  skipped now, also when the GTA V automod fills a bank.
+- **GTA Sound: *Install slots* did not work on the server**: the Docker image missed the DLL and the CLEO script.
 
 ## [1.19.0] - 2026-12-20
 

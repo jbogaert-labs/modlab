@@ -335,9 +335,18 @@ def cloud_health(provider: dict, key: str):
     return {"ok": r.status_code == 200, "reachable": True, "configured": True, "status": r.status_code}
 
 
+_worker_token = ""
+
+
+def set_worker_token(token):
+    """Key saved with the worker address (for example the game PC worker); it wins over MODLAB_AI_WORKER_TOKEN."""
+    global _worker_token
+    _worker_token = (token or "").strip()
+
+
 def worker_headers():
     """Optionele sleutel voor een worker die met AI_WORKER_TOKEN draait (publieke image). Alleen naar de worker."""
-    t = os.environ.get("MODLAB_AI_WORKER_TOKEN", "").strip()
+    t = _worker_token or os.environ.get("MODLAB_AI_WORKER_TOKEN", "").strip()
     return {"Authorization": "Bearer " + t} if t else {}
 
 

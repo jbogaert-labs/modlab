@@ -17,6 +17,7 @@ import re
 
 from fastapi import HTTPException
 
+from plugins import gta_names
 from plugins import gta_trilogy as T
 
 ID = "gta_carlist"
@@ -99,7 +100,7 @@ def register(app, C):
             else:
                 audio = "stock" if bank else "unknown"
             out.append({
-                "model": m, "in_game": m in models, "label": d.get("label") or m.capitalize(),
+                "model": m, "in_game": m in models, "label": d.get("label") or gta_names.name(k, m),
                 "real": d.get("real", ""), "description": d.get("description", ""), "audio_bank": bank,
                 "model_status": ("modlab" if any(x["modlab"] for x in on) else "other") if on else
                                 ("off" if rp else "stock"),

@@ -15,12 +15,15 @@
 #   restart           restart Windows in 15 seconds; restart-cancel stops that
 #   logs | log <id>   list the log sources / the end of one (files from config.json, Windows event logs)
 #   dumps | dump <id> list crash dumps / send one (base64)
+#   aiworker          state of the AI worker (install-aiworker.ps1): switch, running, why
+#   aiworker-mode <off|idle|always>, aiworker-hours <all|HH-HH>
+#                     flip the AI worker switch (writes C:\ProgramData\ModLab\aiworker\mode.json, nothing else)
 #
 # Settings: config.json next to this script (written by install-gamepc.ps1; only administrators can change it).
 # This file is pure ASCII on purpose: Windows PowerShell 5.1 reads scripts without BOM as ANSI.
 param()
 $ErrorActionPreference = 'Stop'
-$AgentVersion = 1
+$AgentVersion = 2
 $Here = Split-Path -Parent $MyInvocation.MyCommand.Path
 try { [Console]::OutputEncoding = New-Object System.Text.UTF8Encoding $false } catch { }
 
@@ -275,6 +278,38 @@ function Invoke-Dump([string]$id) {
     } finally { $fs.Dispose() }
 }
 
+# ------------------------------------------------------------------ AI worker switch
+# C:\ProgramData\ModLab\aiworker; next to the agent when there is no ProgramData (tests on Linux)
+$AiRoot = if ($env:ProgramData) { Join-Path (Join-Path $env:ProgramData 'ModLab') 'aiworker' } else { Join-Path $Here 'aiworker' }
+function Read-AiMode {
+    $m = [ordered]@{ mode = 'idle'; hours = '' }
+    try {
+        $o = Get-Content -Raw -LiteralPath (Join-Path $AiRoot 'mode.json') | ConvertFrom-Json
+        if ($o.mode) { $m.mode = [string]$o.mode }
+        if ($null -ne $o.hours) { $m.hours = [string]$o.hours }
+    } catch { }
+    $m
+}
+function Invoke-AiWorker {
+    $installed = Test-Path -LiteralPath (Join-Path $AiRoot 'modlab-aiworker.ps1')
+    $state = $null
+    try { $state = Get-Content -Raw -LiteralPath (Join-Path (Join-Path $AiRoot 'tmp') 'state.json') | ConvertFrom-Json } catch { }
+    $task = $null
+    try { $t = Get-ScheduledTask -TaskName 'ModLab AI worker' -ErrorAction Stop; $task = [string]$t.State } catch { }
+    $m = Read-AiMode
+    Write-Json ([ordered]@{ ok = $true; installed = $installed; mode = $m.mode; hours = $m.hours; task = $task
+                            state = $state; now = (Get-Time ([DateTime]::UtcNow)) })
+}
+function Set-AiMode([string]$key, [string]$value) {
+    if (-not (Test-Path -LiteralPath (Join-Path $AiRoot 'modlab-aiworker.ps1'))) { Fail 'not-found' 'the AI worker is not installed (install-aiworker.bat)' }
+    $m = Read-AiMode
+    $m[$key] = $value
+    $f = Join-Path $AiRoot 'mode.json'
+    try { [IO.File]::WriteAllText($f, ($m | ConvertTo-Json -Compress), (New-Object Text.UTF8Encoding $false)) }
+    catch { Fail 'error' "cannot write mode.json: $($_.Exception.Message)" }
+    Write-Json ([ordered]@{ ok = $true; mode = $m.mode; hours = $m.hours; message = "$key = $value" })
+}
+
 # ------------------------------------------------------------------ request
 $cmd = [string]$env:SSH_ORIGINAL_COMMAND
 if (-not $cmd.Trim()) { try { $cmd = [string][Console]::In.ReadLine() } catch { $cmd = '' } }
@@ -284,8 +319,9 @@ $parts = @($cmd -split '\s+' | Where-Object { $_ -ne '' })
 if ($parts.Count -lt 1 -or $parts.Count -gt 2) { Fail 'bad-request' 'expected one action and at most one argument' }
 $action = $parts[0]
 $arg = if ($parts.Count -eq 2) { $parts[1] } else { '' }
-$needs = @{ 'log' = '^[a-z0-9-]{1,40}$'; 'dump' = '^[a-z0-9-]{1,40}$'; 'kill' = '^[1-9][0-9]{0,6}$' }
-$plain = @('ping', 'status', 'processes', 'logs', 'dumps', 'kill-game', 'restart', 'restart-cancel')
+$needs = @{ 'log' = '^[a-z0-9-]{1,40}$'; 'dump' = '^[a-z0-9-]{1,40}$'; 'kill' = '^[1-9][0-9]{0,6}$'
+           'aiworker-mode' = '^(off|idle|always)$'; 'aiworker-hours' = '^(all|([01][0-9]|2[0-3])-([01][0-9]|2[0-3]))$' }
+$plain = @('ping', 'status', 'processes', 'logs', 'dumps', 'kill-game', 'restart', 'restart-cancel', 'aiworker')
 if ($needs.ContainsKey($action)) {
     if ($arg -cnotmatch $needs[$action]) { Fail 'bad-request' "invalid argument for $action" }
 } elseif ($plain -ccontains $action) {
@@ -307,6 +343,9 @@ try {
         'log'            { Invoke-Log $arg }
         'dumps'          { Invoke-Dumps }
         'dump'           { Invoke-Dump $arg }
+        'aiworker'       { Invoke-AiWorker }
+        'aiworker-mode'  { Set-AiMode 'mode' $arg }
+        'aiworker-hours' { Set-AiMode 'hours' $(if ($arg -eq 'all') { '' } else { $arg }) }
     }
 } catch {
     Fail 'error' $_.Exception.Message

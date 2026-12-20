@@ -100,6 +100,7 @@ def _parse_at(d: bytes, i: int, n: int, ubulk_size):
         q += 8                                            # OptData (ExtData, NumMipsInTail)
     _first, nmips = struct.unpack_from("<ii", d, q)
     q += 8
+    mip_start = q
     if not 1 <= nmips <= 16 or not (0 < w0 <= MAX_SIDE and 0 < h0 <= MAX_SIDE):
         raise TexError("onbekende opbouw: aantal mips of afmetingen kloppen niet")
     end = len(d) - 16                                     # bIsVirtual + FName None + tag
@@ -150,7 +151,9 @@ def _parse_at(d: bytes, i: int, n: int, ubulk_size):
         if k and (m["w"] > mips[k - 1]["w"] or m["h"] > mips[k - 1]["h"]):
             raise TexError("onbekende opbouw: mips worden niet kleiner")
     info = {"format": fmt, "width": mips[0]["w"], "height": mips[0]["h"], "uasset_size": uasset_size,
-            "readable": fmt in FORMATS, "writable": False, "reason": ""}
+            "readable": fmt in FORMATS, "writable": False, "reason": "",
+            "layout": {"head": s, "fmt_at": i - 4, "mips_at": mip_start, "end": end,
+                       "flags": [m["flags"] for m in mips]}}
     if fmt in FORMATS:
         for k, m in enumerate(mips):
             if m["where"] != "none" and m["size"] != mip_bytes(fmt, m["w"], m["h"]):
@@ -277,3 +280,123 @@ def replace(uexp: bytes, info: dict, img, ubulk: bytes | None = None, progress=N
             progress(k + 1, len(info["mips"]))
     assert len(out_x) == len(uexp) and (out_b is None or len(out_b) == len(ubulk))
     return bytes(out_x), (bytes(out_b) if out_b is not None else None)
+
+
+def mip_chain(w: int, h: int) -> list[tuple[int, int]]:
+    """Afmetingen van alle mips van w x h tot 1 x 1 (zoals de engine ze maakt)."""
+    out = [(w, h)]
+    while out[-1] != (1, 1):
+        a, b = out[-1]
+        out.append((max(1, a // 2), max(1, b // 2)))
+    return out
+
+
+def _zero_lod_bias(props: bytearray, names: list) -> bool:
+    """LODBias (IntProperty) in de eigenschappen op 0 zetten. De cooker laat de grootste LODBias mips weg; een nieuwe,
+    grotere texture moet volledig laden, ook als de engine de bias bij het laden nog eens toepast."""
+    try:
+        lod, ip = names.index("LODBias"), names.index("IntProperty")
+    except ValueError:
+        return False
+    tag = struct.pack("<iiiiiiB", lod, 0, ip, 0, 4, 0, 0)
+    at = props.find(tag)
+    if at < 0:
+        return False
+    struct.pack_into("<i", props, at + len(tag), 0)
+    return True
+
+
+def rebuild(uasset: bytes, uexp: bytes, info: dict, img, ubulk: bytes | None = None, progress=None):
+    """Texture op een NIEUWE grootte schrijven (bv. 4 keer zo groot na opschalen), zelfde pixelformaat.
+
+    Anders dan replace() veranderen .uexp en .ubulk hier van grootte, dus ook de .uasset: de grootte van de export
+    (SerialSize) en BulkDataStartOffset worden bijgewerkt, net als in ue4de. De mip-indeling volgt het origineel:
+    evenveel kleine mips in de .uexp als in de bron, de rest in de .ubulk met dezelfde bulk-vlaggen (had de bron geen
+    .ubulk, dan blijft alles in de .uexp). LODBias in de eigenschappen wordt 0 (zie _zero_lod_bias). img = PIL-afbeelding van mip 0 op de nieuwe grootte; kleinere mips worden
+    telkens uit de vorige verkleind. -> (nieuwe .uasset, nieuwe .uexp, nieuwe .ubulk of None)."""
+    from PIL import Image
+    from plugins import ue4asset, ue4de
+    if not info.get("writable"):
+        raise TexError(info.get("reason") or "deze texture kan ModLab niet schrijven")
+    lay = info.get("layout")
+    if not lay:
+        raise TexError("texture-kop zonder indeling: lees hem opnieuw met parse()")
+    w, h = img.size
+    if not (0 < w <= MAX_SIDE and 0 < h <= MAX_SIDE):
+        raise TexError(f"afbeelding {w}x{h} is te groot (hoogstens {MAX_SIDE})")
+    try:
+        one = ue4de._single_export(uasset, uexp)
+    except (ue4de.DEError, ue4asset.AssetError, struct.error) as e:
+        raise TexError(f".uasset: {e}")
+    if not one:
+        raise TexError(".uasset bevat meer dan één export: niet ondersteund")
+    names, _cls, _start, _size, header, size_at, bulk_at = one
+    if header != info["uasset_size"]:
+        raise TexError(".uasset hoort niet bij deze .uexp (kopgrootte verschilt)")
+    old = info["mips"]
+    flags = lay["flags"]
+    inline_n = sum(1 for m in old if m["where"] == "uexp")
+    bulk_flag = next((f for f, m in zip(flags, old) if m["where"] == "ubulk"), None)
+    inline_flag = next((f for f, m in zip(flags, old) if m["where"] == "uexp"), None)
+    if inline_flag is None:
+        inline_flag = 0x40                      # BULKDATA_ForceInlinePayload: kleinste mips in de .uexp
+    dims = mip_chain(w, h)
+    if bulk_flag is None:
+        inline_n = len(dims)
+    inline_n = min(inline_n, len(dims))
+    fmt = info["format"]
+
+    # pixels: elke mip uit de vorige verkleinen
+    datas, cur = [], img.convert("RGBA")
+    for k, (mw, mh) in enumerate(dims):
+        if cur.size != (mw, mh):
+            cur = cur.resize((mw, mh), Image.LANCZOS)
+        datas.append(encode(cur, fmt))
+        if len(datas[-1]) != mip_bytes(fmt, mw, mh):
+            raise TexError(f"mip {k}: verkeerde grootte na coderen")
+        if progress:
+            progress(k + 1, len(dims))
+
+    d = uexp
+    head = lay["head"]
+    tail = d[lay["end"]:]                                # bIsVirtual + FName None + pakket-tag
+    first_bulk = len(dims) - inline_n
+
+    def build(uexp_len):
+        out = bytearray(d[:head + 8])                     # eigenschappen + FName pixelformaat
+        _zero_lod_bias(out, names)
+        out += struct.pack("<q", 0)                       # SkipOffset, hieronder ingevuld
+        packed = struct.unpack_from("<I", d, head + 24)[0]
+        out += struct.pack("<III", w, h, packed)
+        out += d[head + 28:lay["mips_at"] - 8]            # FString pixelformaat + eventuele OptData
+        out += struct.pack("<ii", 0, len(dims))
+        bulk = bytearray()
+        for k, ((mw, mh), data) in enumerate(zip(dims, datas)):
+            fl = bulk_flag if k < first_bulk else inline_flag
+            out += struct.pack("<II", 1, fl)
+            if fl & F_SIZE64:
+                out += struct.pack("<qq", len(data), len(data))
+            else:
+                out += struct.pack("<ii", len(data), len(data))
+            if k < first_bulk:
+                pos = len(bulk)
+                off = pos if fl & F_NO_FIXUP else pos - header - uexp_len
+                out += struct.pack("<q", off)
+                bulk += data
+            else:
+                out += struct.pack("<q", header + len(out) + 8)
+                out += data
+            out += struct.pack("<iii", mw, mh, 1)
+        end = len(out)
+        out += tail
+        struct.pack_into("<q", out, head + 8, header + end + 4)
+        return out, bulk
+
+    new_x, new_b = build(0)
+    if bulk_flag is not None and not bulk_flag & F_NO_FIXUP:
+        new_x, new_b = build(len(new_x))                # offsets tellen vanaf het einde van de .uexp
+    new_u = ue4de._resized(uasset, size_at, bulk_at, header, new_x)
+    check = parse(bytes(new_x), len(new_b) if new_b else None)
+    if (check["width"], check["height"], len(check["mips"])) != (w, h, len(dims)):
+        raise TexError("controle van de nieuwe texture mislukt")
+    return new_u, bytes(new_x), (bytes(new_b) if first_bulk else None)

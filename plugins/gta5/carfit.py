@@ -55,14 +55,87 @@ def _flip(p):
     return np.asarray(p, dtype=np.float64) * [1.0, -1.0, 1.0]
 
 
-def placement(model, wheels) -> tuple:
-    """(scale, offset in metres) that puts the wheels of the model on the wheel sockets of the target."""
+def middle_axle(sockets) -> list | None:
+    """Sockets of the axle in front of the rear one (trucks with three axles), or None."""
+    out = {s["name"].lower(): np.asarray(s["location"], dtype=np.float64) for s in sockets or []}
+    return [out["wheel_lm"], out["wheel_rm"]] if "wheel_lm" in out and "wheel_rm" in out else None
+
+
+class Truck:
+    """Places a truck with two axles on a target with three. One scale for all directions makes the cab far too big, so
+    the size follows the width between the wheels and only the open frame behind the cab is made longer. The rear axle
+    lands on the middle axle of the target; the tail is made long enough to cover the last one."""
+    CAB, ARCH, TAIL = 0.35, 0.62, 0.35          # share of the wheelbase that is cab, metres around an axle, metres
+
+    def __init__(self, model, wheels, middle):
+        have = _axles(model)
+        dst = {k: _flip(v) / 100.0 for k, v in wheels.items()}
+        front = (have["wheel_lf"] + have["wheel_rf"]) / 2
+        rear = (have["wheel_lr"] + have["wheel_rr"]) / 2
+        to = (dst["wheel_lf"] + dst["wheel_rf"]) / 2
+        mid = sum(_flip(v) / 100.0 for v in middle) / 2
+        last = (dst["wheel_lb"] + dst["wheel_rb"]) / 2
+        base = front[1] - rear[1]
+        if base <= 1.0:
+            raise ValueError("de wielen passen niet op de doelauto (schaal 0.00)")
+        long = (to[1] - mid[1]) / base
+        track = abs(dst["wheel_rf"][0] - dst["wheel_lf"][0]) / abs(have["wheel_rf"][0] - have["wheel_lf"][0])
+        self.scale = float(min(max(track, 0.75 * long), long))
+        if not 0.5 < self.scale < 3.0:
+            raise ValueError(f"de wielen passen niet op de doelauto (schaal {self.scale:.2f})")
+        self.offset = to - self.scale * front
+        self.offset[2] = to[2] - self.scale * (front[2] + rear[2]) / 2
+        tail = min(float(np.asarray(m.positions)[:, 1].min()) for m in model.meshes if len(m.positions))
+        arch = min(self.ARCH, 0.25 * base)
+        s, at = self.scale, lambda y: self.scale * y + self.offset[1]      # noqa: E731
+        shift = mid[1] - at(rear[1])
+        x = [front[1], front[1] - self.CAB * base, rear[1] + arch, rear[1] - arch]
+        y = [at(x[0]), at(x[1]), at(x[2]) + shift, at(x[3]) + shift]
+        if tail < x[3] - 0.05:
+            x.append(tail)
+            y.append(min(at(tail) + shift, last[1] - self.TAIL * s))
+        self.x, self.y = np.array(x[::-1]), np.array(y[::-1])
+
+    def __call__(self, p):
+        p = np.asarray(p, dtype=np.float64)
+        q = p * self.scale + self.offset
+        y = p[..., 1]
+        inside = np.interp(y, self.x, self.y)
+        inside = np.where(y < self.x[0], self.y[0] + (y - self.x[0]) * self.scale, inside)
+        q[..., 1] = np.where(y > self.x[-1], q[..., 1], inside)
+        return q
+
+
+def _axles(model) -> dict:
     have = {}
     for b in model.bones:
         if b.name in WHEELS and b.matrix is not None:
             have[b.name] = np.asarray(b.matrix, dtype=np.float64)[:3, 3]
     if len(have) != 4:
         raise ValueError("het model heeft geen vier wielen (wheel_lf, wheel_rf, wheel_lr, wheel_rr)")
+    return have
+
+
+def seats(model, place, sockets) -> dict:
+    """{socket: new location (cm)} for the seats of a truck: the cab of the model is not where the game has its own."""
+    by = {b.name: np.asarray(b.matrix, dtype=np.float64)[:3, 3] for b in model.bones if b.matrix is not None}
+    out = {}
+    for s in sockets or []:
+        name = s["name"].lower()
+        if name not in ("driver_frontseat", "ped_frontseat"):
+            continue
+        # ped_frontseat is the passenger side; the game mirrors it for a driver without a socket of its own
+        bone = by.get("seat_dside_f" if name.startswith("driver") else "seat_pside_f")
+        if bone is None:
+            continue
+        x, y, z = _flip(place(bone)) * 100.0
+        out[s["name"]] = [float(x), float(y) + 3.0, float(z) + 5.0]        # as measured on cars of the game
+    return out
+
+
+def placement(model, wheels) -> tuple:
+    """(scale, offset in metres) that puts the wheels of the model on the wheel sockets of the target."""
+    have = _axles(model)
     src = np.array([have[k] for k in WHEELS])
     dst = np.array([_flip(wheels[v]) / 100.0 for v in WHEELS.values()])
     a, b = src - src.mean(0), dst - dst.mean(0)
@@ -194,7 +267,14 @@ def fit(model, bones, sockets, scratches=False):
     wheels = wheel_sockets(sockets)
     if wheels is None or not bones:
         return None
-    scale, offset = placement(model, wheels)
+    middle = middle_axle(sockets)
+    axles = sum(b.name in ("wheel_lm1", "wheel_rm1") for b in model.bones)
+    truck = Truck(model, wheels, middle) if middle and not axles else None
+    if truck:
+        place, scale, offset = truck, truck.scale, truck.offset
+    else:
+        scale, offset = placement(model, wheels)
+        place = lambda p: np.asarray(p, dtype=np.float64) * scale + offset     # noqa: E731
     names = {b["name"].lower(): i for i, b in enumerate(bones)}
     by_name = {b.name: b for b in model.bones}
 
@@ -249,7 +329,7 @@ def fit(model, bones, sockets, scratches=False):
             wheel.setdefault(w, []).append(m)
             continue
         ok, dam = target(m.part)
-        q = p * scale + offset
+        q = place(p)
         name = bones[ok]["name"]
         part_bone[name] = ok
         mapped[m.part] = name
@@ -319,8 +399,20 @@ def fit(model, bones, sockets, scratches=False):
                                                 None, scratch, dname))
     if not out.meshes:
         raise ValueError("model heeft geen driehoeken")
-    rig = {"bones": [{"name": b["name"], "parent": b["parent"], "pos": _flip(w) / 100.0}
-                     for b, w in zip(bones, _world(bones))],
+    joints = [_flip(w) / 100.0 for w in _world(bones)]
+    if truck:                                   # the doors turn around the hinges of the model
+        for base in ("door_lf", "door_rf", "bonnet"):
+            src = next((by_name[n] for n, to in PARTS.items() if base in to and n in by_name
+                        and by_name[n].matrix is not None), None)
+            if src is None or base not in names:
+                continue
+            move = place(np.asarray(src.matrix, dtype=np.float64)[:3, 3]) - joints[names[base]]
+            with_it = set()
+            for i, b in enumerate(bones):
+                if i == names[base] or b["parent"] in with_it:
+                    with_it.add(i)
+                    joints[i] = joints[i] + move
+    rig = {"bones": [{"name": b["name"], "parent": b["parent"], "pos": j} for b, j in zip(bones, joints)],
            "part_bone": part_bone, "mapped": mapped, "unmapped_parts": [], "from_game": True, "root": 0}
     side = next((s for s in ("wheel_rf", "wheel_rr", "wheel_lf", "wheel_lr") if s in wheel), None)
     parts = []
@@ -331,7 +423,8 @@ def fit(model, bones, sockets, scratches=False):
             q = (np.asarray(m.positions, dtype=np.float64) - centre) * scale * [turn, turn, 1.0]
             nrm = None if m.normals is None else np.asarray(m.normals, dtype=np.float64) * [turn, turn, 1.0]
             parts.append(drawable.Mesh(q, nrm, m.uvs, m.colours, m.triangles, None, m.material, side))
-    return {"model": out, "rig": rig, "wheel": parts, "scale": scale, "offset": offset, "mapped": mapped}
+    return {"model": out, "rig": rig, "wheel": parts, "scale": scale, "offset": offset, "mapped": mapped,
+            "seats": seats(model, place, sockets) if truck else {}}
 
 
 class _Extra:

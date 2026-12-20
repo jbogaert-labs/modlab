@@ -34,6 +34,7 @@ from fastapi import File, HTTPException, UploadFile
 from fastapi.responses import FileResponse, Response
 
 from plugins import gta_handling as GH
+from plugins import gta_names
 from plugins import gta_trilogy as T
 from plugins import fh6_gamefiles as G
 from plugins import gta_cookkit as CK
@@ -627,9 +628,9 @@ def register(app, C):
                 banks = {}
         applied = state().get(k, {})
         return {"game": g["name"], "running": a.running(f, g), "banks": banks,
-                "cars": [{"model": m, "label": info.get(m, {}).get("label") or m.capitalize(),
+                "cars": sorted(({"model": m, "label": info.get(m, {}).get("label") or gta_names.name(k, m),
                           "real": info.get(m, {}).get("real", ""), "audio_bank": info.get(m, {}).get("audio_bank", ""),
-                          "automod": applied.get(m)} for m in models]}
+                          "automod": applied.get(m)} for m in models), key=lambda c: c["label"].lower())}
 
     # ------------------------------------------------------------------ plannen en toepassen
     def part(parts, key):
@@ -655,8 +656,13 @@ def register(app, C):
             raise HTTPException(404, f"motorbank {bank} heeft geen leesbare geluiden in deze game")
         originals = []
         for it in sounds:
-            x, rate, _ch = C.gta_audio.original_audio(k, it["path"])
+            try:
+                x, rate, _ch = C.gta_audio.original_audio(k, it["path"])
+            except HTTPException:               # small asset without sound in the same bank (S_001 next to S_001_Loop)
+                continue
             originals.append({"key": it["path"], "x": x, "rate": rate})
+        if not originals:
+            raise HTTPException(404, f"motorbank {bank} heeft geen leesbare geluiden in deze game")
         try:
             semi = float(opts.get("semitones") or 0.0)
         except (TypeError, ValueError):

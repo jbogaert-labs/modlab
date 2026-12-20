@@ -49,10 +49,67 @@ ROLES = ("idle", "accel", "decel")
 FH6_ROLE = {"idle": "Idle", "accel": "Acc", "decel": "Dec"}
 AUTO_VIDEOS = 2
 MIN_REGION = 0.35            # seconden
+TONE_LIMITS = {"bass_db": 12.0, "tame_db": 18.0, "quiet_db": 12.0}
+BASS_HZ = 220.0              # kantelpunt van de bas-plank (in het sample, voor de game het optrekt)
+TAME_OVER = 6.0              # pieken die meer dan zoveel dB boven hun omgeving uitsteken worden gedempt
 
 
 class RecError(Exception):
     pass
+
+
+def _peak_cuts(db: np.ndarray, fr: np.ndarray, over: float, most: float, width: float = 0.35) -> np.ndarray:
+    """Demping (dB, <= 0) per bin: elke spectrale piek die meer dan 'over' dB boven de mediaan van de andere pieken
+    binnen +-width (relatief) uitsteekt, wordt tot 'most' dB gedempt (samen met zijn flanken)."""
+    cut = np.zeros_like(db)
+    pk = np.where((db[1:-1] > db[:-2]) & (db[1:-1] >= db[2:]))[0] + 1
+    if len(pk) < 4:
+        return cut
+    pf, pd = fr[pk], db[pk]
+    for i, j in enumerate(pk):
+        near = (np.abs(pf - pf[i]) <= pf[i] * width) & (np.arange(len(pk)) != i)
+        if near.sum() < 2:
+            continue
+        excess = pd[i] - float(np.median(pd[near])) - over
+        if excess > 0:
+            c = -min(excess, most)
+            lo, hi = max(j - 2, 0), min(j + 3, len(cut))
+            cut[lo:hi] = np.minimum(cut[lo:hi], c)
+    return cut
+
+
+def tone(x: np.ndarray, rate: int, bass_db: float = 0.0, tame_db: float = 0.0, loop: bool = False) -> np.ndarray:
+    """Klank bijsturen: bas-plank onder BASS_HZ (+bass_db) en smalle pieken die boven hun omgeving uitsteken
+    (zoemende tonen) tot tame_db dempen. Met loop=True circulair gefilterd, zodat een naadloze loop naadloos blijft.
+    Het volume wordt daarna door GTA Geluid weer gelijk aan het origineel gezet."""
+    if (bass_db <= 0 and tame_db <= 0) or len(x) < 256:
+        return x
+    y = np.asarray(x, dtype=np.float64)
+    pad = 0 if loop else min(len(y) - 1, rate // 4)
+    if pad:
+        y = np.concatenate([y[pad:0:-1], y, y[-2:-pad - 2:-1]])
+    n = len(y)
+    fr = np.fft.rfftfreq(n, 1 / rate)
+    gain = np.zeros_like(fr)
+    if bass_db > 0:
+        gain += bass_db / (1 + (fr / BASS_HZ) ** 2)
+    if tame_db > 0:
+        seg = min(4096, 1 << int(np.log2(len(x))))
+        hop = seg // 2
+        win = np.hanning(seg)
+        frames = [np.abs(np.fft.rfft(y[i:i + seg] * win)) ** 2 for i in range(0, n - seg + 1, hop)] or \
+            [np.abs(np.fft.rfft(np.resize(y, seg) * win)) ** 2]
+        sf = np.fft.rfftfreq(seg, 1 / rate)
+        db = 10 * np.log10(np.mean(frames, axis=0) + 1e-12)
+        band = (sf >= 60) & (sf <= min(6000, rate / 2 * 0.9))
+        cut = np.zeros_like(sf)
+        if band.sum() > 8:
+            cut[band] = _peak_cuts(db[band], sf[band], TAME_OVER, tame_db)
+        gain += np.interp(fr, sf, cut)
+    z = np.fft.irfft(np.fft.rfft(y) * 10 ** (gain / 20), n)
+    if pad:
+        z = z[pad:pad + len(x)]
+    return z.astype(np.float32)
 
 
 def decode48(path: str, seconds: float = MAX_SECONDS) -> np.ndarray:
@@ -271,6 +328,18 @@ def register(app, C):
             raise HTTPException(400, "halve tonen moet tussen -24 en 24 liggen")
         return cyl, engine, rpm_max, semi
 
+    def tone_opts(body):
+        out = {}
+        for key, top in TONE_LIMITS.items():
+            try:
+                v = float(body.get(key) or 0.0)
+            except (TypeError, ValueError):
+                raise HTTPException(400, f"{key} moet een getal zijn") from None
+            if not 0 <= v <= top:
+                raise HTTPException(400, f"{key} moet tussen 0 en {top:g} liggen")
+            out[key] = v
+        return out
+
     def analyse(rid, cyl, engine, rpm_max):
         x = load(rid)
         key = (cyl, engine, rpm_max)
@@ -286,40 +355,50 @@ def register(app, C):
             cache[rid] = (time.time(), x, (key, reg))
         return x, reg
 
-    def fit_src(k, bank, src, semi):
+    def fit_src(k, bank, src, semi, tn=None):
         """(rijen, {pad: resultaat met audio}) voor één bank uit de lagen src. Verandert niets."""
         from plugins import gta_bankfit as B
         a = audio()
         sounds = [it for it in a.bank_sounds(k, bank) if it["readable"]]
         if not sounds:
             raise HTTPException(404, f"motorbank {bank} heeft geen leesbare geluiden in deze game")
-        originals = []
+        originals, rows = [], []
         for it in sounds:
-            y, rate, _ch = a.original_audio(k, it["path"])
+            try:
+                y, rate, _ch = a.original_audio(k, it["path"])
+            except HTTPException as e:          # a bank also holds small assets without sound (S_001 next to S_001_Loop)
+                rows.append({"path": it["path"], "bank": bank, "name": it["name"], "status": "skipped", "duration": None,
+                             "reason": str(e.detail), "kind": None, "layer": None, "rpm": None})
+                continue
             originals.append({"key": it["path"], "x": y, "rate": rate})
+        if not originals:
+            raise HTTPException(404, f"motorbank {bank} heeft geen leesbare geluiden in deze game")
         try:
             res = B.fit(originals, src, semi, "both")
         except B.FitError as e:
             raise HTTPException(400, str(e)) from None
         names = {it["path"]: it["name"] for it in sounds}
-        rows, out = [], {}
+        out = {}
         for r in res:
             rows.append({"path": r["key"], "bank": bank, "name": names.get(r["key"], ""), "status": r["status"],
                          "duration": r.get("duration"), "reason": r.get("reason"), "kind": r.get("kind"),
                          "layer": r.get("layer"), "rpm": r.get("rpm")})
             if r["status"] == "ok":
+                if tn and (tn["bass_db"] or tn["tame_db"]):
+                    r["audio"] = tone(r["audio"], r["rate"], tn["bass_db"], tn["tame_db"], loop=r.get("kind") == "steady")
                 out[r["key"]] = r
         return rows, out
 
-    def commit(k, rows, out, label, extra_key):
+    def commit(k, rows, out, label, extra_key, tn=None):
         a = audio()
         for row in rows:
             r = out.get(row["path"])
             if r is None:
                 continue
             try:
-                st = a.replace_samples(k, row["path"], r["audio"], label,
-                                       extra={extra_key: {"rpm": r["rpm"], "kind": r["kind"]}})
+                quiet = (tn or {}).get("quiet_db", 0.0) if r.get("layer") in ("idle", "decel") else 0.0
+                st = a.replace_samples(k, row["path"], r["audio"], label, gain_db=quiet,
+                                       extra={extra_key: {"rpm": r["rpm"], "kind": r["kind"], **(tn or {})}})
                 row.update(bytes=st["bytes"], max=st["max"], quality=st["quality"])
             except HTTPException as e:
                 row.update(status="skipped", reason=str(e.detail))
@@ -343,8 +422,9 @@ def register(app, C):
             src, used = layers_from_regions(x, cyl, regions, engine)
         except RecError as e:
             raise HTTPException(400, str(e)) from None
-        rows, out = fit_src(k, bank, src, semi)
-        summary = {"bank": bank, "cylinders": cyl, "engine": engine, "semitones": semi, "regions": used,
+        tn = tone_opts(body)
+        rows, out = fit_src(k, bank, src, semi, tn)
+        summary = {"bank": bank, "cylinders": cyl, "engine": engine, "semitones": semi, "tone": tn, "regions": used,
                    "found": {r: found.get(r) for r in ROLES}, "curve": found["curve"], "sounds": rows,
                    "replaced": len(out), "skipped": len(rows) - len(out)}
         return summary, out
@@ -397,7 +477,7 @@ def register(app, C):
         except (OSError, ValueError):
             pass
         label = f"Opname: {meta.get('name') or 'eigen opname'}"
-        fit["replaced"] = commit(T.game_key(k), fit["sounds"], out, label, "bankrec")
+        fit["replaced"] = commit(T.game_key(k), fit["sounds"], out, label, "bankrec", fit["tone"])
         fit["skipped"] = len(fit["sounds"]) - fit["replaced"]
         return fit
 
@@ -486,8 +566,8 @@ def register(app, C):
                 if not audio().bank_sounds(k, bank):
                     continue
                 step(f"bank {bank} vullen", f"filling bank {bank}")
-                rows, out = fit_src(k, bank, src, j["semitones"])
-                j["replaced"] += commit(k, rows, out, label, "bankrec")
+                rows, out = fit_src(k, bank, src, j["semitones"], j["tone"])
+                j["replaced"] += commit(k, rows, out, label, "bankrec", j["tone"])
                 j["sounds"] += rows
             j["state"] = "done"
             step(f"klaar: {j['replaced']} samples vervangen; installeer in GTA Geluid",
@@ -502,6 +582,7 @@ def register(app, C):
         """Automatisch: echte auto opzoeken op YouTube en de bank ermee vullen (achtergrondtaak)."""
         k = T.game_key(k)
         cyl, engine, _rpm_max, semi = opts(body)
+        tn = tone_opts(body)
         name = " ".join(str(body.get("name") or "").split())[:100]
         if len(name) < 3:
             raise HTTPException(400, "geef de naam van de echte auto (merk, model, motor)")
@@ -515,7 +596,7 @@ def register(app, C):
             j = jobs[jid] = {"id": jid, "game": k, "bank": bank, "name": name,
                              "make": " ".join(str(body.get("make") or "").split())[:40],
                              "wish": " ".join(str(body.get("wish") or "").split())[:200], "cylinders": cyl,
-                             "engine": engine, "semitones": semi, "both": bool(body.get("both", True)),
+                             "engine": engine, "semitones": semi, "tone": tn, "both": bool(body.get("both", True)),
                              "state": "running", "log": [], "started": time.time()}
         threading.Thread(target=auto_run, args=(j,), daemon=True).start()
         return {"id": jid}

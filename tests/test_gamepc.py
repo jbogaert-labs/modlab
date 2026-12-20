@@ -77,7 +77,7 @@ store = G.Store(tmp / "data")
 for k in ("MODLAB_GAMEPC_HOST", "MODLAB_GAMEPC_PORT", "MODLAB_GAMEPC_USER", "MODLAB_GAMEPC_ALLOW_FROM"):
     os.environ.pop(k, None)
 check("config: empty by default", store.config() == {"host": "", "port": 22, "user": "", "allow_from": "",
-                                                       "hostkey": None})
+                                                       "hostkey": None, "aiworker_prev_url": None})
 os.environ.update(MODLAB_GAMEPC_HOST="gamepc.example", MODLAB_GAMEPC_USER="player", MODLAB_GAMEPC_PORT="2200")
 c = store.config()
 check("config: from .env", c["host"] == "gamepc.example" and c["user"] == "player" and c["port"] == 2200)
@@ -96,10 +96,19 @@ z = zipfile.ZipFile(io.BytesIO(G.installer_zip(store, "nl")))
 names = set(z.namelist())
 check("installer zip: scripts, key and settings", names == {f"modlab-gamepc/{n}" for n in (
     "install-gamepc.bat", "install-gamepc.ps1", "uninstall-gamepc.bat", "uninstall-gamepc.ps1", "modlab-gamepc.ps1",
+    "install-aiworker.bat", "install-aiworker.ps1", "uninstall-aiworker.bat", "uninstall-aiworker.ps1",
+    "modlab-aiworker.ps1", "aiworker/app.py", "aiworker/audio_clean.py",
     "modlab.pub", "settings.json", "README.txt")}, names)
 st = json.loads(z.read("modlab-gamepc/settings.json"))
+tok = st.pop("aiworker_token", "")
 check("installer zip: settings", st == {"allow_from": "198.51.100.5", "user": "player", "port": 22, "lang": "nl",
-                                        "agent_version": G.AGENT_VERSION}, st)
+                                        "agent_version": G.AGENT_VERSION, "aiworker_port": G.AIWORKER_PORT}, st)
+check("installer zip: AI worker key made once, passes the installer's check",
+      re.fullmatch(r"[A-Za-z0-9_-]{32,128}", tok) is not None and tok == store.aiworker_token()
+      and json.loads(zipfile.ZipFile(io.BytesIO(G.installer_zip(store, "en"))).read(
+          "modlab-gamepc/settings.json"))["aiworker_token"] == tok)
+check("installer zip: the same AI worker as the Linux image",
+      z.read("modlab-gamepc/aiworker/app.py") == (ROOT / "upscaler" / "app.py").read_bytes())
 check("installer zip: modlab.pub = ModLab's key", z.read("modlab-gamepc/modlab.pub").decode().strip() == pub)
 check("installer zip: no private key", not any(b"PRIVATE KEY" in z.read(n) for n in names))
 bat = z.read("modlab-gamepc/install-gamepc.bat")
@@ -130,9 +139,26 @@ check("installer: sshd keys only, one user from one address",
 check("installer: firewall rule only from ModLab", "remoteip=$AllowFrom" in inst and "localport=$Port" in inst)
 check("installer: no optional Windows features", "Add-WindowsCapability" not in inst and "DISM" not in inst.upper().replace("DISMISS", ""))
 check("installer: well-known SIDs (works on any Windows language)", "S-1-5-32-544" in inst and "S-1-5-18" in inst)
+ai = (ADDON / "install-aiworker.ps1").read_text()
+check("AI worker installer: pinned Python and model, sha256 checked, signature checked",
+      re.search(r"\$PySha = '[0-9a-f]{64}'", ai) is not None and re.search(r"\$ModelSha = '[0-9a-f]{64}'", ai) is not None
+      and "Get-FileHash" in ai and "Python Software Foundation" in ai and "api.nuget.org" in ai)
+check("AI worker installer: firewall only from ModLab, key required, no PATH changes",
+      "remoteip=$AllowFrom" in ai and "aiworker_token" in ai and "PrependPath" not in ai and "setx" not in ai.lower())
+check("AI worker installer: worker runs as LOCAL SERVICE by default, never in the game folder",
+      "NT AUTHORITY\\LOCAL SERVICE" in ai and "Games" not in ai and "SteamLibrary" not in ai)
+guard = (ADDON / "modlab-aiworker.ps1").read_text()
+check("AI worker guard: modes off/idle/always and an hour window",
+      all(x in guard for x in ("'off'", "'idle'", "'always'", "Test-Hours", "Stop-Process")))
 agent = (ADDON / "modlab-gamepc.ps1").read_text()
 check("agent: the same actions as the plugin",
-      set(re.findall(r"^\s+'([a-z-]+)'\s+\{ Invoke-", agent, re.M)) == set(G.ACTIONS), set(G.ACTIONS))
+      set(re.findall(r"^\s+'([a-z-]+)'\s+\{ (?:Invoke|Set)-", agent, re.M)) == set(G.ACTIONS), set(G.ACTIONS))
+check("command: AI worker switch", G.command_line("aiworker-mode", "idle") == "aiworker-mode idle"
+      and G.command_line("aiworker-hours", "22-08") == "aiworker-hours 22-08"
+      and G.command_line("aiworker-hours", "all") == "aiworker-hours all")
+for a, arg in [("aiworker-mode", "on"), ("aiworker-mode", ""), ("aiworker-hours", "24-08"), ("aiworker-hours", "2-8"),
+               ("aiworker-hours", "22-08;x"), ("aiworker", "x")]:
+    check(f"command refused: {a} {arg!r}", raises(lambda: G.command_line(a, arg), 400))
 check("agent: no Invoke-Expression / free commands", "Invoke-Expression" not in agent and "iex " not in agent.lower())
 
 # ------------------------------------------------------------------ 3. endpoints (fake connection)
@@ -140,8 +166,20 @@ from fastapi import FastAPI  # noqa: E402
 from fastapi.testclient import TestClient  # noqa: E402
 
 
+class FakeAI:
+    def __init__(self):
+        self.url, self.token = "http://ai.example:7860", ""
+
+    def worker(self):
+        return self.url
+
+    def set_worker(self, url, token=""):
+        self.url, self.token = url, token
+
+
 class Ctx:
     DATA = tmp / "api"
+    ai = FakeAI()
 
 
 calls = []
@@ -155,6 +193,11 @@ def fake_run(self, action, arg=None, timeout=None, sink=None):
     if action == "dump":
         sink.write(b"MDMP" + b"\0" * 96)
         return {"ok": True, "id": arg, "name": "forzahorizon6.exe.42.dmp", "size": 100}
+    if action == "aiworker":
+        return {"ok": True, "installed": True, "mode": "idle", "hours": "", "task": "Running",
+                "state": {"running": True, "reason": "idle"}}
+    if action.startswith("aiworker-"):
+        return {"ok": True}
     if action == "kill" and arg == "4":
         raise G.GamePCError(422, G.agent_error({"error": "protected", "message": "System is a protected process"}))
     return {"ok": True, "items": [], "killed": []}
@@ -196,6 +239,23 @@ h = cl.get("/api/gamepc/history").json()["items"]
 check("api: history of changing actions", [x["action"] for x in h][:4] == ["dump", "kill", "kill", "restart-cancel"]
       and h[0]["ok"] and not h[1]["ok"], [x["action"] for x in h])
 check("api: forget host key", cl.post("/api/gamepc/hostkey/forget").json()["hostkey"] is None)
+calls.clear()
+r = cl.get("/api/gamepc/aiworker").json()
+check("api: AI worker state with the game PC address", r["installed"] and r["url"] == "http://gamepc.example:7860"
+      and not r["in_use"] and "token" not in json.dumps(r).lower())
+r = cl.post("/api/gamepc/aiworker", json={"mode": "always", "hours": "22-08"})
+check("api: AI worker switch goes to the agent", r.status_code == 200 and
+      ("aiworker-mode", "always") in calls and ("aiworker-hours", "22-08") in calls, calls)
+check("api: AI worker bad switch refused", cl.post("/api/gamepc/aiworker", json={"mode": "on"}).status_code == 400
+      and cl.post("/api/gamepc/aiworker", json={"hours": "25-01"}).status_code == 400
+      and cl.post("/api/gamepc/aiworker", json={}).status_code == 400)
+r = cl.post("/api/gamepc/aiworker/use", json={"on": True}).json()
+api_store = G.Store(Ctx.DATA)
+check("api: use as AI worker sets address and key", r["in_use"] and Ctx.ai.url == "http://gamepc.example:7860"
+      and Ctx.ai.token == api_store.aiworker_token() and r["prev_url"] == "http://ai.example:7860")
+r = cl.post("/api/gamepc/aiworker/use", json={"on": False}).json()
+check("api: back to the previous AI worker, without the key", not r["in_use"] and Ctx.ai.url == "http://ai.example:7860"
+      and Ctx.ai.token == "")
 G.Conn.run = real_run
 
 # ------------------------------------------------------------------ 4. end to end: real sshd + agent
@@ -281,6 +341,38 @@ else:
         r = conn().run("kill-game")
         time.sleep(0.3)
         check("e2e: kill-game closes the game", game.poll() is not None and r["killed"][0]["name"] == "sleep", r)
+        r = conn().run("aiworker")
+        check("e2e: AI worker not installed", r["installed"] is False and r["mode"] == "idle", r)
+        check("e2e: AI worker switch refused when not installed", raises(lambda: conn().run("aiworker-mode", "off"), 422))
+        aiw = agentdir / "aiworker"
+        (aiw / "tmp").mkdir(parents=True)
+        shutil.copy(ADDON / "modlab-aiworker.ps1", aiw)
+        (aiw / "tmp" / "state.json").write_text(json.dumps({"running": False, "reason": "gaming"}))
+        conn().run("aiworker-mode", "always")
+        conn().run("aiworker-hours", "22-08")
+        r = conn().run("aiworker")
+        check("e2e: AI worker switch written to mode.json", r["installed"] and r["mode"] == "always"
+              and r["hours"] == "22-08" and r["state"]["reason"] == "gaming"
+              and json.loads((aiw / "mode.json").read_text()) == {"mode": "always", "hours": "22-08"}, r)
+        conn().run("aiworker-hours", "all")
+        check("e2e: AI worker hours cleared", json.loads((aiw / "mode.json").read_text())["hours"] == "")
+        # the guard itself, one round: game 'sleep' runs, so mode idle must not start the worker
+        game2 = subprocess.Popen(["sleep", "120"])
+        threading.Thread(target=game2.wait, daemon=True).start()
+        (aiw / "config.json").write_text(json.dumps({"port": 7999, "token": "x" * 40, "games": ["sleep"]}))
+        (aiw / "mode.json").write_text(json.dumps({"mode": "idle", "hours": ""}))
+        g = subprocess.run([PWSH, "-NoProfile", "-NonInteractive", "-File", str(aiw / "modlab-aiworker.ps1"), "-Once"],
+                           capture_output=True, text=True, timeout=120)
+        gs = json.loads((aiw / "tmp" / "state.json").read_text())
+        game2.kill()
+        check("e2e: guard keeps the worker off while a game runs", g.returncode == 0 and gs["reason"] == "gaming"
+              and gs["running"] is False and gs["games_running"] == ["sleep"], (g.stderr[-400:], gs))
+        (aiw / "mode.json").write_text(json.dumps({"mode": "off", "hours": ""}))
+        subprocess.run([PWSH, "-NoProfile", "-NonInteractive", "-File", str(aiw / "modlab-aiworker.ps1"), "-Once"],
+                       capture_output=True, text=True, timeout=120)
+        gs = json.loads((aiw / "tmp" / "state.json").read_text())
+        check("e2e: guard: switch off", gs["reason"] == "off" and not gs["want"], gs)
+
         r = conn().run("kill-game")
         check("e2e: kill-game without a game", r["killed"] == [] and r["message"] == "no game was running")
 
