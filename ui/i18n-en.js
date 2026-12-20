@@ -4147,4 +4147,8 @@ I18N.phrases({
 "geen kaartbeeld van ModLab voor deze game": "no ModLab map picture for this game",
 "onbekende opbouw van het materiaal": "unknown material layout",
 "onbekende resolutie": "unknown resolution",
+"zeevlak zonder ExtendedBounds": "sea plane without ExtendedBounds",
+"te weinig materialen of landmodellen voor {} x {} tegels": "too few materials or land models for {} x {} tiles",
+"sjabloon-texture heeft al een AddressX/AddressY": "template texture already has an AddressX/AddressY",
+"eigenschappen van de sjabloon-texture niet herkend": "properties of the template texture not recognised",
 });
