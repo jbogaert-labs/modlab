@@ -17,6 +17,18 @@ All notable changes to ModLab are listed here. Versions follow [Semantic Version
   so it stopped after removing the duplicates and before writing the aliases for the old bank ids.
 - Audio streaming: a `Range: bytes=-N` request (the last N bytes, used by some players) returned the first N bytes.
 - FH6 Map: the Dutch and English help text of *Find the problem* now say the same thing.
+- **No game source set up**: 16 pages (Weather God, Lights, Map, Textures, Backup, Add-on and others) only showed
+  *server and share are required*. Every page now shows one clear bar, in Dutch or English, with a link to set up
+  the shared folder on the start page. The API answers 400 with the header `X-ModLab-Error: no-source`.
+- **English**: parts of the explanations on Backup all, Sound per car, ReShade and Handling stayed Dutch (text that
+  ran over more than one line). My own copies now shows server errors fully in English.
+- Weather God and Sky & time: the chosen preset was dark text on a dark background.
+
+### Added
+- **FH6 Audio: Load AI proposal**: a motor sound proposal from the AI assistant can now be loaded straight into the
+  workbench (above *Sources per part*). It fills the source per part and role with the newest cut of the proposed
+  recording, sets the peak and the idle gain, and fills the Acc/Dec levels for *Rebuild*. Recordings that have not
+  been cut yet or are no longer in the session are listed.
 
 ## [1.16.6] - 2026-12-20
 
