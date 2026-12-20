@@ -216,6 +216,10 @@ def test_hook():
     info = M.read_carrier(io.BytesIO(pak), len(pak))
     check(info["usable"] and info["games"] == ["gta3"], "drager met Gameface/Content/GTA3: herkend als GTA III")
     check(M.pick_texture(info["textures"]).endswith("T_Radar_LC.uexp"), "kaart-texture in de drager gekozen")
+    tx = [{"path": "X/T_HDRadar_BC.uexp", "width": 4096, "height": 4136, "writable": True},
+          {"path": "X/T_HDRadar_N.uexp", "width": 8192, "height": 8139, "writable": True}]
+    check(M.pick_texture(tx) == "X/T_HDRadar_BC.uexp" and M.is_normal_map(tx[1]),
+          "een (grotere) normal map wordt niet als kaart gekozen")
     ents = list(ue4pak.Pak(io.BytesIO(pak), len(pak)).entries.values())
     extra = [type("E", (), {"path": p, "usize": 10, "method": ""})() for p in (
         "Gameface/Content/GTA3/Maps/LibertyCity.umap", "Gameface/Content/GTA3/UI/Menus/PauseMap/WBP_PauseMap.uasset",

@@ -147,8 +147,65 @@ def compose(tiles: dict, rows: int, cols: int, lat: dict, out: int, max_side: in
     return canvas, scale
 
 
-def stitch(images: dict, rows: int, cols: int, step_m: float, above_m: float, fov: float, max_side: int = MAX_SIDE):
-    """images = {(rij, kolom): PIL-beeld (vierkant, allemaal even groot)} -> (beeld, info)."""
+def flat_field(images: dict, size: int = 128):
+    """Helderheidspatroon van het scherm zelf (vignet, water dat recht onder de camera lichter lijkt dan aan de rand):
+    het gemiddelde van alle tegels, elk eerst gedeeld door zijn eigen gemiddelde, verkleind tot size x size (zo telt
+    de inhoud niet mee, alleen wat op elke tegel op dezelfde plek terugkomt). None bij te weinig tegels."""
+    from PIL import Image
+    if len(images) < 9:
+        return None
+    acc = np.zeros((size, size, 3), np.float64)
+    n = 0
+    for im in images.values():
+        a = np.asarray(im.convert("RGB").resize((size, size), Image.BILINEAR), np.float64)
+        m = a.mean(axis=(0, 1))
+        if (m < 8).any():       # (bijna) zwart: niet meetellen
+            continue
+        acc += a / m
+        n += 1
+    if n < 9:
+        return None
+    flat = acc / n
+    return np.clip(flat / flat.mean(axis=(0, 1)), 0.5, 2.0)
+
+
+def apply_flat(im, flat):
+    """Tegel delen door het helderheidspatroon (opgeschaald naar de tegelmaat)."""
+    from PIL import Image
+    if flat is None:
+        return im.convert("RGB")
+    w, h = im.size
+    f = np.stack([np.asarray(Image.fromarray(flat[..., c].astype(np.float32), "F").resize((w, h), Image.BICUBIC))
+                  for c in range(3)], axis=2)
+    a = np.asarray(im.convert("RGB"), np.float32) / np.maximum(f, 0.2)
+    return Image.fromarray(np.clip(a, 0, 255).astype(np.uint8))
+
+
+def auto_color(img, low=0.5, high=99.5, strength=0.55):
+    """Nevel en kleurzweem weg: per kleur de donkerste en lichtste 0,5 % naar zwart en wit rekken (zoals 'auto-niveaus'),
+    maar maar voor een deel (strength), anders worden de kleuren schreeuwerig. Vanaf 950 m kijkt de camera door veel
+    lucht: alles wordt blauwgroen en flets."""
+    from PIL import Image
+    a = np.asarray(img.convert("RGB"))
+    step = max(1, int((a.shape[0] * a.shape[1] / 2_000_000) ** 0.5))
+    sample = a[::step, ::step].reshape(-1, 3)
+    sample = sample[sample.sum(axis=1) > 15]          # zwarte randen niet meetellen
+    if len(sample) < 1000:
+        return img
+    lut = []
+    for c in range(3):
+        lo, hi = np.percentile(sample[:, c], [low, high])
+        hi = max(hi, lo + 8)
+        x = np.arange(256, dtype=np.float64)
+        full = np.clip((x - lo) * 255.0 / (hi - lo), 0, 255)
+        lut += list(np.clip(x + (full - x) * strength, 0, 255).astype(np.uint8))
+    return img.convert("RGB").point(lut)
+
+
+def stitch(images: dict, rows: int, cols: int, step_m: float, above_m: float, fov: float, max_side: int = MAX_SIDE,
+           color: bool = True):
+    """images = {(rij, kolom): PIL-beeld (vierkant, allemaal even groot)} -> (beeld, info).
+    color = helderheidspatroon van het scherm wegwerken en kleuren automatisch corrigeren."""
     if not images:
         raise ValueError("geen tegels")
     out = next(iter(images.values())).width
@@ -160,10 +217,117 @@ def stitch(images: dict, rows: int, cols: int, step_m: float, above_m: float, fo
         cover = 2 * above_m * math.tan(math.radians(fov) / 2)
         fallback = max(out * 0.5, min(out, out * step_m / max(cover, 1)))
     lat = lattice(grays, rows, cols, out, fallback)
-    img, scale = compose({k: v.convert("RGB") for k, v in images.items()}, rows, cols, lat, out, max_side)
+    flat = flat_field(images) if color else None
+    img, scale = compose({k: apply_flat(v, flat) for k, v in images.items()}, rows, cols, lat, out, max_side)
+    if color:
+        img = auto_color(img)
     m_per_px = step_m / lat["hx"] / scale if lat["hx"] else None
     return img, {**lat, "scale": scale, "width": img.width, "height": img.height, "tiles": len(images),
-                 "m_per_px": m_per_px}
+                 "m_per_px": m_per_px, "color": bool(color), "flat": flat is not None}
+
+
+# ---------------------------------------------------------------------------------------------- op een kaart leggen
+FIT_MIN_SCORE = 0.05     # onder deze piek past de opname niet op de kaart-texture (geen ander stuk wereld)
+
+
+def _edges(img, width: int) -> np.ndarray:
+    """Randensterkte (wegen, kust) van een beeld op deze breedte: kleuren en belichting tellen niet mee, zodat een
+    satellietfoto en een getekende kaart van dezelfde plek toch op elkaar vallen."""
+    from PIL import Image, ImageFilter
+    h = max(8, int(round(img.height * width / img.width)))
+    a = np.asarray(img.convert("L").resize((width, h), Image.BILINEAR).filter(ImageFilter.GaussianBlur(1)),
+                   np.float32)
+    gx = np.zeros_like(a)
+    gy = np.zeros_like(a)
+    gx[:, 1:-1] = a[:, 2:] - a[:, :-2]
+    gy[1:-1] = a[2:] - a[:-2]
+    e = np.hypot(gx, gy)
+    return e / (e.mean() + 1e-6)
+
+
+def _shift(a: np.ndarray, b: np.ndarray):
+    """Verschuiving (dy, dx) die b op a legt, met de piekhoogte (0..1) als maat voor hoe goed het past."""
+    hh = 1 << int(np.ceil(np.log2(max(a.shape[0], b.shape[0]) * 2)))
+    ww = 1 << int(np.ceil(np.log2(max(a.shape[1], b.shape[1]) * 2)))
+    fa = np.fft.rfft2(a - a.mean(), s=(hh, ww))
+    fb = np.fft.rfft2(b - b.mean(), s=(hh, ww))
+    r = fa * np.conj(fb)
+    r /= np.abs(r) + 1e-9
+    c = np.fft.irfft2(r, s=(hh, ww))
+    i = int(np.argmax(c))
+    dy, dx = divmod(i, ww)
+    if dy > hh // 2:
+        dy -= hh
+    if dx > ww // 2:
+        dx -= ww
+    return dy, dx, float(c.flat[i])
+
+
+def align(img, ref, lo: float = 0.5, hi: float = 2.0) -> dict:
+    """Waar de opname op de kaart-texture valt: img (onze satellietkaart) met breedte sx·ref.breedte en hoogte
+    sy·ref.hoogte op (x, y) in pixels van ref. Zoekt grof over schaal lo..hi, daarna fijner met de verhouding erbij.
+    score = piekhoogte; onder FIT_MIN_SCORE toont de opname niet hetzelfde stuk wereld."""
+    def search(work, scales, aspects):
+        a = _edges(ref, work)
+        top = None
+        for s in scales:
+            for q in aspects:
+                bw = max(8, int(round(work * s)))
+                bh = max(8, int(round(bw * img.height / img.width * q)))
+                b = _edges(img.resize((bw, bh)), bw)
+                dy, dx, p = _shift(a, b)
+                if top is None or p > top[0]:
+                    top = (p, float(s), float(q), dy, dx, bw, bh)
+        return top
+
+    best = search(256, np.geomspace(lo, hi, 41), [1.0])
+    for work, d, rounds in ((512, 0.03, 2), (1024, 0.008, 3)):
+        for _ in range(rounds):     # opnieuw rond het beste punt zolang dat op de rand van het zoekvenster ligt
+            s0, q0 = best[1], best[2]
+            scales = np.linspace(s0 * (1 - d), s0 * (1 + d), 7)
+            aspects = np.linspace(q0 * (1 - d), q0 * (1 + d), 5)
+            best = search(work, scales, aspects)
+            if best[1] not in (scales[0], scales[-1]) and best[2] not in (aspects[0], aspects[-1]):
+                break
+    p, s, q, dy, dx, bw, bh = best
+    k = ref.width / 1024
+    return {"x": dx * k, "y": dy * k, "w": bw * k, "h": bh * k, "score": p,
+            "ok": p >= FIT_MIN_SCORE, "work": 1024}
+
+
+def place(img, ref, fit: dict, feather: float = 0.01):
+    """img volgens fit op ref leggen; waar de opname de texture niet dekt, blijft ref staan (zachte overgang).
+    Geeft een RGBA-beeld op de maat van ref, met de alfa van ref."""
+    from PIL import Image
+    w, h = max(1, int(round(fit["w"])) ), max(1, int(round(fit["h"])))
+    x, y = int(round(fit["x"])), int(round(fit["y"]))
+    big = img.convert("RGB").resize((w, h), Image.LANCZOS)
+    base = ref.convert("RGBA")
+    out = base.copy()
+    f = max(1, int(round(min(ref.size) * feather)))
+    m = np.zeros((h, w), np.float32)
+    m[:] = 1.0
+    ramp = np.minimum(np.arange(1, f + 1, dtype=np.float32) / f, 1.0)
+    if h > 2 * f and w > 2 * f:
+        m[:f] *= ramp[:, None]
+        m[-f:] *= ramp[::-1, None]
+        m[:, :f] *= ramp[None, :]
+        m[:, -f:] *= ramp[None, ::-1]
+    layer = Image.new("RGBA", base.size, (0, 0, 0, 0))
+    layer.paste(big.convert("RGBA"), (x, y))
+    mask = Image.new("L", base.size, 0)
+    mask.paste(Image.fromarray((m * 255).astype(np.uint8)), (x, y))
+    out.paste(layer, (0, 0), mask)
+    out.putalpha(base.getchannel("A"))
+    return out
+
+
+def fit_cover(fit: dict, ref_size) -> float:
+    """Welk deel van de texture de opname dekt (0..1)."""
+    rw, rh = ref_size
+    x0, y0 = max(0.0, fit["x"]), max(0.0, fit["y"])
+    x1, y1 = min(rw, fit["x"] + fit["w"]), min(rh, fit["y"] + fit["h"])
+    return max(0.0, x1 - x0) * max(0.0, y1 - y0) / (rw * rh)
 
 
 # ---------------------------------------------------------------------------------------------- plugin
@@ -248,7 +412,7 @@ def register(app, C):
             pass
         return {"settings": s, "refreshed": refreshed}
 
-    def run(k):
+    def run(k, color=True):
         from PIL import Image
         d = gdir(k)
         try:
@@ -301,7 +465,7 @@ def register(app, C):
             if not images or len(sizes) != 1:
                 raise HTTPException(409, "de tegels zijn niet allemaal even groot: neem opnieuw op")
             img, info = stitch(images, int(index["rows"]), int(index["cols"]), float(index.get("step") or 200),
-                               float(index.get("above") or 500), float(index.get("fov") or 0))
+                               float(index.get("above") or 500), float(index.get("fov") or 0), color=color)
             buf = io.BytesIO()
             img.save(buf, "JPEG", quality=92, optimize=False)
             (d / "satmap.part").write_bytes(buf.getvalue())
@@ -323,13 +487,15 @@ def register(app, C):
             job.update(running=False, step="")
 
     @app.post("/api/gta/satmap/{k}/stitch")
-    def stitch_ep(k: str):
+    def stitch_ep(k: str, body: dict | None = None):
+        """body.color (standaard true): helderheidspatroon wegwerken en kleuren automatisch corrigeren."""
         T.game_key(k)
+        color = (body or {}).get("color", True) is not False
         with lock:
             if job["running"]:
                 raise HTTPException(409, "er loopt al een satellietkaart")
             job.update(running=True, game=k, step="starten", done=0, total=0, error=None, result=None)
-        threading.Thread(target=run, args=(k,), daemon=True).start()
+        threading.Thread(target=run, args=(k, color), daemon=True).start()
         return {"started": True}
 
     @app.get("/api/gta/satmap/job")

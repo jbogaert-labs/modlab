@@ -24,7 +24,9 @@ als de game draait. Nog niet in de game getest: de eerste test moet bevestigen d
 from __future__ import annotations
 
 import asyncio
+import hashlib
 import json
+import shutil
 import re
 import threading
 import time
@@ -37,6 +39,7 @@ from fastapi.responses import Response
 from plugins import fh6_gamefiles as G
 from plugins import gta_map_gta3
 from plugins import gta_map_vc as VC
+from plugins import gta_satmap as SM
 from plugins import gta_trilogy as T
 from plugins import satmap as S
 from plugins import ue4pak
@@ -321,10 +324,20 @@ def read_carrier(f, size=None):
     return out
 
 
+NORMAL_RE = re.compile(r"(_n|_normal|_nrm|_norm)$", re.I)
+
+
+def is_normal_map(t):
+    """Normal map (reliëf, paars-blauw): nooit de kaart zelf, ook al is hij vaak de grootste texture in de pak."""
+    stem = t["path"].rsplit("/", 1)[-1].rsplit(".", 1)[0]
+    return bool(NORMAL_RE.search(stem))
+
+
 def pick_texture(textures):
-    """De kaart is de grootste texture die ModLab kan herschrijven."""
+    """De kaart is de grootste texture die ModLab kan herschrijven (normal maps tellen niet mee)."""
     ok = [t for t in textures if t["writable"]]
-    return max(ok, key=lambda t: t["width"] * t["height"])["path"] if ok else None
+    best = [t for t in ok if not is_normal_map(t)] or ok
+    return max(best, key=lambda t: t["width"] * t["height"])["path"] if best else None
 
 
 def game_textures(pak, max_reads=SCAN_MAX):
@@ -460,11 +473,18 @@ def register(app, C):
         except X.TexError as e:
             raise HTTPException(409, str(e))
 
-    def forget(k, what=("staged", "source")):
+    def sdir(k, path):
+        """Map met de klaargezette bestanden van één texture (elke texture van de drager kan apart klaarstaan)."""
+        return gdir(k) / "staged" / hashlib.sha1(path.lower().encode()).hexdigest()[:12]
+
+    def forget(k, what=("staged", "source"), path=None):
+        """path = alleen wat voor die texture klaarstaat wissen."""
         d = gdir(k)
         if "staged" in what:
-            for n in ("tex.uexp", "tex.ubulk", "state.json"):
+            for n in ("tex.uexp", "tex.ubulk", "state.json"):     # vorige versies: één texture, los in staged/
                 (d / "staged" / n).unlink(missing_ok=True)
+            for x in ([sdir(k, path)] if path else [x for x in (d / "staged").iterdir() if x.is_dir()]):
+                shutil.rmtree(x, ignore_errors=True)
         if "source" in what:
             for n in ("src.npy", "src.json", "src.part.npy"):
                 (d / n).unlink(missing_ok=True)
@@ -503,15 +523,19 @@ def register(app, C):
         return None if not c else {x: c[x] for x in ("name", "size", "at", "files", "games", "textures", "selected")}
 
     # ------------------------------------------------------------------ bron (de kaart waar de stijl op komt)
-    def source(k, t, image=None):
+    def source(k, t, image=None, fit=""):
         """De kaart als array (uint8 H,W,4, memmap op schijf): de texture uit de drager, of je eigen kaartbeeld op
-        dezelfde maat. Eén keer decoderen en bewaren, zodat voorbeelden snel zijn."""
+        dezelfde maat. Eén keer decoderen en bewaren, zodat voorbeelden snel zijn.
+        fit = 'auto': het beeld (je satellietopname) zelf op de kaart van de drager leggen: ModLab zoekt waar wegen
+        en kust samenvallen, dus verhouding en uitsnede hoeven niet te kloppen; waar de opname niet komt, blijft de
+        drager staan."""
         from PIL import Image
         d = gdir(k)
         c = carrier(k, need=True)
         ip = Path(image) if image else None
+        fit = "auto" if (ip and fit == "auto") else ""
         key = {"texture": t["path"], "carrier": [c["size"], c["at"]],
-               "image": [str(ip), ip.stat().st_size, ip.stat().st_mtime] if ip else None}
+               "image": [str(ip), ip.stat().st_size, ip.stat().st_mtime] if ip else None, "fit": fit}
 
         def cached():
             if load_json(d / "src.json", None) == key and (d / "src.npy").is_file():
@@ -531,7 +555,25 @@ def register(app, C):
                     img.load()
                 except Exception as e:
                     raise HTTPException(400, f"kaartbeeld niet te openen: {type(e).__name__}")
-                img = fit_image(img, t["width"], t["height"])
+                if fit:
+                    if is_normal_map(t):
+                        raise HTTPException(409, "dit is een normal map (reliëf), geen kaartbeeld: kies de kaart- of "
+                                                 "radartexture van de drager")
+                    uexp, ubulk = tex_files(k, t)
+                    try:
+                        ref = X.decode(uexp, tex_info(uexp, len(ubulk) if ubulk else None), ubulk, 0)
+                    except X.TexError as e:
+                        raise HTTPException(409, str(e))
+                    job["current"] = "opname op de kaart leggen"
+                    f = SM.align(img.convert("RGB"), ref)
+                    cover = SM.fit_cover(f, ref.size)
+                    if not f["ok"] or cover < 0.25:
+                        raise HTTPException(409, "de satellietopname valt niet op deze kaart-texture (geen zelfde wegen "
+                                                 "en kust gevonden): kies de kaart- of radartexture van de drager")
+                    img = SM.place(img, ref, f)
+                    save_json(d / "fit.json", {**f, "cover": cover, "texture": t["path"]})
+                else:
+                    img = fit_image(img, t["width"], t["height"])
             else:
                 uexp, ubulk = tex_files(k, t)
                 try:
@@ -612,13 +654,25 @@ def register(app, C):
     def state(k):
         return load_json(gdir(k) / "state.json", {})
 
-    def staged(k, c=None):
-        """Klaargezette texture, als die nog bij de huidige drager hoort."""
+    def staged_all(k, c=None):
+        """Alle klaargezette textures die nog bij de huidige drager horen (oudste eerst)."""
         c = c or carrier(k)
-        st = load_json(gdir(k) / "staged" / "state.json", None)
-        if not c or not st or st.get("carrier") != [c["size"], c["at"]]:
+        if not c:
+            return []
+        out = []
+        for p in (gdir(k) / "staged").glob("*/state.json"):
+            st = load_json(p, None)
+            if st and st.get("carrier") == [c["size"], c["at"]] and (p.parent / "tex.uexp").is_file():
+                out.append(st)
+        return sorted(out, key=lambda x: x.get("at") or 0)
+
+    def staged(k, c=None, path=None):
+        """Wat klaarstaat voor de gekozen texture (of die met dit pad)."""
+        c = c or carrier(k)
+        if not c:
             return None
-        return st if (gdir(k) / "staged" / "tex.uexp").is_file() else None
+        want = path or c.get("selected")
+        return next((x for x in staged_all(k, c) if x["texture"] == want), None)
 
     # ------------------------------------------------------------------ status en drager-endpoints
     @app.get("/api/gta/map/{k}/status")
@@ -627,7 +681,7 @@ def register(app, C):
         c = carrier(k)
         lib = S.Library(C.DATA / "satmap" / "gsi")
         out = {"key": k, "game": T.GAMES[k]["name"], "error": None, "running": None, "carrier": carrier_view(c),
-               "staged": staged(k, c), "mod": {"installed": False, "enabled": False, "file": None}, "mods": [],
+               "staged": staged(k, c), "staged_all": staged_all(k, c), "mod": {"installed": False, "enabled": False, "file": None}, "mods": [],
                "presets": presets(k), "limits": LIMITS, "pak": PAK_NAME, "library_ready": lib.ready(),
                "attribution": S.ATTRIBUTION, "job": dict(job), "installed": state(k).get("installed"),
                "max_side": MAX_SIDE}
@@ -767,7 +821,7 @@ def register(app, C):
         with lock:
             c["selected"] = t["path"]
             save_json(gdir(k) / "carrier.json", c)
-            forget(k)
+            forget(k, ("source",))
         return carrier_view(c)
 
     @app.post("/api/gta/map/{k}/carrier/delete")
@@ -797,13 +851,13 @@ def register(app, C):
             raise HTTPException(409, str(e))
 
     @app.get("/api/gta/map/{k}/preview.png")
-    def preview_png(k: str, view: str = "all", style: str = "", image: str = "", max: int = 768):
+    def preview_png(k: str, view: str = "all", style: str = "", image: str = "", fit: str = "", max: int = 768):
         """Voorbeeld van de kaart. view = 'all' (hele kaart, verkleind) of 'x,y' (0..1: midden van een uitsnede van
         1024 px op ware grootte). style = JSON met de stijl; leeg = de bron zonder stijl."""
         from PIL import Image
         T.game_key(k)
         t = selected(k)
-        src = source(k, t, image_path(image))
+        src = source(k, t, image_path(image), fit)
         h, w = src.shape[:2]
         mx = int(clamp(max, 64, 2048, 768))
         o = None
@@ -836,9 +890,10 @@ def register(app, C):
     def staged_png(k: str, max: int = 768):
         """De klaargezette texture, gedecodeerd uit de bestanden die in de pak gaan (dus met de compressie erbij)."""
         T.game_key(k)
-        if not staged(k):
+        st = staged(k)
+        if not st:
             raise HTTPException(404, "nog niets klaargezet")
-        d = gdir(k) / "staged"
+        d = sdir(k, st["texture"])
         mx = int(clamp(max, 16, 4096, 768))
         uexp = (d / "tex.uexp").read_bytes()
         info = tex_info(uexp)
@@ -850,13 +905,13 @@ def register(app, C):
             raise HTTPException(409, str(e))
 
     # ------------------------------------------------------------------ klaarzetten (achtergrondtaak)
-    def run_stage(k, t, o, image):
+    def run_stage(k, t, o, image, fit=""):
         from PIL import Image
         try:
             d = gdir(k)
             c = carrier(k, need=True)
             job["current"] = "kaart inlezen"
-            src = source(k, t, image)
+            src = source(k, t, image, fit)
             h, w = src.shape[:2]
             lib = satlib(o)
             cells = len(range(0, h, TILE)) * len(range(0, w, TILE))
@@ -876,13 +931,15 @@ def register(app, C):
             except X.TexError as e:
                 raise HTTPException(409, str(e))
             with lock:
-                forget(k, ("staged",))
-                (d / "staged" / "tex.uexp").write_bytes(nx)
+                forget(k, ("staged",), t["path"])
+                sd = sdir(k, t["path"])
+                sd.mkdir(parents=True, exist_ok=True)
+                (sd / "tex.uexp").write_bytes(nx)
                 if nb is not None:
-                    (d / "staged" / "tex.ubulk").write_bytes(nb)
-                save_json(d / "staged" / "state.json", {
+                    (sd / "tex.ubulk").write_bytes(nb)
+                save_json(sd / "state.json", {
                     "texture": t["path"], "ubulk": t.get("ubulk"), "carrier": [c["size"], c["at"]], "style": o,
-                    "source": "image" if image else "carrier", "format": t["format"], "width": w, "height": h,
+                    "source": ("satmap" if fit else "image") if image else "carrier", "format": t["format"], "width": w, "height": h,
                     "bytes": len(nx) + (len(nb) if nb else 0), "at": time.time()})
             job.update(state="klaar", finished=time.time())
         except HTTPException as e:
@@ -907,7 +964,8 @@ def register(app, C):
                 raise HTTPException(409, "er loopt al een kaarttaak")
             job.clear()
             job.update(running=True, state="bezig", game=k, started=time.time(), total=0, done=0)
-        threading.Thread(target=run_stage, args=(k, t, o, image), daemon=True).start()
+        fit = "auto" if str(body.get("fit") or "") == "auto" else ""
+        threading.Thread(target=run_stage, args=(k, t, o, image, fit), daemon=True).start()
         return {"started": True, "texture": t["path"], "width": t["width"], "height": t["height"]}
 
     @app.get("/api/gta/map/job")
@@ -922,9 +980,10 @@ def register(app, C):
         T.game_key(k)
         busy(k)
         c = carrier(k, need=True)
-        st = staged(k, c)
-        if not st:
+        sts = staged_all(k, c)
+        if not sts:
             raise HTTPException(409, "nog niets klaargezet: eerst 'Klaarzetten'")
+        st = staged(k, c) or sts[-1]
         d = gdir(k)
         a = api()
         f = a.fs()
@@ -936,6 +995,7 @@ def register(app, C):
         low = {n.lower() for n, _ in files}
         blocked = [x["file"] for x in clash if off and (x["file"] + ".off").lower() in low]
         plan = {"pak": PAK_NAME, "files": c["files"], "bytes": c["size"], "texture": st["texture"],
+                "textures": [x["texture"] for x in sts],
                 "size": f"{st['width']}x{st['height']}", "format": st["format"], "conflicts": clash,
                 "disable": [x["file"] for x in clash] if off else [], "mod": ms, "running": a.running(f, g)}
         if body.get("dry_run", True):
@@ -953,9 +1013,12 @@ def register(app, C):
             try:
                 with open(d / "carrier.pak", "rb") as h, open(tmp, "wb") as out:
                     p = ue4pak.Pak(h)
-                    repl = {st["texture"].lower(): d / "staged" / "tex.uexp"}
-                    if st.get("ubulk"):
-                        repl[st["ubulk"].lower()] = d / "staged" / "tex.ubulk"
+                    repl = {}
+                    for x in sts:       # elke klaargezette texture (kaart én radar) gaat mee in dezelfde pak
+                        sd = sdir(k, x["texture"])
+                        repl[x["texture"].lower()] = sd / "tex.uexp"
+                        if x.get("ubulk"):
+                            repl[x["ubulk"].lower()] = sd / "tex.ubulk"
                     todo = {}
                     for path in c["paths"]:
                         e = p.info(path)
@@ -980,7 +1043,8 @@ def register(app, C):
                 disabled.append(name)
             s = state(k)
             prev = (s.get("installed") or {}).get("disabled", [])
-            s["installed"] = {"at": time.time(), "texture": st["texture"], "style": st["style"], "backup": man["id"],
+            s["installed"] = {"at": time.time(), "texture": st["texture"], "textures": plan["textures"],
+                              "style": st["style"], "backup": man["id"],
                               "carrier": c["name"], "bytes": n, "disabled": sorted(set(prev) | set(disabled))}
             save_json(d / "state.json", s)
         return {"dry_run": False, **plan, "backup": man["id"], "bytes": n, "disabled": disabled}
