@@ -15,6 +15,9 @@
 // schrijven gebeurt in het eigen proces via ReadProcessMemory/WriteProcessMemory (een fout adres geeft een fout terug
 // in plaats van een crash).
 //
+// Opstarten: bij het laden registreert de add-on alleen de ReShade-events. Threads, geheugen lezen en telemetrie
+// (netwerk) starten pas bij de eerste keer openen met de toets, als de game al draait.
+//
 // Bestanden naast de add-on:
 //   modlab-fh6-menu.txt         - geschreven door ModLab (taal, toets, ModLab-adres, bevestigde waarschuwing)
 //   modlab-fh6-menu-found.txt   - geschreven door het menu (gevonden pointerketens per gameversie, locaties);
@@ -1376,11 +1379,16 @@ void draw_menu(reshade::api::effect_runtime *)
     ImGui::End();
 }
 
+DWORD WINAPI start_thread(LPVOID);
+LONG g_started = 0; // threads, geheugen en netwerk pas na de eerste keer openen (zie DllMain)
+
 void on_present(reshade::api::effect_runtime *runtime)
 {
     if (runtime->is_key_pressed(g_key))
     {
         g_open = !g_open;
+        if (g_open && InterlockedExchange(&g_started, 1) == 0)
+            CreateThread(nullptr, 0, start_thread, nullptr, 0, nullptr);
         runtime->open_overlay(g_open, reshade::api::input_source::keyboard);
     }
 }
@@ -1423,8 +1431,9 @@ BOOL APIENTRY DllMain(HMODULE module, DWORD reason, LPVOID)
         reshade::register_event<reshade::addon_event::reshade_present>(on_present);
         reshade::register_event<reshade::addon_event::reshade_open_overlay>(on_open_overlay);
         reshade::register_event<reshade::addon_event::reshade_overlay>(on_overlay);
-        // threads pas na DllMain laten werken (loader lock): één starter-thread
-        CreateThread(nullptr, 0, start_thread, nullptr, 0, nullptr);
+        // Bij het laden niets starten: geen threads, geen geheugen lezen, geen netwerk. FH6 (20-12-2026) sloot zichzelf
+        // binnen een seconde af toen de add-on dat al tijdens het opstarten deed. Alles start bij de eerste F2
+        // (on_present), als de game al draait.
         break;
     case DLL_PROCESS_DETACH:
         reshade::unregister_addon(module);

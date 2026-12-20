@@ -4,6 +4,11 @@ All notable changes to ModLab are listed here. Versions follow [Semantic Version
 
 ## [Unreleased]
 
+### Fixed
+- **FH6 Menu: the game closed itself right after start.** With the add-on loaded, Forza Horizon 6 exited within a second,
+  without a crash dump. The add-on now does nothing at load time except register its ReShade events: its threads,
+  memory reads and telemetry requests start the first time you open the menu, when the game is already running.
+
 ## [1.22.0] - 2026-12-20
 
 ### Added
