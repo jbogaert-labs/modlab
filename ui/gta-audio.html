@@ -30,6 +30,14 @@ code{background:#0d0b12;padding:1px 5px;border-radius:4px}.hidden{display:none}
  <div class="wrap" style="margin-top:8px"><table><thead><tr><th data-i18n="sound"></th><th data-i18n="state"></th><th data-i18n="listen"></th><th></th></tr></thead><tbody id="list"></tbody></table></div>
 </div>
 
+<div class="section hidden" id="slotSec">
+ <h2 data-i18n="slotT"></h2>
+ <div class="note" data-i18n-html="slotWhat"></div>
+ <div class="row"><select id="slCar" style="max-width:420px"></select><button class="pri" id="btnSlot" data-i18n="slotGive"></button></div>
+ <table style="margin-top:8px"><thead><tr><th>Slot</th><th data-i18n="slCarH"></th><th>Bank</th><th data-i18n="slSounds"></th><th></th></tr></thead><tbody id="slList"></tbody></table>
+ <div class="row" style="margin-top:8px"><button id="btnSlotInst" data-i18n="slotInstall"></button><span id="slFiles" class="muted"></span></div>
+</div>
+
 <div class="section">
  <h2 data-i18n="bankT"></h2>
  <div class="note" data-i18n-html="bankWhat"></div>
@@ -82,6 +90,16 @@ I18N.add({
  done:{nl:'Geïnstalleerd (back-up {b}). Start de game om te luisteren.',en:'Installed (backup {b}). Start the game to listen.'},
  removedMod:{nl:'Geluid-mod weggehaald (back-up {b}).',en:'Sound mod removed (backup {b}).'},
  count:{nl:'{n} van {t} geluiden · {r} leesbaar',en:'{n} of {t} sounds · {r} readable'},busy:{nl:'Bezig…',en:'Working…'},
+ slotT:{nl:'Eigen geluid per auto (San Andreas)',en:'Own sound per car (San Andreas)'},
+ slotWhat:{nl:'Zoals de eigen kopie per auto in Forza. San Andreas deelt motorbanken tussen auto\'s (bv. de Admiral met de Sentinel, taxi en politie). Geef een auto een <b>eigen slot</b>: een motorbank die in de game zit maar door geen voertuig gebruikt wordt. Vul het slot daarna hieronder (kies de slot-bank, bv. <code>GENRL/COUPE_P</code>, met _D erbij). <b>Slots installeren</b> zet een klein CLEO Redux-script in de CLEO-map (met back-up) dat bij het starten van de game die auto\'s naar hun slot laat wijzen; het exe-bestand verandert niet. <b>Experimenteel.</b>',
+  en:'Like the own copy per car in Forza. San Andreas shares engine banks between cars (e.g. the Admiral with the Sentinel, taxi and police). Give a car its <b>own slot</b>: an engine bank that is in the game but used by no vehicle. Then fill the slot below (pick the slot bank, e.g. <code>GENRL/COUPE_P</code>, with _D too). <b>Install slots</b> puts a small CLEO Redux script in the CLEO folder (with backup) that points those cars at their slot when the game starts; the exe file does not change. <b>Experimental.</b>'},
+ slotGive:{nl:'Eigen slot geven',en:'Give own slot'},slCarH:{nl:'auto',en:'car'},slSounds:{nl:'geluiden',en:'sounds'},
+ slotFree:{nl:'vrij',en:'free'},slotBack:{nl:'gedeelde bank terug',en:'back to shared bank'},slotInstall:{nl:'Slots installeren',en:'Install slots'},
+ slShared:{nl:'deelt {b} met {n} andere',en:'shares {b} with {n} others'},slOwn:{nl:'eigen slot {s}',en:'own slot {s}'},
+ slFilesOn:{nl:'Script staat in de game.',en:'Script is in the game.'},slFilesOff:{nl:'Script staat niet in de game.',en:'Script is not in the game.'},
+ slConfirm:{nl:'{n} auto(\'s) met een eigen slot in de game zetten? Eerst komt er een back-up.',en:'Put {n} car(s) with an own slot in the game? A backup is made first.'},
+ slConfirmOff:{nl:'Geen auto\'s met een eigen slot: het script uit de game halen? Eerst komt er een back-up.',en:'No cars with an own slot: remove the script from the game? A backup is made first.'},
+ slDone:{nl:'Klaar (back-up {b}). Start de game: de auto\'s krijgen hun slot bij het laden.',en:'Done (backup {b}). Start the game: the cars get their slot while loading.'},
  bankT:{nl:'Hele bank uit één opname',en:'Whole bank from one recording'},
  bankWhat:{nl:'Upload een opname van een echte auto (audio of video): het liefst stationair, dan rustig gas erop tot hoog toerental en weer gas los. ModLab volgt het toerental, deelt de opname in motorcycli en bouwt daar <b>elk sample van de bank</b> mee op, met dezelfde toonhoogtes als het origineel. Eerst <b>Bekijken</b> (verandert niets), dan <b>Toepassen</b>; installeren gebeurt hieronder. Een bank geldt voor alle auto\'s die hem gebruiken.',
   en:'Upload a recording of a real car (audio or video): ideally idle, then a steady pull to high RPM and off the throttle again. ModLab follows the RPM, splits the recording into engine cycles and builds <b>every sample of the bank</b> from them, at the same pitches as the original. First <b>Preview</b> (changes nothing), then <b>Apply</b>; installing happens below. A bank applies to every car that uses it.'},
@@ -142,6 +160,17 @@ $('list').addEventListener('click',async ev=>{const d=ev.target.dataset;
    fd.append('path',s.path);fd.append('file',f);fd.append('start',$('es').value||0);fd.append('end',$('ee').value||0);fd.append('loop_ms',$('el').value||0);fd.append('match',$('em').checked);fd.append('gain_db',$('eg').value||0);
    msg(T('busy'));const r=await api(`/api/gta/audio/${game}/replace`,{method:'POST',body:fd});editing=null;msg(T('made',{b:r.bytes,m:r.max,q:r.quality,d:r.duration}),'ok');await load()}}
  catch(e){msg(e.message,'bad')}});
+let SL=null;
+async function slots(){if(game!=='sa'){$('slotSec').classList.add('hidden');return}
+ try{SL=await api('/api/gta/audioslots/sa')}catch(e){$('slotSec').classList.add('hidden');return}
+ $('slotSec').classList.remove('hidden');
+ $('slCar').innerHTML=SL.cars.map(c=>`<option value="${c.model}">${c.model} ${esc(c.name||'')} · ${c.slot?T('slOwn',{s:c.slot}):T('slShared',{b:esc(c.bank_p),n:c.shared_with.length})}</option>`).join('');
+ $('slList').innerHTML=SL.slots.map(s=>`<tr><td>${esc(s.name)}</td><td>${s.car?esc(s.car+' '+(s.car_name||'')):`<span class="muted">${T('slotFree')}</span>`}</td><td><code>${esc(s.bank_p)}</code></td><td>${s.sounds}</td><td>${s.car?`<button class="mini" data-rel="${s.car}">${T('slotBack')}</button>`:''}</td></tr>`).join('');
+ const fs=SL.files;$('slFiles').textContent=fs.script&&fs.dll?T('slFilesOn'):T('slFilesOff')}
+$('btnSlot').onclick=async()=>{try{const r=await post('/api/gta/audioslots/sa/assign',{model:+$('slCar').value});await slots();await load();const bv=`GENRL/${r.slot}_P`;if(![...$('bk').options].some(o=>o.value===bv))$('bk').add(new Option(bv,bv));$('bk').value=bv;$('btnApply').disabled=true}catch(e){msg(e.message,'bad')}};
+$('slList').onclick=async ev=>{const m=ev.target.dataset.rel;if(!m)return;try{await post('/api/gta/audioslots/sa/release',{model:+m});slots()}catch(e){msg(e.message,'bad')}};
+$('btnSlotInst').onclick=async()=>{try{const p=await post('/api/gta/audioslots/sa/install',{});
+ if(!confirm(p.remove?T('slConfirmOff'):T('slConfirm',{n:p.cars})))return;msg(T('busy'));const r=await post('/api/gta/audioslots/sa/install',{dry_run:false});msg(T('slDone',{b:r.backup}),'ok');slots()}catch(e){msg(e.message,'bad')}};
 let rec=null;
 function banks(){const sel=$('bk'),cur=sel.value;const gs=[...new Set((D?.sounds||[]).filter(s=>s.engine).map(s=>s.group))];
  sel.innerHTML=gs.map(g=>`<option${g===cur?' selected':''}>${esc(g)}</option>`).join('')}
@@ -166,12 +195,12 @@ $('btnAuto').onclick=async()=>{try{const b=bankBody();b.name=$('an').value;b.wis
 $('btnAutoStop').onclick=async()=>{if(ajob)try{await post(`/api/gta/bankrec/auto/${ajob}/cancel`,{})}catch(e){msg(e.message,'bad')}};
 $('bf').onchange=()=>{rec=null;$('btnApply').disabled=true};$('bk').onchange=()=>{$('btnApply').disabled=true};
 $('engine').onchange=load;$('q').oninput=()=>{clearTimeout(timer);timer=setTimeout(load,300)};
-$('tabs').onclick=ev=>{const g=ev.target.dataset.g;if(!g)return;game=g;editing=null;history.replaceState(null,'','?game='+g);document.querySelectorAll('#tabs button').forEach(b=>b.classList.toggle('on',b.dataset.g===g));load()};
+$('tabs').onclick=ev=>{const g=ev.target.dataset.g;if(!g)return;game=g;editing=null;history.replaceState(null,'','?game='+g);slots();document.querySelectorAll('#tabs button').forEach(b=>b.classList.toggle('on',b.dataset.g===g));load()};
 $('btnInstall').onclick=async()=>{try{const p=await post(`/api/gta/audio/${game}/install`,{});
  if(!confirm(p.count?T('confirmIn',{n:p.count,p:p.pak}):T('confirmEmpty')))return;msg(T('busy'));const r=await post(`/api/gta/audio/${game}/install`,{dry_run:false});
  msg(r.removed?T('removedMod',{b:r.backup}):T('done',{b:r.backup}),'ok');load()}catch(e){msg(e.message,'bad')}};
 $('btnToggle').onclick=async()=>{try{await post(`/api/gta/audio/${game}/toggle`,{enabled:!D.mod.enabled});load()}catch(e){msg(e.message,'bad')}};
 $('langsw').innerHTML=I18N.switcher();I18N.apply();I18N.onchange(()=>{if(D)render()});
 $('q').value=new URLSearchParams(location.search).get('q')||'';
-(async()=>{if(await tabs())load()})();
+(async()=>{if(await tabs()){load();slots()}})();
 </script></body></html>

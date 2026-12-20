@@ -231,6 +231,16 @@ modding tool** (`ui/fh6.html`, alle FH6-tools hieronder) en **ReShade**. De pagi
   de samples op de toonhoogtes van de originelen; GTA Geluid codeert ze. *Automatisch maken* gebruikt de zoek- en
   scoreregels van de automatische audiomod van FH6 (YouTube, origineel, juiste model) en heeft geen bestand nodig.
   Vervangingen komen pas in de game na *Installeren* in GTA Geluid. Uploads blijven één dag in `/data/gta/bankrec`.
+- **GTA Eigen geluid per auto** (`plugins/gta_audioslots.py`, `addons/gta-audio`): San Andreas koppelt elk
+  voertuigmodel aan een motorbank voor de speler (`_P`) en een voor andere auto's (`_D`) in een tabel in het geheugen
+  van de game, waardoor veel auto's één bank delen (de Admiral deelt `GENRL/MERC_P` met de Sentinel, de taxi en de
+  politie). ModLab kan een auto een van de negen motorbanken geven die in de game zitten maar door geen voertuig
+  gebruikt worden (`COUPE`, `DODGE`, `FORD_T`, `HONDA`, `MONSTER`, `PADDY`, `SALOON`, `SPORT`, `ATV`); dat slot vul je
+  daarna zoals elke bank. *Slots installeren* zet `modlab_gta_audio.dll`, het CLEO Redux-script
+  `modlab-gta-audio[mem][dll].js` en de lijst `modlab-gta-audio.txt` in `Gameface/Binaries/Win64/CLEO` (met back-up).
+  Bij het starten wijst het script die modellen naar hun slot, alleen als de tabel nog de verwachte originele banken
+  heeft. Het exe-bestand verandert nooit. Tabelgegevens (uit gta-reversed, indeling gecontroleerd op de Definitive
+  Edition) staan in `plugins/gta_audio_sa_banks.json`. Experimenteel.
 - **Beheer** (`ui/admin.html`): *Over & updates* (`plugins/self_update.py`) toont de huidige en nieuwste versie, de
   changelog van elke nieuwere release (GitHub-releases), de sponsorknoppen en een knop **Bijwerken** met een live log.
   De knop werkt als ModLab het image van GitHub draait en de Docker-socket heeft (`compose.update.yaml`): een

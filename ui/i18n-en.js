@@ -4054,5 +4054,14 @@ I18N.phrases({
 "motorbank {} niet gevonden in deze game": "engine bank {} not found in this game",
 "geen bruikbare video's gevonden voor '{}': geef een gangbare naam (merk, model, motor), bv. 'Mercedes-Benz E# W#'": "no usable videos found for '{}': give a common name (make, model, engine), e.g. 'Mercedes-Benz E# W#'",
 "er loopt al een automatische audiomod: wacht tot die klaar is": "an automatic audio mod is already running: wait until it is done",
-"geannuleerd": "cancelled"
+"geannuleerd": "cancelled",
+"GTA Eigen geluid per auto": "GTA own sound per car",
+"eigen geluid per auto kan alleen in San Andreas": "own sound per car only works in San Andreas",
+"model moet een model-ID zijn (#-#)": "model must be a model ID (#-#)",
+"model {} heeft geen motorgeluid in San Andreas": "model {} has no engine sound in San Andreas",
+"slot {} is niet vrij of heeft geen leesbare geluiden": "slot {} is not free or has no readable sounds",
+"geen vrij slot meer: geef eerst een andere auto zijn gedeelde bank terug": "no free slot left: give another car its shared bank back first",
+"modlab_gta_audio.dll of het CLEO-script ontbreekt op de server (addons/gta-audio)": "modlab_gta_audio.dll or the CLEO script is missing on the server (addons/gta-audio)",
+"Eigen geluid per auto verwijderen ({})": "Remove own sound per car ({})",
+"Eigen geluid per auto installeren ({})": "Install own sound per car ({})"
 });
