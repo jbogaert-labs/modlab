@@ -359,11 +359,14 @@ function rtab(n){$('rp1').style.display=n===1?'':'none';$('rp2').style.display=n
 /* ================= bestanden ================= */
 async function refreshTree(){
  const j=await (await fetch('/api/reshade/files?path='+encodeURIComponent(curPath))).json();
- let h=curPath?`<div class="tree-item" onclick="nav('${curPath.split('/').slice(0,-1).join('/')}')">📁 ..</div>`:'';
- h+=j.items.map(it=>`<div class="tree-item" onclick="${it.is_dir?`nav('${it.path}')`:`openF('${it.path}')`}">
-  ${it.is_dir?'📁':(it.name.endsWith('.ini')?'⚙️':(/\.(mp4|webm|mov|mkv)$/i.test(it.name)?'🎬':(/\.(png|jpe?g|webp)$/i.test(it.name)?'🖼️':'📄')))} ${it.name}</div>`).join('');
+ // file and folder names come from uploads and downloaded packs: never as HTML, paths only via data-attributes
+ const icon=it=>it.is_dir?'📁':(it.name.endsWith('.ini')?'⚙️':(/\.(mp4|webm|mov|mkv)$/i.test(it.name)?'🎬':(/\.(png|jpe?g|webp)$/i.test(it.name)?'🖼️':'📄')));
+ let h=curPath?`<div class="tree-item" data-nav="${esc(curPath.split('/').slice(0,-1).join('/'))}">📁 ..</div>`:'';
+ h+=j.items.map(it=>`<div class="tree-item" ${it.is_dir?'data-nav':'data-open'}="${esc(it.path)}">${icon(it)} ${esc(it.name)}</div>`).join('');
  $('tree').innerHTML=h||'<small>leeg</small>';
 }
+$('tree').addEventListener('click',e=>{const t=e.target.closest('.tree-item');if(!t)return;
+ if(t.hasAttribute('data-nav'))nav(t.getAttribute('data-nav'));else if(t.hasAttribute('data-open'))openF(t.getAttribute('data-open'))});
 function nav(p){curPath=p;refreshTree()}
 function openF(p){
  if(p.endsWith('.ini')){

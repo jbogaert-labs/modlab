@@ -191,11 +191,34 @@ class SmbFS(GameFS):
     def _kw(self):
         return {"port": self.port} if self.port != 445 else {}
 
+    def _drop_session(self):
+        """Verbinding met deze server uit de pool van smbclient halen: de volgende aanroep bouwt een nieuwe op."""
+        try:
+            import smbclient
+            smbclient.delete_session(self.server, port=self.port)
+        except Exception:  # noqa: BLE001 - een kapotte verbinding sluiten mag zelf mislukken
+            pass
+        self._sm = None
+
+    def _retry(self, fn):
+        """Leesactie één keer opnieuw proberen op een verse verbinding als de oude vastzit (bv. 'Request requires 1
+        credits but only 0 credits are available' na een afgebroken overdracht, of een door de pc gesloten sessie)."""
+        try:
+            return fn(self._smb())
+        except Exception as e:  # noqa: BLE001 - alleen een kapotte verbinding wordt opnieuw geprobeerd
+            if not stale_session(e):
+                raise
+        self._drop_session()
+        return fn(self._smb())
+
     def _unc(self, rel):
         return "\\\\" + self.server + "\\" + "\\".join([self.share] + self.base + _parts(rel))
 
     def listdir(self, rel):
-        sm, out = self._smb(), []
+        return self._retry(lambda sm: self._listdir(sm, rel))
+
+    def _listdir(self, sm, rel):
+        out = []
         for e in sm.scandir(self._unc(rel), **self._kw()):
             if e.name in (".", ".."):
                 continue
@@ -214,13 +237,23 @@ class SmbFS(GameFS):
         # share_access "rwd": anderen (de game!) mogen het bestand tegelijk lezen, schrijven en vervangen. Zonder dit
         # opent smbprotocol exclusief: zolang ModLab een zip openhoudt (cache van FH6 Textures/Kaart) kon de game hem
         # niet laden (zwarte kaart) en mislukte het vervangen van dat bestand (HTTP 500).
-        return self._smb().open_file(self._unc(rel), mode="rb", share_access="rwd", **self._kw())
+        return self._retry(lambda sm: sm.open_file(self._unc(rel), mode="rb", share_access="rwd", **self._kw()))
 
     def size(self, rel):
         try:
-            return self._smb().stat(self._unc(rel), **self._kw()).st_size
+            return self._retry(lambda sm: sm.stat(self._unc(rel), **self._kw())).st_size
         except OSError:
             return None
+
+
+def stale_session(e):
+    """True als de SMB-verbinding zelf stuk is (en een nieuwe verbinding het waarschijnlijk wel doet)."""
+    name = type(e).__name__
+    if name in ("SMBConnectionClosed", "BrokenPipeError", "ConnectionResetError"):
+        return True
+    low = str(e).lower()
+    return ((name == "SMBException" and "credits" in low)
+            or "network_session_expired" in low or "user_session_deleted" in low)
 
 
 def _smb_write(self, rel, data):
@@ -230,12 +263,7 @@ def _smb_write(self, rel, data):
     tmp = self._unc(rel) + ".modlab-part"
     with sm.open_file(tmp, mode="wb", **self._kw()) as f:
         f.write(data)
-    final = self._unc(rel)
-    try:
-        sm.remove(final, **self._kw())
-    except OSError:
-        pass
-    sm.rename(tmp, final, **self._kw())
+    G.smb_replace(sm, tmp, self._unc(rel), self._kw())
 
 
 def _smb_remove(self, rel):

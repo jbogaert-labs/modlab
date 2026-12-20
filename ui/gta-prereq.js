@@ -28,12 +28,17 @@
     let st;
     try { st = await api('/api/gta/prereq/status') } catch (e) { el.innerHTML = `<span class="bad">${esc(e.message)}</span>`; return }
     if (st.error) { el.innerHTML = ''; return }
-    const gs = Object.entries(st.games);
+    // A game whose folder could not be read comes back as {name, error} without the status fields:
+    // list it with its error instead of reading fields that are not there (uncaught TypeError on the GTA pages).
+    const all = Object.entries(st.games || {});
+    const broken = all.filter(([k, g]) => g.error);
+    const gs = all.filter(([k, g]) => !g.error);
     const need = item === 'reshade' ? gs.filter(([k, g]) => g.reshade !== 'full')
-      : item === 'cleo' ? gs.filter(([k, g]) => !g.cleo) : gs.filter(([k, g]) => !g.asi_loader.length);
+      : item === 'cleo' ? gs.filter(([k, g]) => !g.cleo) : gs.filter(([k, g]) => !(g.asi_loader || []).length);
     const ok = gs.filter(([k]) => !need.find(([n]) => n === k));
     const T = (k, v) => I18N.t(k, v);
     let h = `<b>${T('pq_' + item + '_t')}</b> `;
+    for (const [k, g] of broken) h += `<div class="warn">${esc(g.name)}: ${esc(I18N.err(g.error))}</div>`;
     if (ok.length) h += `<span class="ok">${esc(T('pq_' + item + '_ok', {g: ok.map(([k, g]) => g.name).join(', ')}))}</span> `;
     if (need.length) h += `<div class="warn">${esc(T('pq_' + item + '_need'))} ${need.map(([k, g]) => esc(g.name) + (item === 'reshade' && g.reshade === 'unknown' ? ` <small>(${T('pq_unknown')})</small>` : '')).join(', ')}</div>
       <button class="pri" data-pq="1">${T('pq_btn')}</button>`;
