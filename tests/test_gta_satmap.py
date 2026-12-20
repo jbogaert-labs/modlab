@@ -137,6 +137,44 @@ other = Image.fromarray(np.asarray(Image.fromarray((rng.random((700, 700, 3)) * 
                                     .filter(ImageFilter.GaussianBlur(3))))
 check(not S.align(noise, ref)["ok"] and not S.align(other, ref)["ok"], "ruis of een ander stuk wereld past niet")
 
+# ------------------------------------------------------------------ water.dat en water inkleuren
+sa = """processed
+-3000 -3000 0 0 0 0 0  -1000 -3000 0 0 0 0 0  -3000 3000 0 0 0 0 0  -1000 3000 0 0 0 0 0 1
+200 -400 0 0 0 0 0  600 -400 0 0 0 0 0  400 -100 0 0 0 0 0 0
+; commentaar
+"""
+polys = S.parse_water(sa)
+check(len(polys) == 2 and polys[0] == [(-3000, -3000), (-1000, -3000), (-1000, 3000), (-3000, 3000)]
+      and len(polys[1]) == 3, f"water.dat van San Andreas gelezen ({polys})")
+check(S.parse_water("30.0  -100  -200  300  400\n")[0] == [(-100, -200), (300, -200), (300, 400), (-100, 400)],
+      "water.dat van Vice City (rechthoeken) gelezen")
+# nep-opname: 4 x 4 tegels van 200 m, 1 pixel = 2 m; westelijke helft zee (blauw), oosten land (groen) met strand
+info = {"x0": -1300.0, "y0": 1300.0, "step": 200.0, "hx": 100.0, "hy": 0.0, "vx": 0.0, "vy": 100.0, "ox": 0.0,
+        "oy": 0.0, "out": 120, "scale": 1.0, "m_per_px": 2.0}
+px, py = S.to_px(info, [-1300, -1000], [1300, 1000])
+check(abs(px[0] - 60) < 1e-6 and abs(py[0] - 60) < 1e-6 and abs(px[1] - 210) < 1e-6 and abs(py[1] - 210) < 1e-6,
+      "wereld -> pixel volgens het raster")
+W = 420
+xs = np.arange(W)[None, :].repeat(W, 0)
+wx = -1300 + (xs - 60) * 2.0                     # wereld-x per pixel
+img = np.zeros((W, W, 3), np.uint8)
+img[:] = (60, 140, 60)                           # land
+img[wx < -1100] = (40, 70, 110)                  # zee
+img[(wx >= -1100) & (wx < -1060)] = (210, 200, 150)     # strand (onder het watervlak, maar geen water)
+img = img.astype(np.int16) + rng.integers(-6, 7, img.shape)
+sat = Image.fromarray(np.clip(img, 0, 255).astype(np.uint8))
+# watervlak loopt 60 m onder het strand door; een meertje ver weg maakt de wereld groter dan de opname
+mask, share = S.water_mask(sat, info, [[(-3000, -3000), (-1040, -3000), (-1040, 3000), (-3000, 3000)],
+                                       [(2900, 2900), (3000, 2900), (3000, 3000)]])
+m = np.asarray(mask) > 127
+sea, beach, land = wx < -1110, (wx > -1095) & (wx < -1065), wx > -1000
+check(m[sea].mean() > 0.97 and m[beach].mean() < 0.05 and m[land].mean() < 0.05,
+      f"water herkend: zee {m[sea].mean():.2f}, strand {m[beach].mean():.2f}, land {m[land].mean():.2f}")
+styled = np.asarray(S.style_water(sat, mask, 2.0).convert("RGB")).astype(int)
+near, far = styled[200, 150], styled[200, 5]         # 20 m uit de kust / ruim 300 m
+check(near[1] > far[1] + 20 and styled[200, 400].tolist() == list(np.asarray(sat)[200, 400]),
+      f"zee ingekleurd (kust {near.tolist()}, open zee {far.tolist()}), land onaangeroerd")
+
 print()
 print("ALLES OK" if not fails else f"{len(fails)} FOUT(EN)")
 sys.exit(1 if fails else 0)

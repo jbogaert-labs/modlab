@@ -523,7 +523,12 @@ def register(app, C):
         return None if not c else {x: c[x] for x in ("name", "size", "at", "files", "games", "textures", "selected")}
 
     # ------------------------------------------------------------------ bron (de kaart waar de stijl op komt)
-    def source(k, t, image=None, fit=""):
+    def look_opts(body):
+        """Satelliet-look voor een opname op de drager: water inkleuren (aan/uit)."""
+        body = body or {}
+        return {"water": body.get("water", True) not in (False, "0", "false", 0)}
+
+    def source(k, t, image=None, fit="", look=None):
         """De kaart als array (uint8 H,W,4, memmap op schijf): de texture uit de drager, of je eigen kaartbeeld op
         dezelfde maat. Eén keer decoderen en bewaren, zodat voorbeelden snel zijn.
         fit = 'auto': het beeld (je satellietopname) zelf op de kaart van de drager leggen: ModLab zoekt waar wegen
@@ -534,8 +539,11 @@ def register(app, C):
         c = carrier(k, need=True)
         ip = Path(image) if image else None
         fit = "auto" if (ip and fit == "auto") else ""
+        look = look_opts(look) if fit else None
+        wp = ip.with_name("water.png") if ip else None
         key = {"texture": t["path"], "carrier": [c["size"], c["at"]],
-               "image": [str(ip), ip.stat().st_size, ip.stat().st_mtime] if ip else None, "fit": fit}
+               "image": [str(ip), ip.stat().st_size, ip.stat().st_mtime] if ip else None, "fit": fit, "look": look,
+               "water": wp.stat().st_mtime if (look and look["water"] and wp.is_file()) else None}
 
         def cached():
             if load_json(d / "src.json", None) == key and (d / "src.npy").is_file():
@@ -570,8 +578,24 @@ def register(app, C):
                     if not f["ok"] or cover < 0.25:
                         raise HTTPException(409, "de satellietopname valt niet op deze kaart-texture (geen zelfde wegen "
                                                  "en kust gevonden): kies de kaart- of radartexture van de drager")
-                    img = SM.place(img, ref, f)
-                    save_json(d / "fit.json", {**f, "cover": cover, "texture": t["path"]})
+                    raw = img
+                    img = SM.place(raw, ref, f, margin=0.012)
+                    extra = {}
+                    if look["water"] and wp.is_file():
+                        job["current"] = "water inkleuren"
+                        wm = Image.open(wp).convert("L")
+                        if wm.size != raw.size:
+                            wm = wm.resize(raw.size, Image.BILINEAR)
+                        mask = SM.place_gray(wm, ref.size, f, fill=0)
+                        info = load_json(ip.with_name("result.json"), {}) or {}
+                        m_src = info.get("m_per_px") or 6000.0 / max(raw.size)
+                        m_tex = m_src * raw.width / f["w"]          # meter per pixel van de texture
+                        styled = SM.style_water(img, mask, m_tex)
+                        # ook in de rand van de drager niet: daar blijft de drager staan (place met margin)
+                        img = SM.place(styled, img, {"x": 0, "y": 0, "w": img.width, "h": img.height}, feather=0,
+                                       margin=0.012)
+                        extra.update(water=True, m_per_px=round(m_tex, 2))
+                    save_json(d / "fit.json", {**f, "cover": cover, "texture": t["path"], **extra})
                 else:
                     img = fit_image(img, t["width"], t["height"])
             else:
@@ -851,13 +875,14 @@ def register(app, C):
             raise HTTPException(409, str(e))
 
     @app.get("/api/gta/map/{k}/preview.png")
-    def preview_png(k: str, view: str = "all", style: str = "", image: str = "", fit: str = "", max: int = 768):
+    def preview_png(k: str, view: str = "all", style: str = "", image: str = "", fit: str = "", water: str = "1",
+                    max: int = 768):
         """Voorbeeld van de kaart. view = 'all' (hele kaart, verkleind) of 'x,y' (0..1: midden van een uitsnede van
         1024 px op ware grootte). style = JSON met de stijl; leeg = de bron zonder stijl."""
         from PIL import Image
         T.game_key(k)
         t = selected(k)
-        src = source(k, t, image_path(image), fit)
+        src = source(k, t, image_path(image), fit, {"water": water})
         h, w = src.shape[:2]
         mx = int(clamp(max, 64, 2048, 768))
         o = None
@@ -905,13 +930,13 @@ def register(app, C):
             raise HTTPException(409, str(e))
 
     # ------------------------------------------------------------------ klaarzetten (achtergrondtaak)
-    def run_stage(k, t, o, image, fit=""):
+    def run_stage(k, t, o, image, fit="", look=None):
         from PIL import Image
         try:
             d = gdir(k)
             c = carrier(k, need=True)
             job["current"] = "kaart inlezen"
-            src = source(k, t, image, fit)
+            src = source(k, t, image, fit, look)
             h, w = src.shape[:2]
             lib = satlib(o)
             cells = len(range(0, h, TILE)) * len(range(0, w, TILE))
@@ -965,7 +990,8 @@ def register(app, C):
             job.clear()
             job.update(running=True, state="bezig", game=k, started=time.time(), total=0, done=0)
         fit = "auto" if str(body.get("fit") or "") == "auto" else ""
-        threading.Thread(target=run_stage, args=(k, t, o, image, fit), daemon=True).start()
+        look = look_opts(body) if fit else None
+        threading.Thread(target=run_stage, args=(k, t, o, image, fit, look), daemon=True).start()
         return {"started": True, "texture": t["path"], "width": t["width"], "height": t["height"]}
 
     @app.get("/api/gta/map/job")

@@ -7,6 +7,7 @@ alles klaar wat op Windows nodig is, in een map op de game-pc (naast de game, vi
 
     <game>/ModLab-cook/<doelauto>/
         cook.bat, cook.ps1          dubbelklikken: importeren -> cooken -> pak (log in out/cook.log)
+        find-ue.ps1                 Unreal Engine 4.26 zoeken (UE4_ROOT, register, Epic Launcher, gewone mappen)
         Gameface.uproject, Config/  leeg werkproject met de projectnaam van de game (paden /Game/... = Gameface/Content)
         modlab/vehicle.json         doelpaden, materialen
         modlab/car.fbx              het GTA V-model op het skelet van de doelauto (plugins/gta5/fbx.py)
@@ -28,11 +29,11 @@ from plugins.gta5 import export, fbx
 
 ROOT = Path(__file__).resolve().parent.parent
 TEMPLATE = ROOT / "addons" / "unreal"
-TEMPLATE_FILES = ["cook.bat", "cook.ps1", "Gameface.uproject", "Config/DefaultGame.ini", "Config/DefaultEngine.ini"]
+TEMPLATE_FILES = ["cook.bat", "cook.ps1", "find-ue.ps1", "Gameface.uproject", "Config/DefaultGame.ini", "Config/DefaultEngine.ini"]
 SKR_RE = re.compile(r"^Gameface/Content/(.+)/(SKR_[A-Za-z0-9]+)\.uasset$", re.I)
 DIR_NAME = "ModLab-cook"
 HELPER_DIR = "_helper"
-HELPER_VERSION = "1"
+HELPER_VERSION = "2"     # gelijk aan $Version in modlab-helper.ps1; ophogen bij elke wijziging aan het hulpje
 HELPER_FILES = ["modlab-helper.ps1", "install-helper.ps1", "install-helper.bat", "uninstall-helper.bat"]
 
 
@@ -130,7 +131,8 @@ README = """ModLab - auto cooken voor GTA Trilogy DE
 
 {label} -> vervangt {target}
 
-1. Installeer Unreal Engine 4.26 via de Epic Games Launcher (eenmalig, gratis).
+1. Installeer Unreal Engine 4.26 via de Epic Games Launcher (eenmalig, gratis). Staat hij op een ongewone plek,
+   zet dan de omgevingsvariabele UE4_ROOT op die map (de map met Engine\\Binaries\\Win64\\UE4Editor-Cmd.exe).
 2. Dubbelklik cook.bat in deze map. De eerste keer duurt het lang (shaders compileren).
 3. Klaar? Dan staat out\\{pak} hier. Ga in ModLab naar GTA V-automod en druk op 'Gecookte pak installeren'
    (ModLab zet hem met back-up in Content\\Paks\\~mods).
@@ -157,7 +159,7 @@ def helper_files() -> dict:
     files = {}
     for rel in HELPER_FILES:
         files[rel] = _win_text(rel, (TEMPLATE / "helper" / rel).read_bytes())
-    for rel in ["cook.ps1", "cook_vehicle.py", "Gameface.uproject", "Config/DefaultGame.ini", "Config/DefaultEngine.ini"]:
+    for rel in ["cook.ps1", "find-ue.ps1", "cook_vehicle.py", "Gameface.uproject", "Config/DefaultGame.ini", "Config/DefaultEngine.ini"]:
         data = (TEMPLATE / rel).read_bytes()
         files["template/" + rel] = _win_text(rel, data) if rel.endswith((".ps1", ".ini")) else data
     files["LEESMIJ.txt"] = _crlf(HELPER_README.encode("utf-8"))
@@ -165,7 +167,8 @@ def helper_files() -> dict:
 
 
 def read_helper(text: str) -> dict:
-    """helper.txt van het hulpje -> {'version', 'seen' (ISO, UTC), 'ue'}."""
+    """helper.txt van het hulpje -> {'version', 'seen' (ISO, UTC), 'ue', en als Unreal niet gevonden is 'tried':
+    de geprobeerde plekken, gescheiden door ' | '}."""
     out = {}
     for line in (text or "").splitlines():
         if "\t" in line:
@@ -181,11 +184,16 @@ Dubbelklik install-helper.bat. Het hulpje draait daarna verborgen op de achtergr
 aanmelden. Als je in ModLab (GTA V-automod) op 'Model in de game zetten' drukt, cookt het hulpje de auto met
 Unreal Engine 4.26 en ModLab installeert de pak. Je hoeft niets meer te dubbelklikken.
 
-Nodig: Unreal Engine 4.26 via de Epic Games Launcher (eenmalig, gratis).
+Nodig: Unreal Engine 4.26 via de Epic Games Launcher (eenmalig, gratis). Het hulpje zoekt hem via UE4_ROOT, het
+register, de lijst van de Epic Games Launcher en de gewone mappen (ook C:\\Users\\<naam>\\Epic Games\\UE_4.26).
+Niet gevonden? Zet UE4_ROOT op de map, bv. in PowerShell:
+    [Environment]::SetEnvironmentVariable('UE4_ROOT', 'D:\\Pad\\naar\\UE_4.26', 'User')
+en dubbelklik install-helper.bat opnieuw. install-helper.bat toont ook waar gezocht is.
 Stoppen en verwijderen: uninstall-helper.bat.
 Het hulpje voert alleen zijn eigen geïnstalleerde kopie uit (in %LOCALAPPDATA%\\ModLab\\helper), nooit scripts uit
 deze gedeelde map.
 
 English: double-click install-helper.bat once. The helper runs hidden in the background and starts at logon; ModLab
-then cooks cars without any clicking on this PC. Needs Unreal Engine 4.26 (Epic Games Launcher).
+then cooks cars without any clicking on this PC. Needs Unreal Engine 4.26 (Epic Games Launcher). Not found? Set the
+UE4_ROOT environment variable (User) to the engine folder and run install-helper.bat again.
 """
