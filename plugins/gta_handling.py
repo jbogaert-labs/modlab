@@ -36,7 +36,8 @@ PAK_NAME = "999-ModLab-Handling_P.pak"
 DEFAULT_FACTOR = 0.6
 MAX_CFG = 2 << 20
 LIMITS = {"mass": (50, 100000), "traction": (0.1, 5), "maxvel": (5, 1000), "accel": (0.1, 200), "brake": (0.5, 100),
-          "steer": (5, 75)}
+          "steer": (5, 75), "damage": (0.2, 5)}
+OPTIONAL = {"damage"}       # collision damage multiplier: only known for San Andreas
 # Niveaus: vermenigvuldigers voor alle auto's (eigen waarden per auto gaan altijd voor). GTA blijft GTA: 'Pro (sim)'
 # maakt auto's zwaarder, gripper-gevoeliger en remt minder hard, maar is geen echte simulator.
 PRESETS = {
@@ -71,7 +72,11 @@ def analyse_line(line):
             if d < len(t) and t[d].upper() in ("F", "R", "4") and d + 5 < len(t):
                 cols = {"mass": 1, "traction": g - 3, "maxvel": g + 1, "accel": g + 2, "brake": d + 2, "steer": d + 5,
                         "gears": g, "drive": d}
-                if all(_NUM.match(t[cols[k]]) for k in LIMITS):
+                # San Andreas (engine inertia between acceleration and drive): collision damage is 9 after the steering lock
+                at = d + 14
+                if d == g + 4 and len(t) >= d + 19 and _NUM.match(t[at]) and 0 < float(t[at]) <= 5:
+                    cols["damage"] = at
+                if all(_NUM.match(t[cols[k]]) for k in LIMITS if k not in OPTIONAL):
                     return {"id": t[0], "cols": cols}
     return None
 
@@ -87,7 +92,7 @@ def parse(text):
         t = line.split()
         row = {"id": a["id"], "line": i, "gears": int(t[a["cols"]["gears"]]), "drive": t[a["cols"]["drive"]].upper()}
         for k in LIMITS:
-            row[k] = float(t[a["cols"][k]])
+            row[k] = float(t[a["cols"][k]]) if k in a["cols"] else None
         out.append(row)
     return out
 
@@ -116,7 +121,7 @@ def apply(text, edits):
         toks = list(_TOK.finditer(line))
         own = cars.get(a["id"].upper()) or {}
         new = line
-        for k in sorted(LIMITS, key=lambda k: -a["cols"][k]):  # van rechts naar links: posities blijven geldig
+        for k in sorted((k for k in LIMITS if k in a["cols"]), key=lambda k: -a["cols"][k]):  # van rechts naar links: posities blijven geldig
             m = toks[a["cols"][k]]
             old = float(m.group())
             if own.get(k) not in (None, ""):

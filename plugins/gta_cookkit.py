@@ -76,7 +76,7 @@ def _crlf(b: bytes) -> bytes:
 
 
 def build(model, textures: dict, target: str, assets, target_info: dict | None, yaw: float = 0.0,
-          source: str = "", label: str = "") -> dict:
+          source: str = "", label: str = "", paint=None) -> dict:
     """{'files': {pad in de set: bytes}, 'info': {...}} — alles wat in <game>/ModLab-cook/<doel>/ komt."""
     paths = target_paths(target, assets)
     bones = (target_info or {}).get("bones")
@@ -105,6 +105,9 @@ def build(model, textures: dict, target: str, assets, target_info: dict | None, 
         files["modlab/" + rel] = png
         tex_files[key] = rel
     mats = material_specs(model, tex_files)
+    for m in mats:                              # fixed colour chosen for the main paint (linear 0..1), else the game's paint
+        if paint is not None and m["paint"] == 1:
+            m["color"] = [round(float(c), 4) for c in paint]
     stem = slug(f"{source or 'mod'}-{target}")
     cfg = {"content_dir": paths["content_dir"], "mesh": paths["mesh"], "skeleton": paths["skeleton"],
            "physics": paths["physics"], "material_dir": f"{paths['content_dir']}/ModLab_{target}",
@@ -125,6 +128,8 @@ def build(model, textures: dict, target: str, assets, target_info: dict | None, 
     files["LEESMIJ.txt"] = _crlf(README.format(label=label or source, target=target, pak=cfg["pak_name"]).encode("utf-8"))
     cfg["glass"] = {"MI_" + m["name"]: m["kind"] for m in mats if m["kind"] in ("glass", carfit.GLASS_BROKEN, carfit.SCRATCH)}
     cfg["fitted"] = bool(fitted)
+    cfg["paint"] = {"MI_" + m["name"]: m["paint"] for m in mats if m["kind"] == "paint" and m["paint"]}
+    cfg["paint_mode"] = "game" if paint is None else "fixed"
     files["modlab/vehicle.json"] = json.dumps(cfg, indent=1, ensure_ascii=False).encode("utf-8")
     warnings = list((target_info or {}).get("warnings") or [])
     if fit_warning:

@@ -917,6 +917,12 @@ def register(app, C):
         yaw = float(body.get("yaw") or 0)
         if yaw not in (0, 90, 180, 270):
             raise HTTPException(400, "draaiing moet 0, 90, 180 of 270 graden zijn")
+        paint = None                            # '#rrggbb' = fixed colour, empty = the paint of the game
+        if body.get("color"):
+            if not re.fullmatch(r"#[0-9a-fA-F]{6}", str(body["color"])):
+                raise HTTPException(400, "kleur moet als #rrggbb")
+            srgb = [int(body["color"][i:i + 2], 16) / 255 for i in (1, 3, 5)]
+            paint = [c / 12.92 if c <= 0.04045 else ((c + 0.055) / 1.055) ** 2.4 for c in srgb]
         a = api()
         f = a.fs()
         g = a.game(k, f)
@@ -933,7 +939,7 @@ def register(app, C):
                     raise HTTPException(400, f"in dit pakket zit geen model (.yft) voor {model}")
                 m, tx = guard(lambda: pkg.car_model(car))
                 try:
-                    kit = CK.build(m, tx, target, assets, info, yaw, source=model, label=car.get("label") or model)
+                    kit = CK.build(m, tx, target, assets, info, yaw, source=model, label=car.get("label") or model, paint=paint)
                 except ValueError as e:
                     raise HTTPException(409, str(e))
         local = exp / k / f"cook-{target}"
@@ -1073,7 +1079,7 @@ def register(app, C):
             if ue4de.fix_pak(tmp, fixed):
                 fixed.replace(tmp)
             car = load_json(exp / k / f"cook-{target}" / "modlab" / "vehicle.json", {})
-            if car.get("fitted") and car.get("pak_name") == name:       # wheel, glass and damage (plugins/ue4car.py)
+            if "paint_mode" in car and car.get("pak_name") == name:       # wheel, glass and damage (plugins/ue4car.py)
                 wheel = exp / k / f"wheel-{target}.npz"
                 bp = g.get("base_pak")
                 if not bp:
