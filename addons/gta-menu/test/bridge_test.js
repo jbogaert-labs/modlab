@@ -112,6 +112,12 @@ for (const game of ["gta3", "vc", "sa"]) {
         t.calls.some((c) => c[0] === "SET_TIME_SCALE" && c[1] === 0.5), game + ": verkeer en slow motion");
 
   t.calls.length = 0;
+  g.execute(C.WEAPON, [24, 348, 500]);
+  check(t.calls.some((c) => c[0] === "GIVE_WEAPON_TO_CHAR" && c[2] === 24) &&
+        !t.calls.some((c) => c[0] === "LOAD_ALL_MODELS_NOW"),
+        game + ": wapen zonder LOAD_ALL_MODELS_NOW (laat de DE crashen)");
+
+  t.calls.length = 0;
   g.execute(C.TELEPORT, [12345, -6789, t.M.NO_Z, 0]);
   const tp = t.calls.find((c) => c[0] === "SET_CHAR_COORDINATES");
   check(tp && tp[2] === 123.45 && tp[3] === -67.89 && tp[4] === 13, game + ": teleport zoekt de grond " + JSON.stringify(tp));

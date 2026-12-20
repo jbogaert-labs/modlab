@@ -33,7 +33,7 @@ TEMPLATE_FILES = ["cook.bat", "cook.ps1", "find-ue.ps1", "Gameface.uproject", "C
 SKR_RE = re.compile(r"^Gameface/Content/(.+)/(SKR_[A-Za-z0-9]+)\.uasset$", re.I)
 DIR_NAME = "ModLab-cook"
 HELPER_DIR = "_helper"
-HELPER_VERSION = "2"     # gelijk aan $Version in modlab-helper.ps1; ophogen bij elke wijziging aan het hulpje
+HELPER_VERSION = "3"     # gelijk aan $Version in modlab-helper.ps1; ophogen bij elke wijziging aan het hulpje
 HELPER_FILES = ["modlab-helper.ps1", "install-helper.ps1", "install-helper.bat", "uninstall-helper.bat"]
 
 
@@ -97,10 +97,12 @@ def build(model, textures: dict, target: str, assets, target_info: dict | None, 
     stem = slug(f"{source or 'mod'}-{target}")
     cfg = {"content_dir": paths["content_dir"], "mesh": paths["mesh"], "skeleton": paths["skeleton"],
            "physics": paths["physics"], "material_dir": f"{paths['content_dir']}/ModLab_{target}",
-           "fbx": "car.fbx", "materials": mats, "pak_name": f"{stem}.pak", "yaw": yaw, "label": label,
+           "fbx": "car_bin.fbx", "fbx_alt": ["car.fbx"], "materials": mats, "pak_name": f"{stem}.pak", "yaw": yaw, "label": label,
            "source": source, "target": target,
            "skeleton_from_game": rig["from_game"], "bones": [b["name"] for b in rig["bones"]],
            "target_slots": (target_info or {}).get("materials")}
+    # twee keer hetzelfde model: binair (zoals Blender, wat Unreal het best leest) en ASCII als reserve
+    files["modlab/car_bin.fbx"] = fbx.to_fbx_binary(model, rig, yaw)
     files["modlab/car.fbx"] = fbx.to_fbx(model, rig, yaw).encode("utf-8")
     files["modlab/vehicle.json"] = json.dumps(cfg, indent=1, ensure_ascii=False).encode("utf-8")
     files["modlab/cook_vehicle.py"] = (TEMPLATE / "cook_vehicle.py").read_bytes()

@@ -81,12 +81,15 @@ function makeGame(host) {
   const inCar = (c) => !!native("IS_CHAR_IN_ANY_CAR", c);
   const car = (c) => (inCar(c) ? native("STORE_CAR_CHAR_IS_IN_NO_SAVE", c) : 0);
 
-  function loadModel(id) {
+  // force = LOAD_ALL_MODELS_NOW: sneller, maar in de DE laadt dat wapens (blueprints) buiten de game-thread en laat het
+  // de engine crashen (AssembleReferenceTokenStream ... non-game thread). Wapens daarom zonder: de game laadt ze zelf.
+  function loadModel(id, force = true) {
     native("REQUEST_MODEL", id);
-    for (let i = 0; i < 100; i++) {
-      native("LOAD_ALL_MODELS_NOW");
+    const tries = force ? 100 : 120;
+    for (let i = 0; i < tries; i++) {
+      if (force) native("LOAD_ALL_MODELS_NOW");
       if (native("HAS_MODEL_LOADED", id)) return true;
-      wait(20);
+      wait(force ? 20 : 50);
     }
     return false;
   }
@@ -269,7 +272,7 @@ function makeGame(host) {
   };
   run[CMD.RESPRAYS] = (a) => { native("SET_FREE_RESPRAYS", !!a[0]); return ERR.OK; };
   run[CMD.WEAPON] = (a) => {
-    if (a[1] > 0 && !loadModel(a[1])) return ERR.MODEL;
+    if (a[1] > 0 && !loadModel(a[1], false)) return ERR.MODEL;
     native("GIVE_WEAPON_TO_CHAR", char(), a[0], a[2] || 500);
     if (a[1] > 0) native("MARK_MODEL_AS_NO_LONGER_NEEDED", a[1]);
     return ERR.OK;

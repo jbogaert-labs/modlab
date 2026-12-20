@@ -141,6 +141,16 @@ int main()
     press(VK_RETURN);
     CHECK(g_locs.size() == 1 && g_locs[0].x > 1234.5f && g_locs[0].x < 1234.6f && g_menus[M_TELEPORT].items.size() == 3,
           "huidige plek bewaard (positie van de brug)");
+    CHECK(g_rename == 0 && std::string(g_rename_buf) == "Plek 1", "na bewaren: naam typen (voorgevuld met Plek 1)");
+    snprintf(g_rename_buf, sizeof(g_rename_buf), "Grove\tStreet  ");
+    end_rename(true);
+    CHECK(g_rename < 0 && g_locs[0].name == "GroveStreet" && g_menus[M_TELEPORT].items[2].label == "GroveStreet",
+          "naam bewaard (zonder tab en spaties op het eind)");
+    start_rename(0);
+    snprintf(g_rename_buf, sizeof(g_rename_buf), "   ");
+    end_rename(true);
+    CHECK(g_locs[0].name == "GroveStreet", "lege naam: de oude naam blijft");
+    g_locs[0].name = "Plek 1"; save_locations(); build_menus();
     FILE *lf = fopen("modlab-gta-menu-locs.txt", "rb");
     CHECK(lf != nullptr, "plekken opgeslagen in modlab-gta-menu-locs.txt");
     if (lf) fclose(lf);
@@ -150,6 +160,10 @@ int main()
     press(VK_RETURN);
     CHECK(modlab_cmd_next() == C_TELEPORT && modlab_cmd_arg(0) == 123456 && modlab_cmd_arg(1) == -7890 && modlab_cmd_arg(2) == 1600,
           "teleport naar de plek (x100, 1 m hoger)");
+    press(VK_INSERT);
+    CHECK(g_rename == 0, "Ins: naam van de gekozen plek wijzigen");
+    end_rename(false);
+    CHECK(g_rename < 0 && g_locs[0].name == "Plek 1", "Esc: naam blijft");
     press(VK_DELETE);
     CHECK(g_locs.empty() && g_menus[M_TELEPORT].items.size() == 2, "Del wist de plek");
 
