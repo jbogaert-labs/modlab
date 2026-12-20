@@ -4,6 +4,12 @@ All notable changes to ModLab are listed here. Versions follow [Semantic Version
 
 ## [Unreleased]
 
+### Fixed
+- **Game PC AI worker installer on a non-English Windows.** The scheduled task's account (LOCAL SERVICE) is now given
+  by its SID instead of its English name, which does not exist on, for example, a Dutch or French Windows; there the
+  installer stopped after placing the worker and the task was never created. Unexpected errors now keep the window
+  open with the message instead of closing it.
+
 ## [1.22.0] - 2026-12-20
 
 ### Added

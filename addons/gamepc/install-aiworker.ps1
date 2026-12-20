@@ -39,6 +39,14 @@ function Stop-Install([string]$nl, [string]$en) {
     exit 1
 }
 
+# any error that is not caught below: say so and keep the window open (the elevated window would close otherwise)
+trap {
+    Write-Host ''
+    Say "Gestopt door een onverwachte fout: $($_.Exception.Message)" "Stopped by an unexpected error: $($_.Exception.Message)" 'Red'
+    if (-not $NoPause) { Read-Host (T 'Druk op Enter om te sluiten' 'Press Enter to close') | Out-Null }
+    exit 1
+}
+
 # pinned downloads
 $PyVersion = '3.13.17'
 $PyUrl = "https://api.nuget.org/v3-flatcontainer/python/$PyVersion/python.$PyVersion.nupkg"
@@ -216,7 +224,7 @@ $guard = Join-Path $Root 'modlab-aiworker.ps1'
 $action = New-ScheduledTaskAction -Execute $Ps -Argument "-NoProfile -NonInteractive -ExecutionPolicy Bypass -WindowStyle Hidden -File `"$guard`"" -WorkingDirectory $Root
 $trigger = New-ScheduledTaskTrigger -AtStartup
 $principal = if ($AsSystem) { New-ScheduledTaskPrincipal -UserId 'S-1-5-18' -LogonType ServiceAccount -RunLevel Limited }
-             else { New-ScheduledTaskPrincipal -UserId 'NT AUTHORITY\LOCAL SERVICE' -LogonType ServiceAccount -RunLevel Limited }
+             else { New-ScheduledTaskPrincipal -UserId 'S-1-5-19' -LogonType ServiceAccount -RunLevel Limited }  # LOCAL SERVICE by SID: the name differs per Windows language
 $set = New-ScheduledTaskSettingsSet -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -ExecutionTimeLimit ([TimeSpan]::Zero) `
     -RestartCount 999 -RestartInterval (New-TimeSpan -Minutes 1) -MultipleInstances IgnoreNew -StartWhenAvailable
 Register-ScheduledTask -TaskName 'ModLab AI worker' -Action $action -Trigger $trigger -Principal $principal -Settings $set `
