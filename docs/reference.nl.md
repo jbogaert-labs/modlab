@@ -217,6 +217,11 @@ modding tool** (`ui/fh6.html`, alle FH6-tools hieronder) en **ReShade**. De pagi
   kaartpagina haalt ze op, meet de stap uit de overlap (fasecorrelatie, mediaan van alle buurparen) en zet het midden
   van elke tegel aan elkaar tot `data/gta/satmap/<game>/satmap.jpg`. Test: `python tests/test_gta_satmap.py`,
   `addons/gta-menu/test.sh`.
+- **Satellietkaarten van ModLab** (`plugins/gta_ownmap.py`, beelden in `assets/gta-maps/`): GTA Kaart ›
+  *Satellietkaart van ModLab* installeert een kant-en-klare satellietkaart voor GTA III, Vice City of San Andreas als
+  `970-ModLab-Map_P.pak`. De pak wordt op de server gemaakt uit het beeld en de eigen radarbestanden van de game: het
+  zeevlak en één landmodel krijgen het beeld (radar en pauzemenu), de andere landmodellen worden leeg. Er wordt geen
+  kaart-pak van iemand anders gebruikt. Test: `python tests/test_gta_ownmap.py`.
 - **Oodle** (`plugins/oodle.py`): de basis-paks van GTA Trilogy DE zijn met Oodle gecomprimeerd. `plugins/ue4pak.py`
   pakt die bestanden uit met de officiële Oodle-bibliotheek, die ModLab niet mag meeleveren: bij het eerste gebruik
   downloadt ModLab `liboo2corelinux64.so.9` (Oodle 2.9.10, arm64: `liboo2corelinuxarm64.so.9`) van de OodleUE-spiegel

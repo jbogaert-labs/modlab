@@ -29,6 +29,8 @@ COPY plugins/ /app/plugins/
 COPY app.py .
 COPY ui/ /app/ui/
 COPY reshade/ /app/reshade/
+# satellite map pictures for GTA Map (plugins/gta_ownmap.py)
+COPY assets/gta-maps/ /app/assets/gta-maps/
 RUN useradd -m -u 10001 app && chown -R app:app /app
 # testronde 2 punt 3: de entrypoint maakt /data schrijfbaar voor app (10001) en draait de app daarna zonder root
 COPY --chmod=755 docker-entrypoint.sh /usr/local/bin/docker-entrypoint.sh

@@ -32,6 +32,13 @@ progress{width:260px}.scroll{max-height:340px;overflow:auto}
  <div class="row"><b data-i18n="swT"></b><span class="sw"><button id="modOff" data-i18n="swOff"></button><button id="modOn" data-i18n="swOn"></button></span><button id="unBtn" data-i18n="unBtn"></button><span id="modSt" class="muted"></span></div>
 </div>
 
+<div class="section" id="ownSec">
+ <h2 data-i18n="ownT"></h2>
+ <p class="muted" data-i18n-html="ownD"></p>
+ <figure id="ownFig" hidden><img id="ownImg" alt="" style="max-width:100%;max-height:520px"></figure>
+ <div class="row"><button class="pri" id="ownGo" data-i18n="ownGo"></button><span id="ownMsg" class="muted"></span></div>
+</div>
+
 <div class="section" id="satSec">
  <h2 data-i18n="satT"></h2>
  <div class="note" data-i18n-html="satD"></div>
@@ -108,6 +115,12 @@ progress{width:260px}.scroll{max-height:340px;overflow:auto}
 <script>
 // GTA III: eigen Liberty City-stijlen (plugins/gta_map_gta3.py). Apart gehouden van het hoofdscript hieronder.
 I18N.add({
+ ownT:{nl:'Satellietkaart van ModLab',en:'ModLab satellite map'},
+ ownD:{nl:'Een echte satellietkaart, gemaakt van opnames in de game. ModLab bouwt de kaart-pak op je eigen pc uit dit beeld en de bestanden van je game: er gaat geen kaart-pak van iemand anders mee. Radar en kaart in het pauzemenu. Met back-up; een andere kaart-mod gaat uit.',en:'A real satellite map, made from recordings in the game. ModLab builds the map pak on your own PC from this picture and your game files: no map pak from anyone else is involved. Radar and pause menu map. With backup; another map mod is switched off.'},
+ ownGo:{nl:'Installeren',en:'Install'},ownNone:{nl:'Voor deze game is er (nog) geen satellietkaart van ModLab.',en:'There is no ModLab satellite map for this game (yet).'},
+ ownSrc:{nl:'satellietkaart van ModLab',en:'ModLab satellite map'},ownOn:{nl:'staat in de game',en:'installed in the game'},
+ ownConfirm:{nl:'De satellietkaart van ModLab installeren als {p} in {g}? Er komt eerst een back-up.',en:'Install the ModLab satellite map as {p} in {g}? A backup is made first.'},
+ ownDone:{nl:'Geïnstalleerd (back-up {b}). Start de game opnieuw.',en:'Installed (backup {b}). Restart the game.'},
  'p_liberty-city':{nl:'Liberty City (satelliet, koele stad)',en:'Liberty City (satellite, cool city)'},
  'p_liberty-city-kleur':{nl:'Liberty City (zonder luchtfoto-textuur)',en:'Liberty City (without aerial texture)'},
  gta3Tip:{nl:'<b>GTA III</b>: de stijl <b>Liberty City</b> is voor deze game gemaakt: donker grijsblauw water, grijze daken in bouwblokken met schaduw, havens met loodsen en containers, parken, beton voor de luchthaven, wegen als asfalt. De gewone satellietstijlen (gemaakt voor groen land) blijven kiesbaar. Experimenteel, nog niet in de game getest.',
@@ -242,7 +255,7 @@ function render(){
  const m=S.mod,ins=S.installed;
  $('modOn').classList.toggle('on',m.installed&&m.enabled);$('modOff').classList.toggle('on',!(m.installed&&m.enabled));
  $('modOn').disabled=$('modOff').disabled=$('unBtn').disabled=!m.installed;
- $('modSt').textContent=(m.installed?(m.enabled?T('mOn',{f:m.file}):T('mOff')):T('mNone'))+(m.installed&&ins?' · '+T('mInfo',{c:ins.carrier,b:ins.backup}):'');
+ $('modSt').textContent=(m.installed?(m.enabled?T('mOn',{f:m.file}):T('mOff')):T('mNone'))+(m.installed&&ins?' · '+T('mInfo',{c:ins.source==='modlab'?T('ownSrc'):ins.carrier,b:ins.backup}):'');
  $('mods').innerHTML=S.mods.length?`<div class="row"><span class="muted">${T('inMods')}</span>${S.mods.map(x=>`<span>${esc(x.name)} <small>${sz(x.size)}${x.enabled?'':' · '+T('off')}</small> <button class="mini" data-m="${esc(x.name)}">${T('useMod')}</button></span>`).join('')}</div>`:'';
  const c=S.carrier;
  if(!c)$('carrier').innerHTML=`<span class="muted">${T('carNone')}</span>`;
@@ -321,9 +334,19 @@ $('btnCopy').onclick=async()=>{const t=SCAN.items.map(x=>[x.path,x.ext.join('+')
  try{await navigator.clipboard.writeText(t);$('scanMsg').textContent=T('copied')}catch(e){log([t])}};
 $('preset').onchange=()=>{setPreset();preview()};SL.forEach(k=>{$(k).oninput=vals;$(k).onchange=preview});
 $('btnPrev').onclick=preview;$('view').onchange=preview;$('usebig').onchange=preview;
-$('game').onchange=()=>{SCAN=null;$('scanTbl').hidden=true;$('btnCopy').hidden=true;$('scanMsg').textContent='';load().then(preview)};
+$('game').onchange=()=>{ownLoad();SCAN=null;$('scanTbl').hidden=true;$('btnCopy').hidden=true;$('scanMsg').textContent='';load().then(preview)};
 const qg=new URLSearchParams(location.search).get('game');if(['sa','vc','gta3'].includes(qg))$('game').value=qg;
 $('langsw').innerHTML=I18N.switcher();I18N.apply();I18N.onchange(()=>{$('jobmsg').textContent='';$('msg').textContent='';$('upMsg').textContent='';$('logbox').style.display='none';if(S){load();scanRender()}});
+// ---------------- satellietkaart van ModLab
+async function ownLoad(){let o;try{o=await api(B()+'/own')}catch(e){$('ownMsg').innerHTML=`<span class="bad">${esc(e.message)}</span>`;return}
+ $('ownFig').hidden=!o.available;$('ownGo').disabled=!o.available;if(o.available)$('ownImg').src=B()+'/own.jpg';
+ $('ownMsg').innerHTML=!o.available?esc(T('ownNone')):o.installed&&o.mod&&o.mod.installed?`<span class="ok">${esc(T('ownOn'))}</span>`:(o.error?`<span class="bad">${esc(tr(o.error))}</span>`:'')}
+$('ownGo').onclick=async()=>{const name=$('game').selectedOptions[0].textContent;
+ try{const p=await post(B()+'/own/install',{});let q=T('ownConfirm',{p:p.pak,g:name});
+  if(p.conflicts.length)q+='\n\n'+T('cOff')+'\n'+p.conflicts.map(x=>'- '+x.file).join('\n');if(p.running)q+='\n\n'+T('running');
+  if(!confirm(q))return;$('ownGo').disabled=true;$('ownMsg').textContent=T('busy');
+  const r=await post(B()+'/own/install',{dry_run:false});$('ownMsg').innerHTML=`<span class="ok">${esc(T('ownDone',{b:r.backup}))}</span>`;load()}
+ catch(e){$('ownMsg').innerHTML=`<span class="bad">${esc(e.message)}</span>`}finally{$('ownGo').disabled=false}};
 // ---------------- satellietkaart uit de game
 const SB=()=>'/api/gta/satmap/'+G();let SAT=null,satPolling=false;
 async function satLoad(){try{SAT=await api(SB()+'/status')}catch(e){$('satSt').innerHTML=`<span class="bad">${esc(e.message)}</span>`;return}
@@ -348,5 +371,5 @@ function satCarrierOk(){return !!(S&&S.carrier&&S.carrier.name&&!/^(uit de game|
 $('satUse').onclick=()=>{if(!SAT||!SAT.result)return;if(!satCarrierOk()){$('satCarrier').hidden=false;$('satCarrier').scrollIntoView({behavior:'smooth',block:'nearest'});return}BIG=SAT.result.image;FIT='auto';$('usebig').checked=true;$('waterBox').hidden=!(SAT.result.water&&SAT.result.water.ok);$('bigMsg').textContent=T('uploaded');
  if(S&&S.presets['eigen-beeld']){$('preset').value='eigen-beeld';setPreset()}$('satMsg').textContent=T('satUsed');preview()};
 $('game').addEventListener('change',satLoad);
-load().then(preview);satLoad();
+load().then(preview);satLoad();ownLoad();
 </script></body></html>

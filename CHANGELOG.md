@@ -18,6 +18,11 @@ All notable changes to ModLab are listed here. Versions follow [Semantic Version
   `dxgi.dll`. The previous `dxgi.dll` is kept on the server and can be restored with one click; `ReShade.ini`, presets
   and shaders are left alone. The install plan of the menu warns when the standard build is detected.
 
+- **GTA Map: ModLab satellite maps** for GTA III, Vice City and San Andreas. One button on the GTA Map page installs a
+  real satellite map, made from top-down recordings in the game: haze removed, water redrawn, roads made clear from
+  the game's own road network. It shows on the radar and on the pause menu map. ModLab builds the map pak on the server
+  from the picture and the game's own radar files, so no map pak from another mod is needed or shipped. Installs as
+  `970-ModLab-Map_P.pak` with a backup; another map pak that replaces the same models is switched off.
 ### Fixed
 - **FH6 Menu could not be installed**: the add-on file (`vendor/fh6-menu/modlab_fh6_menu.addon64`) was never copied into
   the container image, so the FH6 Menu page always reported the add-on as missing. The Docker image now includes it.

@@ -1,0 +1,165 @@
+"""Test for plugins/gta_ownmap.py: ModLab's own satellite map paks for GTA III, Vice City and San Andreas.
+The models, materials and texture are generated here with the layout of the game's cooked radar files (checked by hand
+against the files of all three games); no game files are needed.
+
+    python tests/test_gta_ownmap.py"""
+import struct
+import sys
+from pathlib import Path
+
+import numpy as np
+from PIL import Image
+
+ROOT = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(ROOT))
+
+from plugins import gta_ownmap as O  # noqa: E402
+from plugins import ue4de, ue4pkg  # noqa: E402
+from plugins import ue4tex as X  # noqa: E402
+
+fails = []
+
+
+def check(cond, name):
+    print(("OK   " if cond else "FAIL ") + name)
+    if not cond:
+        fails.append(name)
+
+
+def package(names, imports, exports):
+    """Smallest cooked package, written with ue4pkg's own writer (same helper as tests/test_ue4car.py)."""
+    p = object.__new__(ue4pkg.Package)
+    p._versions = struct.pack("<4i", -7, 0, 0, 0)
+    p._folder, p.flags, p.guid = "None", 0x80000000, bytes(16)
+    p._generations, p._engine = [(1, 1)], [(bytes(10), ""), (bytes(10), "")]
+    p._compression = p._source = p._world = bytes(4)
+    p._chunks, p._after, p._registry, p._raw_depends = [], b"", bytes(4), bytes(4)
+    p._pc, p._uexp_tail = 0, b"\xc1\x83\x2a\x9e"
+    p.names, p._hash, p.imports, p.exports = [], [], [], []
+    for n in names:
+        p.name(n)
+    for x in imports:
+        p.import_index(*x)
+    for e in exports:
+        p.exports.append({"class": e[0], "super": 0, "template": 0, "outer": 0, "name": p.name(e[1], e[2]), "flags": 0xb,
+                          "forced": (0, 0, 0), "guid": bytes(16), "pkgflags": 0, "tail": (1, 1),
+                          "deps": [[], [], [], []], "first": 0, "counts": (0, 0, 0, 0), "data": e[3]})
+    return p
+
+
+def tag(p, name, typ, data, extra=b""):
+    return struct.pack("<ii", *p.name(name)) + struct.pack("<ii", *p.name(typ)) + struct.pack("<ii", len(data), 0) + extra + b"\0" + data
+
+
+def bulk(size, n, raw):
+    return struct.pack("<ii", size, n) + raw
+
+
+def mesh_package(name, v, channels=1, folder="/Game/ViceCity/Radar/", mi="MI_Blue1", bounds=True):
+    """Cooked StaticMesh with one LOD, laid out like the radar models of the game."""
+    base, num = O.split_name(name)
+    p = package([folder + base, base, "None"], [], [])
+    eng = p.import_index("/Script/CoreUObject", "Package", "/Script/Engine")
+    cls = p.import_index("/Script/CoreUObject", "Class", "StaticMesh", eng)
+    mpk = p.import_index("/Script/CoreUObject", "Package", folder + mi)
+    p.import_index("/Script/Engine", "MaterialInstanceConstant", mi, mpk)
+    n = len(v)
+    ext = (v.max(0) - v.min(0)) / 2
+    radius = float(np.linalg.norm(ext))
+    props = b""
+    if bounds:
+        inner = (tag(p, "BoxExtent", "StructProperty", struct.pack("<3f", *ext), struct.pack("<ii", *p.name("Vector")) + bytes(16))
+                 + tag(p, "SphereRadius", "FloatProperty", struct.pack("<f", radius)) + struct.pack("<ii", *p.name("None")))
+        props = tag(p, "ExtendedBounds", "StructProperty", inner, struct.pack("<ii", *p.name("BoxSphereBounds")) + bytes(16))
+    props += struct.pack("<ii", *p.name("None"))
+    uv = np.zeros((n, channels, 2), "<f2")
+    uv[:, 0] = np.c_[v[:, 0], v[:, 1]] / 100
+    body = (struct.pack("<i", 0) + b"\x01\x00" + struct.pack("<3f3f", *((v.min(0) + v.max(0)) / 2), *ext) + struct.pack("<f", radius)
+            + struct.pack("<i", 0) + struct.pack("<i", 1) + b"\x01\x00" + struct.pack("<i", 1) + struct.pack("<9i", 0, 0, 2, 0, n - 1, 1, 1, 0, 1)
+            + struct.pack("<fii", 0.0, 0, 1) + b"\x01\x00" + struct.pack("<ii", 12, n) + bulk(12, n, v.astype("<f4").tobytes())
+            + b"\x01\x00" + struct.pack("<4i", channels, n, 0, 0) + bulk(8, n, bytes(8 * n)) + bulk(4, n * channels, uv.tobytes())
+            + bytes(64))
+    p.exports.append({"class": cls, "super": 0, "template": 0, "outer": 0, "name": (p.names.index(base), num), "flags": 0xb,
+                      "forced": (0, 0, 0), "guid": bytes(16), "pkgflags": 0, "tail": (1, 1), "deps": [[], [], [], []],
+                      "first": 0, "counts": (0, 0, 0, 0), "data": props + body})
+    return p.write()
+
+
+def material_package(name, folder="/Game/ViceCity/Radar/"):
+    """Material instance of the radar: Parent, ColorMult (one vector), CachedReferencedTextures."""
+    p = package([folder + name, name, "None"], [], [])
+    eng = p.import_index("/Script/CoreUObject", "Package", "/Script/Engine")
+    cls = p.import_index("/Script/CoreUObject", "Class", "MaterialInstanceConstant", eng)
+    white = p.import_asset("/Engine/EngineResources/WhiteSquareTexture", "Texture2D")
+    n = lambda s: struct.pack("<ii", *p.name(s))   # noqa: E731
+    value = n("ParameterInfo") + bytes(45) + struct.pack("<4f", 0.5, 0.7, 0.9, 1.0) + bytes(16)
+    arr = struct.pack("<i", 1) + n("VectorParameterValues") + n("StructProperty") + struct.pack("<ii", len(value), 0) + n("VectorParameterValue") + bytes(16) + b"\0" + value
+    data = (tag(p, "VectorParameterValues", "ArrayProperty", arr, n("StructProperty"))
+            + tag(p, "CachedReferencedTextures", "ArrayProperty", struct.pack("<ii", 1, white), n("ObjectProperty")) + n("None") + bytes(4))
+    p.exports.append({"class": cls, "super": 0, "template": 0, "outer": 0, "name": p.name(name), "flags": 0xb, "forced": (0, 0, 0),
+                      "guid": bytes(16), "pkgflags": 0, "tail": (1, 1), "deps": [[], [], [], []], "first": 0, "counts": (0, 0, 0, 0),
+                      "data": data})
+    return p.write()
+
+
+# ------------------------------------------------------------------ names
+check(O.split_name("SM_VC_Map_4_4") == ("SM_VC_Map_4", 5), "SM_VC_Map_4_4 = SM_VC_Map_4 with number 5 (how Unreal stores it)")
+check(O.split_name("SM_LS_1A") == ("SM_LS_1A", 0) and O.split_name("MI_Grey_01") == ("MI_Grey_01", 0), "1A and 01 stay part of the name")
+check(O.split_name("SM_Radar_3_3") == ("SM_Radar_3", 4), "SM_Radar_3_3 = SM_Radar_3 with number 4")
+
+# ------------------------------------------------------------------ models
+g = np.stack(np.meshgrid(np.linspace(-767.5, 767.5, 9), np.linspace(-840, 840, 9)), -1).reshape(-1, 2)
+sea_v = np.c_[g, np.zeros(len(g))].astype(np.float32)
+ua, ux = mesh_package("SM_VC_Water", sea_v)
+m = O.read_mesh(ua, ux)
+check(np.allclose(m["v"], sea_v) and m["channels"] == 1, "sea model read back: positions and one UV channel")
+frame = O.plane_frame(sea_v, 1.4)
+check(np.allclose(frame, (-767.5 * 1.4, -840 * 1.4, 1680 * 1.4)), "picture frame of the grown plane")
+pa, px, pp = O.plane(ua, ux, 1.4, frame)
+q = O.read_mesh(pa, px)
+check(np.allclose(q["v"][:, :2], sea_v[:, :2] * 1.4), "plane grown")
+check(np.allclose(q["uv"].min(0), [0, 0], atol=1e-3) and np.isclose(q["uv"][:, 1].max(), 1, atol=1e-3), "UV of the plane spans the picture")
+d = q["export"]["data"]
+t, start = ue4de._tags(d, 0, len(d), q["package"].names)
+ext = [s for s in ue4de._tags(d, t[0][4], t[0][5], q["package"].names)[0] if s[0] == "BoxExtent"][0]
+check(np.isclose(struct.unpack_from("<f", d, ext[4])[0], 767.5 * 1.4), "ExtendedBounds grown with the plane (otherwise the game culls it)")
+check(np.isclose(struct.unpack_from("<f", d, start + 4 + 2 + 12)[0], 767.5 * 1.4), "render bounds grown with the plane")
+ha, hx, hp = O.plane(ua, ux, 1.4 / 2, frame, 2.0)
+check(np.allclose(O.read_mesh(ha, hx)["uv"], q["uv"], atol=2e-3), "plane drawn at twice the size: same picture place as the land model")
+O.rename_package(pp, "SM_VC_Water", "SM_VC_Map_4_4", "/Game/ViceCity/Radar/")
+r = ue4pkg.Package(*pp.write())
+check([(r.names[e["name"][0]], e["name"][1]) for e in r.exports] == [("SM_VC_Map_4", 5)] and "/Game/ViceCity/Radar/SM_VC_Map_4" in r.names,
+      "host model named like the original land model (base name + number)")
+la, lx = mesh_package("SM_VC_Map_1_2", sea_v[:21] * 0.1, channels=2)
+e = O.emptied(la, lx)
+check(len(e) == len(lx) and not O.read_mesh(la, e)["v"].any() and O.read_mesh(la, e)["channels"] == 2,
+      "land model emptied: same size, every vertex in one point, two UV channels")
+
+# ------------------------------------------------------------------ material
+ma, mx = material_package("MI_Grey_01")
+na, nx = O.with_picture(ma, mx, "/Game/ViceCity/Radar/T_ModLabMap_BC")
+p = ue4pkg.Package(na, nx)
+d = p.exports[0]["data"]
+tags = {x[0]: x for x in ue4de._tags(d, 0, len(d), p.names)[0]}
+check("TextureParameterValues" in tags and "BaseColor" in p.names, "material gets the picture as BaseColor")
+vv = tags["VectorParameterValues"]
+check(struct.unpack_from("<4f", d, vv[4] + 66) == (1.0, 1.0, 1.0, 1.0), "no tint: ColorMult white with alpha 1")
+tex = [i for i, x in enumerate(p.imports) if p.text(x[5:7]) == "T_ModLabMap_BC"]
+check(tex and struct.unpack_from("<i", d, tags["CachedReferencedTextures"][5] - 4)[0] == -tex[0] - 1, "texture in CachedReferencedTextures")
+try:
+    O.with_picture(na, nx, "/Game/x/T")
+    check(False, "a material that already has a texture is refused")
+except O.OwnMapError:
+    check(True, "a material that already has a texture is refused")
+
+# ------------------------------------------------------------------ pictures
+for k in O.GAMES:
+    check(O.available(k), f"picture of ModLab for {k}")
+im = Image.open(O.picture_path("vc"))
+check(im.size == (O.SIDE, O.SIDE), "picture 8192 x 8192")
+check(O.preview("vc", 256)[:2] == b"\xff\xd8", "preview is a JPEG")
+
+if fails:
+    print(f"\n{len(fails)} FAILED")
+    sys.exit(1)
+print("\nALL OK")
