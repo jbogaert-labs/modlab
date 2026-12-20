@@ -19,6 +19,7 @@ from __future__ import annotations
 import base64
 import io
 import json
+import os
 import re
 import sys
 import threading
@@ -369,7 +370,9 @@ def register(app, C):
                 (d / "geometrize.json").write_text(P.to_json(ex["geometrize"]))
                 (d / "steps.csv").write_text(P.steps_csv(ex["steps"]), newline="")
                 meta.update(result_shapes=len(pl.shapes), rmse=round(pl.error(), 4), finished=time.time())
-                (d / "meta.json").write_text(json.dumps(meta, indent=1))
+                tmp = d / "meta.json.part"   # atomair: een gelijktijdige GET leest nooit een half bestand
+                tmp.write_text(json.dumps(meta, indent=1))
+                os.replace(tmp, d / "meta.json")
                 set_plan(pid, state="done", done=len(pl.shapes), rmse=meta["rmse"])
             except Exception as e:
                 set_plan(pid, state="failed", error=f"{type(e).__name__}: {e}")
@@ -391,8 +394,11 @@ def register(app, C):
     @app.get("/api/livery/plans/{pid}")
     def plan_get(pid: str):
         d = plan_dir(pid)
+        # eerst de status, dan meta.json: de planner schrijft meta.json (met result_shapes) vóór state=done, zodat
+        # "done" nooit samen met een oudere meta.json zonder resultaat gelezen wordt
+        live = dict(PLANS.get(pid) or {})
         meta = json.loads((d / "meta.json").read_text())
-        st = PLANS.get(pid) or {"state": "done" if (d / "preview.svg").is_file() else "failed",
+        st = live or {"state": "done" if (d / "preview.svg").is_file() else "failed",
                                 "done": meta.get("result_shapes", 0), "total": meta.get("shapes"),
                                 "error": None if (d / "preview.svg").is_file() else "onderbroken (server herstart?)"}
         out = {**meta, **st}

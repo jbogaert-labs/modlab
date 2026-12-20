@@ -27,8 +27,7 @@ pre .a{color:var(--ok)}pre .d{color:var(--bad)}pre .h{color:var(--muted)}
 
 <div class="section">
  <div id="info" class="muted">laden…</div>
- <div class="tip">De lijst komt uit <a href="/fh6-audio.html">FH6 Audio → Scan autolijst</a>. Na een game-update: opnieuw scannen,
-  dan je toewijzing via <b>CSV importeren</b> en opnieuw toepassen. Tip: maak vóór het toepassen een <a href="/fh6-backup.html">volledige back-up</a>.</div>
+ <div class="tip">De lijst komt uit <a href="/fh6-audio.html">FH6 Audio → Scan autolijst</a>. Na een game-update: opnieuw scannen, dan je toewijzing via <b>CSV importeren</b> en opnieuw toepassen. Tip: maak vóór het toepassen een <a href="/fh6-backup.html">volledige back-up</a>.</div>
 </div>
 
 <div class="section">
@@ -67,11 +66,8 @@ pre .a{color:var(--ok)}pre .d{color:var(--bad)}pre .h{color:var(--muted)}
 
 <div class="section">
  <h2>Preview en toepassen</h2>
- <p class="muted">Alleen auto-xml's met een wijziging worden geschreven, naar <code>mediapc/Audio/ModularCars</code>. Eerst gaat het huidige bestand
-  naar een back-up op de server, en naast het bestand komt een <code>.bak</code> (alleen als die er nog niet is: dat blijft het origineel).
-  Opmaak en provenance-comments blijven staan; alleen de waarden veranderen.</p>
- <div class="tip warn">Let op: <code>mediapc/Audio/ModularCars</code> wordt beheerd door Vortex. Als Vortex opnieuw 'deployt', kan het deze
-  bestanden terugzetten of melden dat ze extern gewijzigd zijn. Pas dan gewoon opnieuw toe (of importeer eerst de CSV).</div>
+ <p class="muted">Alleen auto-xml's met een wijziging worden geschreven, naar <code>mediapc/Audio/ModularCars</code>. Eerst gaat het huidige bestand naar een back-up op de server, en naast het bestand komt een <code>.bak</code> (alleen als die er nog niet is: dat blijft het origineel). Opmaak en provenance-comments blijven staan; alleen de waarden veranderen.</p>
+ <div class="tip warn">Let op: <code>mediapc/Audio/ModularCars</code> wordt beheerd door Vortex. Als Vortex opnieuw 'deployt', kan het deze bestanden terugzetten of melden dat ze extern gewijzigd zijn. Pas dan gewoon opnieuw toe (of importeer eerst de CSV).</div>
  <div class="row"><button onclick="preview()">Preview (eerste 20)</button><button class="pri" onclick="applyAll()">Toepassen…</button></div>
  <div id="applyOut" class="status"></div>
  <div id="diffs"></div>
@@ -83,9 +79,7 @@ pre .a{color:var(--ok)}pre .d{color:var(--bad)}pre .h{color:var(--muted)}
   <code>mediapc/Audio/EngineSynth</code> en laat de auto-xml naar die kopieën wijzen. De originele bestanden (media/ en bestaande banken) worden nooit gewijzigd.</p>
  <p class="muted"><span>Namen</span>: <code>&lt;autocode&gt;_Eng</code> <span>voor Stock/Street</span>, <code>…S_Eng</code> <span>voor Sport</span>, <code>…R_Eng</code> <span>voor Race</span>; <span>hetzelfde voor _Exh en _Int</span>.
   <span>Bestaat een naam al als originele bank, dan wordt die auto overgeslagen. Opnieuw uitvoeren maakt niets dubbel.</span></p>
- <div class="tip warn">Versleutelde banken (alleen in media/, de meeste originele game-banken) kunnen alleen 1-op-1 gekopieerd worden; of de game zo'n
-  kopie onder een andere naam laadt, is nog niet bewezen. Daarom staan ze standaard uit. Backfire, TurboBOV, GearCrack en Limiter zijn geen EngineSynth-banken
-  en worden niet gekopieerd.</div>
+ <div class="tip warn">Versleutelde banken (alleen in media/, de meeste originele game-banken) kunnen alleen 1-op-1 gekopieerd worden; of de game zo'n kopie onder een andere naam laadt, is nog niet bewezen. Daarom staan ze standaard uit. Backfire, TurboBOV, GearCrack en Limiter zijn geen EngineSynth-banken en worden niet gekopieerd.</div>
  <div class="row">
   <select id="ocScope" onchange="ocScopeUi()"><option value="codes">1 of meer auto's</option><option value="make">per merk</option><option value="all">alle auto's</option></select>
   <input id="ocCodes" placeholder="autocode(s), bv. BMW_M3_21, AUD_R8_20" style="min-width:300px">
@@ -103,8 +97,7 @@ pre .a{color:var(--ok)}pre .d{color:var(--bad)}pre .h{color:var(--muted)}
 
 <div class="section">
  <h2>CSV export / import</h2>
- <p class="muted">Bewaar je toewijzing als CSV (puntkomma's, opent in Excel). Na een game-update importeer je hem opnieuw; namen die niet meer in de game
-  bestaan worden overgeslagen en gemeld.</p>
+ <p class="muted">Bewaar je toewijzing als CSV (puntkomma's, opent in Excel). Na een game-update importeer je hem opnieuw; namen die niet meer in de game bestaan worden overgeslagen en gemeld.</p>
  <div class="row"><a href="/api/sounds/export"><button>CSV downloaden</button></a>
   <input type="file" id="csvFile" accept=".csv,text/csv"><button onclick="importCsv()">CSV importeren</button></div>
  <div id="csvOut" class="status"></div>

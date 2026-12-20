@@ -159,12 +159,16 @@ class LocalFS(GameFS):
         os.rename(self._p(rel), self._p(new_rel))
 
 
+NO_SOURCE = "Nog geen game-bron ingesteld: stel de gedeelde map op de game-pc in op de startpagina"
+
+
 class SmbFS(GameFS):
     """SMB2/3 via smbprotocol (pure Python): geen mount nodig, werkt ook in een onbevoorrechte LXC."""
 
     def __init__(self, server, share, user, password, base="", port=445):
         if not server or not share:
-            raise HTTPException(400, "server en share zijn verplicht")
+            # Nog geen bron ingesteld: elke pagina toont via i18n.js een balk met een link naar het instellen.
+            raise HTTPException(400, NO_SOURCE, headers={"X-ModLab-Error": "no-source"})
         self.server, self.share = server.strip(), share.strip().strip("\\/")
         self.user, self.password = user or None, password or None
         self.base = _parts(base)
