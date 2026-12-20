@@ -210,7 +210,25 @@ for (const [game, host] of [["gta3", 1], ["vc", 2], ["sa", 3]]) {
         t.calls.some((c) => c[0] === "SET_PLAYER_CONTROL" && c[2] === true) &&
         t.calls.filter((c) => c[0] === "SET_CHAR_COORDINATES").pop()[2] === 10, game + ": radar/controle terug en speler terug op zijn plek");
   const put = t.calls.filter((c) => c[0] === "SET_CHAR_COORDINATES")[1];
-  check(put && put[4] === (game === "gta3" ? 14 : 30), game + ": speler boven het water geparkeerd (VC: niet verdrinken) " + JSON.stringify(put));
+  check(put && put[4] === 30, game + ": speler boven het water geparkeerd (niet verdrinken) " + JSON.stringify(put));
+  {
+    // tussen twee vakken: elke ronde terug op zijn plek (III kent geen vastzetten; zonder grond zou hij wegzakken)
+    const g = t.M.makeGame(host), seen = t.calls.length;
+    g.execute(C.SAT_CAM, [150000, -20000, 75000, 9]);
+    const before = t.calls.length;
+    g.report(addon, 3);
+    g.report(addon, 4);
+    const held = t.calls.slice(before).filter((c) => c[0] === "SET_CHAR_COORDINATES");
+    check(held.length === 2 && held.every((c) => c[2] === 1500 && c[3] === -200 && c[4] === 30), game + ": speler blijft boven het vak hangen");
+    g.execute(C.SAT_END, [0, 0, 0, 0]);
+    const end = t.calls.slice(before);
+    check(end.findLastIndex((c) => c[0] === "SET_CHAR_COORDINATES") < end.findLastIndex((c) => c[0] === "SET_CHAR_PROOFS"),
+          game + ": pas na het terugzetten weer kwetsbaar");
+    const after = t.calls.length;
+    g.report(addon, 5);
+    check(!t.calls.slice(after).some((c) => c[0] === "SET_CHAR_COORDINATES"), game + ": na de opname niet meer vastgehouden");
+    t.calls.length = seen;
+  }
   check(t.calls.some((c) => c[0] === "CAMERA_SET_LERP_FOV" && c[1] === 30) === (game === "sa") &&
         t.calls.some((c) => c[0] === "DISPLAY_HUD") === (game === "sa"), game + ": FOV en HUD alleen waar de game ze kent");
   // dood/gearresteerd: vak niet uitvoeren, fout DEAD melden

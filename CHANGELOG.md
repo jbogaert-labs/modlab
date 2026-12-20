@@ -16,6 +16,10 @@ All notable changes to ModLab are listed here. Versions follow [Semantic Version
 ### Fixed
 - **GTA V automod: flickering number plate**: GTA V cars can have several loose plates on the same spot. Only one is kept
   now, preferably the one with the mod's own picture, and that picture is used for the other plate as well.
+- **GTA satellite map in GTA III and Vice City: the player sank below the map or drowned during a recording**: the
+  (invisible) player is now put back above the current tile every 50 ms, in every game. GTA III cannot freeze him, and
+  while the ground is still loading he could fall through it. After the recording he is only vulnerable again once he
+  is back where he started. Install the mod menu again from ModLab (GTA -> Mod menu) to update the script.
 
 ## [1.18.0] - 2026-12-20
 

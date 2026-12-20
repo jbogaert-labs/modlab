@@ -289,6 +289,9 @@ function makeGame(host) {
     if (!(z > -50 && z < 2000)) z = 0;   // niets gevonden (nog niet geladen): zeeniveau
     return Math.max(0, z);
   }
+  function holdPlayer() {
+    if (sat && sat.hold) native("SET_CHAR_COORDINATES", char(), sat.hold.x, sat.hold.y, sat.hold.z);
+  }
   run[CMD.SAT_BEGIN] = (a) => {
     const c = char();
     const p = native("GET_CHAR_COORDINATES", c);
@@ -319,9 +322,10 @@ function makeGame(host) {
     wait(250);
     const gz = groundZ(x, y);
     // de speler (onzichtbaar, vastgezet) hoog genoeg boven de grond en boven het water: boven zee geeft de grond de
-    // zeebodem, en in Vice City ligt het water hoger dan 0 m: op 2 m verdronk hij (wasted). Zonder vastzetten (III)
-    // zou hij vallen: daar op de grond.
-    native("SET_CHAR_COORDINATES", c, x, y, has.freeze ? Math.max(gz + 2, SAT_SAFE_Z) : gz + 2);
+    // zeebodem, en in Vice City ligt het water hoger dan 0 m: op 2 m verdronk hij (wasted). holdPlayer() zet hem elke
+    // ronde terug op die plek: III kan hem niet vastzetten, en zolang de grond niet geladen is zakt hij er anders door.
+    sat.hold = { x, y, z: Math.max(gz + 2, SAT_SAFE_Z) };
+    holdPlayer();
     native("SET_TIME_OF_DAY", 12, 0);    // de klok loopt door
     native("SET_FIXED_CAMERA_POSITION", x, y, gz + above, 0, 0, 0);
     native("POINT_CAMERA_AT_POINT", x, y + 0.5, gz, 2);   // 2 = jump cut; 0,5 m noordelijker: noorden boven
@@ -334,6 +338,12 @@ function makeGame(host) {
   };
   run[CMD.SAT_END] = () => {
     const c = char();
+    // eerst terug op zijn plek en laten landen, dan pas weer kwetsbaar
+    if (sat) {
+      sat.hold = null;
+      native("SET_CHAR_COORDINATES", c, sat.x, sat.y, sat.z);
+      wait(500);
+    }
     native("RESTORE_CAMERA_JUMPCUT");
     native("SET_CAMERA_BEHIND_PLAYER");
     if (has.fov) native("CAMERA_PERSIST_FOV", false);
@@ -346,7 +356,6 @@ function makeGame(host) {
     native("RELEASE_WEATHER");
     native("SET_CAR_DENSITY_MULTIPLIER", 1);
     native("SET_PED_DENSITY_MULTIPLIER", 1);
-    if (sat) native("SET_CHAR_COORDINATES", c, sat.x, sat.y, sat.z);
     native("SET_PLAYER_CONTROL", P, true);
     sat = null;
     return ERR.OK;
@@ -370,6 +379,7 @@ function makeGame(host) {
     }
     try {
       const c = char();
+      if (native("IS_PLAYER_PLAYING", P)) holdPlayer();
       const p = native("GET_CHAR_COORDINATES", c);
       addon.status(STAT.X, Math.round(p.x * 100));
       addon.status(STAT.Y, Math.round(p.y * 100));
