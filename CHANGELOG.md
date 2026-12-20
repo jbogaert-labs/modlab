@@ -4,6 +4,15 @@ All notable changes to ModLab are listed here. Versions follow [Semantic Version
 
 ## [Unreleased]
 
+### Added
+- **GTA V automod: sound style for the rebuilt engine bank.** A GTA V sound has an engine layer (intake,
+  supercharger) and an exhaust layer; played higher in San Andreas, the engine layer can sound like a shriek. New
+  settings: *engine layer* level next to the exhaust, *exhaust rumble* (low shelf), *tame shriek* (peaks that stick
+  out), *idle and off-throttle louder* and *pops and crackles* on off-throttle samples. Presets *as in the mod*,
+  *full and calm* and *exhaust mod (FH6 style)*, which is the default on the page; the API keeps the old behaviour
+  without these fields.
+- **GTA Sound: pops and crackles** for *Whole bank from one recording* and *Make automatically*.
+
 ## [1.21.0] - 2026-12-20
 
 ### Added

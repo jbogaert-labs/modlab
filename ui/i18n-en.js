@@ -4106,6 +4106,7 @@ I18N.phrases({
 "onbekend deel {} in {}": "unknown part {} in {}",
 "geen onderdelen gevonden": "no parts found",
 "{} moet tussen # en {} liggen": "{} must be between # and {}",
+"{} moet tussen {} en {} liggen": "{} must be between {} and {}",
 "voorbeeld niet gevonden": "example not found",
 "Voorbeeldpresets": "Example presets",
 "Presets die met ModLab meekomen: laad er een en pas hem aan, of zet hem meteen op de game-pc": "Presets that ship with ModLab: load one and adjust it, or put it straight on the game PC",

@@ -136,10 +136,15 @@ def test_recording_to_bank():
     assert c.post("/api/gta/bankrec/sa/preview", json=dict(body, tame_db=40)).status_code == 400
     assert c.post("/api/gta/bankrec/sa/preview", json=dict(body, bass_db="x")).status_code == 400
     ap = c.post("/api/gta/bankrec/sa/apply", json=dict(body, both=True, bass_db=4, tame_db=10, quiet_db=6)).json()
-    assert ap["tone"] == {"bass_db": 4.0, "tame_db": 10.0, "quiet_db": 6.0}, ap["tone"]
+    assert ap["tone"] == {"bass_db": 4.0, "tame_db": 10.0, "quiet_db": 6.0, "crackle": 0.0}, ap["tone"]
     layers = {s["name"]: s["layer"] for s in ap["sounds"]}
     gains = {p_.rsplit("/", 1)[1]: v["gain_db"] for p_, v in replaced.items()}
     assert all(gains[n] == (6.0 if layers[n] in ("idle", "decel") else 0.0) for n in gains), (layers, gains)
+    replaced.clear()
+    cr = c.post("/api/gta/bankrec/sa/apply", json=dict(body, crackle=0.8)).json()
+    gains = {p_.rsplit("/", 1)[1]: v["gain_db"] for p_, v in replaced.items()}
+    dec = [s["name"] for s in cr["sounds"] if s["layer"] == "decel"]
+    assert all(gains[n] > 0 for n in dec) and all(g == 0 for n, g in gains.items() if n not in dec), (gains, dec)
     assert ap["replaced"] == 3 and set(replaced) == {f"GENRL/TEST_P/{n}" for n in ("S_000", "S_001", "S_002")}
     assert next(iter(replaced.values()))["source"] == "Opname: e350.wav"
     short = {n: v["n"] for n, v in replaced.items()}

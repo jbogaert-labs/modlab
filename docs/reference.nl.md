@@ -234,6 +234,9 @@ modding tool** (`ui/fh6.html`, alle FH6-tools hieronder) en **ReShade**. De pagi
   *Klank bijsturen* filtert elk gemaakt sample voor het bewaard wordt: een bas-plank onder 220 Hz (*meer bas*), een
   demping van spectrale pieken die meer dan 6 dB boven de andere harmonischen binnen ±35 % uitsteken (*zoemtonen
   dempen*; circulair voor loops) en extra versterking voor de samples van stationair en gas los.
+  *Plofjes en knetters* zet korte stootjes gefilterde ruis met een lage plof op de samples van gas los
+  (`gta_bankfit.crackle`), bovenop het motorvolume. De GTA V-automod gebruikt dezelfde stappen voor een bank uit een
+  `.awc`, plus het gewicht van de *motorlaag* naast de uitlaatlaag (`engine_mix`, 0–1).
 - **GTA Eigen geluid per auto** (`plugins/gta_audioslots.py`, `addons/gta-audio`): San Andreas koppelt elk
   voertuigmodel aan een motorbank voor de speler (`_P`) en een voor andere auto's (`_D`) in een tabel in het geheugen
   van de game, waardoor veel auto's één bank delen (de Admiral deelt `GENRL/MERC_P` met de Sentinel, de taxi en de

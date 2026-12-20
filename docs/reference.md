@@ -59,6 +59,9 @@ The detailed feature descriptions are in the [Dutch reference](reference.nl.md#w
   `/data/gta/bankrec`. *Adjust the sound* filters each made sample before it is stored: a low shelf below 220 Hz
   (*more bass*), a cut of spectral peaks that stand more than 6 dB above the other harmonics within ±35 %
   (*tame whine*; circular for loops) and extra gain for the idle and off-throttle samples.
+  *Pops and crackles* adds short filtered-noise bursts with a low thump to off-throttle samples (`gta_bankfit.crackle`),
+  on top of the engine level. The GTA V automod uses the same steps for a bank rebuilt from a `.awc`, plus an
+  *engine layer* weight next to the exhaust layer (`engine_mix`, 0–1).
 - **GTA own sound per car** (`plugins/gta_audioslots.py`, `addons/gta-audio`): San Andreas links each vehicle model to
   a player (`_P`) and dummy (`_D`) engine bank in a table inside the game's memory, so many cars share one bank (the
   Admiral shares `GENRL/MERC_P` with the Sentinel, taxi and police cars). ModLab can give a car one of the nine engine

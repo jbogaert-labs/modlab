@@ -50,7 +50,7 @@ ROLES = ("idle", "accel", "decel")
 FH6_ROLE = {"idle": "Idle", "accel": "Acc", "decel": "Dec"}
 AUTO_VIDEOS = 2
 MIN_REGION = 0.35            # seconden
-TONE_LIMITS = {"bass_db": 12.0, "tame_db": 18.0, "quiet_db": 12.0}
+TONE_LIMITS = {"bass_db": 12.0, "tame_db": 18.0, "quiet_db": 12.0, "crackle": 1.0}
 BASS_HZ = 220.0              # kantelpunt van de bas-plank (in het sample, voor de game het optrekt)
 TAME_OVER = 6.0              # pieken die meer dan zoveel dB boven hun omgeving uitsteken worden gedempt
 
@@ -392,6 +392,10 @@ def register(app, C):
             if r["status"] == "ok":
                 if tn and (tn["bass_db"] or tn["tame_db"]):
                     r["audio"] = tone(r["audio"], r["rate"], tn["bass_db"], tn["tame_db"], loop=r.get("kind") == "steady")
+                if tn and tn.get("crackle") and r.get("layer") == "decel":
+                    before = float(np.sqrt(np.mean(np.square(r["audio"])))) or 1e-9
+                    r["audio"] = B.crackle(r["audio"], r["rate"], tn["crackle"], seed=len(out))
+                    r["crackle_db"] = 20 * float(np.log10((float(np.sqrt(np.mean(np.square(r["audio"])))) or 1e-9) / before))
                 out[r["key"]] = r
         return rows, out
 
@@ -402,7 +406,8 @@ def register(app, C):
             if r is None:
                 continue
             try:
-                quiet = (tn or {}).get("quiet_db", 0.0) if r.get("layer") in ("idle", "decel") else 0.0
+                quiet = ((tn or {}).get("quiet_db", 0.0) if r.get("layer") in ("idle", "decel") else 0.0) + \
+                    r.get("crackle_db", 0.0)        # pops come on top: the engine itself keeps its level
                 st = a.replace_samples(k, row["path"], r["audio"], label, gain_db=quiet,
                                        extra={extra_key: {"rpm": r["rpm"], "kind": r["kind"], **(tn or {})}},
                                        rate=LONG_RATE if long else None)
