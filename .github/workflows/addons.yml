@@ -1,8 +1,9 @@
-# Builds and tests the ReShade add-ons (FH6 menu, GTA menu) on every push/PR that touches addons/, or by hand (Actions >
-# Add-ons > Run workflow). The results are the artifacts 'modlab-fh6-menu' and 'modlab-gta-menu' of the run; put them
-# in vendor/ so ModLab can install them:
+# Builds and tests the add-ons (FH6 menu, GTA menu, GTA audio) on every push/PR that touches addons/, or by hand
+# (Actions > Add-ons > Run workflow). The results are the artifacts 'modlab-fh6-menu', 'modlab-gta-menu' and
+# 'modlab-gta-audio' of the run; put them in vendor/ so ModLab can install them:
 #   gh run download --repo jbogaert-labs/modlab -n modlab-fh6-menu -D vendor/fh6-menu
 #   gh run download --repo jbogaert-labs/modlab -n modlab-gta-menu -D vendor/gta-menu
+#   gh run download --repo jbogaert-labs/modlab -n modlab-gta-audio -D vendor/gta-audio
 name: Add-ons
 
 on:
@@ -50,4 +51,22 @@ jobs:
         with:
           name: modlab-gta-menu
           path: addons/gta-menu/modlab_gta_menu.addon64
+          if-no-files-found: error
+
+  gta-audio:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          persist-credentials: false
+      - name: MinGW-w64 and clang
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends g++-mingw-w64-x86-64 clang
+      - name: Logic test (find the engine bank table, apply slots, refuse unexpected originals)
+        run: addons/gta-audio/test.sh
+      - name: Build
+        run: addons/gta-audio/build.sh
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: modlab-gta-audio
+          path: addons/gta-audio/modlab_gta_audio.dll
           if-no-files-found: error

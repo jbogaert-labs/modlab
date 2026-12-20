@@ -4,6 +4,25 @@ All notable changes to ModLab are listed here. Versions follow [Semantic Version
 
 ## [Unreleased]
 
+### Fixed
+- **FH6 Tire smoke: the real effect files are now understood.** `TireEffectsDefinitions.xml` and `BreakEffects.xml`
+  store most values as four numbers in one attribute (`DustRGBDepth`, `GrassAmountSize`, `DepthAmountSizeAIQual`,
+  ...). ModLab only recognised six loose fields and changed the wrong ones; it now edits the right component of each
+  vector (colour, opacity, amount, size), has a new *Grass, leaves and crops* type, and treats start thresholds such as
+  the minimum tyre temperature for smoke the other way round (lower threshold = more smoke). The *colour* preset is gone
+  because the game's smoke colour comes from the surface, not from these files.
+- **FH6 Sky & time: sliders now hit the real fields** of `TimeOfDay_Brio.ppr` (`Sun.LightingIntensity`,
+  `Fog.Distant.Density`, `ConvolvedDiffuse.Intensity`, `Clouds.SunShadowIntensity`, `Stars.IntensityScale`, ...).
+  Sky, ambient light and clouds changed nothing before. *Clouds* is now *Cloud shadows*, because that is what the file
+  controls. Flat day-long curves are no longer changed by an hour-window slider such as *night*; the night presets
+  change the night blocks as a whole instead.
+- **FH6 HUD & buttons: recognition based on the real UI zips.** Buttons now come from `ControllerIcons.zip`
+  (`Controller_A`, `Controller_LB`, ...), gauges from the `Speedo_*.zip` files, radar and reticle from the HUD folders.
+  Broad words like *speed*, *boost* or *controller* anywhere in a name gave hundreds of false hits (skill perks, upgrade
+  and steering-wheel icons, notifications); those are gone. Saved scans are redone once.
+
+## [1.19.0] - 2026-12-20
+
 ### Added
 - **GTA V automod: the front of a car can be crushed**, also when the car of the game has no separate front bumper (such
   as the ZR-350). The nose then changes together with the windscreen, which breaks in a hard crash at the front.
@@ -22,25 +41,20 @@ All notable changes to ModLab are listed here. Versions follow [Semantic Version
   cylinders: ModLab searches YouTube for stock recordings with the same rules as the FH6 automatic audio mod (right
   model and version, no tuning, 1–15 min), scores the best two, picks the best idle, on-throttle and off-throttle
   parts and fills the bank with them. Nothing is written to the game until you install.
+- **GTA Sound: own engine sound per car** *(experimental, San Andreas)*. San Andreas shares engine banks between cars,
+  so replacing the Admiral's bank also changed the Sentinel, taxi and police cars. *Give own slot* now moves a car to
+  one of nine engine banks that are in the game but used by no vehicle; fill that slot like any bank (own recording
+  or *Make automatically*). *Install slots* adds a small CLEO Redux script to the CLEO folder (with a backup) that
+  points those cars at their slot when the game starts. The game executable is not changed, and the script leaves the
+  game alone if its table does not look as expected.
 
 ### Fixed
 - **GTA V automod: flickering number plate**: GTA V cars can have several loose plates on the same spot. Only one is kept
   now, preferably the one with the mod's own picture, and that picture is used for the other plate as well.
-- **FH6 Tire smoke: the real effect files are now understood.** `TireEffectsDefinitions.xml` and `BreakEffects.xml`
-  store most values as four numbers in one attribute (`DustRGBDepth`, `GrassAmountSize`, `DepthAmountSizeAIQual`,
-  ...). ModLab only recognised six loose fields and changed the wrong ones; it now edits the right component of each
-  vector (colour, opacity, amount, size), has a new *Grass, leaves and crops* type, and treats start thresholds such as
-  the minimum tyre temperature for smoke the other way round (lower threshold = more smoke). The *colour* preset is gone
-  because the game's smoke colour comes from the surface, not from these files.
-- **FH6 Sky & time: sliders now hit the real fields** of `TimeOfDay_Brio.ppr` (`Sun.LightingIntensity`,
-  `Fog.Distant.Density`, `ConvolvedDiffuse.Intensity`, `Clouds.SunShadowIntensity`, `Stars.IntensityScale`, ...).
-  Sky, ambient light and clouds changed nothing before. *Clouds* is now *Cloud shadows*, because that is what the file
-  controls. Flat day-long curves are no longer changed by an hour-window slider such as *night*; the night presets
-  change the night blocks as a whole instead.
-- **FH6 HUD & buttons: recognition based on the real UI zips.** Buttons now come from `ControllerIcons.zip`
-  (`Controller_A`, `Controller_LB`, ...), gauges from the `Speedo_*.zip` files, radar and reticle from the HUD folders.
-  Broad words like *speed*, *boost* or *controller* anywhere in a name gave hundreds of false hits (skill perks, upgrade
-  and steering-wheel icons, notifications); those are gone. Saved scans are redone once.
+- **GTA satellite map in GTA III and Vice City: the player sank below the map or drowned during a recording**: the
+  (invisible) player is now put back above the current tile every 50 ms, in every game. GTA III cannot freeze him, and
+  while the ground is still loading he could fall through it. After the recording he is only vulnerable again once he
+  is back where he started. Install the mod menu again from ModLab (GTA -> Mod menu) to update the script.
 
 ## [1.18.0] - 2026-12-20
 

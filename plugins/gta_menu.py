@@ -401,6 +401,7 @@ def register(app, C):
     C.gta_menu.satmap = lambda k: satmap_settings(k, (cfg().get("satmap") or {}).get(k, "normal"))
     C.gta_menu.set_satmap_quality = set_satmap_quality
     C.gta_menu.win_state = lambda f, g: win_state(f, g)
+    C.gta_menu.ide_info = ide_info
 
     @app.post("/api/gta/menu/refresh")
     def refresh_ep(body: dict):
