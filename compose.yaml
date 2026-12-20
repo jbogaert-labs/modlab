@@ -34,5 +34,11 @@ services:
       MODLAB_AI_WORKER_TOKEN: ${MODLAB_AI_WORKER_TOKEN:-}
       # key that encrypts stored API keys (Fernet); empty = data/ai/secret.key
       MODLAB_SECRET_KEY: ${MODLAB_SECRET_KEY:-}
+      # game PC control (/gamepc.html): address, SSH port and Windows user of the game PC, and the address ModLab
+      # reaches it from (for the firewall rule); everything can also be set on the page
+      MODLAB_GAMEPC_HOST: ${MODLAB_GAMEPC_HOST:-}
+      MODLAB_GAMEPC_PORT: ${MODLAB_GAMEPC_PORT:-}
+      MODLAB_GAMEPC_USER: ${MODLAB_GAMEPC_USER:-}
+      MODLAB_GAMEPC_ALLOW_FROM: ${MODLAB_GAMEPC_ALLOW_FROM:-}
       # local time for the GPU window
       TZ: ${TZ:-Europe/Brussels}

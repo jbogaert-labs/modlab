@@ -9,3 +9,4 @@ yt-dlp
 pillow
 etcpak
 cryptography
+paramiko

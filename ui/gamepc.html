@@ -1,0 +1,228 @@
+<!doctype html>
+<html lang="nl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>ModLab · Game PC</title>
+<script src="/i18n.js" data-phrases></script>
+<style>
+:root{color-scheme:dark;--bg:#111018;--panel:#1b1924;--panel2:#242130;--line:#393447;--ac:#ff7a3c;--muted:#a9a2b6;--ok:#78d16b;--warn:#ffc45e;--bad:#ff6b6b}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:#eee;font:14px/1.5 system-ui,Segoe UI,sans-serif}
+main{max-width:1100px;margin:auto;padding:20px}a{color:#ffad83}
+h1{font-size:23px;margin:0}h2{font-size:17px;margin:0 0 8px}h3{font-size:15px;margin:10px 0 4px}
+.top{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:14px}
+button,input{font:inherit;color:inherit;background:var(--panel2);border:1px solid var(--line);border-radius:7px;padding:6px 10px}
+button{cursor:pointer}button:hover{border-color:var(--ac)}button.pri{background:var(--ac);border-color:var(--ac);color:#1a1010;font-weight:700}
+button.danger{border-color:var(--bad);color:var(--bad)}button:disabled{opacity:.5;cursor:default}
+a.btn{display:inline-block;text-decoration:none;color:inherit;background:var(--panel2);border:1px solid var(--line);border-radius:7px;padding:6px 10px}a.btn:hover{border-color:var(--ac)}
+.section{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:16px;margin:12px 0}
+.muted,small{color:var(--muted)}.ok{color:var(--ok)}.warn{color:var(--warn)}.bad{color:var(--bad)}
+.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.note{border-left:3px solid var(--ac);padding:6px 10px;margin:8px 0;background:#211e2b;border-radius:0 8px 8px 0;font-size:13px}
+.kv{display:grid;grid-template-columns:190px 1fr;gap:4px 12px}
+.form{display:grid;grid-template-columns:190px minmax(0,340px);gap:6px 12px;align-items:center}
+pre{background:#0d0b12;border:1px solid var(--line);border-radius:7px;padding:10px;white-space:pre-wrap;word-break:break-all;max-height:420px;overflow:auto;font-size:12px;margin:6px 0}
+code{background:#0d0b12;padding:1px 5px;border-radius:4px;word-break:break-all}
+table{width:100%;border-collapse:collapse;font-size:13px}td,th{border-bottom:1px solid var(--line);padding:4px 6px;text-align:left;vertical-align:top}
+tr.game td{color:var(--warn)}td.nm{max-width:260px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.scroll{max-height:460px;overflow:auto}td.n{text-align:right;font-variant-numeric:tabular-nums}
+ol{margin:4px 0 4px 18px;padding:0}
+@media(max-width:700px){.kv,.form{grid-template-columns:1fr}}
+</style></head><body><main>
+<div class="top"><div><h1>🖥️ <span data-i18n="title"></span></h1><div class="muted" data-i18n="sub"></div></div>
+<div class="row"><span id="langsw"></span><a href="/" data-i18n="back"></a></div></div>
+
+<div class="section" id="conn">
+ <h2 data-i18n="connT"></h2>
+ <div class="note" data-i18n-html="how"></div>
+ <div class="form">
+  <label for="host" data-i18n="host"></label><input id="host" autocomplete="off" spellcheck="false">
+  <label for="port" data-i18n="port"></label><input id="port" type="number" min="1" max="65535">
+  <label for="user" data-i18n="user"></label><input id="user" autocomplete="off" spellcheck="false">
+  <label for="allow" data-i18n="allow"></label><input id="allow" autocomplete="off" spellcheck="false">
+ </div>
+ <p style="margin:4px 0"><small data-i18n="allowTip"></small></p>
+ <div class="row" style="margin-top:8px">
+  <button class="pri" id="save" data-i18n="save"></button>
+  <a class="btn" id="zip" href="/api/gamepc/installer.zip" data-i18n="zip"></a>
+  <button id="test" data-i18n="test"></button>
+ </div>
+ <div id="connMsg" style="margin-top:6px"></div>
+ <h3 data-i18n="stepsT"></h3>
+ <ol><li data-i18n="s1"></li><li data-i18n="s2"></li><li data-i18n="s3"></li><li data-i18n="s4"></li></ol>
+ <div class="kv" style="margin-top:8px">
+  <span class="muted" data-i18n="hk"></span><span id="hk"></span>
+  <span class="muted" data-i18n="pub"></span><code id="pub" data-no-i18n></code>
+ </div>
+</div>
+
+<div class="section" id="statusBox">
+ <div class="row" style="justify-content:space-between"><h2 data-i18n="statusT"></h2><button id="refresh" data-i18n="refresh"></button></div>
+ <div class="kv" id="status"><span class="muted" data-i18n="notYet"></span></div>
+ <div class="row" style="margin-top:10px">
+  <button class="danger" id="killGame" data-i18n="killGame"></button>
+  <button class="danger" id="restart" data-i18n="restart"></button>
+  <button id="restartCancel" data-i18n="restartCancel"></button>
+ </div>
+ <div id="actMsg" style="margin-top:6px"></div>
+</div>
+
+<div class="section">
+ <div class="row" style="justify-content:space-between"><h2 data-i18n="procT"></h2><button id="procLoad" data-i18n="load"></button></div>
+ <div id="procInfo" class="muted"></div>
+ <div class="scroll"><table id="procTbl" style="display:none"><thead><tr><th data-i18n="name"></th><th>PID</th><th class="n" data-i18n="mem"></th><th class="n">CPU s</th><th data-i18n="started"></th><th data-i18n="window"></th><th></th></tr></thead><tbody id="procRows"></tbody></table></div>
+</div>
+
+<div class="section">
+ <div class="row" style="justify-content:space-between"><h2 data-i18n="logsT"></h2><button id="logsLoad" data-i18n="load"></button></div>
+ <table id="logTbl" style="display:none"><thead><tr><th data-i18n="src"></th><th class="n" data-i18n="size"></th><th data-i18n="changed"></th><th></th></tr></thead><tbody id="logRows"></tbody></table>
+ <div id="logInfo" class="muted"></div>
+ <pre id="logText" style="display:none" data-no-i18n></pre>
+</div>
+
+<div class="section">
+ <div class="row" style="justify-content:space-between"><h2 data-i18n="dumpsT"></h2><button id="dumpsLoad" data-i18n="load"></button></div>
+ <div class="note" data-i18n="dumpsD"></div>
+ <table id="dumpTbl" style="display:none"><thead><tr><th data-i18n="file"></th><th data-i18n="folder"></th><th class="n" data-i18n="size"></th><th data-i18n="changed"></th><th></th></tr></thead><tbody id="dumpRows"></tbody></table>
+ <div id="dumpInfo" class="muted"></div>
+ <h3 data-i18n="localT"></h3>
+ <div id="local" class="muted"></div>
+</div>
+
+<div class="section">
+ <div class="row" style="justify-content:space-between"><h2 data-i18n="histT"></h2><button id="histLoad" data-i18n="refresh"></button></div>
+ <table><tbody id="hist"></tbody></table>
+</div>
+
+<script>
+I18N.add({
+ title:{nl:'Game-pc beheer',en:'Game PC control'},
+ sub:{nl:'De Windows game-pc beheren over SSH, met vaste acties',en:'Manage the Windows game PC over SSH, with a fixed set of actions'},
+ back:{nl:'← Start',en:'← Home'},
+ connT:{nl:'Verbinding',en:'Connection'},
+ how:{nl:'ModLab praat met de game-pc via <b>OpenSSH</b> met een eigen sleutel. Die sleutel werkt alleen voor één Windows-gebruiker, alleen vanaf de ModLab-server en kan alleen het ModLab-agentscript starten: geen vrije shell. Het installatiescript zet Win32-OpenSSH (MSI van GitHub, geen optionele Windows-onderdelen nodig), de sleutel, sshd-instellingen en een firewallregel klaar.',
+     en:'ModLab talks to the game PC over <b>OpenSSH</b> with a key of its own. That key only works for one Windows user, only from the ModLab server, and can only start the ModLab agent script: no free shell. The install script sets up Win32-OpenSSH (MSI from GitHub, no optional Windows features needed), the key, sshd settings and a firewall rule.'},
+ host:{nl:'Adres van de game-pc',en:'Game PC address'},port:{nl:'SSH-poort',en:'SSH port'},
+ user:{nl:'Windows-gebruiker',en:'Windows user'},allow:{nl:'Adres van de ModLab-server',en:'ModLab server address'},
+ allowTip:{nl:'Het IP-adres waarmee ModLab bij de game-pc aankomt (bij Docker: het adres van de host). Alleen dat adres komt door de firewall en mag de sleutel gebruiken. Kan ook via .env: MODLAB_GAMEPC_HOST, _USER, _PORT, _ALLOW_FROM.',
+           en:'The IP address ModLab reaches the game PC from (with Docker: the host\'s address). Only that address gets through the firewall and may use the key. Can also be set in .env: MODLAB_GAMEPC_HOST, _USER, _PORT, _ALLOW_FROM.'},
+ save:{nl:'Opslaan',en:'Save'},zip:{nl:'⬇ Installatiescript (zip)',en:'⬇ Install script (zip)'},test:{nl:'Verbinding testen',en:'Test connection'},
+ saved:{nl:'Opgeslagen.',en:'Saved.'},
+ stepsT:{nl:'Eenmalig op de game-pc',en:'Once on the game PC'},
+ s1:{nl:'Vul hierboven alles in en klik Opslaan.',en:'Fill in everything above and click Save.'},
+ s2:{nl:'Download het installatiescript en kopieer de map naar de game-pc.',en:'Download the install script and copy the folder to the game PC.'},
+ s3:{nl:'Dubbelklik install-gamepc.bat (Windows vraagt om beheerdersrechten). Het toont op het einde een vingerafdruk.',en:'Double-click install-gamepc.bat (Windows asks for administrator rights). At the end it shows a fingerprint.'},
+ s4:{nl:'Klik hier Verbinding testen en vergelijk de vingerafdruk van de host key.',en:'Click Test connection here and compare the host key fingerprint.'},
+ hk:{nl:'Host key van de game-pc',en:'Game PC host key'},hkNone:{nl:'nog niet gezien (wordt bij de eerste verbinding vastgelegd)',en:'not seen yet (pinned on the first connection)'},
+ forget:{nl:'Vergeten',en:'Forget'},forgetQ:{nl:'De bewaarde host key vergeten? Bij de volgende verbinding wordt de nieuwe vastgelegd: doe dit alleen als je weet waarom hij veranderde (bv. Windows opnieuw geïnstalleerd).',en:'Forget the stored host key? The next connection pins the new one: only do this if you know why it changed (e.g. Windows reinstalled).'},
+ pub:{nl:'Publieke sleutel van ModLab',en:'ModLab\'s public key'},
+ testOk:{nl:'Verbonden met {h} als {u} (agent v{v}). Vergelijk de vingerafdruk met wat het installatiescript toonde.',en:'Connected to {h} as {u} (agent v{v}). Compare the fingerprint with what the install script showed.'},
+ outdated:{nl:'Het agentscript op de game-pc is ouder dan deze ModLab: download het installatiescript opnieuw en draai het.',en:'The agent script on the game PC is older than this ModLab: download the install script again and run it.'},
+ statusT:{nl:'Status',en:'Status'},refresh:{nl:'Ververs',en:'Refresh'},load:{nl:'Laden',en:'Load'},
+ notYet:{nl:'Nog niet geladen.',en:'Not loaded yet.'},notCfg:{nl:'Stel eerst de verbinding in.',en:'Set up the connection first.'},
+ computer:{nl:'Computer',en:'Computer'},os:{nl:'Windows',en:'Windows'},uptime:{nl:'Aan sinds',en:'Up since'},
+ memory:{nl:'Geheugen',en:'Memory'},memVal:{nl:'{f} GB vrij van {t} GB',en:'{f} GB free of {t} GB'},
+ disks:{nl:'Schijven',en:'Disks'},diskVal:{nl:'{n}: {f} GB vrij',en:'{n}: {f} GB free'},
+ games:{nl:'Game draait',en:'Game running'},noGame:{nl:'geen',en:'none'},
+ reboot:{nl:'Windows Update',en:'Windows Update'},rebootPending:{nl:'wacht op een herstart',en:'waiting for a restart'},
+ killGame:{nl:'⏹ Game geforceerd sluiten',en:'⏹ Force-close game'},restart:{nl:'↻ Game-pc herstarten',en:'↻ Restart game PC'},restartCancel:{nl:'Herstart annuleren',en:'Cancel restart'},
+ killGameQ:{nl:'De game geforceerd sluiten? Niet opgeslagen voortgang gaat verloren.',en:'Force-close the game? Unsaved progress is lost.'},
+ restartQ:{nl:'De game-pc herstarten? Windows herstart over {s} seconden; open programma\'s worden gesloten.',en:'Restart the game PC? Windows restarts in {s} seconds; open programs are closed.'},
+ killQ:{nl:'{n} (PID {p}) geforceerd sluiten?',en:'Force-close {n} (PID {p})?'},
+ killed:{nl:'Gesloten: {n}',en:'Closed: {n}'},noneRunning:{nl:'Er draaide geen game.',en:'No game was running.'},
+ restarting:{nl:'De game-pc herstart over {s} s. Annuleren kan tot dan.',en:'The game PC restarts in {s} s. You can cancel until then.'},
+ cancelled:{nl:'Herstart geannuleerd.',en:'Restart cancelled.'},
+ procT:{nl:'Processen',en:'Processes'},procInfo:{nl:'{n} processen, de grootste {k} getoond (games in oranje).',en:'{n} processes, the biggest {k} shown (games in orange).'},
+ name:{nl:'Naam',en:'Name'},mem:{nl:'Geheugen MB',en:'Memory MB'},started:{nl:'Gestart',en:'Started'},window:{nl:'Venster',en:'Window'},
+ kill:{nl:'Sluiten',en:'Close'},
+ logsT:{nl:'Logs',en:'Logs'},src:{nl:'Bron',en:'Source'},size:{nl:'Grootte',en:'Size'},changed:{nl:'Gewijzigd',en:'Changed'},show:{nl:'Tonen',en:'Show'},
+ noLogs:{nl:'Geen logs gevonden.',en:'No logs found.'},truncated:{nl:'(alleen het laatste deel)',en:'(only the last part)'},
+ evApp:{nl:'Windows-logboek Toepassing (fouten)',en:'Windows Application log (errors)'},evSys:{nl:'Windows-logboek Systeem (fouten)',en:'Windows System log (errors)'},
+ noEvents:{nl:'Geen fouten in dit logboek.',en:'No errors in this log.'},
+ dumpsT:{nl:'Crashdumps',en:'Crash dumps'},
+ dumpsD:{nl:'Minidumps van de game en van Windows. Ophalen kopieert er één naar de ModLab-server (de nieuwste 5 blijven bewaard), daarna kun je hem downloaden en openen in WinDbg of aan een bugmelding hangen.',en:'Minidumps from the game and from Windows. Fetch copies one to the ModLab server (the newest 5 are kept); then you can download it and open it in WinDbg or attach it to a bug report.'},
+ file:{nl:'Bestand',en:'File'},folder:{nl:'Map',en:'Folder'},fetch:{nl:'Ophalen',en:'Fetch'},fetching:{nl:'ophalen…',en:'fetching…'},
+ noDumps:{nl:'Geen crashdumps gevonden.',en:'No crash dumps found.'},localT:{nl:'Opgehaald op de ModLab-server',en:'Fetched to the ModLab server'},
+ noLocal:{nl:'nog niets opgehaald',en:'nothing fetched yet'},download:{nl:'Downloaden',en:'Download'},
+ histT:{nl:'Geschiedenis',en:'History'},noHist:{nl:'Nog geen acties.',en:'No actions yet.'},
+ working:{nl:'bezig…',en:'working…'},
+ a_ping:{nl:'verbinding getest',en:'connection tested'},'a_kill-game':{nl:'game gesloten',en:'game closed'},a_kill:{nl:'proces gesloten',en:'process closed'},
+ a_restart:{nl:'herstart',en:'restart'},'a_restart-cancel':{nl:'herstart geannuleerd',en:'restart cancelled'},a_dump:{nl:'crashdump opgehaald',en:'crash dump fetched'},
+ 'a_forget-hostkey':{nl:'host key vergeten',en:'host key forgotten'},
+});
+const $=i=>document.getElementById(i),T=(k,v)=>I18N.t(k,v),esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+$('langsw').innerHTML=I18N.switcher();
+async function api(u,o){const r=await fetch(u,o);let j=null;try{j=await r.json()}catch(e){}if(!r.ok)throw new Error(I18N.err((j&&j.detail)||r.statusText));return j}
+const post=(u,b)=>api(u,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(b||{})});
+const msg=(id,text,cls)=>{$(id).innerHTML=text?`<span class="${cls||''}">${esc(text)}</span>`:''};
+const mb=b=>b==null?'':b>=1048576?(b/1048576).toFixed(1)+' MB':b>=1024?Math.round(b/1024)+' KB':b+' B';
+let CFG=null,ST=null,PROC=null,LOGS=null,DUMPS=null,HIST=null;
+
+function renderCfg(){if(!CFG)return;
+ for(const [id,k] of [['host','host'],['port','port'],['user','user'],['allow','allow_from']])if(document.activeElement!==$(id))$(id).value=CFG[k]??'';
+ const hk=CFG.hostkey;
+ $('hk').innerHTML=hk?`<code data-no-i18n>${esc(hk.type)} ${esc(hk.sha256)}</code> <button id="forget">${T('forget')}</button>`:`<span class="muted">${T('hkNone')}</span>`;
+ if(hk)$('forget').onclick=async()=>{if(!confirm(T('forgetQ')))return;try{CFG=await post('/api/gamepc/hostkey/forget');renderCfg();loadHist()}catch(e){msg('connMsg',e.message,'bad')}};
+ $('pub').textContent=CFG.public_key||CFG.key_error||'';
+ const dis=!CFG.configured;for(const b of ['test','refresh','killGame','restart','restartCancel','procLoad','logsLoad','dumpsLoad'])$(b).disabled=dis;
+ if(dis&&!ST)$('status').innerHTML=`<span class="muted">${T('notCfg')}</span>`}
+async function loadCfg(){try{CFG=await api('/api/gamepc/config');renderCfg()}catch(e){msg('connMsg',e.message,'bad')}}
+$('save').onclick=async()=>{try{CFG=await post('/api/gamepc/config',{host:$('host').value.trim(),port:+$('port').value||22,user:$('user').value.trim(),allow_from:$('allow').value.trim()});renderCfg();msg('connMsg',T('saved'),'ok')}catch(e){msg('connMsg',e.message,'bad')}};
+$('zip').onclick=async ev=>{ev.preventDefault();try{const r=await fetch('/api/gamepc/installer.zip?lang='+I18N.lang);
+ if(!r.ok){let j=null;try{j=await r.json()}catch(_){}throw new Error(I18N.err((j&&j.detail)||r.statusText))}
+ const a=document.createElement('a');a.href=URL.createObjectURL(await r.blob());a.download='modlab-gamepc.zip';document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),10000)}catch(e){msg('connMsg',e.message,'bad')}};
+$('test').onclick=async()=>{msg('connMsg',T('working'));try{const r=await post('/api/gamepc/test');await loadCfg();
+ $('connMsg').innerHTML=`<span class="ok">${esc(T('testOk',{h:r.host,u:r.user,v:r.agent_version}))}</span>`+(r.agent_outdated?`<div class="warn">${T('outdated')}</div>`:'');loadHist()}catch(e){msg('connMsg',e.message,'bad');loadCfg()}};
+
+function renderStatus(){const s=ST;if(!s)return;
+ const run=(s.running||[]).map(p=>`${esc(p.name)} (PID ${p.pid}, ${p.mem_mb} MB)`).join(', ');
+ $('status').innerHTML=
+  `<span class="muted">${T('computer')}</span><span data-no-i18n>${esc(s.host)} · ${esc(s.user)}</span>`+
+  `<span class="muted">${T('os')}</span><span data-no-i18n>${esc(s.os||'')}</span>`+
+  (s.boot?`<span class="muted">${T('uptime')}</span><span>${I18N.date(s.boot)}</span>`:'')+
+  (s.mem_total_gb?`<span class="muted">${T('memory')}</span><span>${esc(T('memVal',{f:s.mem_free_gb,t:s.mem_total_gb}))}</span>`:'')+
+  ((s.disks||[]).length?`<span class="muted">${T('disks')}</span><span>${s.disks.map(d=>esc(T('diskVal',{n:d.name,f:d.free_gb}))).join(' · ')}</span>`:'')+
+  `<span class="muted">${T('games')}</span><span class="${run?'warn':''}">${run||T('noGame')}</span>`+
+  (s.reboot_pending?`<span class="muted">${T('reboot')}</span><span class="warn">${T('rebootPending')}</span>`:'')}
+async function loadStatus(){if(!CFG||!CFG.configured)return;try{ST=await api('/api/gamepc/status');renderStatus()}catch(e){$('status').innerHTML=`<span class="bad">${esc(e.message)}</span>`}}
+$('refresh').onclick=loadStatus;
+const killedText=r=>(r.killed||[]).length?T('killed',{n:r.killed.map(k=>`${k.name} (${k.pid})`).join(', ')}):T('noneRunning');
+$('killGame').onclick=async()=>{if(!confirm(T('killGameQ')))return;msg('actMsg',T('working'));
+ try{const r=await post('/api/gamepc/kill-game');msg('actMsg',killedText(r),'ok')}catch(e){msg('actMsg',e.message,'bad')}loadStatus();loadHist()};
+$('restart').onclick=async()=>{if(!confirm(T('restartQ',{s:15})))return;msg('actMsg',T('working'));
+ try{const r=await post('/api/gamepc/restart');msg('actMsg',T('restarting',{s:r.in_s}),'warn')}catch(e){msg('actMsg',e.message,'bad')}loadHist()};
+$('restartCancel').onclick=async()=>{try{await post('/api/gamepc/restart-cancel');msg('actMsg',T('cancelled'),'ok')}catch(e){msg('actMsg',e.message,'bad')}loadHist()};
+
+function renderProc(){if(!PROC)return;$('procTbl').style.display='';
+ $('procInfo').textContent=T('procInfo',{n:PROC.count,k:PROC.items.length});
+ $('procRows').innerHTML=PROC.items.map((p,i)=>`<tr class="${p.game?'game':''}"><td class="nm" data-no-i18n title="${esc(p.name)}">${esc(p.name)}</td><td data-no-i18n>${p.pid}</td><td class="n">${p.mem_mb}</td><td class="n">${p.cpu_s??''}</td><td>${p.start?I18N.date(p.start):''}</td><td class="nm" data-no-i18n title="${esc(p.title||'')}">${esc(p.title||'')}</td><td>${p.protected?'':`<button class="danger" data-i="${i}">${T('kill')}</button>`}</td></tr>`).join('')}
+async function loadProc(){$('procInfo').textContent=T('working');try{PROC=await api('/api/gamepc/processes');renderProc()}catch(e){$('procInfo').innerHTML=`<span class="bad">${esc(e.message)}</span>`}}
+$('procLoad').onclick=loadProc;
+$('procRows').onclick=async ev=>{const b=ev.target.closest('button[data-i]');if(!b)return;const p=PROC.items[+b.dataset.i];
+ if(!confirm(T('killQ',{n:p.name,p:p.pid})))return;
+ try{const r=await post('/api/gamepc/kill/'+p.pid);$('procInfo').innerHTML=`<span class="ok">${esc(killedText(r))}</span>`}catch(e){$('procInfo').innerHTML=`<span class="bad">${esc(e.message)}</span>`}
+ setTimeout(loadProc,800);loadHist()};
+
+const logLabel=l=>l.id==='ev-application'?T('evApp'):l.id==='ev-system'?T('evSys'):l.label;
+function renderLogs(){if(!LOGS)return;const it=LOGS.items||[];$('logTbl').style.display=it.length?'':'none';$('logInfo').textContent=it.length?'':T('noLogs');
+ $('logRows').innerHTML=it.map((l,i)=>`<tr><td data-no-i18n><code>${esc(logLabel(l))}</code></td><td class="n">${mb(l.size)}</td><td>${l.mtime?I18N.date(l.mtime):''}</td><td><button data-i="${i}">${T('show')}</button></td></tr>`).join('')}
+async function loadLogs(){$('logInfo').textContent=T('working');try{LOGS=await api('/api/gamepc/logs');renderLogs()}catch(e){$('logInfo').innerHTML=`<span class="bad">${esc(e.message)}</span>`}}
+$('logsLoad').onclick=loadLogs;
+$('logRows').onclick=async ev=>{const b=ev.target.closest('button[data-i]');if(!b)return;const l=LOGS.items[+b.dataset.i];
+ $('logInfo').textContent=T('working');try{const r=await api('/api/gamepc/logs/'+encodeURIComponent(l.id));
+  $('logInfo').textContent=logLabel(l)+(r.truncated?' '+T('truncated'):'');$('logText').style.display='block';
+  $('logText').textContent=r.text||(l.kind==='events'?T('noEvents'):'');$('logText').scrollTop=1e9}catch(e){$('logInfo').innerHTML=`<span class="bad">${esc(e.message)}</span>`}};
+
+function renderLocal(list){$('local').innerHTML=(list||[]).length?list.map(d=>`<div><a href="/api/gamepc/dumps/local/${encodeURIComponent(d.name)}" data-no-i18n>${esc(d.name)}</a> <small>${mb(d.size)} · ${I18N.date(d.mtime)}</small></div>`).join(''):T('noLocal')}
+function renderDumps(){if(!DUMPS)return;const it=DUMPS.items||[];$('dumpTbl').style.display=it.length?'':'none';$('dumpInfo').textContent=it.length?'':T('noDumps');
+ $('dumpRows').innerHTML=it.map((d,i)=>`<tr class="${d.game?'game':''}"><td data-no-i18n>${esc(d.name)}</td><td data-no-i18n><small>${esc(d.folder)}</small></td><td class="n">${mb(d.size)}</td><td>${d.mtime?I18N.date(d.mtime):''}</td><td><button data-i="${i}">${T('fetch')}</button></td></tr>`).join('');
+ renderLocal(DUMPS.local)}
+async function loadDumps(){$('dumpInfo').textContent=T('working');try{DUMPS=await api('/api/gamepc/dumps');renderDumps()}catch(e){$('dumpInfo').innerHTML=`<span class="bad">${esc(e.message)}</span>`}}
+$('dumpsLoad').onclick=loadDumps;
+$('dumpRows').onclick=async ev=>{const b=ev.target.closest('button[data-i]');if(!b)return;const d=DUMPS.items[+b.dataset.i];
+ b.disabled=true;b.textContent=T('fetching');try{const r=await post('/api/gamepc/dumps/'+encodeURIComponent(d.id)+'/fetch');DUMPS.local=r.local;renderLocal(r.local)}catch(e){$('dumpInfo').innerHTML=`<span class="bad">${esc(e.message)}</span>`}
+ b.disabled=false;b.textContent=T('fetch');loadHist()};
+
+function renderHist(){if(!HIST)return;$('hist').innerHTML=HIST.length?HIST.map(h=>`<tr><td>${I18N.date(h.t)}</td><td>${T('a_'+h.action)}${h.arg?` <small data-no-i18n>${esc(h.arg)}</small>`:''}</td><td class="${h.ok?'ok':'bad'}">${h.ok?'✓':'✗'}</td><td><small>${esc(I18N.err(h.msg||''))}</small></td></tr>`).join(''):`<tr><td class="muted">${T('noHist')}</td></tr>`}
+async function loadHist(){try{HIST=(await api('/api/gamepc/history')).items;renderHist()}catch(e){}}
+$('histLoad').onclick=loadHist;
+
+I18N.onchange(()=>{renderCfg();renderStatus();renderProc();renderLogs();renderDumps();renderHist()});
+loadCfg().then(()=>{if(CFG&&CFG.configured)loadStatus()});loadHist();
+</script></main></body></html>

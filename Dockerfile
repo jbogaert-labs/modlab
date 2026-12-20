@@ -16,6 +16,8 @@ COPY vendor/gta-menu/ /app/vendor/gta-menu/
 COPY addons/gta-menu/cleo/ /app/addons/gta-menu/cleo/
 # cookset voor de GTA V-automod (Unreal-project, cook.bat/cook.ps1, cook_vehicle.py): plugins/gta_cookkit.py
 COPY addons/unreal/ /app/addons/unreal/
+# game PC control: install script and agent that ModLab hands out as a zip (plugins/gamepc.py)
+COPY addons/gamepc/ /app/addons/gamepc/
 COPY plugins/ /app/plugins/
 COPY app.py .
 COPY ui/ /app/ui/
