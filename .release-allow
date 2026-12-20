@@ -4,3 +4,4 @@ docs\.jbogaert\.be
 ^tests/test_fh6_branding\.py:[0-9]+:.*(10\.1\.2\.3|10\.0\.0\.5)
 github\.com/sponsors/Jonasz1996
 ^tests/test_reshade_packs\.py:[0-9]+:.*192\.168\.1\.50
+^\.github/scripts/lekscan\.sh:[0-9]+:PAT=
