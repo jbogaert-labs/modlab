@@ -4,6 +4,13 @@ All notable changes to ModLab are listed here. Versions follow [Semantic Version
 
 ## [Unreleased]
 
+### Added
+- **GTA Map: ModLab satellite maps** for GTA III, Vice City and San Andreas. One button on the GTA Map page installs a
+  real satellite map, made from top-down recordings in the game: haze removed, water redrawn, roads made clear from
+  the game's own road network. It shows on the radar and on the pause menu map. ModLab builds the map pak on the server
+  from the picture and the game's own radar files, so no map pak from another mod is needed or shipped. Installs as
+  `970-ModLab-Map_P.pak` with a backup; another map pak that replaces the same models is switched off.
+
 ## [1.21.0] - 2026-12-20
 
 ### Added

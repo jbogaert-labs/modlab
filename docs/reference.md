@@ -43,6 +43,11 @@ The detailed feature descriptions are in the [Dutch reference](reference.nl.md#w
   saves one cropped screenshot per tile in `Gameface/Binaries/Win64/modlab-satmap/`. The map page fetches them, measures
   the grid step from the overlap (phase correlation, median of all neighbour pairs) and stitches the middle of every
   tile into `data/gta/satmap/<game>/satmap.jpg`. Test: `python tests/test_gta_satmap.py`, `addons/gta-menu/test.sh`.
+- **ModLab satellite maps** (`plugins/gta_ownmap.py`, pictures in `assets/gta-maps/`): GTA Map › *ModLab satellite map*
+  installs a finished satellite map for GTA III, Vice City or San Andreas as `970-ModLab-Map_P.pak`. The pak is built on
+  the server from the picture and the game's own radar files: the sea plane and one land model get the picture (radar
+  and pause menu), the other land models are emptied. No map pak from anyone else is used. Test:
+  `python tests/test_gta_ownmap.py`.
 - **Oodle** (`plugins/oodle.py`): the GTA Trilogy DE base paks are compressed with Oodle. `plugins/ue4pak.py` unpacks
   those entries with the official Oodle library, which ModLab is not allowed to ship: on first use it downloads
   `liboo2corelinux64.so.9` (Oodle 2.9.10, arm64: `liboo2corelinuxarm64.so.9`) from the OodleUE mirror on GitHub,
