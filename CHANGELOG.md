@@ -7,6 +7,10 @@ All notable changes to ModLab are listed here. Versions follow [Semantic Version
 ## [1.20.0] - 2026-12-20
 
 ### Added
+- **Built-in login with password and authenticator app**. ModLab now asks everyone to sign in. After updating, the first
+  visit asks for a one-time setup code from the container log (`docker compose logs modlab | grep "Setup code"`) and
+  shows a QR code to create the account. Set `MODLAB_AUTH=off` in `.env` to keep relying on a login proxy such as
+  Authentik. Forgot it? `docker compose exec modlab python -m plugins.auth reset`.
 - **GTA Sound: Adjust the sound** for *Whole bank from one recording* and *Make automatically*: *more bass* (low
   shelf), *tame whine* (single tones that stick out above the other harmonics are lowered; loops stay seamless) and
   *idle and off-throttle louder*. Defaults are 4, 10 and 6 dB; set them to 0 for the recording as it is.
