@@ -26,42 +26,49 @@ MAX_RULES = 60
 OPS = ("mul", "add", "set", "tint")
 
 # Schuifjes: (sleutel, regels). Elke regel krijgt 'op' en 'value' uit de schuif (factor, 1 = niets).
-# Patronen op veldnamen; ze zijn bewust ruim (lucht- en mistvelden heten in FH6 bv. 'SkyIntensity', 'Fog.Density').
+# Patronen op veldnamen, of 'Bloktype:veld'. De echte namen (gelezen 20-12 uit TimeOfDay_Brio.ppr) staan voorop:
+# Sky-blokken met o.a. Fog.Distant.Density, Sun.LightingIntensity, Moon.Intensity, Stars.IntensityScale,
+# ConvolvedDiffuse.Intensity; FogGlobalMaterial met DensityScale (volumetrische mist). Wolken zelf zijn texturen:
+# in dit bestand staat alleen hun schaduw (Clouds.SunShadowIntensity), daarom heet die schuif 'Wolkenschaduw'.
+# De ruimere patronen erachter vangen andere schrijfwijzen op (zelfde veld wordt per schuif maar één keer aangepast).
 SLIDERS = {
     "fog": {"nl": "Mist", "en": "Fog", "min": 0.0, "max": 3.0,
-            "help_nl": "× dichtheid van de mist en nevel (0 = geen mist, 1 = zoals het is)",
-            "help_en": "× density of fog and haze (0 = no fog, 1 = as is)",
-            "fields": ["*fog*density*", "*fogdensity*", "*fog*amount*", "*haze*density*", "*hazedensity*",
-                       "*heightfog*density*", "*fog*thickness*"]},
+            "help_nl": "× dichtheid van verre mist, grondmist en volumetrische mist (0 = geen mist, 1 = zoals het is)",
+            "help_en": "× density of distant fog, height fog and volumetric fog (0 = no fog, 1 = as is)",
+            "fields": ["Fog.Distant.Density", "Fog.HeightFog.Density", "Fog.SkyDensity", "FogGlobalMaterial:DensityScale",
+                       "*fog*density*", "*fogdensity*", "*haze*density*", "*hazedensity*", "*fog*thickness*"]},
     "sky": {"nl": "Helderheid lucht", "en": "Sky brightness", "min": 0.2, "max": 3.0,
-            "help_nl": "× hoe fel de lucht zelf is (overdag én 's nachts)",
-            "help_en": "× how bright the sky itself is (day and night)",
-            "fields": ["*skyintensity*", "*sky*intensity*", "*skybrightness*", "*sky*brightness*"]},
+            "help_nl": "× hoe fel de lucht (cubemap) zelf is, overdag én 's nachts",
+            "help_en": "× how bright the sky (cubemap) itself is, day and night",
+            "fields": ["EmissiveScales.Cubemap", "*skyintensity*", "*sky*intensity*", "*skybrightness*"]},
     "sun": {"nl": "Zon", "en": "Sun", "min": 0.2, "max": 3.0,
             "help_nl": "× sterkte van het zonlicht", "help_en": "× strength of the sunlight",
-            "fields": ["*sun*intensity*", "*sunintensity*", "*sun*brightness*", "*sunlight*intensity*",
-                       "*directional*intensity*"]},
+            "fields": ["Sun.LightingIntensity", "Sun.LightingIlluminanceLux", "*sunintensity*", "*sunlight*intensity*"]},
     "ambient": {"nl": "Omgevingslicht", "en": "Ambient light", "min": 0.2, "max": 3.0,
-                "help_nl": "× indirect licht (schaduwen lichter of donkerder)",
-                "help_en": "× indirect light (shadows lighter or darker)",
-                "fields": ["*ambient*intensity*", "*ambientintensity*", "*ambient*scale*", "*skylight*intensity*"]},
+                "help_nl": "× indirect licht uit de lucht en teruggekaatst licht (schaduwen lichter of donkerder)",
+                "help_en": "× indirect light from the sky and bounced light (shadows lighter or darker)",
+                "fields": ["ConvolvedDiffuse.Intensity", "GlobalIllumination.GIBounceScale", "*ambient*intensity*",
+                           "*ambientintensity*", "*skylight*intensity*"]},
     "night": {"nl": "Nachtlicht", "en": "Night light", "min": 0.05, "max": 2.0, "hours": [20.5, 5.0],
-              "help_nl": "× licht van lucht, maan en omgeving tussen 20:30 en 05:00 (lager = donkerdere nachten)",
-              "help_en": "× light from sky, moon and ambient between 20:30 and 05:00 (lower = darker nights)",
-              "fields": ["*skyintensity*", "*sky*intensity*", "*ambient*intensity*", "*ambientintensity*",
-                         "*moon*intensity*", "*moonlight*intensity*", "*skylight*intensity*"]},
-    "clouds": {"nl": "Wolken", "en": "Clouds", "min": 0.0, "max": 2.5,
-               "help_nl": "× bedekking/dichtheid van de wolken", "help_en": "× coverage/density of the clouds",
-               "fields": ["*cloud*coverage*", "*cloudcoverage*", "*cloud*density*", "*clouddensity*",
-                          "*cloud*opacity*"]},
+              "whole_blocks": "*night*",
+              "help_nl": "× licht van maan, lucht en omgeving tussen 20:30 en 05:00 (lager = donkerdere nachten)",
+              "help_en": "× light from moon, sky and ambient between 20:30 and 05:00 (lower = darker nights)",
+              "fields": ["Moon.Intensity", "EmissiveScales.Cubemap", "ConvolvedDiffuse.Intensity", "*skyintensity*",
+                         "*sky*intensity*", "*ambient*intensity*", "*moon*intensity*", "*moonlight*intensity*"]},
+    "clouds": {"nl": "Wolkenschaduw", "en": "Cloud shadows", "min": 0.0, "max": 2.5,
+               "help_nl": "× hoe donker de schaduw van wolken op de grond is (de wolken zelf zijn texturen)",
+               "help_en": "× how dark cloud shadows on the ground are (the clouds themselves are textures)",
+               "fields": ["Clouds.SunShadowIntensity", "Clouds.DistantShadowIntensity", "*cloud*coverage*",
+                          "*cloudcoverage*", "*clouddensity*"]},
     "stars": {"nl": "Sterren", "en": "Stars", "min": 0.0, "max": 4.0,
               "help_nl": "× hoe fel de sterren zijn", "help_en": "× how bright the stars are",
-              "fields": ["*star*intensity*", "*starintensity*", "*stars*brightness*", "*starbrightness*"]},
+              "fields": ["Stars.IntensityScale", "SkyGlobals:StarIntensityMax", "*starintensity*", "*starbrightness*"]},
 }
-# Gouden uur: warmere zonkleur rond zonsopgang en -ondergang (tint op kleurvelden van de zon)
-GOLDEN_FIELDS = ["*sun*color*", "*suncolor*", "*sun*colour*", "*sunlight*color*", "*directional*color*"]
+# Gouden uur: warmere zonkleur rond zonsopgang en -ondergang (tint op de kleurcurve van het zonlicht)
+GOLDEN_FIELDS = ["Sun.LightingColour", "*suncolor*", "*sunlight*color*"]
 GOLDEN_HOURS = [(5.0, 8.5), (16.5, 20.0)]
 GOLDEN_TINT = (1.10, 0.97, 0.80)
+GOLDEN_BLOCKS = ["*sunset*", "*sunrise*"]   # luchten die zelf het gouden uur zijn: hele curve
 
 PRESETS = ["original", "clear", "dark_nights", "golden", "moody", "photo"]
 
@@ -160,18 +167,25 @@ def slider_rules(cfg):
         if abs(f - 1.0) < 1e-9:
             continue
         sd = SLIDERS[k]
+        whole = sd.get("whole_blocks")
         for pat in sd["fields"]:
-            r = {"type": "*", "block": "*", "field": pat, "op": "mul", "value": f, "group": k}
+            typ, _, fld = pat.rpartition(":")
+            r = {"type": typ or "*", "block": "*", "field": fld, "op": "mul", "value": f, "group": k}
             if sd.get("hours"):
                 r["hours"] = list(sd["hours"])
+                if whole:   # blokken die in hun geheel 'nacht' zijn: hele curve, niet ook nog eens het venster
+                    r["not_block"] = whole
+                    rules.append({**{x: y for x, y in r.items() if x not in ("hours", "not_block")}, "block": whole})
             rules.append(r)
     g = cfg.get("golden", 0.0)
     if g > 0:
         tint = [1 + (c - 1) * g for c in GOLDEN_TINT]
         for pat in GOLDEN_FIELDS:
+            for b in GOLDEN_BLOCKS:
+                rules.append({"type": "*", "block": b, "field": pat, "op": "tint", "value": tint, "group": "golden"})
             for h in GOLDEN_HOURS:
                 rules.append({"type": "*", "block": "*", "field": pat, "op": "tint", "value": tint, "hours": list(h),
-                              "group": "golden"})
+                              "not_block": "|".join(GOLDEN_BLOCKS), "group": "golden"})
     for i, r in enumerate(cfg.get("rules") or []):
         rules.append({**r, "group": f"rule{i + 1}"})
     return rules
@@ -237,6 +251,11 @@ def apply_rule(kind, value, rule):
         scale = _hour_scale(ch) if win else None
         if win and scale is None:
             return value, 0, True
+        # Echte luchten: een vlakke curve (één waarde de hele dag, sleutels op 0 en 1) heeft geen uren. Een venster
+        # zou dan de hele dag veranderen; overslaan. Zo'n lucht (bv. Forte_Night_01_Summer) wordt via de bloknaam
+        # in zijn geheel aangepast (whole_blocks / GOLDEN_BLOCKS).
+        if win and all(len({tuple(k[1:4] if kind == 6 else k[1:2]) for k in c["keys"]}) <= 1 for c in ch):
+            return value, 0, True
         n = 0
         for c in ch:
             for k in c["keys"]:
@@ -277,6 +296,8 @@ def build(basis: bytes, cfg) -> tuple[bytes, dict]:
             done = set()   # een veld dat op meer patronen van dezelfde schuif past, maar één keer aanpassen
             for r in rules:
                 if not (_match(r["field"], fname) and _match(r["block"], bn) and _match(r["type"], bt)):
+                    continue
+                if r.get("not_block") and any(_match(x, bn) for x in r["not_block"].split("|")):
                     continue
                 once = (r["group"], tuple(r.get("hours") or ()))
                 if once in done:
