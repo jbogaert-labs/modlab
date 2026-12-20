@@ -671,6 +671,15 @@ def test_bankfit():
     assert own["noise"]["status"] == "ok" and own["noise"]["rpm"] == 3000 and own["low"]["rpm"] == 2400
     eng = {r["key"]: r for r in B.fit(orig[:1], src, mix="engine")}
     assert eng["low"]["status"] == "ok"
+    # motorlaag zachter naast de uitlaat (0 = alleen uitlaat): ander resultaat, zelfde toonhoogte
+    one = {r["key"]: r for r in B.fit(orig[:1], src)}
+    soft = {r["key"]: r for r in B.fit(orig[:1], src, engine_weight=0.0)}
+    assert soft["low"]["status"] == "ok" and soft["low"]["rpm"] == one["low"]["rpm"]
+    # plofjes en knetters bij gas los: korte pieken bovenop, lengte gelijk, niets bij 0
+    d0 = res["down"]["audio"]
+    assert B.crackle(d0, R, 0.0) is d0
+    cr = B.crackle(d0, R, 0.8, seed=3)
+    assert len(cr) == len(d0) and np.isfinite(cr).all() and float(np.abs(cr - d0).max()) > 0.05
     try:
         B.fit(orig, {"accel": [], "decel": [], "idle": []})
         raise AssertionError("verwachtte FitError")
@@ -877,6 +886,16 @@ def test_app():
     assert abs(fit["S_001"]["rpm"] / fit["S_000"]["rpm"] - 2.0) < 0.08 and fit["S_002"]["kind"] == "ramp"
     assert c.get("/api/gta/audio/sa/sounds").json()["sounds"][0]["replaced"] is False, "plan mag niets veranderen"
     assert c.get("/api/gta/carlist/sa").json()["cars"][1].get("real", "") == ""
+    # klank: FH6-uitlaatstijl (motorlaag zacht, brom, gil dempen, gas los luider + plofjes)
+    fh6 = {"bank": "GENRL/PORSCHE_P", "engine_mix": 0.35, "bass_db": 8, "tame_db": 10, "quiet_db": 6, "crackle": 0.8}
+    pf = c.post(A + "/plan", json={**body, "parts": {"audio": fh6}}).json()
+    assert not pf["errors"] and pf["audio"]["fit"]["sound"] == {
+        "engine_mix": 0.35, "bass_db": 8.0, "tame_db": 10.0, "quiet_db": 6.0, "crackle": 0.8}, pf
+    assert pf["audio"]["fit"]["replaced"] == p["audio"]["fit"]["replaced"]
+    assert p["audio"]["fit"]["sound"]["engine_mix"] == 1.0 and p["audio"]["fit"]["sound"]["crackle"] == 0.0
+    for bad in ({"crackle": 2}, {"engine_mix": -1}, {"bass_db": "veel"}):
+        pb = c.post(A + "/plan", json={**body, "parts": {"audio": {"bank": "GENRL/PORSCHE_P", **bad}}}).json()
+        assert pb["errors"], (bad, pb)
     # zonder bank en zonder eigen geluid: een waarschuwing in het plan, een fout bij toepassen
     p2 = c.post(A + "/plan", json={**body, "parts": {}}).json()
     assert p2["audio"]["fit"] is None and any("motorbank" in w for w in p2["warnings"]), p2["warnings"]

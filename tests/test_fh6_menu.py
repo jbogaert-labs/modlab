@@ -111,6 +111,60 @@ with tempfile.TemporaryDirectory() as t:
     p = cl.post("/api/fh6/menu/install", json={}).json()
     check(any("LAN" in w["nl"] for w in p["warnings"]), "waarschuwing voor localhost")
 
+# ------------------------------------------------------------------ ReShade with full add-on support
+import io as _io  # noqa: E402
+import zipfile as _zf  # noqa: E402
+
+with tempfile.TemporaryDirectory() as t:
+    tmp = Path(t)
+    game = tmp / "game"
+    game.mkdir()
+    (game / "forzahorizon6.exe").write_bytes(b"MZ")
+    (game / "dxgi.dll").write_bytes(b"MZ-gewone-reshade")
+    (game / "ReShade.log").write_text(
+        "old run\nInitializing crosire's ReShade version '6.8.0'\nSearching for add-ons (*.addon64)\n"
+        "WARN | Skipped loading add-on from 'x\\modlab_fh6_menu.addon64' because this build of ReShade has only "
+        "limited add-on functionality.\n")
+    data = tmp / "data"
+    data.mkdir()
+    buf = _io.BytesIO()
+    with _zf.ZipFile(buf, "w") as z:
+        z.writestr("ReShade64.dll", b"MZ-addon-reshade")
+    setup = b"MZ-stub" + buf.getvalue()
+    calls = []
+
+    class C2:
+        DATA = data
+        game_fs = staticmethod(lambda: LocalFS(game))
+
+        @staticmethod
+        def gta_prereq_fetch(url):
+            calls.append(url)
+            return setup
+
+    app = FastAPI()
+    M.register(app, C2)
+    cl = TestClient(app)
+    s = cl.get("/api/fh6/menu/status").json()
+    check(s["game"]["reshade_build"] == "limited", "gewone ReShade herkend uit ReShade.log")
+    p = cl.post("/api/fh6/menu/install", json={}).json()
+    check(any("full add-on" in w["en"] for w in p["warnings"]), "installatieplan waarschuwt voor gewone ReShade")
+    p = cl.post("/api/fh6/menu/reshade", json={}).json()
+    check(p["dry_run"] and (game / "dxgi.dll").read_bytes() == b"MZ-gewone-reshade" and not calls,
+          "ReShade: standaard alleen een plan, niets gedownload")
+    r = cl.post("/api/fh6/menu/reshade", json={"dry_run": False})
+    check(r.status_code == 200 and (game / "dxgi.dll").read_bytes() == b"MZ-addon-reshade", f"add-on-ReShade gezet {r.text[:200]}")
+    bk = r.json()["backup"]
+    check(bk and (data / "fh6menu" / "reshade-backup" / bk).read_bytes() == b"MZ-gewone-reshade", "oude dxgi.dll bewaard")
+    check(calls == [M.RESHADE["url"]], "gedownload van reshade.me")
+    s = cl.get("/api/fh6/menu/status").json()
+    check(s["game"]["reshade_build"] == "full", "na het zetten: volledige add-on-ondersteuning (log nog oud)")
+    cl.post("/api/fh6/menu/reshade", json={"dry_run": False})
+    check(len(calls) == 1, "tweede keer uit de cache")
+    r = cl.post("/api/fh6/menu/reshade", json={"dry_run": False, "restore": True})
+    check(r.status_code == 200 and (game / "dxgi.dll").read_bytes() == b"MZ-gewone-reshade", "terugzetten werkt")
+    check(cl.get("/api/fh6/menu/status").json()["game"]["reshade_build"] == "limited", "na terugzetten weer gewoon")
+
 print()
 print("ALLES OK" if not fails else f"{len(fails)} FOUT(EN)")
 sys.exit(1 if fails else 0)

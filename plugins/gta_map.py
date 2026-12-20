@@ -39,6 +39,7 @@ from fastapi.responses import Response
 from plugins import fh6_gamefiles as G
 from plugins import gta_map_gta3
 from plugins import gta_map_vc as VC
+from plugins import gta_ownmap as OWN
 from plugins import gta_satmap as SM
 from plugins import gta_trilogy as T
 from plugins import satmap as S
@@ -1074,6 +1075,112 @@ def register(app, C):
                               "carrier": c["name"], "bytes": n, "disabled": sorted(set(prev) | set(disabled))}
             save_json(d / "state.json", s)
         return {"dry_run": False, **plan, "backup": man["id"], "bytes": n, "disabled": disabled}
+
+    # ------------------------------------------------------------------ satellietkaart van ModLab (eigen kaart-pak)
+    @app.get("/api/gta/map/{k}/own")
+    def own_status(k: str):
+        """Kaart van ModLab voor deze game: is er een kaartbeeld, en staat hij al in de game."""
+        T.game_key(k)
+        out = {"key": k, "available": OWN.available(k), "pak": PAK_NAME, "mod": None, "running": None, "error": None,
+               "installed": (state(k).get("installed") or {}).get("source") == "modlab"}
+        try:
+            a = api()
+            f = a.fs()
+            g = a.game(k, f)
+            out["mod"] = mod_state(mod_files(f, g))
+            out["running"] = a.running(f, g)
+        except HTTPException as e:
+            out["error"] = e.detail
+        return out
+
+    @app.get("/api/gta/map/{k}/own.jpg")
+    def own_preview(k: str):
+        T.game_key(k)
+        if not OWN.available(k):
+            raise HTTPException(404, "geen kaart van ModLab voor deze game")
+        return Response(OWN.preview(k), media_type="image/jpeg", headers={"Cache-Control": "max-age=3600"})
+
+    def own_build(k, g, f, tmp):
+        """Kaart-pak uit het kaartbeeld van ModLab en de eigen paks van de game (zie plugins/gta_ownmap.py)."""
+        pdir = f.find(G.join(g["path"], T.PAKS))
+        paks = sorted(((e.name, e.size) for e in (f.listdir(pdir) if pdir else [])
+                       if not e.is_dir and e.name.lower().endswith(".pak")), key=lambda x: x[0].lower())
+        if not paks:
+            raise HTTPException(404, "basis-pak niet gevonden")
+        handles, where = [], {}
+        try:
+            for name, size in paks:
+                h = f.open(G.join(pdir, name))
+                handles.append(h)
+                try:
+                    p = ue4pak.Pak(h, size)
+                except ue4pak.PakError:
+                    continue
+                for e in p.entries.values():
+                    where[e.path] = p              # een latere pak (hoger nummer) wint, zoals in de game
+            try:
+                files = OWN.build(k, lambda path: where[path].read(path, limit=MAX_FILE), list(where))
+            except (OWN.OwnMapError, X.TexError, ue4pak.PakError) as e:
+                raise HTTPException(409, f"kaart van ModLab niet te maken: {e}")
+        finally:
+            for h in handles:
+                h.close()
+        with open(tmp, "wb") as out:
+            return ue4pak.write_pak({path: (lambda b=b: b) for path, b in files.items()}, out=out), list(files)
+
+    @app.post("/api/gta/map/{k}/own/install")
+    def own_install(k: str, body: dict):
+        """De satellietkaart van ModLab installeren als 970-ModLab-Map_P.pak (met back-up). dry_run (standaard true)
+        = het plan; disable_conflicts (standaard true): andere kaart-paks die dezelfde modellen vervangen uitzetten."""
+        T.game_key(k)
+        busy(k)
+        if not OWN.available(k):
+            raise HTTPException(404, "geen kaart van ModLab voor deze game")
+        a = api()
+        f = a.fs()
+        g = a.game(k, f)
+        files = mod_files(f, g)
+        ms = mod_state(files)
+        base = OWN.radar_dir(k)
+        mine = {PAK_NAME.lower(), PAK_NAME.lower() + ".off"}
+        clash = [x for x in conflicts(f, g, files, [base + OWN.GAMES[k]["sea"] + ".uexp", base + OWN.GAMES[k]["host"] + ".uexp"])
+                 if x["file"].lower() not in mine]
+        off = bool(body.get("disable_conflicts", True))
+        low = {n.lower() for n, _ in files}
+        plan = {"pak": PAK_NAME, "conflicts": clash, "disable": [x["file"] for x in clash] if off else [], "mod": ms,
+                "running": a.running(f, g)}
+        if body.get("dry_run", True):
+            return {"dry_run": True, **plan}
+        blocked = [x for x in plan["disable"] if (x + ".off").lower() in low]
+        if blocked:
+            raise HTTPException(409, f"{blocked[0]} kan niet uitgezet worden: {blocked[0]}.off bestaat al in ~mods")
+        rt = a.root(f)
+        mods = mods_dir(g)
+        rel_mods = mods[len(rt):].lstrip("/")
+        tmp = gdir(k) / "own.pak"
+        with lock:
+            a.refuse_if_running(f, g)
+            try:
+                n, written = own_build(k, g, f, tmp)
+                man = a.backup([G.join(rel_mods, PAK_NAME), G.join(rel_mods, PAK_NAME + ".off")],
+                               f"{g['name']}: satellietkaart van ModLab installeren")
+                G.copy(_LocalFile(tmp), "", f, G.join(mods, PAK_NAME))
+            except ue4pak.PakError as e:
+                raise HTTPException(409, str(e))
+            finally:
+                tmp.unlink(missing_ok=True)
+            if ms["file"] and ms["file"].lower().endswith(".off"):
+                f.remove(G.join(mods, ms["file"]))
+            disabled = []
+            for name in plan["disable"]:
+                f.rename(G.join(mods, name), G.join(mods, name + ".off"))
+                disabled.append(name)
+            s = state(k)
+            prev = (s.get("installed") or {}).get("disabled", [])
+            s["installed"] = {"at": time.time(), "source": "modlab", "backup": man["id"], "bytes": n,
+                              "files": len(written), "disabled": sorted(set(prev) | set(disabled))}
+            save_json(gdir(k) / "state.json", s)
+        return {"dry_run": False, **plan, "backup": man["id"], "bytes": n, "files": len(written), "disabled": disabled}
 
     @app.post("/api/gta/map/{k}/toggle")
     def toggle(k: str, body: dict):

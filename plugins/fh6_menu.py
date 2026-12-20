@@ -14,6 +14,11 @@ Installeren vraagt een bevestiging van de banwaarschuwing (ack). ModLab schrijft
 (taal, toets, ModLab-adres, ack). Het menu schrijft zelf modlab-fh6-menu-found.txt (pointerketens per gameversie en
 opgeslagen locaties); ModLab leest dat terug en bewaart een kopie in data/fh6menu/, zodat verwijderen of een nieuwe
 installatie niets kwijtraakt.
+
+De gewone ReShade laadt geen eigen add-ons ("this build of ReShade has only limited add-on functionality" in
+ReShade.log). De status leest daarom ReShade.log, en /api/fh6/menu/reshade zet ReShade 6.8.0 "with full add-on support"
+(officieel, reshade.me; dezelfde download als GTA Benodigdheden) als dxgi.dll in de map van het menu. De huidige
+dxgi.dll gaat eerst naar data/fh6menu/reshade-backup/ op de server; {"restore": true} zet hem terug.
 """
 from __future__ import annotations
 
@@ -27,6 +32,7 @@ from pathlib import Path
 from fastapi import HTTPException, Request
 
 from plugins import fh6_gamefiles as G
+from plugins import gta_prereq as P
 
 ID = "fh6_menu"
 NAME = "FH6 Menu"
@@ -51,6 +57,15 @@ WARNING = {
     "en": "Offline use only. Playground Games bans for memory changes (anti-cheat waves since December 2026). If you "
           "play online (Horizon Life, auction house, races), remove or disable the menu first. Changing memory can "
           "crash the game. Credits, cars and garage are deliberately not in the menu.",
+}
+
+
+RESHADE = P.ITEMS["reshade"]
+RESHADE_NEEDED = {
+    "nl": "De ReShade in FH6 is de gewone versie: die laadt geen eigen add-ons, dus het menu verschijnt niet. Installeer "
+          "eerst ReShade with full add-on support (knop hieronder).",
+    "en": "The ReShade in FH6 is the standard build: it does not load custom add-ons, so the menu does not appear. "
+          "Install ReShade with full add-on support first (button below).",
 }
 
 
@@ -134,8 +149,28 @@ def register(app, C):
             names = {}
         on, off = names.get(ADDON_NAME), names.get(ADDON_NAME + ".off")
         return {"dir": d or "/", "reshade": "dxgi.dll" in names or "reshade.ini" in names,
+                "reshade_build": reshade_build(f, d, names),
                 "installed": bool(on or off), "enabled": bool(on), "file": on or off,
                 "data": DATA_NAME in names, "found": names.get(FOUND_NAME)}
+
+    def reshade_build(f, d, names):
+        """'absent', 'full' (door ModLab gezet of het log laadde add-ons), 'limited' (gewone ReShade) of 'unknown'."""
+        dxgi = names.get("dxgi.dll")
+        if not dxgi:
+            return "absent"
+        rec = cfg().get("reshade") or {}
+        try:
+            if rec.get("size") and f.size(G.join(d, dxgi)) == rec["size"]:
+                return "full"   # door ModLab gezet; het log kan nog van vóór de wissel zijn
+        except Exception:       # bv. in gebruik door de draaiende game
+            pass
+        log = None
+        if "reshade.log" in names:
+            try:
+                log = f.read_bytes(G.join(d, names["reshade.log"]))[-400000:].decode("utf-8", "replace")
+            except Exception:
+                log = None
+        return P.reshade_build(log) or "unknown"
 
     def default_url(request: Request):
         return str(request.base_url).rstrip("/")
@@ -210,6 +245,8 @@ def register(app, C):
                                    "ReShade met add-on-ondersteuning. Stel de map in bij 'ReShade in-game testen'.",
                              "en": "ReShade (dxgi.dll/ReShade.ini) not found in this folder: the menu only works with "
                                    "ReShade with add-on support. Set the folder in 'ReShade in-game testing'."})
+        elif st["reshade_build"] == "limited":
+            warnings.append(RESHADE_NEEDED)
         if re.search(r"//(localhost|127\.)", url):
             warnings.append({"nl": f"ModLab-adres {url} werkt niet vanaf de game-pc: vul het LAN-adres van ModLab in.",
                              "en": f"ModLab address {url} does not work from the game PC: enter ModLab's LAN address."})
@@ -233,6 +270,63 @@ def register(app, C):
             if not st["found"] and ARCHIVE.is_file():
                 write(f, G.join(d, FOUND_NAME), ARCHIVE.read_bytes())
         return {"dry_run": False, **plan, "state": state(f)}
+
+    RS_BACKUP = base / "reshade-backup"
+    RS_CACHE = (C.DATA / "gta" / "downloads", base / "downloads")
+
+    def reshade_setup():
+        """De setup-exe van ReShade with full add-on support: uit de cache (ook die van GTA Benodigdheden), anders
+        downloaden van reshade.me."""
+        for d in RS_CACHE:
+            p = d / RESHADE["file"]
+            if p.is_file():
+                return p.read_bytes()
+        fetch = getattr(C, "gta_prereq_fetch", None) or getattr(C, "fh6_menu_fetch", None)
+        if not fetch:
+            raise HTTPException(503, "downloaden is niet beschikbaar (GTA Benodigdheden niet geladen)")
+        blob = fetch(RESHADE["url"])
+        RS_CACHE[1].mkdir(parents=True, exist_ok=True)
+        (RS_CACHE[1] / RESHADE["file"]).write_bytes(blob)
+        return blob
+
+    @app.post("/api/fh6/menu/reshade")
+    def reshade(body: dict):
+        """ReShade with full add-on support als dxgi.dll in de map van het menu zetten.
+        dry_run (standaard true) = alleen het plan; restore = de bewaarde dxgi.dll terugzetten."""
+        f = game()
+        st = state(f)
+        d = st["dir"].strip("/")
+        info = {x: RESHADE[x] for x in ("name", "url", "file", "size", "license")}
+        backups = sorted(p.name for p in RS_BACKUP.glob("dxgi-*.dll")) if RS_BACKUP.is_dir() else []
+        if body.get("dry_run", True):
+            return {"dry_run": True, "dir": st["dir"], "reshade_build": st["reshade_build"], "source": info,
+                    "backups": backups, "running": G.game_running(f)}
+        with lock:
+            G.refuse_if_running(f)
+            dst = f.find(G.join(d, "dxgi.dll")) or G.join(d, "dxgi.dll")
+            if body.get("restore"):
+                if not backups:
+                    raise HTTPException(404, "geen bewaarde dxgi.dll om terug te zetten")
+                old = (RS_BACKUP / backups[-1]).read_bytes()
+                write(f, dst, old)
+                c = cfg()
+                c.pop("reshade", None)
+                save_cfg(c)
+                return {"dry_run": False, "restored": backups[-1], "state": state(f)}
+            dll = P.extract_member(reshade_setup(), RESHADE["member"])
+            saved = None
+            if st["reshade_build"] != "absent":
+                cur = f.read_bytes(dst)
+                if cur != dll:
+                    RS_BACKUP.mkdir(parents=True, exist_ok=True)
+                    saved = f"dxgi-{time.strftime('%Y%m%d_%H%M%S')}.dll"
+                    (RS_BACKUP / saved).write_bytes(cur)
+            write(f, dst, dll)
+            c = cfg()
+            c["reshade"] = {"size": len(dll), "sha256": hashlib.sha256(dll).hexdigest(), "at": time.time(),
+                            "backup": saved}
+            save_cfg(c)
+        return {"dry_run": False, "source": info, "backup": saved, "state": state(f)}
 
     @app.post("/api/fh6/menu/toggle")
     def toggle(body: dict):

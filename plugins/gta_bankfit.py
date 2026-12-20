@@ -356,11 +356,13 @@ def transposition(descs: list, span, semitones: float = 0.0) -> float:
 
 
 def fit(originals: list, source: dict, semitones: float = 0.0, mix: str = "both", rpm: dict | None = None,
-        seed: int = 1) -> list:
+        seed: int = 1, engine_weight: float = 1.0) -> list:
     """originals = [{'key', 'x' (float32, mono of [n, kanalen]), 'rate'}]; source = {'accel': [Layer], 'decel':
     [Layer], 'idle': [Layer]} (elk motor en/of uitlaat). rpm = {key: toerental} om één sample zelf te bepalen.
     Geeft per origineel {'key', 'status' ('ok' of 'skipped'), 'reason', 'audio' (mono float32 op 'rate'), 'rate',
     'f_orig', 'rpm', 'kind' ('steady'/'ramp'), 'layer'}.
+    engine_weight: level of the engine layers next to the exhaust layers when both are used (1 = equal; the engine
+    layer of a GTA V sound is the intake/mechanical side and often sounds shrill when played higher).
     Optional per original: 'out_rate' (sample rate of the result) and 'seconds' (length of a steady sound that the game
     loops; its pitch then moves a little, so it does not sound like one frozen tone)."""
     span = source_span(source)
@@ -407,7 +409,8 @@ def fit(originals: list, source: dict, semitones: float = 0.0, mix: str = "both"
             seconds = max(float(o.get("seconds") or 0.0), d["duration"]) if steady else d["duration"]
             if steady and seconds > d["duration"]:
                 curve = wander(f_fix, seconds)
-            y = render(layers, curve, seconds, rate, seed + i, loop=steady)
+            weights = [engine_weight if la.name.startswith("engine") else 1.0 for la in layers]
+            y = render(layers, curve, seconds, rate, seed + i, loop=steady, weights=weights)
         except FitError as e:
             out.append(dict(res, status="skipped", reason=str(e)))
             continue
@@ -415,4 +418,30 @@ def fit(originals: list, source: dict, semitones: float = 0.0, mix: str = "both"
         out.append(dict(res, status="ok", audio=y, kind="steady" if steady else "ramp", layer=which,
                         f_orig=None if f_ref is None else round(float(f_ref), 2), rpm=int(round(f_new * 120)),
                         factor=round(c, 4)))
+    return out
+
+
+def crackle(y: np.ndarray, rate: int, amount: float, seed: int = 0) -> np.ndarray:
+    """Overrun pops and crackles on an off-throttle sample: short bursts of filtered noise with a low thump, most of
+    them early in the sample (just after lifting off). amount 0..1 sets how many and how loud. Mono float32."""
+    if amount <= 0 or len(y) < rate // 10:
+        return y
+    rng = np.random.default_rng(seed)
+    out = np.asarray(y, dtype=np.float32).copy()
+    dur = len(out) / rate
+    level = float(np.sqrt(np.mean(out ** 2))) or 0.05
+    n = rng.poisson(max(1.0, 7.0 * amount * dur))
+    b, a = signal.butter(2, [300 / (rate / 2), min(4500 / (rate / 2), 0.95)], btype="band")
+    for _ in range(n):
+        t0 = float(rng.beta(1.2, 2.5)) * dur                    # more pops just after lifting off
+        ln = int(rate * rng.uniform(0.006, 0.030))
+        start = int(t0 * rate)
+        if start + ln >= len(out):
+            continue
+        tt = np.arange(ln) / rate
+        env = np.exp(-tt / (ln / rate / 4))
+        burst = signal.lfilter(b, a, rng.standard_normal(ln)) * env
+        thump = np.sin(2 * np.pi * rng.uniform(55, 110) * tt) * np.exp(-tt / 0.012)
+        pop = (burst / (np.abs(burst).max() or 1) + 0.6 * thump) * level * rng.uniform(1.5, 4.0) * (0.4 + amount)
+        out[start:start + ln] += pop.astype(np.float32)
     return out

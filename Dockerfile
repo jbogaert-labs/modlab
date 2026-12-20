@@ -12,6 +12,8 @@ COPY vendor/universal-radio/ /app/vendor/universal-radio/
 COPY vendor/python_fsb5/ /app/vendor/python_fsb5/
 # ModLab GTA-modmenu (ReShade-add-on, gebouwd uit addons/gta-menu met build.sh)
 COPY vendor/gta-menu/ /app/vendor/gta-menu/
+# FH6 Menu (ReShade add-on, built from addons/fh6-menu with build.sh): plugins/fh6_menu.py installs it in the game
+COPY vendor/fh6-menu/ /app/vendor/fh6-menu/
 # CLEO Redux-brugscript van het F2-modmenu (plugins/gta_menu.py zet het als CLEO/modlab-menu[mem][dll].js in de game)
 COPY addons/gta-menu/cleo/ /app/addons/gta-menu/cleo/
 # cookset voor de GTA V-automod (Unreal-project, cook.bat/cook.ps1, cook_vehicle.py): plugins/gta_cookkit.py
@@ -27,6 +29,8 @@ COPY plugins/ /app/plugins/
 COPY app.py .
 COPY ui/ /app/ui/
 COPY reshade/ /app/reshade/
+# satellite map pictures for GTA Map (plugins/gta_ownmap.py)
+COPY assets/gta-maps/ /app/assets/gta-maps/
 RUN useradd -m -u 10001 app && chown -R app:app /app
 # testronde 2 punt 3: de entrypoint maakt /data schrijfbaar voor app (10001) en draait de app daarna zonder root
 COPY --chmod=755 docker-entrypoint.sh /usr/local/bin/docker-entrypoint.sh

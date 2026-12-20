@@ -4,6 +4,32 @@ All notable changes to ModLab are listed here. Versions follow [Semantic Version
 
 ## [Unreleased]
 
+## [1.22.0] - 2026-12-20
+
+### Added
+- **GTA V automod: sound style for the rebuilt engine bank.** A GTA V sound has an engine layer (intake,
+  supercharger) and an exhaust layer; played higher in San Andreas, the engine layer can sound like a shriek. New
+  settings: *engine layer* level next to the exhaust, *exhaust rumble* (low shelf), *tame shriek* (peaks that stick
+  out), *idle and off-throttle louder* and *pops and crackles* on off-throttle samples. Presets *as in the mod*,
+  *full and calm* and *exhaust mod (FH6 style)*, which is the default on the page; the API keeps the old behaviour
+  without these fields.
+- **GTA Sound: pops and crackles** for *Whole bank from one recording* and *Make automatically*.
+- **FH6 Menu: installs the right ReShade.** The standard ReShade build does not load custom add-ons, so the menu never
+  appeared. The page now reads `ReShade.log`, shows whether the game has the standard build, and offers to install
+  ReShade 6.8.0 *with full add-on support* (official download from reshade.me, the same one GTA Prerequisites uses) as
+  `dxgi.dll`. The previous `dxgi.dll` is kept on the server and can be restored with one click; `ReShade.ini`, presets
+  and shaders are left alone. The install plan of the menu warns when the standard build is detected.
+
+- **GTA Map: ModLab satellite maps** for GTA III, Vice City and San Andreas. One button on the GTA Map page installs a
+  real satellite map, made from top-down recordings in the game: haze removed, water redrawn, roads made clear from
+  the game's own road network. It shows on the radar and on the pause menu map. ModLab builds the map pak on the server
+  from the picture and the game's own radar files, so no map pak from another mod is needed or shipped. Installs as
+  `970-ModLab-Map_P.pak` with a backup; another map pak that replaces the same models is switched off.
+
+### Fixed
+- **FH6 Menu could not be installed**: the add-on file (`vendor/fh6-menu/modlab_fh6_menu.addon64`) was never copied into
+  the container image, so the FH6 Menu page always reported the add-on as missing. The Docker image now includes it.
+
 ## [1.21.0] - 2026-12-20
 
 ### Added
