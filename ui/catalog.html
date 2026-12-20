@@ -1,0 +1,230 @@
+<!doctype html>
+<html lang="nl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>ModLab · Mod-catalogus</title>
+<script src="/i18n.js" data-phrases></script>
+<style>
+:root{color-scheme:dark;--bg:#111018;--panel:#1b1924;--panel2:#242130;--line:#393447;--ac:#ff7a3c;--muted:#a9a2b6;--ok:#78d16b;--warn:#ffc45e;--bad:#ff6b6b}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:#eee;font:14px/1.5 system-ui,Segoe UI,sans-serif}
+main{max-width:1200px;margin:auto;padding:20px}a{color:#ffad83}
+h1{font-size:23px;margin:0}h2{font-size:17px;margin:0 0 8px}h3{font-size:15px;margin:0 0 4px}
+.top{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:14px}
+button,input,select,textarea{font:inherit;color:inherit;background:var(--panel2);border:1px solid var(--line);border-radius:7px;padding:6px 9px}
+textarea{width:100%;min-height:70px}input.w{width:100%}
+button{cursor:pointer}button:hover{border-color:var(--ac)}button.pri{background:var(--ac);border-color:var(--ac);color:#1a1010;font-weight:700}button.mini{padding:2px 8px;font-size:12px}button:disabled{opacity:.5;cursor:default}
+.section{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:16px;margin:12px 0}
+.muted,small{color:var(--muted)}.ok{color:var(--ok)}.warn{color:var(--warn)}.bad{color:var(--bad)}
+.row{display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin:6px 0}
+label.inl{display:flex;gap:6px;align-items:center}
+.note{border-left:3px solid var(--ac);padding:6px 10px;margin:8px 0;background:#211e2b;border-radius:0 8px 8px 0;font-size:13px}
+code{background:#0d0b12;padding:1px 5px;border-radius:4px}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(290px,1fr));gap:12px}
+.card{background:var(--panel2);border:1px solid var(--line);border-radius:10px;overflow:hidden;display:flex;flex-direction:column}
+.card img{width:100%;aspect-ratio:16/10;object-fit:cover;background:#0d0b12;display:block}
+.card .b{padding:10px;display:flex;flex-direction:column;gap:6px;flex:1}
+.thumbs{display:flex;gap:8px;flex-wrap:wrap}.thumbs figure{margin:0;width:150px}.thumbs img{width:150px;height:100px;object-fit:cover;border:1px solid var(--line);border-radius:6px;display:block;background:#0d0b12}
+.thumbs figcaption{font-size:11px;color:var(--muted);word-break:break-all}
+table{border-collapse:collapse;width:100%;font-size:13px}th,td{text-align:left;padding:5px 6px;border-bottom:1px solid var(--line);vertical-align:top}th{color:var(--muted);font-weight:600}
+.form{display:grid;grid-template-columns:160px 1fr;gap:8px 12px;align-items:center}@media(max-width:700px){.form{grid-template-columns:1fr}}
+pre{background:#0d0b12;border:1px solid var(--line);border-radius:7px;padding:10px;white-space:pre-wrap;max-height:260px;overflow:auto;font-size:12px}
+</style></head><body><main>
+<div class="top"><div><h1>📦 <span data-i18n="title"></span></h1><div class="muted" data-i18n="sub"></div></div>
+<div class="row"><span id="langsw"></span><a href="/" data-i18n="back"></a></div></div>
+
+<div class="section">
+ <h2 data-i18n="catT"></h2>
+ <div class="note" data-i18n-html="catD"></div>
+ <div class="row"><button id="refresh" data-i18n="refresh"></button><span id="catSt" class="muted"></span></div>
+ <div class="grid" id="cat"></div>
+ <div id="instOnly"></div>
+</div>
+
+<div class="section">
+ <h2 data-i18n="pubT"></h2>
+ <div class="note" data-i18n-html="pubD"></div>
+ <div class="row"><b data-i18n="newFromMap"></b><select id="mapGame"><option value="sa">GTA San Andreas</option><option value="vc">GTA Vice City</option><option value="gta3">GTA III</option></select><button class="pri" id="fromMap" data-i18n="make"></button><a id="aiMap" href="#" data-i18n="aiBtn"></a></div>
+ <div class="row"><b data-i18n="newEmpty"></b><input id="newId" placeholder="fh6-m3-sound" size="22"><select id="newGame"><option value="fh6">Forza Horizon 6</option><option value="gta-sa">GTA San Andreas DE</option><option value="gta-vc">GTA Vice City DE</option><option value="gta3">GTA III DE</option></select><button id="mkEmpty" data-i18n="make"></button></div>
+ <div class="row"><span data-i18n="drafts"></span><select id="drafts"></select><span id="msg" class="muted"></span></div>
+ <div id="draft" hidden>
+  <div class="form" style="margin-top:10px">
+   <span data-i18n="fName"></span><input class="w" id="fName">
+   <span data-i18n="fVer"></span><input id="fVer" size="10" placeholder="1.0.0">
+   <span data-i18n="fDesc"></span><textarea id="fDesc"></textarea>
+   <span data-i18n="fLic"></span><input class="w" id="fLic">
+   <span data-i18n="fSrc"></span><textarea id="fSrc" placeholder="Name | licence | https://…"></textarea>
+   <span></span><label class="inl"><input type="checkbox" id="fGame"><span data-i18n="fGame"></span></label>
+  </div>
+  <div class="row"><button id="save" data-i18n="save"></button><small class="muted" data-i18n="enHint"></small></div>
+  <h3 style="margin-top:12px" data-i18n="filesT"></h3>
+  <table><thead><tr><th data-i18n="thFile"></th><th data-i18n="thRole"></th><th data-i18n="thSize"></th><th></th></tr></thead><tbody id="files"></tbody></table>
+  <div class="thumbs" id="thumbs" style="margin-top:8px"></div>
+  <div class="row"><select id="role"><option value="mod" data-i18n="r_mod"></option><option value="source" data-i18n="r_source"></option><option value="screenshot" data-i18n="r_screenshot"></option></select><input type="file" id="file" multiple><button id="upload" data-i18n="upload"></button></div>
+  <div id="inst" class="muted"></div>
+  <h3 style="margin-top:12px" data-i18n="checkT"></h3>
+  <div id="probs"></div>
+  <div class="row"><a id="dlBundle" href="#" data-i18n="dlBundle"></a><a id="dlAi" href="#" data-i18n="aiBtn"></a><button id="delDraft" class="mini" data-i18n="delDraft"></button></div>
+  <div class="row"><label class="inl"><input type="checkbox" id="rights"><span data-i18n="rights"></span></label></div>
+  <div class="row"><button class="pri" id="publish" data-i18n="publish"></button><span id="pubSt" class="muted"></span></div>
+  <div id="published"></div>
+ </div>
+</div>
+
+<details class="section" id="ghSec"><summary><b data-i18n="ghT"></b> <span id="ghSum" class="muted"></span></summary>
+ <div class="note" data-i18n-html="ghD"></div>
+ <div class="form">
+  <span data-i18n="ghRepo"></span><input class="w" id="ghRepo" placeholder="jbogaert-labs/modlab-mods">
+  <span data-i18n="ghApp"></span><input id="ghApp" size="12">
+  <span data-i18n="ghKey"></span><textarea id="ghKey" placeholder="-----BEGIN RSA PRIVATE KEY-----"></textarea>
+  <span data-i18n="ghTok"></span><input class="w" id="ghTok" type="password" autocomplete="off">
+ </div>
+ <div class="row"><button id="ghSave" data-i18n="save"></button><button id="ghClear" class="mini" data-i18n="ghClear"></button><span id="ghMsg" class="muted"></span></div>
+</details>
+</main>
+<script>
+I18N.add({
+ title:{nl:'Mod-catalogus',en:'Mod catalog'},
+ sub:{nl:'Eigen mods publiceren op GitHub, terugvinden, installeren en verwijderen (altijd met back-up).',en:'Publish your own mods on GitHub, find them again, install and remove them (always with a backup).'},
+ back:{nl:'← Start',en:'← Home'},
+ catT:{nl:'Catalogus',en:'Catalog'},
+ catD:{nl:'De mods die op GitHub als Release staan. <b>Installeren</b> controleert de sha256 van de download en van elk bestand, maakt eerst een back-up van wat er nu in de game staat en zet dan de mod erin. <b>Verwijderen</b> zet die back-up terug. De game moet afgesloten zijn.',en:'The mods published as a Release on GitHub. <b>Install</b> checks the sha256 of the download and of every file, first backs up what is in the game now and then puts the mod in. <b>Remove</b> restores that backup. The game must be closed.'},
+ refresh:{nl:'Vernieuwen',en:'Refresh'},
+ catN:{nl:'{n} mod(s) in {r}',en:'{n} mod(s) in {r}'},catNone:{nl:'Nog geen mods in {r}.',en:'No mods in {r} yet.'},
+ install:{nl:'Installeren…',en:'Install…'},remove:{nl:'Verwijderen…',en:'Remove…'},download:{nl:'Download',en:'Download'},release:{nl:'Release-pagina',en:'Release page'},
+ installed:{nl:'geïnstalleerd: {v}',en:'installed: {v}'},update:{nl:'nieuwere versie beschikbaar',en:'newer version available'},
+ qInstall:{nl:'{n} {v} installeren? Eerst wordt een back-up gemaakt van wat er nu in de game staat.',en:'Install {n} {v}? A backup of what is in the game now is made first.'},
+ qRemove:{nl:'{n} verwijderen en de back-up van vóór de installatie terugzetten?',en:'Remove {n} and restore the backup from before the install?'},
+ qForce:{nl:'Dit bestand is na de installatie nog veranderd: {f}. Terugzetten overschrijft die wijziging. Toch doorgaan?',en:'This file was changed after the install: {f}. Restoring overwrites that change. Continue anyway?'},
+ doneInstall:{nl:'Geïnstalleerd (back-up {b}).',en:'Installed (backup {b}).'},doneRemove:{nl:'Verwijderd, origineel teruggezet.',en:'Removed, original restored.'},
+ instOnly:{nl:'Geïnstalleerd maar niet (meer) in de catalogus:',en:'Installed but not (or no longer) in the catalog:'},
+ pubT:{nl:'Publiceren',en:'Publish'},
+ pubD:{nl:'Maak een concept per mod: de modbestanden, bron-PNG\'s en screenshots, met een manifest (naam, game, versie, beschrijving, licenties, sha256). <b>Uit GTA Kaart</b> vult alles zelf in: de geïnstalleerde <code>970-ModLab-Map_P.pak</code>, de kaart-textures als PNG en screenshots die ModLab uit de kaart maakt (overzicht, detail, voor). Je kunt in-game screenshots erbij uploaden. <b>Publiceren</b> zet alles als Release in de mods-repo; zonder GitHub-inlog download je de bundel en upload je hem zelf.',en:'Make a draft per mod: the mod files, source PNGs and screenshots, with a manifest (name, game, version, description, licences, sha256). <b>From GTA Map</b> fills in everything itself: the installed <code>970-ModLab-Map_P.pak</code>, the map textures as PNG and screenshots ModLab makes from the map (overview, detail, before). You can add in-game screenshots. <b>Publish</b> puts everything as a Release in the mods repo; without a GitHub login you download the bundle and upload it yourself.'},
+ newFromMap:{nl:'Uit GTA Kaart:',en:'From GTA Map:'},newEmpty:{nl:'Leeg concept:',en:'Empty draft:'},make:{nl:'Maken',en:'Create'},
+ aiBtn:{nl:'Bundel voor AI-chat',en:'Bundle for AI chat'},drafts:{nl:'Concept:',en:'Draft:'},noDrafts:{nl:'(nog geen)',en:'(none yet)'},
+ making:{nl:'Bezig: pak ophalen, textures en screenshots maken…',en:'Working: fetching the pak, making textures and screenshots…'},
+ fName:{nl:'Naam',en:'Name'},fVer:{nl:'Versie',en:'Version'},fDesc:{nl:'Beschrijving',en:'Description'},fLic:{nl:'Licentie',en:'Licence'},
+ fSrc:{nl:'Bronnen (per regel: naam | licentie | link)',en:'Sources (one per line: name | licence | link)'},
+ fGame:{nl:'Bevat (aangepaste) bestanden van de game zelf',en:'Contains (modified) files of the game itself'},
+ enHint:{nl:'Wat op GitHub komt, schrijf je best in het Engels.',en:'What goes on GitHub is best written in English.'},
+ save:{nl:'Opslaan',en:'Save'},saved:{nl:'Opgeslagen.',en:'Saved.'},
+ filesT:{nl:'Bestanden',en:'Files'},thFile:{nl:'Bestand',en:'File'},thRole:{nl:'Soort',en:'Kind'},thSize:{nl:'Grootte',en:'Size'},
+ r_mod:{nl:'mod',en:'mod'},r_source:{nl:'bron-PNG',en:'source PNG'},r_screenshot:{nl:'screenshot',en:'screenshot'},
+ upload:{nl:'Uploaden',en:'Upload'},del:{nl:'weg',en:'remove'},
+ instRule:{nl:'Installeren: {f} → {t} als {n}',en:'Install: {f} → {t} as {n}'},noInst:{nl:'Geen installatieregel: de catalogus kan deze mod niet zelf installeren (download kan wel).',en:'No install rule: the catalog cannot install this mod itself (download still works).'},
+ checkT:{nl:'Controle en publiceren',en:'Check and publish'},allOk:{nl:'Alles in orde. Release: {t} in {r}.',en:'All good. Release: {t} in {r}.'},
+ dlBundle:{nl:'Bundel downloaden (om zelf te uploaden)',en:'Download bundle (to upload yourself)'},delDraft:{nl:'Concept verwijderen',en:'Delete draft'},
+ qDel:{nl:'Dit concept verwijderen? Wat al op GitHub staat blijft staan.',en:'Delete this draft? What is already on GitHub stays.'},
+ rights:{nl:'Ik mag alles in deze mod delen (eigen werk, licenties van de bronnen, game-bestanden).',en:'I may share everything in this mod (own work, licences of the sources, game files).'},
+ publish:{nl:'Publiceren op GitHub',en:'Publish on GitHub'},noAuth:{nl:'Geen GitHub-inlog: stel hem hieronder in, of download de bundel.',en:'No GitHub login: set it up below, or download the bundle.'},
+ pubBusy:{nl:'Publiceren: {c} ({d}/{t})',en:'Publishing: {c} ({d}/{t})'},pubDone:{nl:'Gepubliceerd:',en:'Published:'},
+ pubList:{nl:'Eerder gepubliceerd:',en:'Published before:'},
+ ghT:{nl:'GitHub-inlog voor publiceren',en:'GitHub login for publishing'},
+ ghD:{nl:'Publiceren gebruikt de <b>release-app</b> van de organisatie (app-id + private key) of een <b>fine-grained token</b> met alleen <i>Contents: read and write</i> op de mods-repo. Instellingen in <code>.env</code> (<code>MODLAB_RELEASE_APP_ID</code>, <code>MODLAB_RELEASE_APP_KEY_FILE</code>, <code>MODLAB_GITHUB_TOKEN</code>, <code>MODLAB_MODS_REPO</code>) gaan voor. Wat je hier invult, staat versleuteld in de datamap en wordt nooit getoond. De catalogus lezen kan zonder inlog.',en:'Publishing uses the organisation\'s <b>release app</b> (app ID + private key) or a <b>fine-grained token</b> with only <i>Contents: read and write</i> on the mods repo. Settings in <code>.env</code> (<code>MODLAB_RELEASE_APP_ID</code>, <code>MODLAB_RELEASE_APP_KEY_FILE</code>, <code>MODLAB_GITHUB_TOKEN</code>, <code>MODLAB_MODS_REPO</code>) take precedence. What you enter here is stored encrypted in the data folder and never shown. Reading the catalog needs no login.'},
+ ghRepo:{nl:'Mods-repo',en:'Mods repo'},ghApp:{nl:'App-id',en:'App ID'},ghKey:{nl:'Private key (PEM)',en:'Private key (PEM)'},ghTok:{nl:'of token',en:'or token'},
+ ghClear:{nl:'Inlog wissen',en:'Clear login'},ghNone:{nl:'(geen inlog)',en:'(no login)'},ghIs:{nl:'({a})',en:'({a})'},
+});
+const T=(k,v)=>I18N.t(k,v);const $=id=>document.getElementById(id);
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const tr=s=>I18N.err(s);
+const safeUrl=u=>/^https:\/\/github\.com\//.test(u||'')?u:'';
+async function api(u,o){const r=await fetch(u,o);const t=await r.text();let j;try{j=JSON.parse(t)}catch{j=t}if(!r.ok)throw new Error(tr((j&&j.detail)||t||r.status));return j}
+const post=(u,b)=>api(u,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(b||{})});
+const sz=n=>n<1e6?Math.max(1,Math.round(n/1e3))+' kB':(n/1e6).toFixed(1)+' MB';
+const GN={'gta-sa':'GTA San Andreas DE','gta-vc':'GTA Vice City DE','gta3':'GTA III DE','fh6':'Forza Horizon 6'};
+const msg=(t,c)=>{$('msg').innerHTML=`<span class="${c||'muted'}">${esc(t)}</span>`};
+let CAT=null,D=null,CHK=null;
+
+// ------------------------------------------------------------ catalogus
+async function loadCat(refresh){
+ $('catSt').textContent='…';
+ try{CAT=await api('/api/catalog/list'+(refresh?'?refresh=1':''))}catch(e){$('catSt').innerHTML=`<span class="bad">${esc(e.message)}</span>`;return}
+ renderCat()}
+function renderCat(){
+ const c=CAT;$('catSt').innerHTML=(c.mods.length?esc(T('catN',{n:c.mods.length,r:c.repo})):esc(T('catNone',{r:c.repo})))+(c.error?` <span class="warn">${esc(tr(c.error))}</span>`:'');
+ $('cat').innerHTML=c.mods.map((m,i)=>{const shot=safeUrl((m.screenshots||[])[0]);
+  return `<div class="card">${shot?`<img src="${esc(shot)}" alt="" loading="lazy">`:''}<div class="b">
+  <h3>${esc(m.name||m.id)} <small>${esc(m.version||'')}</small></h3><small>${esc(GN[m.game]||m.game||'')}</small>
+  <div>${esc(m.description||'')}</div>
+  ${m.installed?`<div class="ok">${esc(T('installed',{v:m.installed.version}))}${m.update?` · <span class="warn">${esc(T('update'))}</span>`:''}</div>`:''}
+  <div class="row">${m.installed?`<button data-rm="${i}">${esc(T('remove'))}</button>`:`<button class="pri" data-in="${i}">${esc(T('install'))}</button>`}
+  ${safeUrl(m.bundle_url)?`<a href="${esc(safeUrl(m.bundle_url))}">${esc(T('download'))}</a>`:''}${safeUrl(m.url)?`<a href="${esc(safeUrl(m.url))}" target="_blank" rel="noopener">${esc(T('release'))}</a>`:''}</div></div></div>`}).join('');
+ $('instOnly').innerHTML=c.installed_only.length?`<p class="muted">${esc(T('instOnly'))}</p>`+c.installed_only.map(m=>`<div class="row">${esc(m.name||m.id)} ${esc(m.version)} <button class="mini" data-rmid="${esc(m.id)}">${esc(T('remove'))}</button></div>`).join(''):'';
+ document.querySelectorAll('[data-in]').forEach(b=>b.onclick=()=>doInstall(c.mods[+b.dataset.in]));
+ document.querySelectorAll('[data-rm]').forEach(b=>b.onclick=()=>doRemove(c.mods[+b.dataset.rm]));
+ document.querySelectorAll('[data-rmid]').forEach(b=>b.onclick=()=>doRemove(c.installed_only.find(x=>x.id===b.dataset.rmid)));
+}
+async function doInstall(m){
+ if(!confirm(T('qInstall',{n:m.name||m.id,v:m.version})))return;
+ $('catSt').textContent='…';
+ try{const r=await post('/api/catalog/install',{id:m.id,version:m.version,dry_run:false});$('catSt').innerHTML=`<span class="ok">${esc(T('doneInstall',{b:r.targets.map(t=>t.backup).join(', ')}))}</span>`;await loadCat()}
+ catch(e){$('catSt').innerHTML=`<span class="bad">${esc(e.message)}</span>`}}
+async function doRemove(m){
+ try{const p=await post('/api/catalog/uninstall',{id:m.id});
+  let force=false;
+  if(p.changed.length){if(!confirm(T('qForce',{f:p.changed.join(', ')})))return;force=true}
+  else if(!confirm(T('qRemove',{n:m.name||m.id})))return;
+  await post('/api/catalog/uninstall',{id:m.id,dry_run:false,force});$('catSt').innerHTML=`<span class="ok">${esc(T('doneRemove'))}</span>`;await loadCat()}
+ catch(e){$('catSt').innerHTML=`<span class="bad">${esc(e.message)}</span>`}}
+$('refresh').onclick=()=>loadCat(true);
+
+// ------------------------------------------------------------ concepten
+async function loadDrafts(sel){
+ const r=await api('/api/catalog/drafts');const s=$('drafts');
+ s.innerHTML=r.drafts.length?r.drafts.map(d=>`<option value="${esc(d.id)}">${esc(d.name||d.id)} (${esc(d.version)})</option>`).join(''):`<option value="">${esc(T('noDrafts'))}</option>`;
+ if(sel)s.value=sel;await openDraft()}
+async function openDraft(){
+ const id=$('drafts').value;$('draft').hidden=!id;if(!id){D=null;return}
+ D=await api('/api/catalog/drafts/'+encodeURIComponent(id));renderDraft();await check()}
+function renderDraft(){
+ $('fName').value=D.name||'';$('fVer').value=D.version||'';$('fDesc').value=D.description||'';$('fLic').value=D.license||'';
+ $('fSrc').value=(D.sources||[]).map(s=>[s.name,s.license,s.url].filter(Boolean).join(' | ')).join('\n');$('fGame').checked=!!D.contains_game_assets;
+ const base='/api/catalog/drafts/'+encodeURIComponent(D.id);
+ $('files').innerHTML=D.files.map((f,i)=>`<tr><td>${esc(f.path)}</td><td>${esc(T('r_'+f.role))}</td><td>${esc(sz(f.size))}</td><td><button class="mini" data-del="${i}">${esc(T('del'))}</button></td></tr>`).join('');
+ document.querySelectorAll('[data-del]').forEach(b=>b.onclick=async()=>{try{D=await post(base+'/files/delete',{path:D.files[+b.dataset.del].path});renderDraft();check()}catch(e){msg(e.message,'bad')}});
+ $('thumbs').innerHTML=D.files.filter(f=>f.role!=='mod'&&/\.(png|jpe?g|webp)$/i.test(f.path)&&f.size<3e7).map(f=>`<figure><a href="${base}/file?path=${encodeURIComponent(f.path)}" target="_blank"><img src="${base}/file?path=${encodeURIComponent(f.path)}" alt="" loading="lazy"></a><figcaption>${esc(f.path)}</figcaption></figure>`).join('');
+ $('inst').textContent=(D.install||[]).length?D.install.map(x=>T('instRule',{f:x.file,t:x.target,n:x.name})).join(' · '):T('noInst');
+ $('dlBundle').href=base+'/bundle.zip';$('dlAi').href=base+'/ai.zip?lang='+I18N.lang;
+ $('published').innerHTML=(D.published||[]).length?`<p class="muted">${esc(T('pubList'))} `+D.published.map(p=>`<a href="${esc(safeUrl(p.url))}" target="_blank" rel="noopener">${esc(p.tag)}</a>`).join(', ')+'</p>':'';
+}
+async function check(){
+ if(!D)return;try{CHK=await api('/api/catalog/drafts/'+encodeURIComponent(D.id)+'/check')}catch(e){$('probs').innerHTML=`<span class="bad">${esc(e.message)}</span>`;return}
+ $('probs').innerHTML=CHK.problems.length?CHK.problems.map(p=>`<div class="warn">• ${esc(tr(p))}</div>`).join(''):`<div class="ok">${esc(T('allOk',{t:CHK.tag,r:CHK.repo}))}</div>`;
+ $('pubSt').textContent=CHK.auth?'':T('noAuth')}
+$('drafts').onchange=()=>openDraft().catch(e=>msg(e.message,'bad'));
+$('fromMap').onclick=async()=>{msg(T('making'));$('fromMap').disabled=true;
+ try{const d=await post('/api/catalog/drafts',{source:'gta_map',game:$('mapGame').value});msg(d.warning?tr(d.warning):'',d.warning?'warn':'');await loadDrafts(d.id)}
+ catch(e){msg(e.message,'bad')}finally{$('fromMap').disabled=false}};
+$('mkEmpty').onclick=async()=>{try{const d=await post('/api/catalog/drafts',{source:'empty',id:$('newId').value.trim(),game:$('newGame').value});msg('');await loadDrafts(d.id)}catch(e){msg(e.message,'bad')}};
+const aiMapHref=()=>{$('aiMap').href='/api/catalog/ai/gta_map/'+$('mapGame').value+'.zip?lang='+I18N.lang};
+$('mapGame').onchange=aiMapHref;
+$('save').onclick=async()=>{
+ const sources=$('fSrc').value.split('\n').map(l=>l.split('|').map(s=>s.trim())).filter(p=>p[0]).map(p=>({name:p[0],license:p[1]||'',url:p[2]||''}));
+ try{D=await post('/api/catalog/drafts/'+encodeURIComponent(D.id)+'/meta',{name:$('fName').value,version:$('fVer').value.trim(),description:$('fDesc').value,license:$('fLic').value,sources,contains_game_assets:$('fGame').checked});
+  renderDraft();await check();msg(T('saved'),'ok');loadDrafts(D.id)}catch(e){msg(e.message,'bad')}};
+$('upload').onclick=async()=>{const fs=[...$('file').files];if(!fs.length)return;
+ try{for(const f of fs){const fd=new FormData();fd.append('role',$('role').value);fd.append('file',f);D=await api('/api/catalog/drafts/'+encodeURIComponent(D.id)+'/files',{method:'POST',body:fd})}
+  $('file').value='';renderDraft();await check()}catch(e){msg(e.message,'bad')}};
+$('delDraft').onclick=async()=>{if(!confirm(T('qDel')))return;try{await post('/api/catalog/drafts/'+encodeURIComponent(D.id)+'/delete');await loadDrafts()}catch(e){msg(e.message,'bad')}};
+$('publish').onclick=async()=>{
+ try{await post('/api/catalog/drafts/'+encodeURIComponent(D.id)+'/publish',{dry_run:false,rights:$('rights').checked});poll()}
+ catch(e){$('pubSt').innerHTML=`<span class="bad">${esc(e.message)}</span>`}};
+async function poll(){
+ const j=await api('/api/catalog/job');
+ if(j.running){$('pubSt').textContent=T('pubBusy',{c:tr(j.current||''),d:j.done||0,t:j.total||0});return setTimeout(poll,1000)}
+ if(j.state==='fout'){$('pubSt').innerHTML=`<span class="bad">${esc(tr(j.error))}</span>`;return}
+ if(j.result){$('pubSt').innerHTML=`<span class="ok">${esc(T('pubDone'))}</span> <a href="${esc(safeUrl(j.result.url))}" target="_blank" rel="noopener">${esc(j.result.tag)}</a>`;await openDraft();loadCat(true)}}
+
+// ------------------------------------------------------------ GitHub-inlog
+async function loadGh(){const s=await api('/api/catalog/settings');$('ghRepo').value=s.repo;$('ghApp').value=s.app_id||'';
+ $('ghSum').textContent=s.auth?T('ghIs',{a:s.auth}):T('ghNone')}
+$('ghSave').onclick=async()=>{const b={repo:$('ghRepo').value.trim()};
+ if($('ghKey').value.trim())Object.assign(b,{app_id:$('ghApp').value.trim(),app_key:$('ghKey').value.trim()});
+ if($('ghTok').value.trim())b.token=$('ghTok').value.trim();
+ try{await post('/api/catalog/settings',b);$('ghKey').value='';$('ghTok').value='';$('ghMsg').innerHTML=`<span class="ok">${esc(T('saved'))}</span>`;await loadGh();check()}catch(e){$('ghMsg').innerHTML=`<span class="bad">${esc(e.message)}</span>`}};
+$('ghClear').onclick=async()=>{try{await post('/api/catalog/settings',{token:'',app_id:'',app_key:''});await loadGh();check()}catch(e){$('ghMsg').innerHTML=`<span class="bad">${esc(e.message)}</span>`}};
+
+$('langsw').innerHTML=I18N.switcher();I18N.apply();
+I18N.onchange(()=>{aiMapHref();if(CAT)renderCat();if(D){renderDraft();check()};loadGh()});
+aiMapHref();loadCat();loadGh();
+const q=new URLSearchParams(location.search);
+if(q.get('from')==='gta_map'){$('mapGame').value=q.get('game')||'sa';aiMapHref();$('fromMap').click()}else loadDrafts().catch(e=>msg(e.message,'bad'));
+</script>
+</body></html>
