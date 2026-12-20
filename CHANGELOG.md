@@ -4,6 +4,8 @@ All notable changes to ModLab are listed here. Versions follow [Semantic Version
 
 ## [Unreleased]
 
+## [1.20.0] - 2026-12-20
+
 ### Added
 - **GTA Sound: Adjust the sound** for *Whole bank from one recording* and *Make automatically*: *more bass* (low
   shelf), *tame whine* (single tones that stick out above the other harmonics are lowered; loops stay seamless) and
@@ -40,7 +42,6 @@ All notable changes to ModLab are listed here. Versions follow [Semantic Version
   address changes and wins over `MODLAB_AI_WORKER_TOKEN`.
 - Game PC agent version 2 (new actions `aiworker`, `aiworker-mode`, `aiworker-hours`): download the installer zip
   again and run `install-gamepc.bat` or `install-aiworker.bat` to update it.
-
 
 ### Fixed
 - **FH6 Tire smoke: the real effect files are now understood.** `TireEffectsDefinitions.xml` and `BreakEffects.xml`
