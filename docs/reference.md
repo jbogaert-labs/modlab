@@ -157,10 +157,15 @@ MODLAB_DATA=./data .venv/bin/uvicorn app:app --port 8000
 .venv/bin/python tests/smoke_test.py                                   # quick self-test
 ```
 
-## Behind Nginx Proxy Manager + Authentik (no login of its own)
+## Behind Nginx Proxy Manager + Authentik
 
-ModLab has no login of its own and does not need one: Nginx Proxy Manager (NPM) with Authentik handles the login for
-access from outside. The container listens on port 8000 on all interfaces, so NPM can reach it from another CT or VM.
+ModLab has a built-in login (`MODLAB_AUTH=local`, the default: password plus authenticator code, sessions of 7 days,
+`MODLAB_SESSION_HOURS` changes that). Behind NPM with Authentik you can keep both, or let Authentik do the login alone
+with `MODLAB_AUTH=off`. The in-game FH6 menu reads `/api/tele/live` without a login (only live telemetry);
+`MODLAB_AUTH_PUBLIC` (comma-separated paths) changes that list. Over HTTPS the session cookie is marked `Secure`
+automatically (also via `X-Forwarded-Proto`); `MODLAB_COOKIE_SECURE=1` forces it.
+
+The container listens on port 8000 on all interfaces, so NPM can reach it from another CT or VM.
 
 Proxy Host in NPM:
 

@@ -92,5 +92,12 @@ De gameshare instellen, toevoegen in ModLab en lokale AI op dezelfde pc: zie [Wi
 | `.env` | je instellingen en geheimen; één keer aangemaakt, nooit overschreven |
 | `data/` | alle ModLab-data; maak er samen met `.env` een back-up van |
 
-ModLab heeft zelf geen login. Zet poort 8000 niet rechtstreeks open naar internet: zet er een reverse proxy met
-authenticatie voor.
+**Login.** ModLab heeft een eigen login met een wachtwoord en een code uit een authenticator-app (MFA). Bij het eerste
+bezoek vraagt ModLab een eenmalige **instelcode**: `docker compose logs modlab | grep "Setup code"` in de installatiemap,
+of lees `data/auth/setup-code.txt`. Daarna kies je een gebruikersnaam en wachtwoord en scan je een QR-code met een app
+zoals Aegis, Google Authenticator of 1Password. Wachtwoord of app kwijt? `docker compose exec modlab python -m
+plugins.auth reset` verwijdert het account en toont een nieuwe instelcode.
+
+Staat er al een reverse proxy voor die de login doet (zoals Authentik)? Zet `MODLAB_AUTH=off` in `.env` om de ingebouwde
+login over te slaan. Zet poort 8000 hoe dan ook niet rechtstreeks open naar internet: zet er een reverse proxy met HTTPS
+voor.

@@ -327,6 +327,9 @@
   window.fetch = async (...args) => {
     const r = await ofetch(...args);
     if (r.status === 400 && r.headers.get('x-modlab-error') === 'no-source') noSourceBar();
+    // session expired or signed out in another tab: back to the login page, then back here
+    if (r.status === 401 && r.headers.get('x-modlab-error') === 'login' && location.pathname !== '/login.html')
+      location.assign('/login.html?next=' + encodeURIComponent(location.pathname + location.search));
     if (r.ok || I.lang !== 'en' || !(r.headers.get('content-type') || '').includes('json')) return r;
     try {
       await Promise.race([phrasesReady, new Promise(ok => setTimeout(ok, 3000))]);
@@ -389,7 +392,7 @@
   });
   window.I18N = I;
   const st = document.createElement('style');
-  st.textContent = '.i18n-sw{display:inline-flex;gap:2px}.i18n-sw button{padding:3px 8px;font-size:12px}.i18n-float{position:absolute;top:8px;right:10px;z-index:9999;background:rgba(20,20,24,.85);border-radius:6px;padding:3px;display:flex;flex-direction:row-reverse;align-items:center;gap:6px}.i18n-ver{font-size:10px;opacity:.55;padding:0 3px;white-space:nowrap}.i18n-sw button.on{background:var(--ac,#ff7a3c);color:#1a1010;border-color:var(--ac,#ff7a3c);font-weight:700}'
+  st.textContent = '.i18n-sw{display:inline-flex;gap:2px}.i18n-sw button{padding:3px 8px;font-size:12px}.i18n-float{position:absolute;top:8px;right:10px;z-index:9999;background:rgba(20,20,24,.85);border-radius:6px;padding:3px;display:flex;flex-direction:row-reverse;align-items:center;gap:6px}.i18n-ver{font-size:10px;opacity:.55;padding:0 3px;white-space:nowrap}.i18n-out{padding:3px 8px;font-size:12px}.i18n-sw button.on{background:var(--ac,#ff7a3c);color:#1a1010;border-color:var(--ac,#ff7a3c);font-weight:700}'
     // smal scherm (telefoon): brede tabellen scrollen binnen zichzelf, de pagina zelf niet (webronde 3 punt 10)
     + '@media (max-width:760px){.i18n-float{position:static;display:flex;justify-content:flex-end;background:none}table{display:block;max-width:100%;overflow-x:auto}input,select,textarea,figure,img,canvas,video,iframe{max-width:100%}pre,code{white-space:pre-wrap;overflow-wrap:anywhere}figure{margin-left:0;margin-right:0}details,summary{overflow-wrap:anywhere}.row,.top,.toolbar{flex-wrap:wrap}}';
   document.head.appendChild(st);
@@ -411,6 +414,16 @@
     };
     fetch('/api/version').then(r => r.json()).then(j => { I._ver = j.version || null; showVer(); }).catch(() => {});
     I.onchange(showVer);
+    // built-in login: 'Sign out' next to the language switch (not shown with MODLAB_AUTH=off)
+    fetch('/api/auth/status').then(r => r.json()).then(j => {
+      if (!j.enabled || !j.user) return;
+      const b = document.createElement('button');
+      b.type = 'button'; b.className = 'i18n-out'; b.setAttribute('data-no-i18n', '');
+      const label = () => { b.textContent = I.lang === 'en' ? 'Sign out' : 'Afmelden'; b.title = j.user; };
+      label(); I.onchange(label);
+      b.onclick = () => fetch('/api/auth/logout', {method: 'POST'}).finally(() => location.assign('/login.html'));
+      d.appendChild(b);
+    }).catch(() => {});
     document.body.insertBefore(d, document.body.firstChild);
     I.apply();
   }
