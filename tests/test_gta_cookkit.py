@@ -203,7 +203,7 @@ check(tp == {"content_dir": "/Game/SanAndreas/Vehicles", "mesh": "SKR_pcj600", "
 kit = CK.build(model, {"pcj_body": Tex("pcj_body"), "unused": Tex("unused")}, "pcj600", assets, vi, 0, "cbrrr", "Honda CBRRR")
 fs = kit["files"]
 cfg = json.loads(fs["modlab/vehicle.json"])
-check({"cook.bat", "cook.ps1", "Gameface.uproject", "Config/DefaultGame.ini", "modlab/car.fbx", "modlab/cook_vehicle.py",
+check({"cook.bat", "cook.ps1", "find-ue.ps1", "Gameface.uproject", "Config/DefaultGame.ini", "modlab/car.fbx", "modlab/cook_vehicle.py",
        "modlab/textures/pcj_body.png", "LEESMIJ.txt"} <= set(fs) and "modlab/textures/unused.png" not in fs,
       "cookset: project, scripts, FBX en alleen de gebruikte texturen")
 check(cfg["mesh"] == "SKR_pcj600" and cfg["skeleton"] == "SKR_pcj600_skel" and cfg["physics"] == "SKR_pcj600_Physics"
@@ -376,6 +376,42 @@ check(cook.lstrip("#").find("param(") >= 0 and "Assert-Cfg" in cook and "'^/Game
       "cook.ps1: parameters voor het hulpje en controle van vehicle.json")
 first_code = next(l for l in cook.splitlines() if l.strip() and not l.lstrip().startswith("#"))
 check(first_code.startswith("param("), "cook.ps1: param() is de eerste opdracht (anders weigert PowerShell)")
+
+# ------------------------------------------------------------------ Unreal Engine 4.26 zoeken (find-ue.ps1, gedeeld)
+fu = (ROOT / "addons" / "unreal" / "find-ue.ps1").read_text()
+check(all(ord(c) < 128 for c in fu), "find-ue.ps1: alleen ASCII (gaat zonder BOM mee in de cookset)")
+order = ['"UE4_ROOT", $scope', "$script:UEConfigFile", "LocalMachine", "CurrentUser", "LauncherInstalled.dat",
+         "$env:ProgramFiles", "$env:USERPROFILE", '"Users"', "GetDrives()"]
+pos = [fu.find(x, fu.find("function Find-UE")) for x in order]
+check(all(p > 0 for p in pos) and pos == sorted(pos),
+      "find-ue: volgorde UE4_ROOT, bewaard pad, HKLM, HKCU, Epic Launcher, Program Files, gebruikersmap, alle gebruikers, schijven")
+check('@("Process", "User", "Machine")' in fu and "[Environment]::GetEnvironmentVariable" in fu,
+      "find-ue: UE4_ROOT ook als User- en Machine-variabele")
+check("RegistryView]::Registry64" in fu and "RegistryView]::Registry32" in fu and "OpenBaseKey" in fu
+      and 'SOFTWARE\\EpicGames\\Unreal Engine\\$script:UEVersion' in fu and '"InstalledDirectory"' in fu,
+      "find-ue: register in 64- en 32-bit weergave (InstalledDirectory)")
+check("Epic\\UnrealEngineLauncher\\LauncherInstalled.dat" in fu and "InstallationList" in fu and "AppName -eq $app" in fu
+      and '"UE_$ver"' in fu, "find-ue: lijst van de Epic Games Launcher (UE_4.26)")
+check('"Epic Games\\$app"' in fu and '"Program Files\\Epic Games\\$app"' in fu and "DriveType]::Fixed" in fu,
+      "find-ue: <gebruiker>\\Epic Games, <schijf>:\\Epic Games en <schijf>:\\Program Files\\Epic Games")
+check('"Engine\\Binaries\\Win64\\UE4Editor-Cmd.exe"' in fu and "$script:UESearch.Add" in fu and "function Write-UESearch" in fu,
+      "find-ue: geldig = UE4Editor-Cmd.exe; elke geprobeerde plek gelogd")
+check("ModLab\\helper\\ue-root.txt" in fu and "function Save-UERoot" in fu, "find-ue: bewaard pad in %LOCALAPPDATA%\\ModLab\\helper")
+check(fu.count("{") == fu.count("}") and fu.count("(") == fu.count(")"), "find-ue.ps1: haakjes in evenwicht")
+check(hf["template/find-ue.ps1"].startswith(b"\xef\xbb\xbf") and b"\r\n" in hf["template/find-ue.ps1"]
+      and b"\r\n" in fs["find-ue.ps1"], "find-ue.ps1 in het hulpje (template) en in de cookset, Windows-regeleinden")
+for name, text in (("cook.ps1", cook), ("hulpje", helper), ("installatie", inst)):
+    check("function Find-UE" not in text and "find-ue.ps1" in text and "Find-UE" in text,
+          f"{name}: gebruikt de gedeelde Find-UE (geen eigen kopie)")
+check("Write-UESearch" in cook and "UnrealPak.exe niet gevonden" in cook, "cook.ps1: geprobeerde plekken in cook.log, UnrealPak nagekeken")
+check(inst.find("Find-UE") < inst.find("Start-Process") and "Save-UERoot" in inst and "UE4_ROOT" in inst
+      and "Program Files\\Epic Games\\UE_4.26\")" not in inst,
+      "installatie: zoekt Unreal voor het hulpje start, bewaart het pad, legt UE4_ROOT uit")
+hv = re.search(r'\$Version = "(\d+)"', helper)
+check(hv and hv.group(1) == CK.HELPER_VERSION and CK.HELPER_VERSION != "1", "hulpje: versie gelijk aan HELPER_VERSION (en opgehoogd)")
+check("Get-UECached" in helper and "tried`t" in helper, "hulpje: zoekt niet elke 5 s opnieuw; geprobeerde plekken in helper.txt")
+hs2 = CK.read_helper("version\t2\nseen\t2026-12-19T12:00:00Z\nue\t\ntried\tUE4_ROOT (Process) -> (niets) | map C:\\X -> bestaat niet\n")
+check(hs2["ue"] == "" and hs2["tried"].split(" | ")[1] == "map C:\\X -> bestaat niet", "helper.txt: geprobeerde plekken inlezen")
 hs = CK.read_helper("version\t1\nseen\t2026-12-19T12:00:00Z\nue\tC:\\Program Files\\Epic Games\\UE_4.26\n")
 check(hs == {"version": "1", "seen": "2026-12-19T12:00:00Z", "ue": "C:\\Program Files\\Epic Games\\UE_4.26"},
       "helper.txt inlezen")

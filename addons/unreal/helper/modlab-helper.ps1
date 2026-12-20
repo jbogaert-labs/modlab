@@ -2,8 +2,8 @@
 #
 # Draait verborgen op de achtergrond (gestart bij het aanmelden via een snelkoppeling in de map Opstarten, die
 # install-helper.bat eenmalig maakt). Elke 5 seconden:
-#   - schrijft het in <game>\ModLab-cook\helper.txt dat het actief is (versie, tijd, of Unreal 4.26 gevonden is);
-#     zo ziet ModLab of het hulpje draait;
+#   - schrijft het in <game>\ModLab-cook\helper.txt dat het actief is (versie, tijd, waar Unreal 4.26 staat, of
+#     bij niet gevonden: waar gezocht is); zo ziet ModLab of het hulpje draait;
 #   - kijkt het of ModLab in <game>\ModLab-cook\<auto>\ een request.txt gezet heeft. Dan:
 #       1. request.txt weg, out\state.txt = bezig;
 #       2. een werkmap in %LOCALAPPDATA%\ModLab\work maken uit de EIGEN kopie van het projectsjabloon en de scripts
@@ -15,7 +15,7 @@
 param([Parameter(Mandatory = $true)][string]$Root)
 
 $ErrorActionPreference = "Continue"
-$Version = "1"
+$Version = "2"
 $Me = Split-Path -Parent $MyInvocation.MyCommand.Path
 $Template = Join-Path $Me "template"
 $WorkRoot = Join-Path $env:LOCALAPPDATA "ModLab\work"
@@ -25,15 +25,18 @@ $created = $false
 $mutex = New-Object System.Threading.Mutex($true, "Local\ModLabHelper", [ref]$created)
 if (-not $created) { exit 0 }
 
-function Find-UE {
-    if ($env:UE4_ROOT -and (Test-Path (Join-Path $env:UE4_ROOT "Engine\Binaries\Win64\UE4Editor-Cmd.exe"))) { return $env:UE4_ROOT }
-    foreach ($key in @("HKLM:\SOFTWARE\EpicGames\Unreal Engine\4.26", "HKLM:\SOFTWARE\WOW6432Node\EpicGames\Unreal Engine\4.26")) {
-        try { $d = (Get-ItemProperty -Path $key -ErrorAction Stop).InstalledDirectory; if ($d -and (Test-Path $d)) { return $d } } catch {}
-    }
-    foreach ($d in @("C:\Program Files\Epic Games\UE_4.26", "D:\Epic Games\UE_4.26", "C:\Epic Games\UE_4.26")) {
-        if (Test-Path (Join-Path $d "Engine\Binaries\Win64\UE4Editor-Cmd.exe")) { return $d }
-    }
-    return ""
+# Unreal Engine 4.26 zoeken: gedeelde functie Find-UE uit de eigen kopie van find-ue.ps1 (ook gebruikt door cook.ps1
+# en install-helper). Gevonden pad wordt elke ronde alleen nagekeken; niet gevonden: om de 30 s opnieuw zoeken.
+. (Join-Path $Template "find-ue.ps1")
+$script:UECache = ""
+$script:UENext = [DateTime]::MinValue
+function Get-UECached {
+    if ($script:UECache -and (Test-UERoot $script:UECache)) { return $script:UECache }
+    if ((Get-Date) -lt $script:UENext) { return "" }
+    $script:UECache = Find-UE
+    if ($script:UECache) { Save-UERoot $script:UECache }
+    $script:UENext = (Get-Date).AddSeconds(30)
+    return $script:UECache
 }
 
 function Write-Text([string]$Path, [string]$Text) {
@@ -81,11 +84,13 @@ function Invoke-Cook([System.IO.DirectoryInfo]$Kit, [string]$GameName) {
 }
 
 while ($true) {
-    $ue = Find-UE
+    $ue = Get-UECached
+    # niet gevonden: de geprobeerde plekken mee in helper.txt, zodat ModLab kan tonen waar gezocht is
+    $tried = if ($ue) { "" } else { "tried`t" + (($script:UESearch | ForEach-Object { $_ -replace "[`t`r`n]", " " }) -join " | ") + "`n" }
     foreach ($game in (Get-ChildItem -Path $Root -Directory -ErrorAction SilentlyContinue)) {
         $cook = Join-Path $game.FullName "ModLab-cook"
         if (-not (Test-Path $cook)) { continue }
-        Write-Text (Join-Path $cook "helper.txt") ("version`t$Version`nseen`t" + (Get-Date).ToUniversalTime().ToString("s") + "Z`nue`t$ue`n")
+        Write-Text (Join-Path $cook "helper.txt") ("version`t$Version`nseen`t" + (Get-Date).ToUniversalTime().ToString("s") + "Z`nue`t$ue`n" + $tried)
         foreach ($kit in (Get-ChildItem -Path $cook -Directory -ErrorAction SilentlyContinue)) {
             if ($kit.Name -eq "_helper") { continue }
             if (Test-Path (Join-Path $kit.FullName "request.txt")) { Invoke-Cook $kit $game.Name }

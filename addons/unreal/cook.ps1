@@ -25,23 +25,26 @@ function Assert-Cfg {
     if ($Cfg.fbx -notmatch '^[A-Za-z0-9_.-]{1,64}\.fbx$') { throw "ongeldig fbx-bestand in vehicle.json" }
 }
 
-function Find-UE {
-    if ($env:UE4_ROOT -and (Test-Path (Join-Path $env:UE4_ROOT "Engine\Binaries\Win64\UE4Editor-Cmd.exe"))) { return $env:UE4_ROOT }
-    foreach ($key in @("HKLM:\SOFTWARE\EpicGames\Unreal Engine\4.26", "HKLM:\SOFTWARE\WOW6432Node\EpicGames\Unreal Engine\4.26")) {
-        try { $d = (Get-ItemProperty -Path $key -ErrorAction Stop).InstalledDirectory; if ($d -and (Test-Path $d)) { return $d } } catch {}
-    }
-    foreach ($d in @("C:\Program Files\Epic Games\UE_4.26", "D:\Epic Games\UE_4.26", "C:\Epic Games\UE_4.26")) {
-        if (Test-Path (Join-Path $d "Engine\Binaries\Win64\UE4Editor-Cmd.exe")) { return $d }
-    }
-    return $null
-}
+# Unreal Engine 4.26 zoeken: gedeelde functie Find-UE (zelfde als het hulpje en install-helper)
+$Here = Split-Path -Parent $MyInvocation.MyCommand.Path
+$FindUE = Join-Path $Here "find-ue.ps1"
+if (-not (Test-Path -LiteralPath $FindUE)) { $FindUE = Join-Path $Kit "find-ue.ps1" }
 
 try {
     Assert-Cfg
+    if (-not (Test-Path -LiteralPath $FindUE)) { throw "find-ue.ps1 ontbreekt naast cook.ps1: maak de cookset opnieuw of zet het hulpje opnieuw op de pc" }
+    . $FindUE
+    Write-Host "ModLab: Unreal Engine 4.26 zoeken:"
     $UE = Find-UE
-    if (-not $UE) { throw "Unreal Engine 4.26 niet gevonden. Installeer hem via de Epic Games Launcher, of zet UE4_ROOT op de map (bv. C:\Program Files\Epic Games\UE_4.26)." }
+    Write-UESearch
+    if (-not $UE) {
+        Write-Host "ModLab: staat Unreal Engine 4.26 in een andere map, zet dan UE4_ROOT, bv. in PowerShell:"
+        Write-Host "  [Environment]::SetEnvironmentVariable('UE4_ROOT', 'C:\Users\<naam>\Epic Games\UE_4.26', 'User')"
+        throw "Unreal Engine 4.26 niet gevonden. Gezocht op de plekken in out\cook.log. Installeer hem via de Epic Games Launcher, of zet UE4_ROOT op de map met Engine\Binaries\Win64\UE4Editor-Cmd.exe en dubbelklik install-helper.bat opnieuw om het hulpje te herstarten."
+    }
     $Editor = Join-Path $UE "Engine\Binaries\Win64\UE4Editor-Cmd.exe"
     $Pak = Join-Path $UE "Engine\Binaries\Win64\UnrealPak.exe"
+    if (-not (Test-Path -LiteralPath $Pak)) { throw "UnrealPak.exe niet gevonden in $UE\Engine\Binaries\Win64: is Unreal Engine 4.26 volledig geinstalleerd?" }
     $Project = Join-Path $Kit "Gameface.uproject"
     Write-Host "ModLab: Unreal Engine in $UE"
 

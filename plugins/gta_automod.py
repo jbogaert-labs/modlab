@@ -976,7 +976,8 @@ def register(app, C):
         except ValueError:
             pass
         return {"installed": True, "active": age is not None and age < 30, "age": age, "version": info.get("version"),
-                "outdated": info.get("version") != CK.HELPER_VERSION, "ue": info.get("ue") or None}
+                "outdated": info.get("version") != CK.HELPER_VERSION, "ue": info.get("ue") or None,
+                "tried": [t.strip() for t in (info.get("tried") or "").split(" | ") if t.strip()][:40]}
 
     @app.post("/api/gta/automod/cook/helper/{k}")
     def cook_helper(k: str):

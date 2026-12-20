@@ -95,7 +95,8 @@ I18N.add({
  cookGo:{nl:'Model in de game zetten',en:'Put the model in the game'},cookAuto:{nl:'daarna vanzelf installeren (met back-up, als de game dicht is)',en:'then install by itself (with backup, when the game is closed)'},
  helperPut:{nl:'Hulpje op de game-pc zetten',en:'Put the helper on the game PC'},
  helperOn:{nl:'Hulpje actief op de game-pc{u}.',en:'Helper active on the game PC{u}.'},helperUe:{nl:', Unreal 4.26 gevonden',en:', Unreal 4.26 found'},
- helperNoUe:{nl:'Hulpje actief, maar Unreal Engine 4.26 is niet gevonden: installeer hem via de Epic Games Launcher (eenmalig).',en:'Helper active, but Unreal Engine 4.26 was not found: install it through the Epic Games Launcher (once).'},
+ helperNoUe:{nl:'Hulpje actief, maar Unreal Engine 4.26 is niet gevonden: installeer hem via de Epic Games Launcher (eenmalig). Staat hij al op de pc, zet dan UE4_ROOT op de map (de map met Engine\\Binaries\\Win64\\UE4Editor-Cmd.exe) en dubbelklik install-helper.bat opnieuw.',en:'Helper active, but Unreal Engine 4.26 was not found: install it through the Epic Games Launcher (once). Already on the PC? Set UE4_ROOT to its folder (the folder with Engine\\Binaries\\Win64\\UE4Editor-Cmd.exe) and double-click install-helper.bat again.'},
+ helperTried:{nl:'Waar het hulpje gezocht heeft',en:'Where the helper looked'},
  helperOff:{nl:'Het hulpje draait niet (pc uit, of nog niet geïnstalleerd). Zonder hulpje: dubbelklik cook.bat in de cookset.',en:'The helper is not running (PC off, or not installed yet). Without the helper: double-click cook.bat in the cook kit.'},
  helperNone:{nl:'Nog geen hulpje: zet het op de game-pc en dubbelklik daar één keer install-helper.bat. Daarna cookt ModLab zonder klikken op de pc.',en:'No helper yet: put it on the game PC and double-click install-helper.bat there once. After that ModLab cooks without clicking on the PC.'},
  helperOld:{nl:' Er is een nieuwere versie: zet het hulpje opnieuw op de pc en dubbelklik install-helper.bat.',en:' A newer version is available: put the helper on the PC again and double-click install-helper.bat.'},
@@ -326,7 +327,8 @@ let COOK=null,cookTimer=null,cookWarn='',cookArmed=false;   // armed: alleen na 
 function helperLine(h){const b=$('btnHelper');b.hidden=!!(h&&h.active&&!h.outdated);
  if(!h||!h.installed){$('cookHelper').innerHTML=esc(T('helperNone'));return}
  if(!h.active){$('cookHelper').innerHTML=`<span class="warn">${esc(T('helperOff'))}</span>`;b.hidden=false;return}
- $('cookHelper').innerHTML=(h.ue?`<span class="ok">${esc(T('helperOn',{u:T('helperUe')}))}</span>`:`<span class="warn">${esc(T('helperNoUe'))}</span>`)+(h.outdated?esc(T('helperOld')):'')}
+ $('cookHelper').innerHTML=(h.ue?`<span class="ok">${esc(T('helperOn',{u:T('helperUe')}))}</span>`:`<span class="warn">${esc(T('helperNoUe'))}</span>`)+(h.outdated?esc(T('helperOld')):'')
+  +(!h.ue&&h.tried&&h.tried.length?`<details><summary>${esc(T('helperTried'))}</summary><pre>${esc(h.tried.join('\n'))}</pre></details>`:'')}
 async function cookPoll(){clearTimeout(cookTimer);const t=$('target').value;if(!t)return;
  try{COOK=await api(`${A}/cook/${game}/${q(t)}/status`)}catch(e){cmsg(esc(e.message),'bad');return}
  helperLine(COOK.helper);$('btnCookInst').disabled=!COOK.pak;

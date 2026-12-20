@@ -5,6 +5,25 @@ All notable changes to ModLab are listed here. Versions follow [Semantic Version
 ## [Unreleased]
 
 ### Added
+- **GTA satellite map: the sea like on a satellite photo**: when stitching, ModLab reads the game's own `water.dat`
+  from the base pak (all seas, rivers and lakes) and combines it with the colour of the water in the capture, so
+  beaches and quays stay land. With *Use as map image* the sea is then coloured turquoise along the coast and deep
+  blue further out; waves stay visible, boats and piers stay as they are. Can be switched off (*colour the sea*). Stitch
+  again after updating; no new recording needed. San Andreas and Vice City/III layouts of `water.dat` are supported.
+- **GTA map: seamless edge**: the outer edge of the map texture stays the carrier's own (the map mod fades its edge into
+  the colour of the water around the map), so the satellite map no longer ends in a hard line.
+
+### Fixed
+- **GTA V automod helper: Unreal Engine 4.26 not found**: an Unreal Engine 4.26 installed by the Epic Games Launcher
+  outside Program Files (e.g. `C:\Users\<name>\Epic Games\UE_4.26`) was not found. One shared search (`find-ue.ps1`,
+  used by the helper, `install-helper` and `cook.ps1`) now checks UE4_ROOT (process, user and machine), the path saved
+  at install, the registry (HKLM/HKCU, 64- and 32-bit view), the launcher's `LauncherInstalled.dat` and the usual
+  folders on every fixed drive. `cook.log`, `install-helper` and the ModLab status show where it looked. Helper
+  version 2: put the helper on the PC again and run `install-helper.bat`.
+
+## [1.15.2] - 2026-12-20
+
+### Added
 - **GTA map: your satellite capture straight onto an HD map mod**: with *Use as map image* ModLab now lays the
   capture onto the carrier's texture by itself. It looks for where roads and coastline coincide, so the aspect ratio
   and the part of the world no longer have to match (tested with the *San Andreas Satellite Map* pak: map 4096x4096

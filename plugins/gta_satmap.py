@@ -26,6 +26,7 @@ from fastapi import HTTPException
 from fastapi.responses import FileResponse
 
 from plugins import fh6_gamefiles as G
+from plugins import ue4pak
 from plugins import gta_trilogy as T
 
 ID = "gta_satmap"
@@ -144,6 +145,7 @@ def compose(tiles: dict, rows: int, cols: int, lat: dict, out: int, max_side: in
             part = part.resize((max(1, int(round(part.width * scale))), max(1, int(round(part.height * scale)))),
                                Image.LANCZOS)
         canvas.paste(part, (int(round(px * scale)), int(round(py * scale))))
+    lat["ox"], lat["oy"] = ox, oy
     return canvas, scale
 
 
@@ -223,7 +225,144 @@ def stitch(images: dict, rows: int, cols: int, step_m: float, above_m: float, fo
         img = auto_color(img)
     m_per_px = step_m / lat["hx"] / scale if lat["hx"] else None
     return img, {**lat, "scale": scale, "width": img.width, "height": img.height, "tiles": len(images),
-                 "m_per_px": m_per_px, "color": bool(color), "flat": flat is not None}
+                 "m_per_px": m_per_px, "color": bool(color), "flat": flat is not None, "out": out}
+
+
+def to_px(info: dict, x, y):
+    """Wereldcoördinaten (meter, noorden = +y) -> pixel in de samengestelde kaart. info = result.json (x0/y0 =
+    midden van de tegel linksboven, step, hx/hy/vx/vy, ox/oy, out, scale). Werkt ook met numpy-arrays."""
+    c = (np.asarray(x, np.float64) - info["x0"]) / info["step"]
+    r = (info["y0"] - np.asarray(y, np.float64)) / info["step"]
+    half = info["out"] / 2
+    px = (info.get("ox", 0) + c * info["hx"] + r * info["vx"] + half) * info["scale"]
+    py = (info.get("oy", 0) + c * info["hy"] + r * info["vy"] + half) * info["scale"]
+    return px, py
+
+
+def has_geo(info) -> bool:
+    return bool(info) and all(info.get(k) is not None for k in ("x0", "y0", "step", "hx", "hy", "vx", "vy", "out",
+                                                                 "scale"))
+
+
+# ---------------------------------------------------------------------------------------------- water
+WATER_MAX = 2 << 20
+
+
+def parse_water(text: str) -> list:
+    """water.dat -> lijst veelhoeken [(x, y), ...] in wereldmeters.
+    San Andreas: per regel 3 of 4 hoekpunten van 7 getallen (x y z, stroming x/y, onbekend, golfhoogte) en een vlag.
+    Vice City / III: rechthoeken 'niveau xLinks yOnder xRechts yBoven'. Commentaar (; #) en 'processed' tellen niet."""
+    polys = []
+    for line in text.splitlines():
+        line = line.split(";")[0].split("#")[0].strip()
+        if not line or line.lower().startswith("processed"):
+            continue
+        try:
+            nums = [float(x) for x in line.replace(",", " ").split()]
+        except ValueError:
+            continue
+        if len(nums) in (21, 22, 28, 29):
+            n = len(nums) // 7
+            pts = [(nums[i * 7], nums[i * 7 + 1]) for i in range(n)]
+            if n == 4:      # SA-volgorde: linksonder, rechtsonder, linksboven, rechtsboven -> rondgang
+                pts = [pts[0], pts[1], pts[3], pts[2]]
+            polys.append(pts)
+        elif len(nums) == 5:
+            _lvl, x1, y1, x2, y2 = nums
+            polys.append([(x1, y1), (x2, y1), (x2, y2), (x1, y2)])
+    return [p for p in polys if all(abs(v) < 20000 for xy in p for v in xy)]
+
+
+def water_mask(img, info: dict, polys: list, max_side: int = 2048):
+    """Waar op de satellietkaart water is: de vlakken uit water.dat (die lopen vaak een stuk onder de kust door)
+    verfijnd met de kleur van het water zelf. -> ('L'-beeld op de maat van img, 0..255, zachte rand; aandeel water)."""
+    from PIL import Image, ImageDraw
+    from scipy import ndimage as nd
+    k = min(1.0, max_side / max(img.size))
+    w, h = max(1, int(round(img.width * k))), max(1, int(round(img.height * k)))
+    geo = Image.new("L", (w, h), 0)
+    dr = ImageDraw.Draw(geo)
+    for pts in polys:
+        xs, ys = to_px(info, [p[0] for p in pts], [p[1] for p in pts])
+        dr.polygon([(float(a) * k, float(b) * k) for a, b in zip(xs, ys)], fill=255)
+    rough = np.asarray(geo) > 0
+    if rough.mean() < 0.002:
+        return None, 0.0
+    # buiten de wereld (voorbij de buitenste watervlakken) is het ook open zee
+    allx = [p[0] for pts in polys for p in pts]
+    ally = [p[1] for pts in polys for p in pts]
+    bx, by = to_px(info, [min(allx), max(allx)], [max(ally), min(ally)])
+    yy, xx = np.mgrid[0:h, 0:w]
+    outside = (xx < bx[0] * k) | (xx > bx[1] * k) | (yy < by[0] * k) | (yy > by[1] * k)
+    m_px = (info.get("m_per_px") or 1.0) / k              # meter per pixel op werkmaat
+    a = np.asarray(img.convert("RGB").resize((w, h), Image.BILINEAR), np.float32)
+    deep = nd.binary_erosion(rough, iterations=max(1, int(120 / m_px)))
+    if deep.sum() < 200:
+        deep = rough
+    ref = a[deep]
+    med = np.median(ref, axis=0)
+    mad = np.median(np.abs(ref - med), axis=0) * 1.4826 + 4
+    dist = (np.abs(a - med) / (3.5 * mad)).max(axis=2)
+    near = nd.binary_dilation(rough, iterations=max(1, int(60 / m_px))) | outside
+    water = near & (dist < 1.0)
+    water |= deep & (dist < 2.5)            # open zee: golven, glinsteringen en schaduw van wolken horen erbij
+    water = nd.binary_opening(water, iterations=1, border_value=1)   # de beeldrand is geen kust
+    water = nd.binary_closing(water, iterations=2, border_value=1)
+    lab, n = nd.label(water)
+    if n:
+        sizes = nd.sum(water, lab, range(1, n + 1))
+        keep = np.zeros(n + 1, bool)
+        keep[1:] = sizes >= max(30, (40 / m_px) ** 2)    # plasjes kleiner dan ~40 x 40 m: geen water op de kaart
+        water = keep[lab]
+    soft = Image.fromarray((water * 255).astype(np.uint8)).resize(img.size, Image.BILINEAR)
+    return soft, float(water.mean())
+
+
+SHALLOW = (86, 176, 168)        # ondiep, vlak bij de kust: turkoois
+MID = (30, 104, 150)            # een eind uit de kust
+DEEP = (14, 52, 96)             # open zee: diep blauw
+
+
+def style_water(img, mask, m_per_px: float, deep=DEEP, depth_m: float = 600.0, detail: float = 0.25, max_side=2048):
+    """Water op de kaart inkleuren als een satellietfoto: turkoois bij de kust, verder uit de kust donkerder tot
+    diep blauw. Buiten het beeld telt als open zee (geen kust aan de rand). De golfjes van de opname blijven
+    zichtbaar (detail); boten en pieren horen niet bij het masker. img = RGBA of RGB, mask = 'L' op dezelfde maat."""
+    from PIL import Image, ImageFilter
+    from scipy import ndimage as nd
+    base = img.convert("RGBA")
+    k = min(1.0, max_side / max(base.size))
+    w, h = max(1, int(round(base.width * k))), max(1, int(round(base.height * k)))
+    m = np.asarray(mask.resize((w, h), Image.BILINEAR)) > 127
+    if not m.any():
+        return base
+    pad = int(depth_m / (m_per_px / k)) + 2
+    mp = np.pad(m, pad, constant_values=True)                      # rondom = open zee
+    dist = nd.distance_transform_edt(mp)[pad:-pad, pad:-pad] * (m_per_px / k)    # meter tot de kust
+    t = np.clip(dist / depth_m, 0, 1) ** 0.8
+    stops = np.array([SHALLOW, MID, deep], np.float32)
+    seg = np.where(t < 0.3, t / 0.3, 1 + (t - 0.3) / 0.7)          # turkoois -> blauw binnen ~30 % van de afstand
+    i = np.minimum(seg.astype(int), 1)
+    f = np.clip(seg - i, 0, 1)[..., None]
+    col = stops[i] * (1 - f) + stops[i + 1] * f
+    colimg = Image.fromarray(np.clip(col, 0, 255).astype(np.uint8)).resize(base.size, Image.BICUBIC)
+    rgb = np.asarray(base.convert("RGB"), np.float32)
+    lum = rgb.mean(axis=2)
+    blur = nd.gaussian_filter(lum, 3)
+    out = np.asarray(colimg, np.float32) + ((lum - blur) * detail)[..., None]
+    wgt = np.asarray(mask.filter(ImageFilter.GaussianBlur(1.5)), np.float32)[..., None] / 255
+    res = rgb * (1 - wgt) + np.clip(out, 0, 255) * wgt
+    o = Image.fromarray(np.clip(res, 0, 255).astype(np.uint8)).convert("RGBA")
+    o.putalpha(base.getchannel("A"))
+    return o
+
+
+def place_gray(gray, size, fit: dict, fill: int = 0):
+    """Een grijsbeeld (masker, reliëf) volgens fit op een vlak van size leggen; erbuiten 'fill'."""
+    from PIL import Image
+    w, h = max(1, int(round(fit["w"]))), max(1, int(round(fit["h"])))
+    out = Image.new("L", size, fill)
+    out.paste(gray.convert("L").resize((w, h), Image.BILINEAR), (int(round(fit["x"])), int(round(fit["y"]))))
+    return out
 
 
 # ---------------------------------------------------------------------------------------------- op een kaart leggen
@@ -295,9 +434,10 @@ def align(img, ref, lo: float = 0.5, hi: float = 2.0) -> dict:
             "ok": p >= FIT_MIN_SCORE, "work": 1024}
 
 
-def place(img, ref, fit: dict, feather: float = 0.01):
+def place(img, ref, fit: dict, feather: float = 0.01, margin: float = 0.0):
     """img volgens fit op ref leggen; waar de opname de texture niet dekt, blijft ref staan (zachte overgang).
-    Geeft een RGBA-beeld op de maat van ref, met de alfa van ref."""
+    margin = deel van de rand waar ref blijft (zacht overlopend): de maker van de drager laat de kaart daar meestal in
+    de kleur van het water rondom overgaan, zodat er in de game geen naad is. RGBA op de maat van ref, alfa van ref."""
     from PIL import Image
     w, h = max(1, int(round(fit["w"])) ), max(1, int(round(fit["h"])))
     x, y = int(round(fit["x"])), int(round(fit["y"]))
@@ -317,6 +457,13 @@ def place(img, ref, fit: dict, feather: float = 0.01):
     layer.paste(big.convert("RGBA"), (x, y))
     mask = Image.new("L", base.size, 0)
     mask.paste(Image.fromarray((m * 255).astype(np.uint8)), (x, y))
+    if margin > 0:
+        mg = max(1.0, min(ref.size) * margin)
+        yy = np.arange(ref.height, dtype=np.float32)[:, None]
+        xx = np.arange(ref.width, dtype=np.float32)[None, :]
+        edge = np.minimum(np.minimum(xx, ref.width - 1 - xx), np.minimum(yy, ref.height - 1 - yy))
+        keep = np.clip(edge / mg - 1, 0, 1)                     # binnenste helft van de rand: zacht naar de drager
+        mask = Image.fromarray((np.asarray(mask, np.float32) * keep).astype(np.uint8))
     out.paste(layer, (0, 0), mask)
     out.putalpha(base.getchannel("A"))
     return out
@@ -412,6 +559,56 @@ def register(app, C):
             pass
         return {"settings": s, "refreshed": refreshed}
 
+    def read_water(k, f, g):
+        """water.dat uit de basis-pak (Gameface/Content/OriginalData/<code>/data/water.dat), bewaard per pak-grootte.
+        -> (tekst of None, reden)."""
+        import json
+        d = gdir(k)
+        cache, meta_p = d / "water.dat", d / "water.json"
+        if not g.get("base_pak"):
+            return None, "basis-pak niet gevonden"
+        size = f.size(g["base_pak"])
+        try:
+            meta = json.loads(meta_p.read_text()) if meta_p.is_file() else {}
+        except ValueError:
+            meta = {}
+        if cache.is_file() and meta.get("base_pak_size") == size:
+            return cache.read_bytes().decode("latin-1"), "bewaard"
+        h = f.open(g["base_pak"])
+        try:
+            p = ue4pak.Pak(h, size)
+            hits = [x for x in p.find("water.dat") if "/originaldata/" in x.lower()
+                    and f"/{str(g.get('code', '')).lower()}/" in x.lower()] or \
+                [x for x in p.find("water.dat") if "/originaldata/" in x.lower()]
+            if not hits:
+                return None, "water.dat niet gevonden in de basis-pak"
+            raw = p.read(hits[0], limit=WATER_MAX)
+        except ue4pak.PakError as e:
+            return None, f"water.dat niet leesbaar: {e}"
+        finally:
+            h.close()
+        cache.write_bytes(raw)
+        meta_p.write_text(json.dumps({"base_pak_size": size, "path": hits[0]}))
+        return raw.decode("latin-1"), "uit de basis-pak"
+
+    def make_water(k, img, info, f, g):
+        """Watermasker naast de satellietkaart bewaren (water.png). -> info over het water (of de reden waarom niet)."""
+        d = gdir(k)
+        (d / "water.png").unlink(missing_ok=True)
+        if not has_geo(info):
+            return {"ok": False, "reason": "positie van de tegels onbekend"}
+        text, why = read_water(k, f, g)
+        if text is None:
+            return {"ok": False, "reason": why}
+        polys = parse_water(text)
+        if not polys:
+            return {"ok": False, "reason": "geen watervlakken herkend in water.dat"}
+        mask, share = water_mask(img, info, polys)
+        if mask is None:
+            return {"ok": False, "reason": "de watervlakken vallen buiten de opname", "polys": len(polys)}
+        mask.save(d / "water.png")
+        return {"ok": True, "polys": len(polys), "share": round(share, 3), "source": why}
+
     def run(k, color=True):
         from PIL import Image
         d = gdir(k)
@@ -477,6 +674,11 @@ def register(app, C):
             info.update(at=time.time(), rows=int(index["rows"]), cols=int(index["cols"]),
                         x0=index.get("x0"), y0=index.get("y0"), step=index.get("step"),
                         missing=int(index["rows"]) * int(index["cols"]) - len(images))
+            job.update(step="water zoeken")
+            try:
+                info["water"] = make_water(k, img, info, f, g)
+            except Exception as e:  # noqa: BLE001 - water is een extraatje: de kaart zelf is gelukt
+                info["water"] = {"ok": False, "reason": f"{type(e).__name__}: {e}"}
             (d / "result.json").write_text(json.dumps(info, indent=1))
             job["result"] = info
         except HTTPException as e:
