@@ -378,6 +378,8 @@ check("COPY addons/unreal/ /app/addons/unreal/" in docker, "Dockerfile kopieert 
 ps = (ROOT / "addons" / "unreal" / "cook.ps1").read_text()
 check("-targetplatform=WindowsNoEditor" in ps and "-unversioned" in ps and "../../../Gameface/Content/" in ps,
       "cook.ps1: cooken voor Windows, unversioned, pak met Gameface/Content-paden")
+check("$Skip = @($Cfg.skeleton, $Cfg.physics)" in ps and "GetFileNameWithoutExtension($f.Name)) {" in ps,
+      "cook.ps1: skelet en PhysicsAsset blijven die van de game (niet in de pak)")
 
 # ------------------------------------------------------------------ hulpje op de game-pc
 hf = CK.helper_files()
