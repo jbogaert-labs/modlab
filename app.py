@@ -40,6 +40,7 @@ from plugins import fh6_tirefx, fh6_quickstart, fh6_hud, fh6_lights  # noqa: E40
 from plugins import fh6_fxvalues, fh6_menu  # noqa: E402
 from plugins import i18n_server  # noqa: E402
 from plugins import crashlog, self_update  # noqa: E402  Beheer: crashlog en zelfupdate
+from plugins import gamepc  # noqa: E402  Game PC control over OpenSSH
 from plugins import fh6audio  # noqa: E402  FH6 Audio: alle audio-onderdelen in één plugin (plugins/fh6audio/)
 from plugins import gta_trilogy, gta_handling, gta_trainer, gta_cars, gta_menu, gta_audio, gta_carlist, gta_prereq, gta_map, gta_satmap, gta_automod, unreal_engine, source_health  # noqa: E402
 from plugins import mod_catalog  # noqa: E402
@@ -493,7 +494,7 @@ for _mod in (fh6_mycopies, fh6audio, reshade, fh6_handling, fh6_backup, fh6_ownc
              fh6_map, fh6_crashlog, fh6_addon, fh6_parts, reshade_ingame, reshade_packs, fh6_weergod, fh6_lights, fh6_lucht,
              fh6_mods, fh6_telemetry2, fh6_fxvalues, fh6_menu, ai_assistant, gta_trilogy, gta_handling, gta_trainer,
              gta_cars, gta_menu, gta_audio, gta_carlist, gta_prereq, gta_map, gta_satmap, gta_automod, mod_catalog, unreal_engine, source_health,
-             crashlog, self_update):
+             crashlog, self_update, gamepc):
     _mod.register(app, C)
     if _mod not in C.plugins:
         C.plugins.append(_mod)

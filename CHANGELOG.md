@@ -4,6 +4,17 @@ All notable changes to ModLab are listed here. Versions follow [Semantic Version
 
 ## [Unreleased]
 
+### Added
+- **Game PC control** (Home → Game PC control): manage the Windows game PC over OpenSSH with a fixed set of actions:
+  status, processes, force-close the game, close one process, restart (and cancel), game and Windows logs, and
+  fetching crash dumps, with a history of every action. No free shell: ModLab's key only works for one Windows user,
+  only from the ModLab server's address, and only starts the ModLab agent script (`from=`, `restrict`, `command=` in
+  `authorized_keys`, `AllowUsers` in sshd, a firewall rule). The game PC's host key is pinned on first contact.
+  `install-gamepc.bat` (download it as a zip from the page) installs Win32-OpenSSH from the official MSI (signature
+  checked, no Windows optional features needed), the agent, the key and the firewall rule; `uninstall-gamepc.bat`
+  removes them again. New settings `MODLAB_GAMEPC_HOST`, `_PORT`, `_USER` and `_ALLOW_FROM` in `.env`. See
+  [docs/gamepc.md](docs/gamepc.md).
+
 ## [1.17.2] - 2026-12-20
 
 ### Fixed

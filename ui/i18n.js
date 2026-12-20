@@ -419,7 +419,7 @@
   I.EXPERIMENTAL = ['/fh6-autoaudio.html', '/fh6-audiosim.html', '/fh6-addon.html', '/fh6-parts.html', '/fh6-radio.html',
     '/fh6-lights.html', '/fh6-weergod.html', '/fh6-fxsounds.html', '/fh6-fxvalues.html', '/fh6-branding.html',
     '/fh6-tirefx.html', '/fh6-quickstart.html', '/fh6-hud.html', '/fh6-map.html', '/fh6-lucht.html',
-    '/fh6-telemetry.html', '/ai.html'];
+    '/fh6-telemetry.html', '/ai.html', '/gamepc.html'];
   function markExperimental() {
     const lbl = () => I.lang === 'en' ? 'Experimental' : 'Experimenteel';
     const tip = () => I.lang === 'en'
