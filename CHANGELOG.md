@@ -4,15 +4,6 @@ All notable changes to ModLab are listed here. Versions follow [Semantic Version
 
 ## [Unreleased]
 
-### Added
-- **GTA V automod: trucks** *(experimental)*. A truck with two axles now fits the trucks of San Andreas with three
-  (Roadtrain, Linerunner, Tanker, DFT-30 ...): the size follows the width, only the open frame behind the cab is made
-  longer, the doors turn around their own hinges and the driver sits in the cab of the new model.
-
-### Changed
-- **Readable vehicle names** in the target list of the GTA V automod, the car list, the engine sound list and the in-game
-  menu of San Andreas: *Roadtrain (rdtrain)* instead of *Rdtrain*. The lists with a model choice are sorted by name.
-
 ## [1.20.0] - 2026-12-20
 
 ### Added
@@ -45,6 +36,9 @@ All notable changes to ModLab are listed here. Versions follow [Semantic Version
   ModLab generates, and a scheduled task (LOCAL SERVICE) that starts and stops the worker. A switch on the Game PC
   control page sets *Off*, *Only while not gaming* (default; the worker stops the moment a game starts) or *Always*,
   with an optional hour window, and *Use as ModLab's AI worker* points the AI settings at the game PC.
+- **GTA V automod: trucks** *(experimental)*. A truck with two axles now fits the trucks of San Andreas with three
+  (Roadtrain, Linerunner, Tanker, DFT-30 ...): the size follows the width, only the open frame behind the cab is made
+  longer, the doors turn around their own hinges and the driver sits in the cab of the new model.
 
 ### Changed
 - **ReShade: `FH6_Jonas_Clean.ini` updated to the current version** of the maintainer's FH6 preset (same effects and
@@ -55,6 +49,8 @@ All notable changes to ModLab are listed here. Versions follow [Semantic Version
   address changes and wins over `MODLAB_AI_WORKER_TOKEN`.
 - Game PC agent version 2 (new actions `aiworker`, `aiworker-mode`, `aiworker-hours`): download the installer zip
   again and run `install-gamepc.bat` or `install-aiworker.bat` to update it.
+- **Readable vehicle names** in the target list of the GTA V automod, the car list, the engine sound list and the in-game
+  menu of San Andreas: *Roadtrain (rdtrain)* instead of *Rdtrain*. The lists with a model choice are sorted by name.
 
 ### Fixed
 - **FH6 Tire smoke: the real effect files are now understood.** `TireEffectsDefinitions.xml` and `BreakEffects.xml`
