@@ -19,14 +19,16 @@ jobs:
   fh6-menu:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          persist-credentials: false
       - name: MinGW-w64 and clang
         run: sudo apt-get update && sudo apt-get install -y --no-install-recommends g++-mingw-w64-x86-64 clang
       - name: Logic test (scanner, pointer scan, save, teleport)
         run: addons/fh6-menu/test.sh
       - name: Build
         run: addons/fh6-menu/build.sh
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: modlab-fh6-menu
           path: addons/fh6-menu/modlab_fh6_menu.addon64
@@ -35,14 +37,16 @@ jobs:
   gta-menu:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          persist-credentials: false
       - name: MinGW-w64, clang and node
         run: sudo apt-get update && sudo apt-get install -y --no-install-recommends g++-mingw-w64-x86-64 clang nodejs
       - name: Logic test (F2 menu, keys, queue) and CLEO Redux bridge script
         run: addons/gta-menu/test.sh
       - name: Build
         run: addons/gta-menu/build.sh
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: modlab-gta-menu
           path: addons/gta-menu/modlab_gta_menu.addon64
