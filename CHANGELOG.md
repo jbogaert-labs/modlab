@@ -8,13 +8,6 @@ All notable changes to ModLab are listed here. Versions follow [Semantic Version
 - **GTA Sound: long samples** *(experimental)* for *Whole bank from one recording* and *Make automatically*. The sound
   files are rebuilt instead of squeezed into the old ones: 44.1 kHz instead of mostly 18 kHz, and a held engine speed is
   a 6 second loop that moves a little instead of a loop of less than a second.
-- **GTA V automod: trucks** *(experimental)*. A truck with two axles now fits the trucks of San Andreas with three
-  (Roadtrain, Linerunner, Tanker, DFT-30 ...): the size follows the width, only the open frame behind the cab is made
-  longer, the doors turn around their own hinges and the driver sits in the cab of the new model.
-
-### Changed
-- **Readable vehicle names** in the target list of the GTA V automod, the car list, the engine sound list and the in-game
-  menu of San Andreas: *Roadtrain (rdtrain)* instead of *Rdtrain*. The lists with a model choice are sorted by name.
 
 ## [1.20.0] - 2026-12-20
 
