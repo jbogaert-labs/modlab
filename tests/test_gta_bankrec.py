@@ -58,9 +58,9 @@ def make_app(tmp):
                                     "silent": True}
     replaced = {}
 
-    def replace_samples(k, path, x, source, extra=None):
+    def replace_samples(k, path, x, source, match=True, gain_db=0.0, extra=None):
         assert np.isfinite(x).all() and len(x) > 0
-        replaced[path] = {"source": source, "extra": extra, "n": len(x)}
+        replaced[path] = {"source": source, "extra": extra, "n": len(x), "gain_db": gain_db}
         return {"bytes": 1000, "max": 2000, "quality": 4}
 
     def original_audio(k, path):
@@ -133,10 +133,36 @@ def test_recording_to_bank():
     # te weinig cilinders/ongeldige invoer: nette fout
     assert c.post("/api/gta/bankrec/sa/preview", json=dict(body, cylinders=0)).status_code == 400
     assert c.post("/api/gta/bankrec/sa/preview", json=dict(body, id="../../etc")).status_code == 404
-    ap = c.post("/api/gta/bankrec/sa/apply", json=dict(body, both=True)).json()
+    assert c.post("/api/gta/bankrec/sa/preview", json=dict(body, tame_db=40)).status_code == 400
+    assert c.post("/api/gta/bankrec/sa/preview", json=dict(body, bass_db="x")).status_code == 400
+    ap = c.post("/api/gta/bankrec/sa/apply", json=dict(body, both=True, bass_db=4, tame_db=10, quiet_db=6)).json()
+    assert ap["tone"] == {"bass_db": 4.0, "tame_db": 10.0, "quiet_db": 6.0}, ap["tone"]
+    layers = {s["name"]: s["layer"] for s in ap["sounds"]}
+    gains = {p_.rsplit("/", 1)[1]: v["gain_db"] for p_, v in replaced.items()}
+    assert all(gains[n] == (6.0 if layers[n] in ("idle", "decel") else 0.0) for n in gains), (layers, gains)
     assert ap["replaced"] == 3 and set(replaced) == {f"GENRL/TEST_P/{n}" for n in ("S_000", "S_001", "S_002")}
     assert next(iter(replaced.values()))["source"] == "Opname: e350.wav"
     print("OK   opname -> hele bank: stukken herkend, bekijken verandert niets, toepassen vervangt alle samples")
+
+
+def test_tone():
+    from plugins import gta_bankrec as R
+    r = 22050
+    t = np.arange(r) / r
+    x = (sum(np.sin(2 * np.pi * 50 * h * t) / h ** 0.5 for h in range(1, 30)) + 3 * np.sin(2 * np.pi * 450 * t))
+    x = x.astype(np.float32)
+
+    def lv(y, f):
+        return 20 * np.log10(np.abs(np.fft.rfft(y))[int(f)] + 1e-9)
+    assert R.tone(x, r) is x                                   # alles 0: ongewijzigd
+    y = R.tone(x, r, 0, 12, loop=True)
+    assert lv(y, 450) - lv(x, 450) < -10, "uitstekende toon moet gedempt worden"
+    assert all(abs(lv(y, f) - lv(x, f)) < 1.5 for f in (100, 400, 500, 1000)), "gewone harmonischen blijven"
+    y = R.tone(x, r, 6, 0, loop=True)
+    assert lv(y, 50) - lv(x, 50) > 5 and abs(lv(y, 1000) - lv(x, 1000)) < 1
+    z = R.tone(x[:15000], r, 6, 12)
+    assert len(z) == 15000 and np.isfinite(z).all()
+    print("OK   klank bijsturen: bas erbij, zoemtoon gedempt, harmonischen blijven")
 
 
 def test_auto():
@@ -166,6 +192,7 @@ def test_auto():
 
 
 if __name__ == "__main__":
+    test_tone()
     test_recording_to_bank()
     test_auto()
     print("alles OK")

@@ -22,7 +22,8 @@
   "attachment; filename=\"velg_{}_als_{}.zip\"",
   "attachment; filename=\"modlab_geluid_per_auto.csv\"",
   "pakket-{}.zip",
-  "GTA Trilogy DE"
+  "GTA Trilogy DE",
+  "Contact: {}\nExpires: {}\nPolicy: {}\nPreferred-Languages: en, nl"
  ],
  "al tweetalig: de code kiest zelf tussen een Nederlandse en een Engelse versie, of vult 'voor'/'achter' in waarvoor ui/i18n-en.js de volledige zinnen heeft": [
   "klaar{}",
