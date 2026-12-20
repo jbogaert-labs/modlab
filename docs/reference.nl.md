@@ -424,6 +424,13 @@ de controle uit.
 **Uploadlimiet.** `/api/uploads` neemt bestanden tot `MODLAB_MAX_UPLOAD_MB` (standaard 4096 MB); grotere krijgen een 413
 en laten niets achter op schijf.
 
+**API-documentatie.** De interactieve API-pagina's (`/docs`, `/redoc`) en `/openapi.json` staan standaard uit, omdat ze
+elke route tonen aan iedereen die ModLab bereikt. `MODLAB_API_DOCS=1` zet ze aan, bv. op een testinstallatie of voor een
+API-scan.
+
+**security.txt.** `/.well-known/security.txt` (RFC 9116) verwijst naar het formulier om een kwetsbaarheid privé te
+melden in de repository.
+
 ## Bijwerken (data blijft staan)
 
 Je data (banks, jobs, opnames, instellingen, `modlab.db`) staat in `./data` naast `compose.yaml`. Die map

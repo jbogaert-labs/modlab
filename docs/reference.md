@@ -193,6 +193,13 @@ example `https://tools.example.com`) allows extra origins; `MODLAB_CSRF_CHECK=0`
 **Upload limit.** `/api/uploads` accepts files up to `MODLAB_MAX_UPLOAD_MB` (default 4096 MB); larger files get a 413
 and leave nothing behind on disk.
 
+**API documentation.** The interactive API pages (`/docs`, `/redoc`) and `/openapi.json` are off by default, because
+they list every route to anyone who can reach ModLab. Set `MODLAB_API_DOCS=1` to turn them on, for example on a test
+installation or for an API scan.
+
+**security.txt.** `/.well-known/security.txt` (RFC 9116) points to the private vulnerability report form of the
+repository.
+
 ## Updating (your data stays)
 
 Your data (banks, jobs, recordings, settings, `modlab.db`) is in `./data` next to `compose.yaml`. That folder is

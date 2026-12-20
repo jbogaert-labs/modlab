@@ -4074,5 +4074,10 @@ I18N.phrases({
 "Alle effecten van deze preset staan op de server": "All effects of this preset are on the server",
 "Pakketten van deze preset downloaden": "Download this preset's packages",
 "De pakketten van deze preset zijn aangevinkt": "This preset's packages are ticked",
-"Alle pakketten van deze preset staan al op de server": "All packages of this preset are already on the server"
+"Alle pakketten van deze preset staan al op de server": "All packages of this preset are already on the server",
+"Bestand is in gebruik op de game-pc ({}). Sluit eerst de game af en probeer opnieuw": "File is in use on the game PC ({}). Close the game first and try again",
+"Er staat al een bestand met deze naam op de game-pc ({}). Vernieuw de pagina en probeer opnieuw": "A file with this name already exists on the game PC ({}). Refresh the page and try again",
+"Geen schrijfrechten op de game-pc ({}). Controleer de rechten van de gedeelde map": "No write permission on the game PC ({}). Check the permissions of the shared folder",
+"Verbinding met de game-pc was verbroken en is vernieuwd. Probeer opnieuw": "The connection to the game PC was lost and has been renewed. Try again",
+"Downloadserver niet bereikbaar. Controleer de internetverbinding van ModLab en probeer later opnieuw": "Download server unreachable. Check ModLab's internet connection and try again later"
 });

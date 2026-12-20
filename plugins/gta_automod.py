@@ -27,6 +27,7 @@ import shutil
 import struct
 import threading
 import time
+import uuid
 import zipfile
 
 from fastapi import File, HTTPException, UploadFile
@@ -546,13 +547,17 @@ def register(app, C):
         return man
 
     def zip_dir(src, target):
-        tmp = target.with_suffix(".part")
-        with zipfile.ZipFile(tmp, "w", zipfile.ZIP_STORED) as z:
-            for f in sorted(src.rglob("*")):
-                if f.is_file():
-                    comp = zipfile.ZIP_STORED if f.suffix.lower() in (".png", ".glb") else zipfile.ZIP_DEFLATED
-                    z.write(f, f"{src.name}/{f.relative_to(src).as_posix()}", compress_type=comp)
-        tmp.replace(target)
+        target.parent.mkdir(parents=True, exist_ok=True)
+        tmp = target.with_name(f".{target.name}.{uuid.uuid4().hex[:8]}.part")    # eigen naam per aanvraag
+        try:
+            with zipfile.ZipFile(tmp, "w", zipfile.ZIP_STORED) as z:
+                for f in sorted(src.rglob("*")):
+                    if f.is_file():
+                        comp = zipfile.ZIP_STORED if f.suffix.lower() in (".png", ".glb") else zipfile.ZIP_DEFLATED
+                        z.write(f, f"{src.name}/{f.relative_to(src).as_posix()}", compress_type=comp)
+            tmp.replace(target)
+        finally:
+            tmp.unlink(missing_ok=True)
 
     @app.get("/api/gta/automod/package/{name}/car/{model}/export.zip")
     def car_export(name: str, model: str):
@@ -942,17 +947,20 @@ def register(app, C):
                     kit = CK.build(m, tx, target, assets, info, yaw, source=model, label=car.get("label") or model, paint=paint)
                 except ValueError as e:
                     raise HTTPException(409, str(e))
-        local = exp / k / f"cook-{target}"
-        shutil.rmtree(local, ignore_errors=True)
-        for rel, data in kit["files"].items():
-            p = local / rel
-            p.parent.mkdir(parents=True, exist_ok=True)
-            p.write_bytes(data)
-        zip_dir(local, exp / k / f"cook-{target}.zip")
-        wheel = exp / k / f"wheel-{target}.npz"     # for cook_install: goes into the wheel mesh of the game
-        wheel.unlink(missing_ok=True)
-        if kit["wheel"]:
-            ue4car.save_wheel(wheel, kit["wheel"])
+            # Binnen dezelfde lock: twee aanvragen voor dezelfde auto (dubbelklik) wisten elkaars map terwijl de
+            # andere hem nog aan het inpakken was (FileNotFoundError, HTTP 500).
+            local = exp / k / f"cook-{target}"
+            shutil.rmtree(local, ignore_errors=True)
+            local.mkdir(parents=True, exist_ok=True)
+            for rel, data in kit["files"].items():
+                p = local / rel
+                p.parent.mkdir(parents=True, exist_ok=True)
+                p.write_bytes(data)
+            zip_dir(local, exp / k / f"cook-{target}.zip")
+            wheel = exp / k / f"wheel-{target}.npz"     # for cook_install: goes into the wheel mesh of the game
+            wheel.unlink(missing_ok=True)
+            if kit["wheel"]:
+                ue4car.save_wheel(wheel, kit["wheel"])
         dest = kit_rel(g, target)
         old_out = f.find(G.join(dest, "out"))
         if old_out:     # resultaat van een vorige cook weg, zodat de status niet de oude pak toont

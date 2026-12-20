@@ -2,9 +2,11 @@
 mappen doorlopen, vrije ruimte en 'draait de game?'. Gebruikt door fh6_backup en fh6_sounds."""
 from __future__ import annotations
 
+import errno
 import hashlib
 import os
 import shutil
+import uuid
 from contextlib import contextmanager
 
 from fastapi import HTTPException
@@ -64,6 +66,60 @@ def walk(fs, rel, depth=0):
     return out
 
 
+STATUS_SHARING_VIOLATION = 0xC0000043
+
+
+def is_sharing_violation(e):
+    """SMB: het bestand is open in een ander programma (meestal de game zelf)."""
+    return getattr(e, "ntstatus", None) == STATUS_SHARING_VIOLATION
+
+
+def smb_replace(sm, tmp, final, kw):
+    """Zet tmp (al volledig geschreven) op de plaats van final en ruim tmp op als dat niet lukt.
+
+    Vroeger: final verwijderen (fout genegeerd) en dan hernoemen. Lukte het verwijderen niet, dan faalde het hernoemen
+    met 'File exists' (STATUS_OBJECT_NAME_COLLISION) en kreeg de gebruiker een 500. Nu eerst een rename die een
+    bestaand bestand vervangt. Weigert de server dat (bv. alleen-lezen of open met delete-toegang), dan gaat het oude
+    bestand opzij, komt het nieuwe op zijn plaats en wordt het oude daarna opgeruimd (of bij een fout teruggezet).
+    Een bestand dat de game open heeft (sharing violation) blijft ongemoeid: die fout gaat door naar de aanroeper,
+    die er een duidelijke 409 'sluit eerst de game' van maakt."""
+    try:
+        try:
+            sm.replace(tmp, final, **kw)
+            return
+        except OSError as e:
+            if is_sharing_violation(e) or getattr(e, "errno", None) == errno.ENOENT:
+                raise
+        aside = f"{final}.modlab-old-{uuid.uuid4().hex[:8]}"
+        moved = False
+        try:
+            sm.rename(final, aside, **kw)
+            moved = True
+        except OSError as e:
+            if getattr(e, "errno", None) != errno.ENOENT:     # geen oud bestand = gewoon hernoemen
+                raise
+        try:
+            sm.rename(tmp, final, **kw)
+        except OSError:
+            if moved:
+                try:
+                    sm.rename(aside, final, **kw)
+                except OSError:
+                    pass
+            raise
+        if moved:
+            try:
+                sm.remove(aside, **kw)
+            except OSError:
+                pass        # nog open op de game-pc: blijft als .modlab-old-* staan, schaadt niets
+    except BaseException:
+        try:
+            sm.remove(tmp, **kw)
+        except OSError:
+            pass
+        raise
+
+
 @contextmanager
 def open_write(fs, rel):
     """Schrijf-handle naar rel via een tijdelijk bestand dat pas aan het eind op zijn plaats komt."""
@@ -81,11 +137,7 @@ def open_write(fs, rel):
             ok = True
         finally:
             if ok:
-                try:
-                    sm.remove(final, **kw)
-                except OSError:
-                    pass
-                sm.rename(tmp, final, **kw)
+                smb_replace(sm, tmp, final, kw)
             else:
                 try:
                     sm.remove(tmp, **kw)
