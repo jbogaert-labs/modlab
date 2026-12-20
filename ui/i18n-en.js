@@ -4101,6 +4101,7 @@ I18N.phrases({
 "{} moet een getal zijn": "{} must be a number",
 "downloaden is niet beschikbaar (GTA Benodigdheden niet geladen)": "downloading is not available (GTA Prerequisites not loaded)",
 "geen bewaarde dxgi.dll om terug te zetten": "no saved dxgi.dll to put back",
+"GTA Benodigdheden": "GTA Prerequisites",
 "nieuwe Ogg moet {} kanaal/kanalen hebben": "the new Ogg must have {} channel(s)",
 "onbekende opbouw (meer dan één onderdeel)": "unknown layout (more than one part)",
 "onbekende opbouw (plek van de Ogg-data klopt niet)": "unknown layout (the place of the Ogg data is not right)",
