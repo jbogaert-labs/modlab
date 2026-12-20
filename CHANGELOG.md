@@ -4,6 +4,10 @@ All notable changes to ModLab are listed here. Versions follow [Semantic Version
 
 ## [Unreleased]
 
+### Fixed
+- **FH6 Menu could not be installed**: the add-on file (`vendor/fh6-menu/modlab_fh6_menu.addon64`) was never copied into
+  the container image, so the FH6 Menu page always reported the add-on as missing. The Docker image now includes it.
+
 ## [1.21.0] - 2026-12-20
 
 ### Added
