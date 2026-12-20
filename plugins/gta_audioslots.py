@@ -23,6 +23,7 @@ from pathlib import Path
 from fastapi import HTTPException
 
 from plugins import fh6_gamefiles as G
+from plugins import gta_names
 from plugins import gta_trilogy as T
 
 ID = "gta_audioslots"
@@ -147,10 +148,11 @@ def register(app, C):
             readable[name] = n
             used = [int(m) for m, s in asg.items() if s == name]
             slots.append({"name": name, "bank_p": bank_name(p), "bank_d": bank_name(d), "sounds": n,
-                          "car": used[0] if used else None, "car_name": nm.get(used[0], "") if used else ""})
+                          "car": used[0] if used else None, "car_name": gta_names.name(k, nm[used[0]]) if used and nm.get(used[0]) else ""})
         cars = []
         for m, (p, d) in sorted(data["models"].items()):
-            cars.append({"model": m, "name": nm.get(m, ""), "bank_p": bank_name(p), "bank_d": bank_name(d),
+            cars.append({"model": m, "name": nm.get(m, ""), "label": gta_names.name(k, nm[m]) if nm.get(m) else "",
+                         "bank_p": bank_name(p), "bank_d": bank_name(d),
                          "shared_with": [x for x in share.get(p, []) if x != m], "slot": asg.get(str(m))})
         return {"game": g["name"], "cars": cars, "slots": slots, "assigned": asg, "files": files_state(f, g),
                 "running": a.running(f, g)}

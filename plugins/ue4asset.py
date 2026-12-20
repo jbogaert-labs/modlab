@@ -244,6 +244,26 @@ def find_sockets(uasset: bytes, uexp: bytes) -> list:
     return out
 
 
+def move_sockets(uasset: bytes, uexp: bytes, places: dict) -> tuple:
+    """(uasset, uexp, [moved]) of a cooked Skeleton with sockets at a new location: {name: [x, y, z] in cm}."""
+    from . import ue4de, ue4pkg
+    p, done = ue4pkg.Package(uasset, uexp), []
+    for e in p.exports:
+        c = e["class"]
+        if c >= 0 or p.text(p.imports[-c - 1][5:7]) != "SkeletalMeshSocket":
+            continue
+        d, name, at = e["data"], "", None
+        for tag, _typ, _extra, _tag, s, _end in ue4de._tags(d, 0, len(d), p.names)[0]:
+            if tag == "SocketName":
+                name = p.text(struct.unpack_from("<ii", d, s))
+            elif tag == "RelativeLocation":
+                at = s
+        if name in places and at is not None:
+            e["data"] = d[:at] + struct.pack("<3f", *places[name]) + d[at + 12:]
+            done.append(name)
+    return (*p.write(), done)
+
+
 def vehicle_info(read, base: str) -> dict:
     """Skelet en materiaalslots van een auto. read(pad) geeft de bytes van een bestand uit de pak (of gooit),
     base = pad zonder extensie, bv. Gameface/Content/SanAndreas/Vehicles/SKR_pcj600.

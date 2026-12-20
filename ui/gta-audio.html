@@ -173,7 +173,7 @@ let SL=null;
 async function slots(){if(game!=='sa'){$('slotSec').classList.add('hidden');return}
  try{SL=await api('/api/gta/audioslots/sa')}catch(e){$('slotSec').classList.add('hidden');return}
  $('slotSec').classList.remove('hidden');
- $('slCar').innerHTML=SL.cars.map(c=>`<option value="${c.model}">${c.model} ${esc(c.name||'')} · ${c.slot?T('slOwn',{s:c.slot}):T('slShared',{b:esc(c.bank_p),n:c.shared_with.length})}</option>`).join('');
+ $('slCar').innerHTML=SL.cars.sort((a,b)=>(a.label||'').localeCompare(b.label||'')).map(c=>`<option value="${c.model}">${esc(c.label||c.model)} (${esc(c.name||c.model)}) · ${c.slot?T('slOwn',{s:c.slot}):T('slShared',{b:esc(c.bank_p),n:c.shared_with.length})}</option>`).join('');
  $('slList').innerHTML=SL.slots.map(s=>`<tr><td>${esc(s.name)}</td><td>${s.car?esc(s.car+' '+(s.car_name||'')):`<span class="muted">${T('slotFree')}</span>`}</td><td><code>${esc(s.bank_p)}</code></td><td>${s.sounds}</td><td>${s.car?`<button class="mini" data-rel="${s.car}">${T('slotBack')}</button>`:''}</td></tr>`).join('');
  const fs=SL.files;$('slFiles').textContent=fs.script&&fs.dll?T('slFilesOn'):T('slFilesOff')}
 $('btnSlot').onclick=async()=>{try{const r=await post('/api/gta/audioslots/sa/assign',{model:+$('slCar').value});await slots();await load();const bv=`GENRL/${r.slot}_P`;if(![...$('bk').options].some(o=>o.value===bv))$('bk').add(new Option(bv,bv));$('bk').value=bv;$('btnApply').disabled=true}catch(e){msg(e.message,'bad')}};

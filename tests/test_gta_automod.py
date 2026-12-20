@@ -950,7 +950,9 @@ def test_app():
     st = c.get(A + "/status").json()
     assert st["applied"]["sa"]["infernus"]["package"] == "testcar.rpf" and st["applied"]["sa"]["infernus"]["parts"] == [
         "audio", "handling", "info", "model"]
-    assert c.get(A + "/targets/sa").json()["cars"][1]["automod"]["model"] == "testcar"
+    cars = c.get(A + "/targets/sa").json()["cars"]
+    assert [x["label"].lower() for x in cars] == sorted(x["label"].lower() for x in cars)
+    assert any((x["automod"] or {}).get("model") == "testcar" for x in cars)
     assert c.get(A + "/export/sa/admiral.zip").status_code == 404
     # true = doen met wat de mod zelf aangeeft: handling alleen topsnelheid en massa, tekst in de gevraagde taal
     r = c.post(A + "/apply", json={**body, "target": "admiral", "lang": "nl", "parts": {"info": True, "handling": True}})

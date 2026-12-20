@@ -128,6 +128,7 @@ def build(model, textures: dict, target: str, assets, target_info: dict | None, 
     files["LEESMIJ.txt"] = _crlf(README.format(label=label or source, target=target, pak=cfg["pak_name"]).encode("utf-8"))
     cfg["glass"] = {"MI_" + m["name"]: m["kind"] for m in mats if m["kind"] in ("glass", carfit.GLASS_BROKEN, carfit.SCRATCH)}
     cfg["fitted"] = bool(fitted)
+    cfg["seats"] = (fitted or {}).get("seats") or {}
     cfg["paint"] = {"MI_" + m["name"]: m["paint"] for m in mats if m["kind"] == "paint" and m["paint"]}
     cfg["paint_mode"] = "game" if paint is None else "fixed"
     files["modlab/vehicle.json"] = json.dumps(cfg, indent=1, ensure_ascii=False).encode("utf-8")
