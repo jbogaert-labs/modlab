@@ -77,38 +77,38 @@ with tempfile.TemporaryDirectory() as t:
     check(s["found"]["source"] == "game" and (data / "fh6menu" / M.FOUND_NAME).is_file(), "found-bestand gelezen en bewaard")
     check("ban" in s["warning"]["nl"].lower() and "ban" in s["warning"]["en"].lower(), "banwaarschuwing NL/EN")
 
-    check(cl.post("/api/fh6/menu/config", {"key": "F13"}).status_code == 400, "foute toets geweigerd")
-    check(cl.post("/api/fh6/menu/config", {"url": "javascript:alert(1)"}).status_code == 400, "fout adres geweigerd")
-    c = cl.post("/api/fh6/menu/config", {"key": "F3", "lang": "en", "url": "http://192.168.10.20:8080/"}).json()
-    check(c["key"] == "F3" and c["url"] == "http://192.168.10.20:8080", "instellingen bewaard")
+    check(cl.post("/api/fh6/menu/config", json={"key": "F13"}).status_code == 400, "foute toets geweigerd")
+    check(cl.post("/api/fh6/menu/config", json={"url": "javascript:alert(1)"}).status_code == 400, "fout adres geweigerd")
+    c = cl.post("/api/fh6/menu/config", json={"key": "F3", "lang": "en", "url": "http://modlab.local:8080/"}).json()
+    check(c["key"] == "F3" and c["url"] == "http://modlab.local:8080", "instellingen bewaard")
 
-    p = cl.post("/api/fh6/menu/install", {}).json()
+    p = cl.post("/api/fh6/menu/install", json={}).json()
     check(p["dry_run"] and not (game / M.ADDON_NAME).exists(), "standaard alleen een plan")
-    r = cl.post("/api/fh6/menu/install", {"dry_run": False})
+    r = cl.post("/api/fh6/menu/install", json={"dry_run": False})
     check(r.status_code == 400 and not (game / M.ADDON_NAME).exists(), "zonder bevestiging geen installatie")
-    r = cl.post("/api/fh6/menu/install", {"dry_run": False, "ack": True})
+    r = cl.post("/api/fh6/menu/install", json={"dry_run": False, "ack": True})
     check(r.status_code == 200 and (game / M.ADDON_NAME).read_bytes() == b"MZ-addon", f"geïnstalleerd {r.text[:200]}")
     txt = (game / M.DATA_NAME).read_text()
-    check("key\t114" in txt and "lang\ten" in txt and "url\thttp://192.168.10.20:8080" in txt and "ack\t1" in txt,
+    check("key\t114" in txt and "lang\ten" in txt and "url\thttp://modlab.local:8080" in txt and "ack\t1" in txt,
           "gegevensbestand naast de add-on")
 
-    r = cl.post("/api/fh6/menu/toggle", {"enabled": False}).json()
+    r = cl.post("/api/fh6/menu/toggle", json={"enabled": False}).json()
     check(not r["enabled"] and (game / (M.ADDON_NAME + ".off")).exists(), "uitzetten hernoemt naar .off")
-    r = cl.post("/api/fh6/menu/install", {"dry_run": False, "ack": True}).json()
+    r = cl.post("/api/fh6/menu/install", json={"dry_run": False, "ack": True}).json()
     check(r["state"]["enabled"] and not (game / (M.ADDON_NAME + ".off")).exists(), "opnieuw installeren zet het weer aan")
 
-    r = cl.post("/api/fh6/menu/uninstall", {"dry_run": False}).json()
+    r = cl.post("/api/fh6/menu/uninstall", json={"dry_run": False}).json()
     check(not (game / M.ADDON_NAME).exists() and not (game / M.DATA_NAME).exists() and (game / M.FOUND_NAME).exists(),
           "verwijderen laat de gevonden adressen staan")
     (game / M.FOUND_NAME).unlink()
-    cl.post("/api/fh6/menu/install", {"dry_run": False, "ack": True})
+    cl.post("/api/fh6/menu/install", json={"dry_run": False, "ack": True})
     check((game / M.FOUND_NAME).read_text() == FOUND, "bewaarde kopie wordt teruggezet bij installeren")
 
     (game / "dxgi.dll").unlink()
-    p = cl.post("/api/fh6/menu/install", {}).json()
+    p = cl.post("/api/fh6/menu/install", json={}).json()
     check(any("ReShade" in w["nl"] for w in p["warnings"]), "waarschuwing zonder ReShade")
-    cl.post("/api/fh6/menu/config", {"url": "http://localhost:8080"})
-    p = cl.post("/api/fh6/menu/install", {}).json()
+    cl.post("/api/fh6/menu/config", json={"url": "http://localhost:8080"})
+    p = cl.post("/api/fh6/menu/install", json={}).json()
     check(any("LAN" in w["nl"] for w in p["warnings"]), "waarschuwing voor localhost")
 
 print()

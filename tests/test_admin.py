@@ -26,12 +26,12 @@ def check(cond, name, extra=""):
 
 
 # ------------------------------------------------------------------ crashlog
-s = CL.scrub("smb://jonas:geheim123@192.168.10.101/share password=hunter2 token: abc.def "
+s = CL.scrub("smb://gebruiker:geheim123@198.51.100.7/share password=hunter2 token: abc.def "
              "Authorization: Bearer abcdefghijklmnop ghp_abcdefghijklmnopqrstuvwxyz12 "
              "eyJhbGciOiJIUzI1.eyJzdWIiOiIxMjM0.SflKxwRJSMeKKF2QT4fw")
 check("geheim123" not in s and "hunter2" not in s and "abcdefghijklmnop" not in s and "ghp_" not in s
       and "eyJ" not in s, "scrub: wachtwoorden, tokens en JWT gemaskeerd", s)
-check("192.168.10.101/share" in s and "plugins.fh6audio.autoaudio" in CL.scrub("plugins.fh6audio.autoaudio"),
+check("198.51.100.7/share" in s and "plugins.fh6audio.autoaudio" in CL.scrub("plugins.fh6audio.autoaudio"),
       "scrub: gewone tekst blijft")
 check(CL.clean_path("/api/x?key=geheim&q=1") == "/api/x", "pad zonder querystring")
 
