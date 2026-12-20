@@ -34,7 +34,7 @@ All three effects are from [Barbatos' ReShade shaders](https://github.com/Barbat
 |---|---|---|
 | **BaBa Launcher** | runs first | Builds depth, normals and motion vectors once for GI and SSR. Light texture-based bump (0.6) gives the flat SA surfaces some relief. |
 | **BaBa GI** | intensity 0.6, 4 rays, 10 steps, half resolution, no multi-bounce | Ray-marched indirect light: subtle coloured bounce light from walls, cars and the ground. Kept low because SA's sunny scenes are already bright; higher values lift the whole image. Its own AO is 0.5 because MXAO already adds contact shadows. Screen-space shadows are on (0.6). The sun widget is off. |
-| **BaBa SSR** | floors only, intensity 0.25, glossiness 0.15, roughness detection 1.5, no sky fallback | A faint, rough sheen on flat ground. Screen-space reflections cannot tell asphalt from sand, so they are kept weak and rough; the sky fallback is off because it put a mirror-like cyan layer over the desert. Temporal accumulation and anti-smear keep it stable while driving. |
+| **BaBa SSR** | floors only, intensity 0.15, glossiness 0.05, roughness detection 2.0, fade distance 1.5, no sky fallback | A faint, rough sheen on flat ground. Screen-space reflections cannot tell asphalt from sand, so they are kept weak and rough; the sky fallback is off because it put a mirror-like cyan layer over the desert. Temporal accumulation and anti-smear keep it stable while driving. |
 
 Both GI and SSR assume a vertical field of view of 60°. If reflections slide or GI looks offset, change *FOV* / *Game FOV*
 in both effects until the debug views line up with the scene.
