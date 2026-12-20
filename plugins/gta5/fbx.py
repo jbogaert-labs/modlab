@@ -10,8 +10,10 @@ het bot van de game dat bij het GTA V-bot hoort (BONE_MAP / BIKE_MAP), anders de
 draaiing (alleen een plaats): de plaats komt van het GTA V-bot, zodat wielen om hun eigen as draaien; botten van het
 origineel zonder GTA V-tegenhanger staan op de plaats van hun ouder.
 
-Assen en eenheden: zoals in GTA V (x rechts, y vooruit, z omhoog, meter); in de kop staat dat, Unreal rekent om
-naar centimeter. 'yaw' draait het hele model om z, voor als de auto in de game dwars of achterstevoren blijkt te staan.
+Assen en eenheden: precies wat Unreal 4.26 zelf gebruikt bij het importeren (rechtshandig, z omhoog, voorkant -y,
+centimeter), met de maten van GTA V dus maal 100. Dan hoeft Unreal niets om te rekenen. Doet het dat wel, dan komt die
+omrekening als schaal (-100, 100, 100) en draaiing in het wortelbot van de gecookte auto, terwijl de game zijn eigen
+skelet gebruikt (schaal 1, centimeter): dat past niet op elkaar en is een vermoedelijke oorzaak van vastlopen. 'yaw' draait het hele model om z, voor als de auto in de game dwars of achterstevoren blijkt te staan.
 """
 from __future__ import annotations
 
@@ -316,12 +318,16 @@ def _node_props(t=(0.0, 0.0, 0.0)):
             P("InheritType", "enum", "", "", 1)]
 
 
+CM = 100.0      # GTA V rekent in meter, Unreal in centimeter
+
+
 def build_doc(model, rig, yaw=0.0, armature=False):
     """De hele FBX-scène als boom: één mesh met alle onderdelen, een skin met een cluster per bot met geometrie, de
     botten (LimbNode met een Skeleton-attribuut) en een bindpose. armature = zoals Blender: botten en mesh onder een
     lege knoop 'Armature' (Unreal neemt die niet als bot)."""
     R = _yaw(yaw)
     Pp, Nn, UV, UVI, poly, mats, weights = _geometry(model, rig, R)
+    Pp = Pp * CM
     materials = model.materials or []
     nb = len(rig["bones"])
     clusters = [b for b in range(nb) if weights.get(b)]
@@ -331,7 +337,7 @@ def build_doc(model, rig, yaw=0.0, armature=False):
     attr_id = lambda i: L(400000 + i)      # noqa: E731
     clus_id = lambda i: L(600000 + i)      # noqa: E731
     mat_id = lambda i: L(700000 + i)       # noqa: E731
-    gpos = [b["pos"] for b in rig["bones"]]
+    gpos = [np.asarray(b["pos"], dtype=np.float64) * CM for b in rig["bones"]]
 
     def ts():
         return N("CreationTimeStamp", children=[N("Version", 1000), N("Year", 1970), N("Month", 1), N("Day", 1),
@@ -347,10 +353,10 @@ def build_doc(model, rig, yaw=0.0, armature=False):
             N("Properties70", children=[])])])
     gs = N("GlobalSettings", children=[N("Version", 1000), N("Properties70", children=[
         P("UpAxis", "int", "Integer", "", 2), P("UpAxisSign", "int", "Integer", "", 1),
-        P("FrontAxis", "int", "Integer", "", 1), P("FrontAxisSign", "int", "Integer", "", 1),
+        P("FrontAxis", "int", "Integer", "", 1), P("FrontAxisSign", "int", "Integer", "", -1),
         P("CoordAxis", "int", "Integer", "", 0), P("CoordAxisSign", "int", "Integer", "", 1),
         P("OriginalUpAxis", "int", "Integer", "", 2), P("OriginalUpAxisSign", "int", "Integer", "", 1),
-        P("UnitScaleFactor", "double", "Number", "", 100), P("OriginalUnitScaleFactor", "double", "Number", "", 100),
+        P("UnitScaleFactor", "double", "Number", "", 1), P("OriginalUnitScaleFactor", "double", "Number", "", 1),
         P("TimeMode", "enum", "", "", 11)])])
     documents = N("Documents", children=[N("Count", 1), N("Document", DOC, "Scene", "Scene", children=[
         N("Properties70", children=[P("SourceObject", "object", "", ""),
@@ -405,7 +411,7 @@ def build_doc(model, rig, yaw=0.0, armature=False):
             N("Shading", True), N("Culling", "CullingOff")]))
     for i, b in enumerate(rig["bones"]):
         par = gpos[b["parent"]] if b["parent"] >= 0 else np.zeros(3)
-        t = b["pos"] - par
+        t = gpos[i] - par
         objects.append(N("NodeAttribute", attr_id(i), Obj("NodeAttribute", b["name"]), "LimbNode", children=[
             N("Properties70", children=[P("Size", "double", "Number", "", 100)]), N("TypeFlags", "Skeleton")]))
         objects.append(N("Model", bone_id(i), Obj("Model", b["name"]), "LimbNode", children=[
