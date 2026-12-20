@@ -7,6 +7,8 @@ All notable changes to ModLab are listed here. Versions follow [Semantic Version
 ### Added
 - **GTA V automod: the front of a car can be crushed**, also when the car of the game has no separate front bumper (such
   as the ZR-350). The nose then changes together with the windscreen, which breaks in a hard crash at the front.
+- **GTA Handling: damage per car** (San Andreas): the new column *Damage* sets how sensitive a car is in a crash. Higher
+  means dents and broken windows sooner, but the car also breaks down sooner.
 
 ### Fixed
 - **GTA V automod: flickering number plate**: GTA V cars can have several loose plates on the same spot. Only one is kept
