@@ -1,0 +1,462 @@
+"""Built-in login: one account with a password and a TOTP code (MFA), for installations without a login proxy.
+
+Modes (environment variable MODLAB_AUTH):
+- ``local`` (default): every page and API call needs a session. The first visit asks for a one-time setup code
+  (written to the log and to data/auth/setup-code.txt), a user name, a password and a code from an authenticator app.
+- ``off``: no login in ModLab itself, for installations that already sit behind a login proxy such as Authentik.
+
+Security choices:
+- passwords: scrypt (stdlib hashlib), per-user salt, constant-time compare;
+- TOTP: RFC 6238 (SHA-1, 30 s, 6 digits), one step of clock drift either way, a code is accepted only once;
+- sessions: 256-bit random token in an HttpOnly, SameSite=Lax cookie (Secure over HTTPS or with
+  MODLAB_COOKIE_SECURE=1); only its SHA-256 is stored, so the session file cannot be replayed;
+- brute force: after 5 failed attempts per user name and per client address, waits grow from 1 minute to 1 hour;
+- recovery: ``python -m plugins.auth reset`` removes the account and prints a new setup code.
+
+Paths that stay open without a session: the login page and its scripts/styles, /api/auth/status|login|setup*,
+/.well-known/security.txt, and MODLAB_AUTH_PUBLIC (comma-separated paths; default /api/tele/live, which the in-game
+FH6 menu reads from the game PC and which only carries live telemetry).
+"""
+from __future__ import annotations
+
+import base64
+import hashlib
+import hmac
+import json
+import os
+import secrets
+import struct
+import sys
+import threading
+import time
+import urllib.parse
+from pathlib import Path
+
+from fastapi import Request
+from fastapi.responses import JSONResponse
+
+COOKIE = "modlab_session"
+MIN_PASSWORD = 12
+STEP = 30
+MAX_FAILS = 5
+SCRYPT = {"n": 2 ** 15, "r": 8, "p": 1, "maxmem": 64 * 1024 * 1024, "dklen": 32}
+STATIC_EXT = (".js", ".css", ".png", ".svg", ".ico", ".woff", ".woff2", ".webmanifest")
+OPEN_API = ("/api/auth/status", "/api/auth/login", "/api/auth/logout", "/api/auth/setup", "/api/auth/setup/begin")
+OPEN_PAGES = ("/login.html", "/.well-known/security.txt")
+
+MSG = {
+    "login": ("Niet aangemeld. Meld je eerst aan", "Not signed in. Sign in first"),
+    "bad": ("Gebruikersnaam, wachtwoord of code klopt niet", "User name, password or code is wrong"),
+    "wait": ("Te veel mislukte pogingen. Wacht {} seconden en probeer opnieuw",
+             "Too many failed attempts. Wait {} seconds and try again"),
+    "setup_code": ("Instelcode klopt niet. Je vindt hem in het log van ModLab en in data/auth/setup-code.txt",
+                   "Setup code is wrong. You find it in ModLab's log and in data/auth/setup-code.txt"),
+    "setup_done": ("Er bestaat al een account. Meld je aan", "An account already exists. Sign in"),
+    "pw_short": ("Wachtwoord moet minstens {} tekens hebben", "Password must have at least {} characters"),
+    "user_bad": ("Gebruikersnaam: 1 tot 64 letters, cijfers, punt, streepje of underscore",
+                 "User name: 1 to 64 letters, digits, dot, dash or underscore"),
+    "totp_bad": ("Code uit de authenticator-app klopt niet (controleer ook de klok van de server)",
+                 "Code from the authenticator app is wrong (also check the server's clock)"),
+    "no_begin": ("Start het instellen opnieuw: de geheime sleutel voor de app ontbreekt",
+                 "Start the setup again: the secret key for the app is missing"),
+}
+
+
+def mode():
+    m = os.environ.get("MODLAB_AUTH", "local").strip().lower()
+    return "off" if m in ("off", "0", "false", "no", "none", "proxy") else "local"
+
+
+# ------------------------------------------------------------------ primitives
+def hash_password(pw: str) -> str:
+    salt = secrets.token_bytes(16)
+    dk = hashlib.scrypt(pw.encode(), salt=salt, **SCRYPT)
+    return "scrypt${n}${r}${p}${s}${h}".format(s=salt.hex(), h=dk.hex(), **SCRYPT)
+
+
+def check_password(pw: str, stored: str) -> bool:
+    try:
+        kind, n, r, p, salt, want = stored.split("$")
+        if kind != "scrypt":
+            return False
+        dk = hashlib.scrypt(pw.encode(), salt=bytes.fromhex(salt), n=int(n), r=int(r), p=int(p),
+                            maxmem=SCRYPT["maxmem"], dklen=len(want) // 2)
+        return hmac.compare_digest(dk.hex(), want)
+    except (ValueError, TypeError):
+        return False
+
+
+def new_totp_secret() -> str:
+    return base64.b32encode(secrets.token_bytes(20)).decode().rstrip("=")
+
+
+def totp_at(secret: str, step: int) -> str:
+    key = base64.b32decode(secret + "=" * (-len(secret) % 8), casefold=True)
+    mac = hmac.new(key, struct.pack(">Q", step), hashlib.sha1).digest()
+    off = mac[-1] & 0x0F
+    return f"{(struct.unpack('>I', mac[off:off + 4])[0] & 0x7FFFFFFF) % 1_000_000:06d}"
+
+
+def totp_match(secret: str, code: str, now: float | None = None, after: int = -1):
+    """Step number of the matching code (current step +/- 1), or None. Steps up to `after` are refused (replay)."""
+    code = "".join(ch for ch in str(code or "") if ch.isdigit())
+    if len(code) != 6:
+        return None
+    cur = int((time.time() if now is None else now) // STEP)
+    for st in (cur - 1, cur, cur + 1):
+        if st > after and hmac.compare_digest(totp_at(secret, st), code):
+            return st
+    return None
+
+
+def otpauth_uri(secret: str, user: str) -> str:
+    label = urllib.parse.quote(f"ModLab:{user}")
+    return f"otpauth://totp/{label}?secret={secret}&issuer=ModLab&algorithm=SHA1&digits=6&period={STEP}"
+
+
+def qr_svg(text: str):
+    try:
+        import io
+        import segno
+    except ImportError:
+        return None
+    buf = io.BytesIO()
+    segno.make(text, error="m").save(buf, kind="svg", scale=5, border=2, dark="#000", light="#fff")
+    return buf.getvalue().decode()
+
+
+def _sha(token: str) -> str:
+    return hashlib.sha256(token.encode()).hexdigest()
+
+
+# ------------------------------------------------------------------ state on disk
+class Store:
+    def __init__(self, data_dir: Path):
+        self.dir = Path(data_dir) / "auth"
+        self.dir.mkdir(parents=True, exist_ok=True)
+        os.chmod(self.dir, 0o700)
+        self.file = self.dir / "state.json"
+        self.code_file = self.dir / "setup-code.txt"
+        self.lock = threading.RLock()
+        self.hours = float(os.environ.get("MODLAB_SESSION_HOURS", "168") or 168)
+        self.fails: dict[str, list] = {}      # key -> [count, blocked_until]
+        self._cache = None
+
+    def load(self) -> dict:
+        """State from disk; cached on (mtime, size), because the gate reads it on every request."""
+        try:
+            stt = self.file.stat()
+            key = (stt.st_ino, stt.st_mtime_ns, stt.st_size)
+            if self._cache and self._cache[0] == key:
+                return json.loads(self._cache[1])
+            raw = self.file.read_text()
+            self._cache = (key, raw)
+            return json.loads(raw)
+        except (OSError, ValueError):
+            return {"users": {}, "sessions": {}}
+
+    def save(self, st: dict):
+        tmp = self.file.with_suffix(".tmp")
+        fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+        with os.fdopen(fd, "w") as f:
+            json.dump(st, f, indent=1)
+        os.replace(tmp, self.file)
+
+    def has_user(self) -> bool:
+        return bool(self.load().get("users"))
+
+    def setup_code(self, create=True):
+        """One-time code for the first account; printed to the log so only someone with access to the server has it."""
+        with self.lock:
+            if self.has_user():
+                return None
+            try:
+                code = self.code_file.read_text().strip()
+            except OSError:
+                code = ""
+            if not code and create:
+                code = "-".join(secrets.token_hex(3) for _ in range(3))
+                fd = os.open(self.code_file, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+                with os.fdopen(fd, "w") as f:
+                    f.write(code + "\n")
+            return code or None
+
+    # ---- sessions
+    def new_session(self, user: str) -> str:
+        token = secrets.token_urlsafe(32)
+        with self.lock:
+            st = self.load()
+            now = time.time()
+            st["sessions"] = {k: v for k, v in st.get("sessions", {}).items() if v.get("exp", 0) > now}
+            st["sessions"][_sha(token)] = {"user": user, "exp": now + self.hours * 3600, "at": now}
+            self.save(st)
+        return token
+
+    def session_user(self, token: str | None):
+        if not token or len(token) > 200:
+            return None
+        st = self.load()
+        s = st.get("sessions", {}).get(_sha(token))
+        if not s or s.get("exp", 0) <= time.time() or s.get("user") not in st.get("users", {}):
+            return None
+        return s["user"]
+
+    def end_session(self, token: str | None):
+        if not token:
+            return
+        with self.lock:
+            st = self.load()
+            if st.get("sessions", {}).pop(_sha(token), None) is not None:
+                self.save(st)
+
+    # ---- brute-force brake
+    def blocked(self, *keys) -> int:
+        now = time.time()
+        return max([int(self.fails.get(k, [0, 0])[1] - now) + 1 for k in keys if self.fails.get(k, [0, 0])[1] > now]
+                   or [0])
+
+    def failed(self, *keys):
+        now = time.time()
+        for k in keys:
+            n, _ = self.fails.get(k, [0, 0])
+            n += 1
+            wait = min(3600, 60 * 2 ** (n - MAX_FAILS)) if n >= MAX_FAILS else 0
+            self.fails[k] = [n, now + wait]
+
+    def succeeded(self, *keys):
+        for k in keys:
+            self.fails.pop(k, None)
+
+
+# ------------------------------------------------------------------ ASGI gate
+def _cookie(scope, name=COOKIE):
+    for k, v in scope.get("headers") or []:
+        if k == b"cookie":
+            for part in v.decode("latin-1").split(";"):
+                n, _, val = part.strip().partition("=")
+                if n == name:
+                    return val
+    return None
+
+
+def _header(scope, name: bytes):
+    for k, v in scope.get("headers") or []:
+        if k == name:
+            return v.decode("latin-1")
+    return ""
+
+
+def public_path(path: str, extra=()) -> bool:
+    if path in OPEN_PAGES or path in OPEN_API or path in extra:
+        return True
+    return not path.startswith("/api/") and path.lower().endswith(STATIC_EXT)
+
+
+class AuthGate:
+    """Pure ASGI: streams, Range requests and WebSockets stay untouched for signed-in users."""
+
+    def __init__(self, app, store: Store):
+        self.app, self.store = app, store
+        self.extra = tuple(p.strip() for p in os.environ.get("MODLAB_AUTH_PUBLIC", "/api/tele/live").split(",")
+                           if p.strip())
+
+    async def __call__(self, scope, receive, send):
+        if scope["type"] not in ("http", "websocket"):
+            return await self.app(scope, receive, send)
+        path = scope.get("path") or "/"
+        user = self.store.session_user(_cookie(scope))
+        if user:
+            scope.setdefault("state", {})["user"] = user
+            return await self.app(scope, receive, send)
+        if public_path(path, self.extra):
+            return await self.app(scope, receive, send)
+        if scope["type"] == "websocket":
+            return await send({"type": "websocket.close", "code": 1008})
+        page = scope.get("method") in ("GET", "HEAD") and (path.endswith(".html") or "." not in path.rsplit("/", 1)[-1])
+        if path.startswith("/api/") or not page:
+            nl, en = MSG["login"]
+            body = json.dumps({"detail": nl, "detail_en": en}).encode()
+            return await _send(send, 401, body, [(b"content-type", b"application/json"),
+                                                 (b"x-modlab-error", b"login")])
+        nxt = path + ("?" + scope["query_string"].decode("latin-1") if scope.get("query_string") else "")
+        loc = "/login.html?next=" + urllib.parse.quote(nxt, safe="")
+        return await _send(send, 303, b"", [(b"location", loc.encode())])
+
+
+async def _send(send, status, body, headers):
+    await send({"type": "http.response.start", "status": status,
+                "headers": headers + [(b"content-length", str(len(body)).encode()), (b"cache-control", b"no-store")]})
+    await send({"type": "http.response.body", "body": body})
+
+
+# ------------------------------------------------------------------ API
+def setup(app, data_dir: Path):
+    """Routes + gate. Call before the security-header middleware is added, so a 401/303 also gets those headers."""
+    on = mode() == "local"
+    store = Store(data_dir)
+    if on:
+        app.add_middleware(AuthGate, store=store)
+
+    @app.get("/api/auth/status")
+    def status(request: Request):
+        if not on:
+            return {"enabled": False}
+        user = store.session_user(request.cookies.get(COOKIE))
+        return {"enabled": True, "setup_needed": not store.has_user(), "user": user}
+
+    if not on:
+        return store
+    if not store.has_user():
+        code = store.setup_code()
+        print(f"[modlab] Login: no account yet. Setup code: {code}  (also in data/auth/setup-code.txt)",
+              file=sys.stderr, flush=True)
+
+    def answer(status_code, key, *args):
+        nl, en = MSG[key]
+        return JSONResponse({"detail": nl.format(*args), "detail_en": en.format(*args)}, status_code=status_code)
+
+    def secure(request: Request) -> bool:
+        if os.environ.get("MODLAB_COOKIE_SECURE", "") == "1":
+            return True
+        return request.url.scheme == "https" or request.headers.get("x-forwarded-proto", "").lower() == "https"
+
+    def with_cookie(resp, request, token):
+        resp.set_cookie(COOKIE, token, max_age=int(store.hours * 3600), httponly=True, samesite="lax",
+                        secure=secure(request), path="/")
+        return resp
+
+    def client(request: Request) -> str:
+        return "ip:" + (request.client.host if request.client else "?")
+
+    def valid_user(u: str) -> bool:
+        return 0 < len(u) <= 64 and all(ch.isalnum() or ch in "._-" for ch in u)
+
+    @app.post("/api/auth/setup/begin")
+    def setup_begin(body: dict, request: Request):
+        """Step 1 of the first account: check the setup code, hand out a new TOTP secret for the app."""
+        if store.has_user():
+            return answer(409, "setup_done")
+        keys = ("setup", client(request))
+        wait = store.blocked(*keys)
+        if wait:
+            return answer(429, "wait", wait)
+        want = store.setup_code()
+        if not hmac.compare_digest(str(body.get("code") or "").strip().lower(), want or "\0"):
+            store.failed(*keys)
+            return answer(403, "setup_code")
+        user = str(body.get("username") or "admin").strip() or "admin"
+        secret = new_totp_secret()
+        with store.lock:
+            st = store.load()
+            st["pending_totp"] = {"secret": secret, "at": time.time()}
+            store.save(st)
+        uri = otpauth_uri(secret, user)
+        return {"secret": secret, "uri": uri, "qr_svg": qr_svg(uri)}
+
+    @app.post("/api/auth/setup")
+    def setup(body: dict, request: Request):
+        """Step 2: setup code + user name + password + a code from the app -> account, and signed in."""
+        if store.has_user():
+            return answer(409, "setup_done")
+        keys = ("setup", client(request))
+        wait = store.blocked(*keys)
+        if wait:
+            return answer(429, "wait", wait)
+        if not hmac.compare_digest(str(body.get("code") or "").strip().lower(), store.setup_code() or "\0"):
+            store.failed(*keys)
+            return answer(403, "setup_code")
+        user = str(body.get("username") or "").strip()
+        pw = str(body.get("password") or "")
+        if not valid_user(user):
+            return answer(400, "user_bad")
+        if len(pw) < MIN_PASSWORD:
+            return answer(400, "pw_short", MIN_PASSWORD)
+        with store.lock:
+            st = store.load()
+            pend = st.get("pending_totp") or {}
+            if not pend.get("secret") or time.time() - pend.get("at", 0) > 3600:
+                return answer(400, "no_begin")
+            used = totp_match(pend["secret"], body.get("totp"))
+            if used is None:
+                store.failed(*keys)
+                return answer(400, "totp_bad")
+            st.pop("pending_totp", None)
+            st.setdefault("users", {})[user] = {"pw": hash_password(pw), "totp": pend["secret"], "last_step": used,
+                                               "created": time.time()}
+            store.save(st)
+            store.code_file.unlink(missing_ok=True)
+        store.succeeded(*keys)
+        return with_cookie(JSONResponse({"ok": True, "user": user}), request, store.new_session(user))
+
+    @app.post("/api/auth/login")
+    def login(body: dict, request: Request):
+        user = str(body.get("username") or "").strip()
+        keys = ("user:" + user.lower(), client(request))
+        wait = store.blocked(*keys)
+        if wait:
+            return answer(429, "wait", wait)
+        with store.lock:
+            st = store.load()
+            u = st.get("users", {}).get(user)
+            ok_pw = check_password(str(body.get("password") or ""), u["pw"] if u else hash_password("x" * 16))
+            step = totp_match(u["totp"], body.get("totp"), after=u.get("last_step", -1)) if (u and ok_pw) else None
+            if not u or not ok_pw or step is None:
+                store.failed(*keys)
+                return answer(401, "bad")
+            u["last_step"] = step
+            store.save(st)
+        store.succeeded(*keys)
+        return with_cookie(JSONResponse({"ok": True, "user": user}), request, store.new_session(user))
+
+    @app.post("/api/auth/logout")
+    def logout(request: Request):
+        store.end_session(request.cookies.get(COOKIE))
+        resp = JSONResponse({"ok": True})
+        resp.delete_cookie(COOKIE, path="/")
+        return resp
+
+    @app.post("/api/auth/password")
+    def change_password(body: dict, request: Request):
+        """Signed in: new password, confirmed with the current password and a fresh code from the app."""
+        user = store.session_user(request.cookies.get(COOKIE))
+        if not user:
+            return answer(401, "login")
+        keys = ("user:" + user.lower(), client(request))
+        wait = store.blocked(*keys)
+        if wait:
+            return answer(429, "wait", wait)
+        new = str(body.get("new") or "")
+        if len(new) < MIN_PASSWORD:
+            return answer(400, "pw_short", MIN_PASSWORD)
+        with store.lock:
+            st = store.load()
+            u = st["users"][user]
+            step = totp_match(u["totp"], body.get("totp"), after=u.get("last_step", -1))
+            if not check_password(str(body.get("current") or ""), u["pw"]) or step is None:
+                store.failed(*keys)
+                return answer(401, "bad")
+            u["pw"], u["last_step"] = hash_password(new), step
+            st["sessions"] = {}     # sign out everywhere else
+            store.save(st)
+        store.succeeded(*keys)
+        return with_cookie(JSONResponse({"ok": True}), request, store.new_session(user))
+
+    return store
+
+
+def main(argv):
+    """python -m plugins.auth reset  -> remove the account and all sessions, print a new setup code."""
+    if argv[1:2] != ["reset"]:
+        print(main.__doc__)
+        return 2
+    data = Path(os.environ.get("MODLAB_DATA", "/data"))
+    store = Store(data)
+    with store.lock:
+        store.save({"users": {}, "sessions": {}})
+        store.code_file.unlink(missing_ok=True)
+    print(f"Account removed. Open ModLab and use this setup code: {store.setup_code()}")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv))

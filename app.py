@@ -44,6 +44,7 @@ from plugins import gamepc  # noqa: E402  Game PC control over OpenSSH
 from plugins import fh6audio  # noqa: E402  FH6 Audio: alle audio-onderdelen in één plugin (plugins/fh6audio/)
 from plugins import gta_trilogy, gta_handling, gta_trainer, gta_cars, gta_menu, gta_audio, gta_carlist, gta_prereq, gta_map, gta_satmap, gta_automod, gta_bankrec, gta_audioslots, unreal_engine, source_health  # noqa: E402
 from plugins import mod_catalog  # noqa: E402
+from plugins import auth  # noqa: E402  ingebouwde login met MFA
 
 SAFE = re.compile(r"[^A-Za-z0-9._-]")
 # Controleronde 20-12: bovengrens voor /api/uploads (opnames, video's, game-zips); standaard 4 GB
@@ -258,6 +259,9 @@ class CrossSiteGuard:
         return await self.app(scope, receive, send)
 
 
+# Ingebouwde login (MODLAB_AUTH=local, standaard) of geen (MODLAB_AUTH=off, achter Authentik e.d.). Als eerste
+# toegevoegd = binnenste laag: de CSRF-controle en de security-headers gelden ook voor de login zelf.
+C.auth = auth.setup(app, DATA)
 if os.environ.get("MODLAB_CSRF_CHECK", "1") != "0":
     app.add_middleware(CrossSiteGuard)
 # SecurityHeaders als laatste toegevoegd = buitenste laag: ook een 403 van de guard krijgt de headers
