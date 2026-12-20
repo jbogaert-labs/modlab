@@ -62,6 +62,7 @@ extern "C" BOOL K32EnumProcessModules(HANDLE,HMODULE*,DWORD,LPDWORD);
 #define VK_RIGHT 0x27
 #define VK_DOWN 0x28
 #define VK_DELETE 0x2E
+#define VK_INSERT 0x2D
 #define INPUT_KEYBOARD 1
 #define KEYEVENTF_KEYUP 2
 #define KEYEVENTF_SCANCODE 8

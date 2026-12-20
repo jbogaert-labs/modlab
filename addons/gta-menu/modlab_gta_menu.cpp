@@ -403,6 +403,9 @@ struct Loc
 std::vector<Menu> g_menus;
 std::vector<std::pair<int, int>> g_stack;  // (menu, selectie)
 std::vector<Loc> g_locs;
+int g_rename = -1;          // index van de plek waarvan de naam getypt wordt (-1 = geen)
+char g_rename_buf[48] = {};
+bool g_rename_focus = false;
 bool g_mod_open = false, g_warp = true, g_never = false, g_god = false, g_cargod = false, g_slowmo = false;
 bool g_stamina = false, g_reload = false, g_police = false, g_ignore = false, g_freeze = false, g_resprays = false;
 bool g_scroll = false;  // selectie veranderd: in beeld schuiven
@@ -879,7 +882,8 @@ void build_menus()
         it.kind = K_LOC;
         it.loc = (int)i;
         char b[64];
-        snprintf(b, sizeof(b), "%.0f, %.0f, %.0f  (Del = %s)", g_locs[i].x, g_locs[i].y, g_locs[i].z, tr("wissen", "delete"));
+        snprintf(b, sizeof(b), "%.0f, %.0f, %.0f  (Ins = %s, Del = %s)", g_locs[i].x, g_locs[i].y, g_locs[i].z,
+                 tr("naam", "name"), tr("wissen", "delete"));
         it.hint = b;
         tp.items.push_back(it);
     }
@@ -937,6 +941,35 @@ const char *error_text(int e)
     }
 }
 
+void start_rename(int i)
+{
+    if (i < 0 || i >= (int)g_locs.size())
+        return;
+    g_rename = i;
+    snprintf(g_rename_buf, sizeof(g_rename_buf), "%s", g_locs[i].name.c_str());
+    g_rename_focus = true;
+}
+
+void end_rename(bool keep)
+{
+    if (keep && g_rename >= 0 && g_rename < (int)g_locs.size())
+    {
+        std::string n;
+        for (const char *c = g_rename_buf; *c; ++c)   // tabs en regeleinden zouden het bestand breken
+            if (*c != '\t' && *c != '\n' && *c != '\r')
+                n += *c;
+        while (!n.empty() && n.back() == ' ')
+            n.pop_back();
+        if (!n.empty())
+        {
+            g_locs[g_rename].name = n;
+            save_locations();
+            build_menus();
+        }
+    }
+    g_rename = -1;
+}
+
 void activate(reshade::api::effect_runtime *runtime)
 {
     auto &top = g_stack.back();
@@ -986,6 +1019,7 @@ void activate(reshade::api::effect_runtime *runtime)
             g_locs.push_back({name, g_stat[S_X] / 100.0f, g_stat[S_Y] / 100.0f, g_stat[S_Z] / 100.0f});
             save_locations();
             build_menus();
+            start_rename((int)g_locs.size() - 1);   // meteen een naam laten typen (Enter = bewaren)
             return toast(std::string(tr("Bewaard: ", "Saved: ")) + name);
         }
         if (it.cmd == -5)  // alle wapens: één opdracht per wapen
@@ -1095,6 +1129,13 @@ void mod_keys(reshade::api::effect_runtime *runtime)
         activate(runtime);
     if (key_hit(runtime, VK_BACK, false) || key_hit(runtime, VK_LEFT, false))
         go_back();
+    if (key_hit(runtime, VK_INSERT, false))
+    {
+        auto &top = g_stack.back();
+        auto &items = g_menus[top.first].items;
+        if (!items.empty() && items[top.second].kind == K_LOC)
+            start_rename(items[top.second].loc);
+    }
     if (key_hit(runtime, VK_DELETE, false))
     {
         auto &top = g_stack.back();
@@ -1166,6 +1207,26 @@ void draw_mod_menu(reshade::api::effect_runtime *runtime)
         if (ImGui::Button(tr("< Terug", "< Back")))
             go_back();
     }
+    if (g_rename >= 0)
+    {
+        ImGui::TextUnformatted(tr("Naam van de plek (Enter = bewaren, Esc = annuleren):",
+                                  "Name of the spot (Enter = save, Esc = cancel):"));
+        if (g_rename_focus)
+        {
+            ImGui::SetKeyboardFocusHere();
+            g_rename_focus = false;
+        }
+        bool done = ImGui::InputText("##locname", g_rename_buf, sizeof(g_rename_buf),
+                                     ImGuiInputTextFlags_EnterReturnsTrue | ImGuiInputTextFlags_AutoSelectAll);
+        ImGui::SameLine();
+        if (ImGui::Button("OK") || done)
+            end_rename(true);
+        else if (ImGui::IsKeyPressed(ImGuiKey_Escape))
+            end_rename(false);
+        if (g_rename < 0)
+            for (auto &r : g_rep)   // Enter en letters van het typen niet als menukeuze laten tellen
+                r.down = true;
+    }
     ImGui::Separator();
     int clicked = -1;
     if (ImGui::BeginChild("##items", ImVec2(0, 0), ImGuiChildFlags_None, 0))
@@ -1197,6 +1258,8 @@ void draw_mod_menu(reshade::api::effect_runtime *runtime)
         }
     }
     ImGui::EndChild();
+    if (clicked >= 0 && g_rename >= 0)
+        end_rename(true);
     if (clicked >= 0)   // na het tekenen: activate kan de menu's opnieuw opbouwen
     {
         g_stack.back().second = clicked;
@@ -1236,7 +1299,7 @@ void on_present(reshade::api::effect_runtime *runtime)
         }
         runtime->open_overlay(g_mod_open, reshade::api::input_source::keyboard);
     }
-    if (g_mod_open)
+    if (g_mod_open && g_rename < 0)   // tijdens het typen van een naam gaan de toetsen naar het tekstveld
         mod_keys(runtime);
 }
 

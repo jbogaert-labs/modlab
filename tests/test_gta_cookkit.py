@@ -203,6 +203,8 @@ check(tp == {"content_dir": "/Game/SanAndreas/Vehicles", "mesh": "SKR_pcj600", "
 kit = CK.build(model, {"pcj_body": Tex("pcj_body"), "unused": Tex("unused")}, "pcj600", assets, vi, 0, "cbrrr", "Honda CBRRR")
 fs = kit["files"]
 cfg = json.loads(fs["modlab/vehicle.json"])
+check(fs["modlab/car_bin.fbx"].startswith(b"Kaydara FBX Binary  \x00\x1a\x00") and cfg["fbx"] == "car_bin.fbx"
+      and cfg["fbx_alt"] == ["car.fbx"], "cookset: binaire FBX eerst, ASCII als reserve")
 check({"cook.bat", "cook.ps1", "find-ue.ps1", "Gameface.uproject", "Config/DefaultGame.ini", "modlab/car.fbx", "modlab/cook_vehicle.py",
        "modlab/textures/pcj_body.png", "LEESMIJ.txt"} <= set(fs) and "modlab/textures/unused.png" not in fs,
       "cookset: project, scripts, FBX en alleen de gebruikte texturen")
@@ -338,7 +340,7 @@ cfg["materials"][0]["color"] = [0.8, 0.1, 0.1]
 res = CV.run(cfg, base="/kit/modlab")
 imps = [c for c in calls if c[0] == "import"]
 check(imps[0] == ("import", "textures/pcj_body.png", "/Game/SanAndreas/Vehicles/ModLab_pcj600/T_pcj_body")
-      and imps[-1] == ("import", "car.fbx", "/Game/SanAndreas/Vehicles/SKR_pcj600"), "Unreal: eerst de textuur, dan het model")
+      and imps[-1] == ("import", "car_bin.fbx", "/Game/SanAndreas/Vehicles/SKR_pcj600"), "Unreal: eerst de textuur, dan het model")
 check(("rename", "/Game/SanAndreas/Vehicles/SKR_pcj600_Skeleton", "/Game/SanAndreas/Vehicles/SKR_pcj600_skel") in calls and
       ("rename", "/Game/SanAndreas/Vehicles/SKR_pcj600_PhysicsAsset", "/Game/SanAndreas/Vehicles/SKR_pcj600_Physics") in calls,
       "Unreal: skelet en PhysicsAsset krijgen de namen van het origineel")
@@ -351,6 +353,24 @@ check(("set", "Material", "blend_mode", "Translucent") in calls and ("link", "Ma
 check(("set", "FbxImportUI", "create_physics_asset", True) in calls and ("set", "FbxImportUI", "import_materials", False) in calls,
       "Unreal: FBX als SkeletalMesh met PhysicsAsset, zonder eigen materialen")
 check(res["slots"] == 2 and ("savedir", "/Game/SanAndreas/Vehicles") in calls, "Unreal: alles opgeslagen")
+# binaire FBX mislukt -> ASCII-versie
+_imp = Tools.import_asset_tasks
+
+
+def _fail_bin(self, tasks):
+    if tasks[0].props["filename"].endswith("car_bin.fbx"):
+        calls.append(("import", "car_bin.fbx", "mislukt"))
+        return
+    _imp(self, tasks)
+
+
+Tools.import_asset_tasks = _fail_bin
+calls.clear()
+assets_db.clear()
+res2 = CV.run(cfg, base="/kit/modlab")
+imps2 = [c[1] for c in calls if c[0] == "import" and c[1].endswith(".fbx")]
+check(imps2 == ["car_bin.fbx", "car.fbx"] and res2["slots"] == 2, "Unreal: binaire FBX mislukt -> de ASCII-versie")
+Tools.import_asset_tasks = _imp
 
 docker = (ROOT / "Dockerfile").read_text()
 check("COPY addons/unreal/ /app/addons/unreal/" in docker, "Dockerfile kopieert het cooksjabloon")

@@ -4,6 +4,20 @@ All notable changes to ModLab are listed here. Versions follow [Semantic Version
 
 ## [Unreleased]
 
+### Fixed
+- **GTA V automod: 'car has no bones' when cooking**: Unreal 4.26 imported the model without its skeleton. The cook
+  kit now holds the car as a binary FBX 7.4 written the way Blender writes it (the form Unreal reads most reliably),
+  with the ASCII FBX (now with property templates and skeleton attributes like the FBX SDK writes them) as a fallback:
+  the cook tries the binary one first and logs which one worked. Helper version 3: put the helper on the PC again and
+  run `install-helper.bat`.
+- **GTA mod menu (F2): game crash when giving a weapon**: forcing the weapon model to load made the Definitive Edition
+  load the weapon blueprint outside the game thread (`AssembleReferenceTokenStream ... non-game thread`). Weapons are
+  now left to the game's own streaming. Install the mod menu again from ModLab (GTA -> Mod menu) to update the script.
+- **GTA mod menu (F2): name your saved spots**: after *Save current spot* you can type a name straight away (Enter =
+  save, Esc = keep 'Spot 1'); *Ins* renames the selected spot.
+
+## [1.16.0] - 2026-12-20
+
 ### Added
 - **GTA satellite map: the sea like on a satellite photo**: when stitching, ModLab reads the game's own `water.dat`
   from the base pak (all seas, rivers and lakes) and combines it with the colour of the water in the capture, so

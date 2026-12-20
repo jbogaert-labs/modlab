@@ -15,7 +15,7 @@
 param([Parameter(Mandatory = $true)][string]$Root)
 
 $ErrorActionPreference = "Continue"
-$Version = "2"
+$Version = "3"
 $Me = Split-Path -Parent $MyInvocation.MyCommand.Path
 $Template = Join-Path $Me "template"
 $WorkRoot = Join-Path $env:LOCALAPPDATA "ModLab\work"

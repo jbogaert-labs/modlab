@@ -135,12 +135,22 @@ def run(cfg, base=HERE):
     # 2. materialen
     mats = {m["name"]: make_material(m, mat_dir, textures) for m in cfg["materials"]}
     log(f"{len(mats)} materialen")
-    # 3. model
-    import_task(os.path.join(base, cfg["fbx"]), content, mesh_name, fbx_options())
+    # 3. model: eerst de binaire FBX, lukt dat niet dan de ASCII-versie (zelfde model)
     mesh_path = content + "/" + mesh_name
-    mesh = unreal.EditorAssetLibrary.load_asset(mesh_path)
+    mesh = None
+    tried = [cfg["fbx"]] + [f for f in (cfg.get("fbx_alt") or []) if f != cfg["fbx"]]
+    for fbx in tried:
+        import_task(os.path.join(base, fbx), content, mesh_name, fbx_options())
+        mesh = unreal.EditorAssetLibrary.load_asset(mesh_path)
+        if mesh is not None:
+            log(f"model geïmporteerd uit {fbx}")
+            break
+        log(f"{fbx}: importeren mislukt" + (", de volgende versie proberen" if fbx != tried[-1] else ""))
+        for left in (mesh_path, mesh_path + "_Skeleton", mesh_path + "_PhysicsAsset"):   # halve resten weg
+            if unreal.EditorAssetLibrary.does_asset_exist(left):
+                unreal.EditorAssetLibrary.delete_asset(left)
     if mesh is None:
-        raise RuntimeError("het model is niet geïmporteerd (zie het log hierboven)")
+        raise RuntimeError("het model is niet geïmporteerd uit " + " of ".join(tried) + " (zie het log hierboven)")
     # 4. skelet en PhysicsAsset onder de namen van het origineel
     rename(content + "/" + mesh_name + "_Skeleton", content + "/" + cfg["skeleton"])
     if cfg.get("physics"):

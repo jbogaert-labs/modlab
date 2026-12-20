@@ -22,7 +22,9 @@ function Assert-Cfg {
     if ($Cfg.material_dir -and $Cfg.material_dir -notmatch '^/Game/[A-Za-z0-9_/]+$') { throw "ongeldige material_dir in vehicle.json" }
     if ($Cfg.pak_name -notmatch '^[A-Za-z0-9_.-]{1,80}\.pak$') { throw "ongeldige pak_name in vehicle.json" }
     foreach ($n in @($Cfg.mesh, $Cfg.skeleton)) { if ($n -notmatch '^[A-Za-z0-9_]{1,64}$') { throw "ongeldige naam in vehicle.json" } }
-    if ($Cfg.fbx -notmatch '^[A-Za-z0-9_.-]{1,64}\.fbx$') { throw "ongeldig fbx-bestand in vehicle.json" }
+    foreach ($f in @($Cfg.fbx) + @($Cfg.fbx_alt | Where-Object { $_ })) {
+        if ($f -notmatch '^[A-Za-z0-9_.-]{1,64}\.fbx$') { throw "ongeldig fbx-bestand in vehicle.json" }
+    }
 }
 
 # Unreal Engine 4.26 zoeken: gedeelde functie Find-UE (zelfde als het hulpje en install-helper)
