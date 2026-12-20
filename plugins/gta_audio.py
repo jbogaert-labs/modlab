@@ -41,7 +41,9 @@ from fastapi.responses import Response
 from plugins import fh6_gamefiles as G
 from plugins import gta_trilogy as T
 from plugins import oodle
+from plugins import ue4de
 from plugins import ue4pak
+from plugins import ue4pkg
 from plugins.audio_core import ffsafe as _ffsafe
 
 FF_IN = _ffsafe.INPUT  # vóór elke -i (zie audiocore/ffsafe.py)
@@ -58,6 +60,7 @@ ENGINE_SA = re.compile(r"^GENRL/[A-Z0-9_]+_[PD]/", re.I)
 ENGINE_OLD = re.compile(r"^Car/", re.I)
 OODLE_RETRY = 300       # seconden voor ModLab opnieuw probeert de Oodle-bibliotheek te laden na een fout
 QUALITIES = (6, 4, 3, 2, 1, 0, -1)
+LONG_MAX = 1 << 20          # bytes of one rebuilt sound
 
 
 class WaveError(Exception):
@@ -110,6 +113,68 @@ def replace_wave(uexp: bytes, new_ogg: bytes):
     struct.pack_into("<f", out, w["duration_at"], frames / sr)
     assert len(out) == len(uexp)
     return bytes(out)
+
+
+def is_looping(uasset: bytes, uexp: bytes) -> bool:
+    """Whether the game repeats this sound by itself."""
+    p = ue4pkg.Package(uasset, uexp)
+    d = p.exports[0]["data"]
+    for name, _typ, _extra, tag, _s, _end in ue4de._tags(d, 0, len(d), p.names)[0]:
+        if name == "bLooping":
+            return bool(d[tag + 24])
+    return False
+
+
+def rebuild_wave(uasset: bytes, uexp: bytes, new_ogg: bytes) -> tuple:
+    """(uasset, uexp) of a SoundWave with another Ogg of any length, size and sample rate."""
+    w = parse_wave(uexp)
+    ch, rate, frames = ogg_info(new_ogg)
+    if ch != w["channels"]:
+        raise WaveError(f"nieuwe Ogg moet {w['channels']} kanaal/kanalen hebben")
+    p = ue4pkg.Package(uasset, uexp)
+    if len(p.exports) != 1:
+        raise WaveError("onbekende opbouw (meer dan één onderdeel)")
+    d = bytearray(p.exports[0]["data"])
+    if struct.unpack_from("<q", d, w["start"] - 8)[0] != len(uasset) + w["start"]:
+        raise WaveError("onbekende opbouw (plek van de Ogg-data klopt niet)")
+    at = {x[0]: x[4] for x in ue4de._tags(bytes(d), 0, w["start"], p.names)[0]}
+    if not {"SampleRate", "Duration", "TotalSamples"} <= set(at):
+        raise WaveError("onbekende opbouw (gegevens over de lengte ontbreken)")
+    struct.pack_into("<i", d, at["SampleRate"], rate)
+    struct.pack_into("<f", d, at["Duration"], frames / rate)
+    struct.pack_into("<f", d, at["TotalSamples"], float(frames))
+    struct.pack_into("<II", d, w["start"] - 16, len(new_ogg), len(new_ogg))
+    p.exports[0]["data"] = bytes(d[:w["start"]]) + new_ogg + bytes(d[w["start"] + w["size"]:])
+    return p.write()
+
+
+def rebuild_cue(uasset: bytes, uexp: bytes, lengths: dict) -> tuple:
+    """(uasset, uexp) of the cue that plays X_Start and then X_Loop, with their new lengths: {name: (frames, rate)}."""
+    p = ue4pkg.Package(uasset, uexp)
+    found = False
+    for e in p.exports:
+        d = bytearray(e["data"])
+        for name, _typ, _extra, _tag, s, _end in ue4de._tags(bytes(d), 0, len(d), p.names)[0]:
+            if name != "SoundWaveAssets":
+                continue
+            pos, start = s + 4 + 49, 0.0            # number of parts, then the tag of the struct
+            for _ in range(struct.unpack_from("<i", d, s)[0]):
+                props, pos = ue4de._tags(bytes(d), pos, len(d), p.names)
+                at = {x[0]: x[4] for x in props}
+                part = p.text(struct.unpack_from("<ii", d, at["SoundAsset"])).rsplit(".", 1)[-1]
+                if part not in lengths:
+                    raise WaveError(f"onbekend deel {part} in {name}")
+                frames, rate = lengths[part]
+                struct.pack_into("<f", d, at["Duration"], frames / rate)
+                struct.pack_into("<I", d, at["TotalNumFrames"], frames)
+                if "ActualStartTime" in at:
+                    struct.pack_into("<f", d, at["ActualStartTime"], start)
+                start += frames / rate
+                found = True
+        e["data"] = bytes(d)
+    if not found:
+        raise WaveError("geen onderdelen gevonden")
+    return p.write()
 
 
 # ------------------------------------------------------------------ audio bewerken (ffmpeg + numpy)
@@ -269,12 +334,17 @@ def register(app, C):
                 return it
         raise HTTPException(404, "geluid niet gevonden in deze game")
 
-    def original_uexp(k, path):
+    def original_uasset(k, path):
+        """The .uasset next to a sound of the game."""
+        return original_uexp(k, path, ".uasset")
+
+    def original_uexp(k, path, ext=".uexp"):
         it = item(k, path)
+        path = path[:-len(".uexp")] + ext
         if not it["readable"]:
             why = oodle.last_error() or "Oodle-bibliotheek niet beschikbaar"
             raise HTTPException(409, f"dit geluid staat met Oodle in de pak en Oodle werkt hier niet ({why})")
-        cp = gdir(k) / "cache" / (hashlib.sha1(path.encode()).hexdigest() + ".uexp")
+        cp = gdir(k) / "cache" / (hashlib.sha1(path.encode()).hexdigest() + ext)
         if cp.is_file():
             return cp.read_bytes()
         a = api()
@@ -304,6 +374,25 @@ def register(app, C):
         except WaveError as e:
             raise HTTPException(400, str(e))
 
+    def cues(k, st, files):
+        """{path: bytes} of the cues that join a rebuilt X_Start and X_Loop: they hold the lengths of both."""
+        out = {}
+        stems = {m.group(1) for p, r in st.items() if r.get("rebuilt") and (m := re.match(r"(.+)_(?:Start|Loop)\.uexp$", p))}
+        known = {it["path"] for it in index(k)}
+        for stem in stems:
+            if stem + ".uexp" not in known:
+                continue
+            lengths = {}
+            for part in ("_Start", "_Loop"):
+                path = stem + part + ".uexp"
+                if path in known:
+                    u = files.get(path) or original_uexp(k, path)
+                    _ch, rate, frames = ogg_info(u[u.find(b"OggS"):])
+                    lengths[stem.rsplit("/", 1)[-1] + part] = frames, rate
+            out[stem + ".uasset"], out[stem + ".uexp"] = rebuild_cue(
+                original_uasset(k, stem + ".uexp"), original_uexp(k, stem + ".uexp"), lengths)
+        return out
+
     def engine_banks(k):
         """{bank: {'sounds': n, 'readable': n}} voor de motorbanks/-groepen van deze game."""
         out = {}
@@ -314,23 +403,33 @@ def register(app, C):
                 b["readable"] += it["readable"]
         return out
 
-    def save_replacement(k, path, u, w, x, source, extra=None):
+    def save_replacement(k, path, u, w, x, source, extra=None, rate=None):
         """Bewaar x (float32 [samples, kanalen] op de samplerate van het origineel, al geknipt en op volume) als
         vervanging van dit geluid: coderen binnen de grootte van het origineel, .uexp maken, status bijwerken."""
-        ogg, qual = encode_fit(x, w["rate"], w["size"])
-        new = replace_wave(u, ogg)
+        out_rate = rate or w["rate"]
+        ua = None
+        if rate:                                # a rebuilt file: any length and sample rate
+            ogg, qual = encode_fit(x, rate, LONG_MAX)
+            ua, new = rebuild_wave(original_uasset(k, path), u, ogg)
+        else:
+            ogg, qual = encode_fit(x, w["rate"], w["size"])
+            new = replace_wave(u, ogg)
         rid = hashlib.sha1(path.encode()).hexdigest()[:16]
         d = gdir(k) / "repl"
         (d / (rid + ".ogg")).write_bytes(ogg)
         (d / (rid + ".uexp")).write_bytes(new)
+        if ua:
+            (d / (rid + ".uasset")).write_bytes(ua)
+        else:
+            (d / (rid + ".uasset")).unlink(missing_ok=True)
         with lock:
             st = state(k)
             st["replaced"][path] = {"id": rid, "source": str(source or "")[:120], "quality": qual,
-                                    "bytes": len(ogg), "max": w["size"],
-                                    "duration": round(ogg_info(ogg)[2] / w["rate"], 3), "at": time.time(),
+                                    "bytes": len(ogg), "max": LONG_MAX if rate else w["size"], "rebuilt": bool(rate),
+                                    "duration": round(ogg_info(ogg)[2] / out_rate, 3), "at": time.time(),
                                     **(extra or {})}
             save_json(gdir(k) / "state.json", st)
-        return {"path": path, **st["replaced"][path], "rate": w["rate"], "channels": w["channels"]}
+        return {"path": path, **st["replaced"][path], "rate": out_rate, "channels": w["channels"]}
 
     def original_audio(k, path):
         """(samples float32 [n, kanalen], samplerate, kanalen) van het originele geluid."""
@@ -339,9 +438,10 @@ def register(app, C):
         return wrap(lambda: decode(u[w["start"]:w["start"] + w["size"]], w["rate"], w["channels"])), w["rate"], \
             w["channels"]
 
-    def replace_samples(k, path, x, source, match=True, gain_db=0.0, extra=None):
+    def replace_samples(k, path, x, source, match=True, gain_db=0.0, extra=None, rate=None):
         """Voor andere plugins (GTA V-automod): vervang dit geluid door samples die al op de samplerate van het
-        origineel staan (mono of [n, kanalen]). Volume gelijk aan het origineel als match aan staat."""
+        origineel staan (mono of [n, kanalen]). Volume gelijk aan het origineel als match aan staat.
+        rate = samples op een andere samplerate en van elke lengte: het bestand wordt dan opnieuw opgebouwd."""
         u = original_uexp(k, path)
 
         def go():
@@ -352,7 +452,8 @@ def register(app, C):
             if y.shape[1] != w["channels"]:
                 raise WaveError(f"geluid moet {w['channels']} kanaal/kanalen hebben")
             ref = decode(u[w["start"]:w["start"] + w["size"]], w["rate"], w["channels"]) if match else None
-            return save_replacement(k, path, u, w, prepare(y, w["rate"], 0.0, 0.0, 0.0, ref, gain_db), source, extra)
+            return save_replacement(k, path, u, w, prepare(y, rate or w["rate"], 0.0, 0.0, 0.0, ref, gain_db), source, extra,
+                                    rate)
         return wrap(go)
 
     C.gta_audio = type("GtaAudioApi", (), {})()
@@ -362,6 +463,7 @@ def register(app, C):
     C.gta_audio.bank_sounds = lambda k, bank: [it for it in index(k) if it["group"] == bank]
     C.gta_audio.original_audio = original_audio
     C.gta_audio.replace_samples = replace_samples
+    C.gta_audio.looping = lambda k, path: wrap(lambda: is_looping(original_uasset(k, path), original_uexp(k, path)))
     C.gta_audio.install = lambda k, dry_run=True: install(k, {"dry_run": dry_run})
 
     # ------------------------------------------------------------------ endpoints
@@ -436,7 +538,7 @@ def register(app, C):
             r = st["replaced"].pop(path, None)
             save_json(gdir(k) / "state.json", st)
         if r:
-            for ext in (".ogg", ".uexp"):
+            for ext in (".ogg", ".uexp", ".uasset"):
                 (gdir(k) / "repl" / (r["id"] + ext)).unlink(missing_ok=True)
         return {"removed": bool(r)}
 
@@ -452,9 +554,12 @@ def register(app, C):
         files = {}
         for path, r in st.items():
             files[path] = (gdir(k) / "repl" / (r["id"] + ".uexp")).read_bytes()
+            if r.get("rebuilt"):
+                files[path[:-len(".uexp")] + ".uasset"] = (gdir(k) / "repl" / (r["id"] + ".uasset")).read_bytes()
+        files.update(wrap(lambda: cues(k, st, files)))
         ms = mod_state(f, g)
-        plan = {"count": len(files), "pak": PAK_NAME, "mod": ms, "running": a.running(f, g),
-                "sounds": sorted(files)}
+        plan = {"count": len(st), "pak": PAK_NAME, "mod": ms, "running": a.running(f, g),
+                "sounds": sorted(st)}
         if body.get("dry_run", True):
             return {"dry_run": True, **plan}
         rt = a.root(f)
@@ -463,7 +568,7 @@ def register(app, C):
         with lock:
             a.refuse_if_running(f, g)
             rels = [G.join(rel_mods, PAK_NAME)] + ([G.join(rel_mods, ms["file"])] if ms["file"] else [])
-            man = a.backup(rels, f"{g['name']}: geluid ({len(files)} vervangen)")
+            man = a.backup(rels, f"{g['name']}: geluid ({len(st)} vervangen)")
             if ms["file"] and ms["file"].endswith(".off"):
                 f.remove(G.join(mods, ms["file"]))
             if not files:

@@ -333,6 +333,12 @@ def source_span(source: dict):
     return (lo, hi) if hi > lo * 1.2 else None
 
 
+def wander(f: float, seconds: float):
+    """Pitch line of a held engine speed: about one percent up and down, and back at the start after `seconds`."""
+    w = 2 * np.pi / seconds
+    return lambda t: f * (1 + 0.007 * np.sin(w * t) + 0.004 * np.sin(3 * w * t) + 0.003 * np.sin(7 * w * t))
+
+
 def transposition(descs: list, span, semitones: float = 0.0) -> float:
     """Eén factor voor de hele bank: toonhoogte in het nieuwe sample = factor x toonhoogte van het origineel."""
     pitched = [d for d in descs if d.get("pitched")]
@@ -353,7 +359,9 @@ def fit(originals: list, source: dict, semitones: float = 0.0, mix: str = "both"
     """originals = [{'key', 'x' (float32, mono of [n, kanalen]), 'rate'}]; source = {'accel': [Layer], 'decel':
     [Layer], 'idle': [Layer]} (elk motor en/of uitlaat). rpm = {key: toerental} om één sample zelf te bepalen.
     Geeft per origineel {'key', 'status' ('ok' of 'skipped'), 'reason', 'audio' (mono float32 op 'rate'), 'rate',
-    'f_orig', 'rpm', 'kind' ('steady'/'ramp'), 'layer'}."""
+    'f_orig', 'rpm', 'kind' ('steady'/'ramp'), 'layer'}.
+    Optional per original: 'out_rate' (sample rate of the result) and 'seconds' (length of a steady sound that the game
+    loops; its pitch then moves a little, so it does not sound like one frozen tone)."""
     span = source_span(source)
     if span is None:
         raise FitError("de .awc heeft geen bruikbare engine_accel of exhaust_accel met korrels")
@@ -372,7 +380,8 @@ def fit(originals: list, source: dict, semitones: float = 0.0, mix: str = "both"
     lo, hi = span
     out = []
     for i, (o, d) in enumerate(zip(originals, descs)):
-        res = {"key": o["key"], "rate": o["rate"], "duration": d["duration"], "strength": d["strength"]}
+        rate = int(o.get("out_rate") or o["rate"])
+        res = {"key": o["key"], "rate": rate, "duration": d["duration"], "strength": d["strength"]}
         want = (rpm or {}).get(o["key"])
         if not d.get("pitched") and not want:
             out.append(dict(res, status="skipped", reason=d.get("reason", "geen toonhoogte")))
@@ -394,7 +403,10 @@ def fit(originals: list, source: dict, semitones: float = 0.0, mix: str = "both"
         elif not steady and not rising and dec:
             layers, which = dec, "decel"
         try:
-            y = render(layers, curve, d["duration"], o["rate"], seed + i, loop=steady)
+            seconds = max(float(o.get("seconds") or 0.0), d["duration"]) if steady else d["duration"]
+            if steady and seconds > d["duration"]:
+                curve = wander(f_fix, seconds)
+            y = render(layers, curve, seconds, rate, seed + i, loop=steady)
         except FitError as e:
             out.append(dict(res, status="skipped", reason=str(e)))
             continue

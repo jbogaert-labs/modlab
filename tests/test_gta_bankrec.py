@@ -58,9 +58,9 @@ def make_app(tmp):
                                     "silent": True}
     replaced = {}
 
-    def replace_samples(k, path, x, source, match=True, gain_db=0.0, extra=None):
+    def replace_samples(k, path, x, source, match=True, gain_db=0.0, extra=None, rate=None):
         assert np.isfinite(x).all() and len(x) > 0
-        replaced[path] = {"source": source, "extra": extra, "n": len(x), "gain_db": gain_db}
+        replaced[path] = {"source": source, "extra": extra, "n": len(x), "gain_db": gain_db, "rate": rate}
         return {"bytes": 1000, "max": 2000, "quality": 4}
 
     def original_audio(k, path):
@@ -71,7 +71,7 @@ def make_app(tmp):
         bank_sounds=lambda k, bank: [{x: v for x, v in s.items() if x != "x"} for s in sounds.values()
                                      if s["group"] == bank],
         original_audio=original_audio,
-        replace_samples=replace_samples)
+        replace_samples=replace_samples, looping=lambda k, path: path.endswith("S_000"))
     app = FastAPI()
     rec = tmp / "yt.wav"
     rec.write_bytes(wav_bytes(engine_recording(1)))
@@ -142,6 +142,13 @@ def test_recording_to_bank():
     assert all(gains[n] == (6.0 if layers[n] in ("idle", "decel") else 0.0) for n in gains), (layers, gains)
     assert ap["replaced"] == 3 and set(replaced) == {f"GENRL/TEST_P/{n}" for n in ("S_000", "S_001", "S_002")}
     assert next(iter(replaced.values()))["source"] == "Opname: e350.wav"
+    short = {n: v["n"] for n, v in replaced.items()}
+    assert all(v["rate"] is None for v in replaced.values())
+    lp = c.post("/api/gta/bankrec/sa/apply", json=dict(body, long=True)).json()
+    assert lp["long"] is True and all(v["rate"] == 44100 for v in replaced.values())
+    secs = {n.rsplit("/", 1)[1]: v["n"] / 44100 for n, v in replaced.items()}
+    assert abs(secs["S_000"] - 6.0) < 0.1, secs                 # the game loops it: long
+    assert all(abs(secs[n] - short[f"GENRL/TEST_P/{n}"] / 22050) < 0.1 for n in ("S_001", "S_002")), secs   # the rest keeps its length
     print("OK   opname -> hele bank: stukken herkend, bekijken verandert niets, toepassen vervangt alle samples")
 
 
