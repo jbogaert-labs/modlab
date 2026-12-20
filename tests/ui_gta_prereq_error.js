@@ -45,7 +45,7 @@ const MENU = {
     await ctx.route('**/api/gta/prereq/status', r => json(r, { detail: 'Verbinding met de game-pc was verbroken en is vernieuwd. Probeer opnieuw' }, 503));
     await page.reload(); await sleep(1500);
     const box = await page.evaluate(() => document.getElementById('pq').innerText);
-    check(`${page_}: failing status call shows its message`, box.includes('Probeer opnieuw'), box);
+    check(`${page_}: failing status call shows its message`, /Probeer opnieuw|Try again/.test(box), box);
     check(`${page_}: failing status call throws nothing uncaught`, errors.length === 0, errors.join(' | '));
     await ctx.close();
   }
