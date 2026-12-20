@@ -4,6 +4,8 @@ All notable changes to ModLab are listed here. Versions follow [Semantic Version
 
 ## [Unreleased]
 
+## [1.21.0] - 2026-12-20
+
 ### Added
 - **GTA Sound: long samples** *(experimental)* for *Whole bank from one recording*, *Make automatically* and the GTA V automod. The sound
   files are rebuilt instead of squeezed into the old ones: 44.1 kHz instead of mostly 18 kHz, and a held engine speed is
@@ -18,7 +20,6 @@ All notable changes to ModLab are listed here. Versions follow [Semantic Version
 - **GTA HD textures: making a pack waits for the AI worker** instead of failing when it goes away for a while (a game
   started on the game PC, outside the worker's hours, the GPU window closed or the GPU busy). The job shows that it
   waits, tries again every minute for up to 24 hours and can still be stopped.
-
 
 ## [1.20.0] - 2026-12-20
 
