@@ -39,6 +39,9 @@ All notable changes to ModLab are listed here. Versions follow [Semantic Version
 - **English**: parts of the explanations on Backup all, Sound per car, ReShade and Handling stayed Dutch (text that
   ran over more than one line). My own copies now shows server errors fully in English.
 - Weather God and Sky & time: the chosen preset was dark text on a dark background.
+- Livery planner: the status could read *done* without a result (state read after an older `meta.json`), and a
+  status request during the final write could read a half-written file. Status is now read first and the file is
+  replaced atomically.
 
 ## [1.16.6] - 2026-12-20
 
