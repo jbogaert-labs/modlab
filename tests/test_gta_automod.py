@@ -717,7 +717,10 @@ CFG = ("; GTA SA handling (testkopie)\r\n"
        "INFERNUS 1400.0 2725.3 1.5 0.0 0.0 -0.25 70 0.70 0.80 0.50 5 240.0 30.0 10.0 R P 11.1 0.51 0 30.0 1.2 0.19 0.0 "
        "0.25 -0.10 0.5 0.4 0.37 0.72 95000 40002004 C04000 1 1 1\r\n"
        "ADMIRAL 1650.0 3851.4 2.0 0.0 0.0 0.0 75 0.65 0.90 0.51 5 165.0 22.0 10.0 F P 8.0 0.52 0 30.0 1.0 0.15 0.0 "
-       "0.27 -0.20 0.5 0.2 0.24 0.60 35000 0 400000 0 1 0\r\n")
+       "0.27 -0.20 0.5 0.2 0.24 0.60 35000 0 400000 0 1 0\r\n"
+       # opvulling: ModLab herkent een handling.cfg met minder dan 10 autoregels als onleesbaar (Oodle-fout, #14)
+       + "".join(f"FILLER{i:02d} 1650.0 3851.4 2.0 0.0 0.0 0.0 75 0.65 0.90 0.51 5 165.0 22.0 10.0 F P 8.0 0.52 0 30.0 "
+                 "1.0 0.15 0.0 0.27 -0.20 0.5 0.2 0.24 0.60 35000 0 400000 0 1 0\r\n" for i in range(10)))
 BANK = "Gameface/Content/SanAndreas/Audio/SFX/GENRL/PORSCHE_P/"
 
 

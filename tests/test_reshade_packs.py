@@ -239,7 +239,7 @@ check("adres: naam en wachtwoord in de link geweigerd",
       refused(M.check_url, "https://a:b@github.com/x.zip") is not None)
 check("adres: file: en leeg geweigerd", refused(M.check_url, "file:///etc/passwd") is not None
       and refused(M.check_url, "") is not None)
-for ip in ("127.0.0.1", "192.168.10.101", "10.0.0.5", "169.254.169.254", "::1", "fe80::1%eth0"):
+for ip in ("127.0.0.1", "192.168.1.50", "10.0.0.5", "169.254.169.254", "::1", "fe80::1%eth0"):
     M.socket.getaddrinfo = lambda *a, ip=ip, **k: [(2, 1, 6, "", (ip, 443))]
     e = refused(M.check_url, "https://intern.example/x.zip")
     check(f"adres: {ip} is het eigen netwerk", e is not None and "eigen netwerk" in str(e.detail), e)
