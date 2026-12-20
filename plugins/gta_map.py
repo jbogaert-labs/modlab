@@ -1126,7 +1126,7 @@ def register(app, C):
             for h in handles:
                 h.close()
         with open(tmp, "wb") as out:
-            return ue4pak.write_pak({path: (lambda b=b: b) for path, b in files.items()}, out=out), list(files)
+            return ue4pak.write_pak({path: (b if callable(b) else (lambda b=b: b)) for path, b in files.items()}, out=out), list(files)
 
     @app.post("/api/gta/map/{k}/own/install")
     def own_install(k: str, body: dict):
