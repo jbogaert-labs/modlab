@@ -32,11 +32,20 @@ ID = "fh6_hud"
 NAME = "FH6 HUD- en knop-iconen"
 OPS = []
 
-BUTTON_RX = re.compile(r"button|btn|gamepad|controller|xbox|prompt|glyph|input_?icon|pad_?icon|dpad|d_pad|bumper|"
-                       r"trigger|thumbstick|face_?button|xb1|xbo|_xb_|xinput", re.I)
-HUD_RX = re.compile(r"(^|/)hud/|speedo|tacho|rev_?counter|rpm|gauge|meter|needle|dial|gear_?ind|minimap|compass|"
-                    r"boost|nitro|odometer|speed", re.I)
-SKIP_RX = re.compile(r"radiologo|radio_logo|/radio", re.I)
+# Herkenning op basis van de echte FH6-namen (media/UI/Textures, 20-12): de knoppen staan in
+# Data_Bound/ControllerIcons.zip (Controller_A, Controller_LB, Medium/Controller_DPadUp ...), de tellers in
+# Data_Bound/Speedo_Analogue/Digital/Electric.zip (HUD_Dial_*, HUD_EV_*, GearGauge*), de rest van de rij-HUD
+# (radar, minikaart, richtpunt) in een HUD/-map of als HUD_*-bestand. Brede woorden als "speed", "boost" of
+# "controller" ergens in de naam gaven honderden valse treffers (SkillPerks, upgrade-iconen, stuur-iconen).
+BUTTON_ZIP_RX = re.compile(r"(^|/)(controller|button|gamepad)[^/]*\.zip$", re.I)
+BUTTON_NAME_RX = re.compile(r"^(controller|button|btn|gamepad|xbox|xb1|xbo|xb|xinput)_", re.I)
+HUD_ZIP_RX = re.compile(r"(^|/)(speedo|tacho|gauge)[^/]*\.zip$", re.I)
+HUD_NAME_RX = re.compile(r"^hud_|speedo|tacho|rev_?counter|minimap|radar|odometer|gear_?gauge|speed_?dial", re.I)
+SCAN_VERSION = "v2"   # ophogen als de herkenning verandert: bewaarde scans worden dan opnieuw gedaan
+HUD_DIR_RX = re.compile(r"(^|/)hud/", re.I)
+# Geen rij-HUD: meldingen, prijzen, klassementen, stemmen, radiologo's (die horen bij FH6 Radio/Branding)
+SKIP_RX = re.compile(r"radiologo|radio_logo|/radio|notification|leaderboard|voiceover|/rewards/|careerprogress|"
+                     r"challengemedals|skillcombos|linkskills|(^|/)level_\d|optionspreview|spatials/|mapicons/", re.I)
 
 GLYPHS = ["cross", "circle", "square", "triangle", "L1", "R1", "L2", "R2", "L3", "R3", "options", "create",
           "touchpad", "up", "down", "left", "right"]
@@ -99,12 +108,14 @@ def guess_glyph(member):
     return None
 
 
-def classify(member):
-    if SKIP_RX.search(member):
+def classify(member, zip_path=""):
+    """'button', 'hud' of None. zip_path = pad van de zip in media (helpt: ControllerIcons.zip, Speedo_*.zip)."""
+    if SKIP_RX.search(f"{zip_path}/{member}"):
         return None
-    if BUTTON_RX.search(member):
+    base = member.rsplit("/", 1)[-1]
+    if BUTTON_ZIP_RX.search(zip_path or "") or BUTTON_NAME_RX.search(base):
         return "button"
-    if HUD_RX.search(member):
+    if HUD_ZIP_RX.search(zip_path or "") or HUD_DIR_RX.search(member) or HUD_NAME_RX.search(base):
         return "hud"
     return None
 
@@ -265,11 +276,11 @@ def register(app, C):
         cache = {} if fresh else load(scan_file, {})
         buttons, hud, errors, skipped, changed = [], [], [], [], False
         for z in zips:
-            k = f"{z['src']}|{z['size']}"
+            k = f"{SCAN_VERSION}|{z['src']}|{z['size']}"
             if k not in cache:
                 try:
                     names = need("textures_names")(z["src"])
-                    cache[k] = [n for n, _s in names if classify(n)]
+                    cache[k] = [n for n, _s in names if classify(n, z["src"])]
                 except HTTPException as e:
                     if "versleuteld" not in str(e.detail):
                         errors.append({"src": z["src"], "error": e.detail})
@@ -280,7 +291,7 @@ def register(app, C):
                 skipped.append(z["src"])
                 continue
             for m in cache[k]:
-                kind = classify(m)
+                kind = classify(m, z["src"])
                 item = {"src": z["src"], "path": m, "name": m.rsplit("/", 1)[-1][:-10], "zip": z["name"],
                         "hires": bool(z.get("hires"))}
                 if kind == "button":
@@ -288,7 +299,7 @@ def register(app, C):
                 elif kind == "hud":
                     hud.append(item)
         if changed:
-            save(scan_file, {k: v for k, v in cache.items() if any(k == f"{z['src']}|{z['size']}" for z in zips)})
+            save(scan_file, {k: v for k, v in cache.items() if any(k == f"{SCAN_VERSION}|{z['src']}|{z['size']}" for z in zips)})
         inst = need("textures_installed")()
         meta_cache = {}
 
