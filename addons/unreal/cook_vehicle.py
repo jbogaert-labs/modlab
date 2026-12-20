@@ -120,6 +120,85 @@ def asset_path(obj):
     return str(p).split(".")[0] if p else None
 
 
+# Materialen 'zoals de game': materiaalinstanties met als ouder een materiaal dat al in de game zit. Zo hoeven er geen
+# eigen shaders mee (eigen shaders, gemaakt met een gewone Unreal 4.26, laten de DE vastlopen bij het laden). In dit
+# project staat op dat pad een stand-in met dezelfde parameters; die gaat niet mee in de pak (alleen content_dir).
+# MI_Env_Base gebruikt de game zelf, bv. voor de HD-kaartmod: BaseColor (textuur), ColorMult, Metallic, Roughness.
+GAME_PARENT = "/Game/Common/Materials/MI_Env_Base"
+STANDIN_MASTER = "/Game/ModLabStandIn/M_StandIn"
+
+
+def standin_parent(path=GAME_PARENT):
+    """Stand-in voor het materiaal van de game: een instantie (zelfde klasse als in de game) op hetzelfde pad, met
+    een eenvoudig hoofdmateriaal met dezelfde parameternamen erachter."""
+    lib, mel = unreal.EditorAssetLibrary, unreal.MaterialEditingLibrary
+    if lib.does_asset_exist(path):
+        return lib.load_asset(path)
+    mdir, mname = STANDIN_MASTER.rsplit("/", 1)
+    master = lib.load_asset(STANDIN_MASTER) if lib.does_asset_exist(STANDIN_MASTER) else None
+    if master is None:
+        master = tools().create_asset(mname, mdir, unreal.Material, unreal.MaterialFactoryNew())
+        master.set_editor_property("used_with_skeletal_mesh", True)
+        tex = mel.create_material_expression(master, unreal.MaterialExpressionTextureSampleParameter2D, -700, 0)
+        tex.set_editor_property("parameter_name", "BaseColor")
+        mult = mel.create_material_expression(master, unreal.MaterialExpressionVectorParameter, -700, -250)
+        mult.set_editor_property("parameter_name", "ColorMult")
+        mult.set_editor_property("default_value", unreal.LinearColor(1.0, 1.0, 1.0, 1.0))
+        mul = mel.create_material_expression(master, unreal.MaterialExpressionMultiply, -350, 0)
+        mel.connect_material_expressions(tex, "RGB", mul, "A")
+        mel.connect_material_expressions(mult, "", mul, "B")
+        mel.connect_material_property(mul, "", unreal.MaterialProperty.MP_BASE_COLOR)
+        for i, (name, val, prop) in enumerate((("Metallic", 0.0, unreal.MaterialProperty.MP_METALLIC),
+                                               ("Roughness", 0.6, unreal.MaterialProperty.MP_ROUGHNESS),
+                                               ("Specular", 0.5, unreal.MaterialProperty.MP_SPECULAR))):
+            sp = mel.create_material_expression(master, unreal.MaterialExpressionScalarParameter, -350, 250 + i * 120)
+            sp.set_editor_property("parameter_name", name)
+            sp.set_editor_property("default_value", val)
+            mel.connect_material_property(sp, "", prop)
+        mel.recompile_material(master)
+        lib.save_loaded_asset(master)
+    pdir, pname = path.rsplit("/", 1)
+    mi = tools().create_asset(pname, pdir, unreal.MaterialInstanceConstant,
+                              unreal.MaterialInstanceConstantFactoryNew())
+    mel.set_material_instance_parent(mi, master)
+    lib.save_loaded_asset(mi)
+    return mi
+
+
+def make_instance(spec, mat_dir, textures, parent):
+    """Eén materiaal als instantie van het materiaal van de game: textuur in BaseColor, kleur in ColorMult. Geen eigen
+    shaders, dus ook geen doorzichtige ruiten (die zouden een eigen shader nodig hebben): glas wordt donker."""
+    lib, mel = unreal.EditorAssetLibrary, unreal.MaterialEditingLibrary
+    name = "MI_" + spec["name"]
+    path = mat_dir + "/" + name
+    if lib.does_asset_exist(path):
+        lib.delete_asset(path)
+    mi = tools().create_asset(name, mat_dir, unreal.MaterialInstanceConstant,
+                              unreal.MaterialInstanceConstantFactoryNew())
+    mel.set_material_instance_parent(mi, parent)
+    c = list(spec.get("color") or [1.0, 1.0, 1.0])
+    if spec.get("kind") == "glass":
+        c = [0.08, 0.09, 0.1]
+    tex = textures.get(spec.get("texture") or "")
+    if tex is not None and spec.get("kind") != "glass":
+        mel.set_material_instance_texture_parameter_value(mi, "BaseColor", tex)
+    else:
+        mel.set_material_instance_texture_parameter_value(mi, "BaseColor", white_texture())
+    mel.set_material_instance_vector_parameter_value(mi, "ColorMult", unreal.LinearColor(c[0], c[1], c[2], 1.0))
+    mel.set_material_instance_scalar_parameter_value(mi, "Roughness", 0.3 if spec.get("kind") == "paint" else 0.6)
+    lib.save_loaded_asset(mi)
+    return mi
+
+
+def white_texture():
+    """Een witte textuur die elke cooked game heeft (motorinhoud)."""
+    for p in ("/Engine/EngineResources/WhiteSquareTexture", "/Engine/EngineResources/DefaultTexture"):
+        t = unreal.EditorAssetLibrary.load_asset(p)
+        if t is not None:
+            return t
+    return None
+
+
 def rename(src, dst):
     if src == dst or not unreal.EditorAssetLibrary.does_asset_exist(src):
         return False
@@ -143,9 +222,14 @@ def run(cfg, base=HERE):
             continue
         textures[rel] = tex
     log(f"{len(textures)} texturen")
-    # 2. materialen
-    mats = {m["name"]: make_material(m, mat_dir, textures) for m in cfg["materials"]}
-    log(f"{len(mats)} materialen")
+    # 2. materialen: standaard instanties van een materiaal van de game (geen eigen shaders); 'own' = eigen materialen
+    mode = cfg.get("material_mode") or "game"
+    if mode == "own":
+        mats = {m["name"]: make_material(m, mat_dir, textures) for m in cfg["materials"]}
+    else:
+        parent = standin_parent(cfg.get("parent_material") or GAME_PARENT)
+        mats = {m["name"]: make_instance(m, mat_dir, textures, parent) for m in cfg["materials"]}
+    log(f"{len(mats)} materialen ({'eigen shaders' if mode == 'own' else 'instanties van ' + (cfg.get('parent_material') or GAME_PARENT)})")
     # 3. model: eerst de binaire FBX, lukt dat niet dan de ASCII-versie (zelfde model)
     mesh_path = content + "/" + mesh_name
     mesh = None
