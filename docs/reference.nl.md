@@ -223,6 +223,8 @@ modding tool** (`ui/fh6.html`, alle FH6-tools hieronder) en **ReShade**. De pagi
   op GitHub, controleert de sha256 en bewaart hem in `/data/tools/oodle`. Zonder internet: zet het bestand daar zelf of
   wijs het aan met `MODLAB_OODLE_LIB`; `MODLAB_OODLE_DOWNLOAD=0` zet het downloaden uit. GTA Handling leest
   `handling.cfg` hiermee automatisch in (ook opnieuw na een game-update); met de hand uploaden blijft als reserve.
+  GTA Geluid gebruikt hem voor geluiden die met Oodle in de pak staan; zonder bibliotheek tonen die als *Oodle
+  (bibliotheek niet beschikbaar)*.
 - **Beheer** (`ui/admin.html`): *Over & updates* (`plugins/self_update.py`) toont de huidige en nieuwste versie, de
   changelog van elke nieuwere release (GitHub-releases), de sponsorknoppen en een knop **Bijwerken** met een live log.
   De knop werkt als ModLab het image van GitHub draait en de Docker-socket heeft (`compose.update.yaml`): een

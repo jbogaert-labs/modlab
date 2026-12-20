@@ -4,6 +4,13 @@ All notable changes to ModLab are listed here. Versions follow [Semantic Version
 
 ## [Unreleased]
 
+### Fixed
+- **GTA Sound: sounds stored with Oodle were not readable** (*Oodle (not readable)*, e.g. 161 of the 377 San Andreas
+  engine sounds). Oodle is only the compression of the entry in the pak; the sound itself is the same Ogg Vorbis
+  SoundWave. GTA Sound now unpacks these entries with the same Oodle library as GTA Handling, so they can be played
+  and replaced like the others; the replacement is written uncompressed into the sound pak as before. If the library
+  is not available, the list says so and ModLab tries again after five minutes.
+
 ## [1.17.1] - 2026-12-20
 
 ### Fixed

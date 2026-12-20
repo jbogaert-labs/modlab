@@ -7,11 +7,13 @@ Hoe het geluid in de Definitive Edition zit (gelezen uit de pak-index):
   - Elk geluid is een Unreal-SoundWave. In de .uexp staan eigenschappen (o.a. samplerate en duur als float), dan de
     geluidsdata als Ogg Vorbis met twee keer de grootte ervoor, dan de pakket-tag. De .uasset (namen, export-groottes)
     is in de pak altijd met Oodle gecomprimeerd en blijft onaangeroerd.
+  - Veel .uexp-bestanden staan ook met Oodle in de pak. Dat is alleen compressie van de pak-entry, de inhoud is dezelfde
+    SoundWave: ModLab pakt ze uit met plugins/oodle.py (zoals handling.cfg) en schrijft de vervanging ongecomprimeerd.
 
 Vervangen zonder de .uasset te veranderen: de nieuwe .uexp heeft exact dezelfde grootte. De nieuwe Ogg heeft dezelfde
 samplerate en hetzelfde aantal kanalen, is niet groter dan de oude (de encoder zakt in kwaliteit tot hij past) en wordt
-met nullen aangevuld tot de oude grootte; de duur-eigenschap wordt bijgewerkt. Alleen geluiden die ruw of met zlib in
-de pak staan kunnen vervangen worden (Oodle kan ModLab niet lezen).
+met nullen aangevuld tot de oude grootte; de duur-eigenschap wordt bijgewerkt. Geluiden die ruw, met zlib of met Oodle in
+de pak staan kunnen vervangen worden; Oodle alleen als de Oodle-bibliotheek beschikbaar is (zie plugins/oodle.py).
 
 Een pak-mod (990-ModLab-Audio_P.pak in ~mods) met alleen de vervangen .uexp-bestanden: de game neemt per bestand de
 versie met de hoogste prioriteit, de .uasset komt dan nog uit de basis-pak. Of dat in de game zo werkt moet de eerste
@@ -38,6 +40,7 @@ from fastapi.responses import Response
 
 from plugins import fh6_gamefiles as G
 from plugins import gta_trilogy as T
+from plugins import oodle
 from plugins import ue4pak
 
 ID = "gta_audio"
@@ -50,6 +53,7 @@ MAX_UPLOAD = 100 << 20
 AUDIO_RE = re.compile(r"^Gameface/Content/(GTA3|ViceCity|SanAndreas)/Audio/(SFX|Sfx)/(.+)\.uexp$")
 ENGINE_SA = re.compile(r"^GENRL/[A-Z0-9_]+_[PD]/", re.I)
 ENGINE_OLD = re.compile(r"^Car/", re.I)
+OODLE_RETRY = 300       # seconden voor ModLab opnieuw probeert de Oodle-bibliotheek te laden na een fout
 QUALITIES = (6, 4, 3, 2, 1, 0, -1)
 
 
@@ -175,7 +179,24 @@ def encode_fit(x: np.ndarray, rate: int, max_bytes: int):
 def register(app, C):
     root = C.DATA / "gta" / "audio"
     root.mkdir(parents=True, exist_ok=True)
+    oodle.configure(C.DATA)
     lock = threading.Lock()
+    oodle_tried = [0.0]
+
+    def oodle_ok():
+        """Oodle bruikbaar? Laadt (en downloadt de eerste keer) de bibliotheek; na een fout pas na OODLE_RETRY opnieuw."""
+        if oodle.available(load=False):
+            return True
+        if time.time() - oodle_tried[0] < OODLE_RETRY:
+            return False
+        oodle_tried[0] = time.time()
+        return oodle.available()
+
+    def readable(method, ok=None):
+        m = (method or "").lower()
+        if m in ("", "zlib"):
+            return True
+        return m.startswith("oodle") and (oodle_ok() if ok is None else ok)
 
     def api():
         if not getattr(C, "gta", None):
@@ -206,13 +227,17 @@ def register(app, C):
         return ue4pak.Pak(h, f.size(g["base_pak"])), h
 
     def index(k, f=None, g=None):
-        """[{path, rel, group, name, size, readable, engine}] voor alle geluiden van de game (gecachet)."""
+        """[{path, rel, group, name, size, method, readable, engine}] voor alle geluiden van de game (gecachet;
+        'readable' wordt elke keer opnieuw bepaald, want of Oodle werkt kan veranderen)."""
         f = f or api().fs()
         g = g or api().game(k, f)
         size = f.size(g["base_pak"]) if g.get("base_pak") else None
         cache = gdir(k) / "index.json"
         c = load_json(cache, {})
-        if c.get("size") == size and c.get("items"):
+        if c.get("size") == size and c.get("items") and all("method" in x for x in c["items"]):
+            ok = oodle_ok() if any(x["method"].lower().startswith("oodle") for x in c["items"]) else False
+            for x in c["items"]:
+                x["readable"] = readable(x["method"], ok)
             return c["items"]
         p, h = open_pak(f, g)
         try:
@@ -225,11 +250,14 @@ def register(app, C):
                 group, _, name = rel.rpartition("/")
                 eng = bool(ENGINE_SA.match(rel)) if m.group(1) == "SanAndreas" else bool(ENGINE_OLD.match(rel))
                 items.append({"path": e.path, "rel": rel, "group": group, "name": name, "size": e.usize,
-                              "readable": e.method.lower() in ("", "zlib"), "engine": eng})
+                              "method": e.method, "readable": False, "engine": eng})
         finally:
             h.close()
         items.sort(key=lambda x: x["rel"].lower())
         save_json(cache, {"size": size, "items": items})
+        ok = oodle_ok() if any(x["method"].lower().startswith("oodle") for x in items) else False
+        for x in items:
+            x["readable"] = readable(x["method"], ok)
         return items
 
     def item(k, path):
@@ -241,7 +269,8 @@ def register(app, C):
     def original_uexp(k, path):
         it = item(k, path)
         if not it["readable"]:
-            raise HTTPException(409, "dit geluid staat met Oodle in de pak: ModLab kan het niet lezen of vervangen")
+            why = oodle.last_error() or "Oodle-bibliotheek niet beschikbaar"
+            raise HTTPException(409, f"dit geluid staat met Oodle in de pak en Oodle werkt hier niet ({why})")
         cp = gdir(k) / "cache" / (hashlib.sha1(path.encode()).hexdigest() + ".uexp")
         if cp.is_file():
             return cp.read_bytes()
