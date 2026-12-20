@@ -27,6 +27,7 @@ code{background:#0d0b12;padding:1px 5px;border-radius:4px}
  <div class="ban"><b data-i18n="banT"></b><div id="banText"></div></div>
  <div class="note" data-i18n-html="what"></div>
  <div id="state" class="muted"></div>
+ <div id="rsBox" style="margin-top:8px"></div>
 </div>
 
 <div class="section">
@@ -70,6 +71,14 @@ I18N.add({
  foundD:{nl:'Pointerketens per gameversie (exe) en opgeslagen locaties. Na een game-update zoekt de Zoeker ze opnieuw; oude versies blijven bewaard.',en:'Pointer chains per game version (exe) and saved locations. After a game update the Finder finds them again; old versions are kept.'},
  nothing:{nl:'Nog niets gevonden.',en:'Nothing found yet.'},current:{nl:'huidige versie',en:'current version'},src:{nl:'bron: {s}',en:'source: {s}'},
  locs:{nl:'Locaties',en:'Locations'},
+ rsLimited:{nl:'De ReShade in FH6 is de gewone versie: die laadt geen eigen add-ons, dus het menu verschijnt niet.',en:'The ReShade in FH6 is the standard build: it does not load custom add-ons, so the menu does not appear.'},
+ rsUnknown:{nl:'Nog niet bekend of deze ReShade add-ons laadt (start de game één keer, dan staat het in ReShade.log).',en:'Not known yet whether this ReShade loads add-ons (start the game once, then ReShade.log shows it).'},
+ rsFull:{nl:'ReShade met volledige add-on-ondersteuning.',en:'ReShade with full add-on support.'},
+ rsBtn:{nl:'ReShade with full add-on support installeren',en:'Install ReShade with full add-on support'},
+ rsRestore:{nl:'vorige dxgi.dll terugzetten',en:'restore previous dxgi.dll'},
+ rsConfirm:{nl:'{n} van {u} als dxgi.dll in {d} zetten?\n\nDe huidige dxgi.dll wordt bewaard op de server. ReShade.ini, presets en shaders blijven staan. Niet online gebruiken in games met anti-cheat.',en:'Put {n} from {u} as dxgi.dll in {d}?\n\nThe current dxgi.dll is kept on the server. ReShade.ini, presets and shaders stay. Do not use online in games with anti-cheat.'},
+ rsDone:{nl:'ReShade with full add-on support staat in de game. Start FH6 en druk {k}.',en:'ReShade with full add-on support is in the game. Start FH6 and press {k}.'},
+ rsRestored:{nl:'Vorige dxgi.dll teruggezet.',en:'Previous dxgi.dll restored.'},
 });
 const T=(k,v)=>I18N.t(k,v);const $=id=>document.getElementById(id);
 const esc=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
@@ -85,6 +94,9 @@ function render(){
  const g=S.game;
  if(S.error)$('state').innerHTML=`<span class="bad">${esc(I18N.err(S.error))}</span>`;
  else $('state').innerHTML=esc(T('st',{d:g.dir,r:g.reshade?T('yes'):T('no'),m:g.installed?(g.enabled?T('on'):T('off')):T('none')}))+(g.running?`<br><span class="warn">${T('running')}</span>`:'');
+ const rb=g&&g.reshade_build;
+ $('rsBox').innerHTML=!g||rb==='absent'?'':rb==='full'?`<span class="ok">${T('rsFull')}</span> <button class="mini" id="btnRsBack">${T('rsRestore')}</button>`:
+  `<span class="${rb==='limited'?'warn':'muted'}">${T(rb==='limited'?'rsLimited':'rsUnknown')}</span> <button id="btnRs" ${g.running?'disabled':''}>${T('rsBtn')}</button>`;
  $('toggles').innerHTML=g&&g.installed?`<button data-en="${g.enabled?0:1}">${g.enabled?T('disable'):T('enable')}</button> <button id="btnUn">${T('uninstall')}</button>`:'';
  $('btnInstall').disabled=!$('ack').checked||!S.addon||!!S.error;
  if(!S.addon)msg(T('noAddon'),'warn');
@@ -105,6 +117,10 @@ $('btnInstall').onclick=async()=>{if(!$('ack').checked)return;
   await post('/api/fh6/menu/install',{dry_run:false,ack:true});msg(T('done',{k:$('key').value}),'ok');refresh()}catch(e){msg(e.message,'bad')}};
 document.body.addEventListener('click',async ev=>{const d=ev.target.dataset;
  try{if(d.en!==undefined){await post('/api/fh6/menu/toggle',{enabled:d.en==='1'});refresh()}
+  else if(ev.target.id==='btnRs'){const p=await post('/api/fh6/menu/reshade',{dry_run:true});
+   if(!confirm(T('rsConfirm',{n:p.source.name,u:p.source.url,d:p.dir})))return;msg(T('busy'));
+   await post('/api/fh6/menu/reshade',{dry_run:false});msg(T('rsDone',{k:$('key').value}),'ok');refresh()}
+  else if(ev.target.id==='btnRsBack'){await post('/api/fh6/menu/reshade',{dry_run:false,restore:true});msg(T('rsRestored'),'ok');refresh()}
   else if(ev.target.id==='btnUn'){if(!confirm(T('confirmUn')))return;await post('/api/fh6/menu/uninstall',{dry_run:false});msg(T('removed'),'ok');refresh()}}catch(e){msg(e.message,'bad')}});
 $('langsw').innerHTML=I18N.switcher();I18N.apply();I18N.onchange(()=>{if(S)render()});refresh();
 </script></body></html>

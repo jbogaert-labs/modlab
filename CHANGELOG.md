@@ -4,6 +4,13 @@ All notable changes to ModLab are listed here. Versions follow [Semantic Version
 
 ## [Unreleased]
 
+### Added
+- **FH6 Menu: installs the right ReShade.** The standard ReShade build does not load custom add-ons, so the menu never
+  appeared. The page now reads `ReShade.log`, shows whether the game has the standard build, and offers to install
+  ReShade 6.8.0 *with full add-on support* (official download from reshade.me, the same one GTA Prerequisites uses) as
+  `dxgi.dll`. The previous `dxgi.dll` is kept on the server and can be restored with one click; `ReShade.ini`, presets
+  and shaders are left alone. The install plan of the menu warns when the standard build is detected.
+
 ### Fixed
 - **FH6 Menu could not be installed**: the add-on file (`vendor/fh6-menu/modlab_fh6_menu.addon64`) was never copied into
   the container image, so the FH6 Menu page always reported the add-on as missing. The Docker image now includes it.
