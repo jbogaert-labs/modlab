@@ -29,6 +29,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 import fmod_fsb5 as F  # audiocore (zelfde map)
+from ffsafe import INPUT as FF_IN  # audiocore: veilige ffmpeg-invoer
 
 VENDOR = Path(__file__).resolve().parent.parent / "vendor" / "python_fsb5"
 RATE = 48000
@@ -143,7 +144,7 @@ def sample_audio(bank: Bank, i: int):
 
 def ffmpeg_pcm(data: bytes, rate=RATE, channels=1, max_seconds=MAX_SECONDS, timeout=60) -> bytes:
     """Willekeurig audiobestand -> ruwe s16le-PCM (mono, 48 kHz)."""
-    cmd = ["ffmpeg", "-v", "error", "-nostdin", "-i", "pipe:0", "-t", str(max_seconds), "-f", "s16le",
+    cmd = ["ffmpeg", "-v", "error", "-nostdin", *FF_IN, "-i", "pipe:0", "-t", str(max_seconds), "-f", "s16le",
            "-acodec", "pcm_s16le", "-ac", str(channels), "-ar", str(rate), "pipe:1"]
     try:
         r = subprocess.run(cmd, input=data, capture_output=True, timeout=timeout)
