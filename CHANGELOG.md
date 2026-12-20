@@ -4,6 +4,13 @@ All notable changes to ModLab are listed here. Versions follow [Semantic Version
 
 ## [Unreleased]
 
+### Added
+- **GTA satellite map: Full HD and 4K recording.** A new *Resolution per tile* choice next to the quality keeps the
+  whole square of the screen's short side for every tile (1080 or 2160 px) instead of 512 px, so a map has up to about
+  3.5 times the detail. The camera comes down a little so every tile still shows the same ground. A tile is never
+  enlarged beyond the screen. 4K tiles are about 14 MB each (about 6 GB for Vice City). Install the mod menu again from
+  ModLab (GTA -> Mod menu) to update the add-on.
+
 ## [1.22.0] - 2026-12-20
 
 ### Added

@@ -213,6 +213,14 @@ int main()
               "tegel: midden van het beeld uitgesneden (links rood, rechts blauw)");
     }
     {
+        // 4K-stand op een kleiner scherm: nooit vergroten, de tegel wordt zo groot als het scherm (veelvoud van 4)
+        std::vector<unsigned char> px(16 * 10 * 4, 128);
+        auto big = encode_tile(px.data(), 16, 10, 1000, 64);
+        CHECK(big.size() > 26 && big[18] == 8 && big[22] == 8, "tegel niet groter dan het scherm (10 px hoog -> 8 x 8)");
+        auto same = encode_tile(px.data(), 16, 10, 1000, 8);
+        CHECK(same[18] == 8 && same[22] == 8, "tegel van de volle korte kant blijft op ware grootte");
+    }
+    {
         // 10-bits backbuffer: ruwe R10G10B10A2 wordt herkend en omgezet (rood 1000, groen 400, blauw 100 van 1023)
         std::vector<unsigned char> px(64 * 4);
         for (int i = 0; i < 64; ++i)

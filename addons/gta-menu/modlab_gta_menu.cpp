@@ -165,7 +165,7 @@ void load_data()
             c.crop = atoi(at(7).c_str()); c.out = atoi(at(8).c_str()); c.settle = atoi(at(9).c_str());
             c.fov = atoi(at(10).c_str());
             if (c.xmax > c.xmin && c.ymax > c.ymin && c.step >= 20 && c.crop >= 100 && c.crop <= 1000 &&
-                c.out >= 64 && c.out <= 2048 && c.out % 4 == 0 && c.settle >= 0 && c.settle <= 20000 && c.fov >= 0 && c.fov <= 120)
+                c.out >= 64 && c.out <= 4096 && c.out % 4 == 0 && c.settle >= 0 && c.settle <= 20000 && c.fov >= 0 && c.fov <= 120)
                 g_satcfg = c;
         }
     }
@@ -551,11 +551,16 @@ void rgb10_to_rgba8(unsigned char *px, size_t pixels)
 
 // Midden van het beeld (side x side, side = crop promille van de korte kant) verkleinen naar n x n (gemiddelde per
 // blok) en als 24-bits BMP teruggeven. rgba = w*h*4 bytes, bovenste rij eerst (zoals capture_screenshot).
+// Nooit vergroten: is het scherm kleiner dan n (4K-stand op een Full HD-scherm), dan wordt de tegel zo groot als het
+// scherm toelaat (veelvoud van 4).
 std::vector<unsigned char> encode_tile(const unsigned char *rgba, int w, int h, int crop, int n)
 {
     int side = std::min(w, h) * crop / 1000;
     if (side < n)
+    {
         side = std::min(std::min(w, h), n);
+        n = std::max(4, side & ~3);
+    }
     int x0 = (w - side) / 2, y0 = (h - side) / 2;
     int row = n * 3, pad = (4 - row % 4) % 4, img = (row + pad) * n;
     std::vector<unsigned char> out(54 + img, 0);
