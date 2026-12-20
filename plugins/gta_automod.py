@@ -24,6 +24,7 @@ import hashlib
 import json
 import re
 import shutil
+import struct
 import threading
 import time
 import zipfile
@@ -36,6 +37,7 @@ from plugins import gta_trilogy as T
 from plugins import fh6_gamefiles as G
 from plugins import gta_cookkit as CK
 from plugins import ue4asset
+from plugins import ue4de
 from plugins import ue4pak
 from plugins.gta5 import awc, dlc, export, meta, rpf, rsc, texture
 
@@ -1060,6 +1062,14 @@ def register(app, C):
         tmp = dest.with_suffix(".part")
         with f.open(G.join(d, res["pak"])) as src, open(tmp, "wb") as out:
             shutil.copyfileobj(src, out, 1 << 20)
+        fixed = dest.with_suffix(".fixed")
+        try:            # materials and model to the game's format (a stock Unreal stores them differently)
+            if ue4de.fix_pak(tmp, fixed):
+                fixed.replace(tmp)
+        except (ue4de.DEError, ue4asset.AssetError, ue4pak.PakError, struct.error, IndexError, KeyError) as e:
+            fixed.unlink(missing_ok=True)
+            tmp.unlink(missing_ok=True)
+            raise HTTPException(409, f"de materialen of het model in de gecookte pak zijn niet om te zetten naar het formaat van de game: {e}")
         tmp.replace(dest)
         dry = body.get("dry_run", True)
         r = C.gta_cars.install({"package": name, "game": k, "dry_run": dry})

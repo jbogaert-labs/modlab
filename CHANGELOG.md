@@ -4,6 +4,18 @@ All notable changes to ModLab are listed here. Versions follow [Semantic Version
 
 ## [Unreleased]
 
+## [1.17.1] - 2026-12-20
+
+### Fixed
+- **GTA V automod: 'Fatal error!' or a hang while loading with the cooked car**: the Definitive Edition stores two things
+  differently from a stock Unreal 4.26. Parameters of material instances are binary instead of tagged properties (the
+  game read random bytes as a texture reference and crashed), and models have no adjacency index buffer (the game read
+  it as the next part of the model). ModLab now converts both when it installs the cooked pak; everything else in the
+  pak stays the same. Tested in the game with a GTA V bike in place of the PCJ-600. Nothing to cook again: *Install
+  cooked pak* is enough.
+
+## [1.17.0] - 2026-12-20
+
 ### Added
 - **Mod catalog** (*Home → Mod catalog*): publish your own mods as a GitHub Release in a public mods repository
   (default `jbogaert-labs/modlab-mods`), with the mod files, source PNGs, automatic screenshots and a manifest (name,
@@ -16,6 +28,8 @@ All notable changes to ModLab are listed here. Versions follow [Semantic Version
 - **Bundle for AI chat** (Mod catalog and GTA Map, step 4): a zip with the map texture (full size and 2048 px),
   screenshots, manifest and a task text, to have a separate chat make the map more realistic.
 
+## [1.16.7] - 2026-12-20
+
 ### Security
 - ModLab refuses writing requests (POST, PUT, DELETE) that come from another website (CSRF). Behind Authentik the
   browser sends the login cookie along, so a foreign page could post uploads or forms to ModLab. ModLab's own pages,
@@ -25,6 +39,10 @@ All notable changes to ModLab are listed here. Versions follow [Semantic Version
   now escaped, and only `http(s)` links are used. Also escaped: telemetry recording names and AI audio assignments.
 
 ### Fixed
+- **GTA V automod: wrong scale in the skeleton of the cooked car**: the model was written in metres with a
+  mirrored axis, so Unreal put the conversion in the root bone (scale -100, 100, 100 and half a turn), while the game
+  keeps its own skeleton (scale 1, centimetres). The FBX now uses Unreal's own units and axes, so the root bone
+  stays at scale 1. Cook the car again after updating; the helper stays at version 7.
 - Duplicate banks were not merged automatically at startup: the background task could start before a helper existed,
   so it stopped after removing the duplicates and before writing the aliases for the old bank ids.
 - Audio streaming: a `Range: bytes=-N` request (the last N bytes, used by some players) returned the first N bytes.
@@ -33,10 +51,6 @@ All notable changes to ModLab are listed here. Versions follow [Semantic Version
 ## [1.16.6] - 2026-12-20
 
 ### Fixed
-- **GTA V automod: game still crashed while loading with the cooked car**: the model was written in metres with a
-  mirrored axis, so Unreal put the conversion in the root bone (scale -100, 100, 100 and half a turn), while the game
-  keeps its own skeleton (scale 1, centimetres). The FBX now uses Unreal's own units and axes, so the root bone should
-  stay at scale 1. Not yet tested in the game. Cook the car again after updating; the helper stays at version 7.
 - **GTA V automod: game hung while loading with the cooked car**: the car brought its own materials, with shaders
   made by a stock Unreal 4.26; the Definitive Edition hangs on those while loading. The materials are now material
   instances of a material that is already in the game (`MI_Env_Base`, the one HD map mods use too): texture in
