@@ -92,7 +92,7 @@ def run(img: Image.Image) -> Image.Image:
             out[:, :, y0 * s:y1 * s, x0 * s:x1 * s] = r[:, :, (y0 - ya) * s:(y0 - ya + y1 - y0) * s,
                                                         (x0 - xa) * s:(x0 - xa + x1 - x0) * s]
     o = out.squeeze(0).float().clamp(0, 1).permute(1, 2, 0).cpu().numpy()
-    return Image.fromarray((o * 255 + 0.5).astype(np.uint8), "RGB")
+    return Image.fromarray((o * 255 + 0.5).astype(np.uint8))
 
 
 def unload():
@@ -215,7 +215,7 @@ def upscale(image: UploadFile = File(...), scale: int = Form(2)):  # sync: draai
             _busy = False
     want = (img.width * scale, img.height * scale)
     if out.size != want:
-        out = out.resize(want, Image.LANCZOS)
+        out = out.resize(want, Image.Resampling.LANCZOS)
     buf = io.BytesIO()
     out.save(buf, "PNG")
     return Response(buf.getvalue(), media_type="image/png")
