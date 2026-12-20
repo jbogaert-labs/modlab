@@ -1,0 +1,93 @@
+<!doctype html>
+<html lang="nl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>ModLab · GTA HD-textures</title>
+<script src="/i18n.js" data-phrases></script>
+<style>
+:root{color-scheme:dark;--bg:#111018;--panel:#1b1924;--panel2:#242130;--line:#393447;--ac:#ff7a3c;--muted:#a9a2b6;--ok:#78d16b;--warn:#ffc45e;--bad:#ff6b6b}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:#eee;font:14px/1.5 system-ui,Segoe UI,sans-serif}
+main{max-width:1350px;margin:auto;padding:20px}a{color:#ffad83}
+h1{font-size:23px;margin:0}
+.top{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:14px}
+button,input,select{font:inherit;color:inherit;background:var(--panel2);border:1px solid var(--line);border-radius:7px;padding:6px 9px}
+button{cursor:pointer}button:hover{border-color:var(--ac)}button.on{border-color:var(--ac);background:#3a2418}
+.section{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:16px;margin:12px 0}
+.muted,small{color:var(--muted)}.ok{color:var(--ok)}.warn{color:var(--warn)}.bad{color:var(--bad)}
+.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+table{border-collapse:collapse;width:100%;font-size:13px}th,td{text-align:left;padding:4px 6px;border-bottom:1px solid var(--line);vertical-align:middle}th{color:var(--muted);font-weight:600;position:sticky;top:0;background:var(--panel)}
+td input,td select{width:100%;padding:3px 6px}.wrap{max-height:640px;overflow:auto}
+.b{display:inline-block;border-radius:9px;padding:0 8px;font-size:12px;border:1px solid var(--line)}
+.b.stock{color:var(--muted)}.b.mod{color:#1a1010;background:var(--ok);border-color:var(--ok)}.b.other{color:#1a1010;background:var(--warn);border-color:var(--warn)}.b.off{color:var(--warn)}
+.note{border-left:3px solid var(--ac);padding:6px 10px;margin:8px 0;background:#211e2b;border-radius:0 8px 8px 0;font-size:13px}
+.bar{height:10px;background:var(--panel2);border-radius:6px;overflow:hidden;min-width:200px;flex:1}.bar>div{height:100%;background:var(--ac)}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:8px;margin-top:8px}.grid figure{margin:0;background:var(--panel2);border-radius:8px;padding:6px;font-size:11px;color:var(--muted);word-break:break-all}.grid img{width:100%;border-radius:4px;image-rendering:auto}
+</style></head><body><main>
+<div class="top"><div><h1>🖼️ <span data-i18n="title"></span></h1><div class="muted" data-i18n="sub"></div></div>
+<div class="row"><span id="langsw"></span><a href="/gta.html" data-i18n="back"></a></div></div>
+<div class="section"><div class="note" data-i18n-html="what"></div></div>
+<div id="packs"></div>
+<div class="section"><h2 data-i18n="jobT"></h2><div class="row"><div class="bar"><div id="bar" style="width:0"></div></div><span id="jobtxt" class="muted"></span><button id="btnStop" data-i18n="stop"></button></div><div id="msg" class="muted" style="margin-top:8px"></div></div>
+</main>
+<script>
+I18N.add({
+ title:{nl:'HD-textures',en:'HD textures'},back:{nl:'← GTA Trilogy',en:'← GTA Trilogy'},
+ sub:{nl:'Textures van de game groter en scherper maken met AI, als één pak-mod in ~mods',en:'Make game textures larger and sharper with AI, as one pak mod in ~mods'},
+ what:{nl:'Een texturepakket is een <b>recept</b>: welke textures, hoeveel keer groter en met welk AI-model. ModLab bevat zelf geen beelden van de game. <b>Maken</b> leest de textures uit je eigen game en schaalt ze op via de AI-worker (zie de AI-pagina). Is er een <b>downloadlink</b> ingesteld, dan haalt ModLab het kant-en-klare pakket daar op. <b>Installeren</b> zet alles in één eigen pak in <code>~mods</code>, met back-up en aan/uit. Borden met tekst zitten er niet in: AI maakt vervormde letters niet leesbaar.',
+  en:'A texture pack is a <b>recipe</b>: which textures, how many times larger and with which AI model. ModLab itself contains no images from the game. <b>Create</b> reads the textures from your own game and upscales them through the AI worker (see the AI page). If a <b>download link</b> is set, ModLab fetches the ready-made pack from there. <b>Install</b> puts everything in one pak of its own in <code>~mods</code>, with backup and on/off. Signs with text are left out: AI does not make distorted letters readable.'},
+ textures:{nl:'{r} van {n} textures klaar · {s}× groter · model {m}',en:'{r} of {n} textures ready · {s}× larger · model {m}'},
+ url:{nl:'Downloadlink (optioneel)',en:'Download link (optional)'},urlPh:{nl:'https://… (zip met manifest.json + images/)',en:'https://… (zip with manifest.json + images/)'},saveUrl:{nl:'Link opslaan',en:'Save link'},
+ prepare:{nl:'Maken of downloaden',en:'Create or download'},local:{nl:'Lokaal maken (AI)',en:'Create locally (AI)'},
+ imp:{nl:'Pakket importeren (zip)',en:'Import pack (zip)'},exp:{nl:'Exporteren (zip)',en:'Export (zip)'},
+ install:{nl:'Installeren in de game',en:'Install in the game'},on:{nl:'Aanzetten',en:'Turn on'},off:{nl:'Uitzetten',en:'Turn off'},remove:{nl:'Verwijderen',en:'Remove'},
+ notInst:{nl:'Niet geïnstalleerd.',en:'Not installed.'},inst:{nl:'Geïnstalleerd: {n} textures ({mb} MB), back-up {b}.',en:'Installed: {n} textures ({mb} MB), backup {b}.'},
+ isOn:{nl:'staat aan',en:'is on'},isOff:{nl:'staat uit',en:'is off'},running:{nl:'De game draait: sluit hem eerst af.',en:'The game is running: close it first.'},
+ confirmInst:{nl:'{n} textures in één pak zetten in ~mods ({pak}), met back-up. Doorgaan?',en:'Put {n} textures in one pak in ~mods ({pak}), with backup. Continue?'},
+ confirmDel:{nl:'De HD-textures uit de game halen (met back-up)?',en:'Remove the HD textures from the game (with backup)?'},
+ jobT:{nl:'Taak',en:'Job'},stop:{nl:'Stoppen',en:'Stop'},idle:{nl:'geen taak bezig',en:'no job running'},
+ jobRun:{nl:'{k}: {d} van {t}',en:'{k}: {d} of {t}'},jobErr:{nl:'fouten: {e}',en:'errors: {e}'},
+ k_local:{nl:'maken',en:'creating'},k_download:{nl:'downloaden',en:'downloading'},k_import:{nl:'importeren',en:'importing'},k_install:{nl:'installeren',en:'installing'},
+ preview:{nl:'Voorbeelden',en:'Previews'},saved:{nl:'Opgeslagen.',en:'Saved.'},
+});
+const T=(k,v)=>I18N.t(k,v);const $=id=>document.getElementById(id);
+const esc=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+async function api(u,o){const r=await fetch(u,o);const t=await r.text();let j;try{j=JSON.parse(t)}catch{j=t}if(!r.ok)throw new Error(I18N.err((j&&j.detail)||t||r.status));return j}
+const post=(u,b)=>api(u,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(b||{})});
+const msg=(t,c)=>{$('msg').innerHTML=`<span class="${c||'muted'}">${esc(t)}</span>`};
+const lang=()=>I18N.lang||'nl';
+let S=null,MODS={};
+async function load(){try{S=await api('/api/gta/hdtex/status');for(const p of S.packs){try{MODS[p.id]=await api(`/api/gta/hdtex/${p.id}/mod`)}catch(e){MODS[p.id]={error:e.message}}}render();job(S.job)}catch(e){msg(e.message,'bad')}}
+function modLine(p){const m=MODS[p.id]||{};if(m.error)return `<span class="bad">${esc(m.error)}</span>`;
+ let t=m.installed?(p.installed?T('inst',{n:p.installed.textures,mb:Math.round((p.installed.bytes||0)/1048576),b:p.installed.backup}):'')+' '+(m.enabled?T('isOn'):T('isOff')):T('notInst');
+ if(m.running)t+=' <span class="warn">'+T('running')+'</span>';return t}
+function render(){$('packs').innerHTML=S.packs.map(p=>{const m=MODS[p.id]||{};const pct=p.textures?Math.round(100*p.ready/p.textures):0;
+ return `<div class="section" data-p="${esc(p.id)}"><h2>${esc((p.name||{})[lang()]||p.id)}</h2><div class="muted">${esc((p.description||{})[lang()]||'')}</div>
+ <div class="row" style="margin-top:8px"><div class="bar"><div style="width:${pct}%"></div></div><span>${T('textures',{r:p.ready,n:p.textures,s:p.scale,m:esc(p.model||'')})}</span></div>
+ <div class="row" style="margin-top:8px"><label>${T('url')}</label><input data-url style="flex:1;min-width:260px" value="${esc(p.download_url)}" placeholder="${esc(T('urlPh'))}"><button data-a="saveUrl">${T('saveUrl')}</button></div>
+ <div class="row" style="margin-top:8px"><button data-a="prepare" class="on">${T('prepare')}</button><button data-a="local">${T('local')}</button>
+  <label class="row" style="gap:4px"><button data-a="imp">${T('imp')}</button><input type="file" accept=".zip" data-file hidden></label>
+  <a href="/api/gta/hdtex/${esc(p.id)}/export"><button ${p.ready?'':'disabled'}>${T('exp')}</button></a></div>
+ <div class="row" style="margin-top:8px"><button data-a="install" ${p.ready?'':'disabled'}>${T('install')}</button>
+  ${m.installed?`<button data-a="toggle">${m.enabled?T('off'):T('on')}</button><button data-a="remove">${T('remove')}</button>`:''}<span>${modLine(p)}</span></div>
+ <details style="margin-top:8px" data-prev><summary>${T('preview')}</summary><div class="grid"></div></details></div>`}).join('')}
+async function previews(el,pid){const l=await api(`/api/gta/hdtex/${pid}/list`);const r=l.textures.filter(x=>x.ready).slice(0,24);
+ el.querySelector('.grid').innerHTML=r.map(x=>`<figure><img loading="lazy" src="/api/gta/hdtex/${pid}/preview.png?max=256&path=${encodeURIComponent(x.path)}"><figcaption>${esc(x.path.split('/').pop())}</figcaption></figure>`).join('')}
+function job(j){if(!j||!j.kind){$('jobtxt').textContent=T('idle');return}const pct=j.total?Math.round(100*j.done/j.total):0;$('bar').style.width=pct+'%';
+ let t=T('jobRun',{k:T('k_'+j.kind),d:j.done,t:j.total});if(j.errors)t+=' · '+T('jobErr',{e:j.errors});if(j.note)t+=' · '+j.note;$('jobtxt').textContent=t;
+ if(j.error)msg(j.error,'bad');if(j.running)setTimeout(async()=>{try{const n=await api('/api/gta/hdtex/job');job(n);if(!n.running)load()}catch(e){msg(e.message,'bad')}},1500)}
+$('packs').addEventListener('click',async ev=>{const b=ev.target.closest('button[data-a]');if(!b)return;const box=b.closest('[data-p]'),pid=box.dataset.p,p=S.packs.find(x=>x.id===pid);const P='/api/gta/hdtex/'+pid;
+ try{switch(b.dataset.a){
+  case 'saveUrl':await post(P+'/config',{download_url:box.querySelector('[data-url]').value});msg(T('saved'),'ok');break;
+  case 'prepare':job(await post(P+'/prepare',{source:'auto'}));break;
+  case 'local':job(await post(P+'/prepare',{source:'local'}));break;
+  case 'imp':box.querySelector('[data-file]').click();return;
+  case 'install':{const plan=await post(P+'/install',{dry_run:true});if(plan.running){msg(T('running'),'warn');return}
+   if(!confirm(T('confirmInst',{n:plan.textures,pak:plan.pak})))return;const r=await post(P+'/install',{dry_run:false});job(r.job);return}
+  case 'toggle':await post(P+'/toggle',{enabled:!(MODS[pid]||{}).enabled});break;
+  case 'remove':if(!confirm(T('confirmDel')))return;await post(P+'/uninstall',{dry_run:false});break;
+ }await load()}catch(e){msg(e.message,'bad')}});
+$('packs').addEventListener('change',async ev=>{const f=ev.target.closest('[data-file]');if(!f||!f.files[0])return;const pid=f.closest('[data-p]').dataset.p;
+ const fd=new FormData();fd.append('file',f.files[0]);try{job(await api(`/api/gta/hdtex/${pid}/import`,{method:'POST',body:fd}))}catch(e){msg(e.message,'bad')}});
+$('packs').addEventListener('toggle',ev=>{const d=ev.target.closest('[data-prev]');if(d&&d.open)previews(d,d.closest('[data-p]').dataset.p).catch(e=>msg(e.message,'bad'))},true);
+$('btnStop').onclick=async()=>{try{job(await post('/api/gta/hdtex/stop'))}catch(e){msg(e.message,'bad')}};
+$('langsw').innerHTML=I18N.switcher();I18N.apply();I18N.onchange(()=>{if(S)render()});
+load();
+</script></body></html>

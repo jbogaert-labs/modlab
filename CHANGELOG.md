@@ -4,6 +4,15 @@ All notable changes to ModLab are listed here. Versions follow [Semantic Version
 
 ## [Unreleased]
 
+### Added
+- **GTA HD textures** *(San Andreas, experimental)*: texture packs that make game textures four times larger and sharper
+  with AI upscaling, installed as one pak of their own in `~mods` with backup, on/off and removal. A pack is a recipe
+  (which textures, scale and model); the images are created from your own game through the AI worker, downloaded from
+  a link you set, or imported from a zip. ModLab itself ships no game images. The first pack covers the 1,640 smallest
+  colour textures of San Andreas (256 px or less); signs with text are left out.
+- **Unreal textures at a new size**: `ue4tex.rebuild()` writes a cooked Texture2D at any size in the same pixel format,
+  with all mips and the package header (export size, bulk data offset) updated.
+
 ## [1.19.0] - 2026-12-20
 
 ### Added
