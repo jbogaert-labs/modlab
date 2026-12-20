@@ -31,8 +31,8 @@
       "game": "gta-sa-de",
       "title": {"nl": "GTA SA DE · Jonas Clean", "en": "GTA SA DE · Jonas Clean"},
       "description": {
-        "nl": "Dezelfde look als FH6 · Jonas Clean, met de diepte-instellingen van Unreal Engine 4 (omgekeerde diepte).",
-        "en": "The same look as FH6 · Jonas Clean, with the Unreal Engine 4 depth settings (reversed depth)."
+        "nl": "De look van FH6 · Jonas Clean met Unreal Engine 4-diepte, minder en warmere nevel en iets minder verzadiging (SA heeft zelf al blauwe nevel).",
+        "en": "The FH6 · Jonas Clean look with Unreal Engine 4 depth, less and warmer fog and slightly lower saturation (SA already has blue distance fog)."
       },
       "packages": ["Standard effects", "SweetFX by CeeJay.dk", "Legacy effects", "OtisFX by Otis_Inf",
                    "qUINT by Marty McFly", "Color effects by prod80", "Insane-Shaders by Lord of Lunacy",
@@ -44,8 +44,8 @@
       "game": "gta-sa-de",
       "title": {"nl": "GTA SA DE · Jonas RT (zwaar)", "en": "GTA SA DE · Jonas RT (heavy)"},
       "description": {
-        "nl": "Jonas Clean plus ray-marched global illumination, schaduwen in beeld en reflecties op de grond (natte wegen). Zwaar: richt op een RTX 3080 of beter.",
-        "en": "Jonas Clean plus ray-marched global illumination, screen-space shadows and floor reflections (wet roads). Heavy: aim for an RTX 3080 or better."
+        "nl": "Jonas Clean plus subtiele ray-marched global illumination, schaduwen in beeld en een lichte glans op de grond. Zwaar: richt op een RTX 3080 of beter.",
+        "en": "Jonas Clean plus subtle ray-marched global illumination, screen-space shadows and a faint sheen on the ground. Heavy: aim for an RTX 3080 or better."
       },
       "packages": ["Standard effects", "SweetFX by CeeJay.dk", "Legacy effects", "OtisFX by Otis_Inf",
                    "qUINT by Marty McFly", "Color effects by prod80", "Insane-Shaders by Lord of Lunacy",

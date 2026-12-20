@@ -78,7 +78,12 @@ check("FH6 Jonas: waarden ongewijzigd",
 
 sa = by["gtasa-de-jonas-clean"]["path"].read_text(encoding="utf-8")
 fh6_text = by["fh6-jonas-clean"]["path"].read_text(encoding="utf-8")
-check("SA Jonas Clean: zelfde look als FH6", sa == fh6_text)
+sa_p = R.parse_ini(sa)
+diff = {(sec, k) for sec, kv in fh6["sections"].items() for k, v in kv.items() if sa_p["sections"][sec].get(k) != v}
+check("SA Jonas Clean: zelfde effecten als FH6", sa_p["global"]["Techniques"] == fh6["global"]["Techniques"])
+check("SA Jonas Clean: alleen nevel en DPX-verzadiging anders dan FH6 (SA heeft zelf al blauwe nevel)",
+      diff == {("AdaptiveFog.fx", "MaxFogFactor"), ("AdaptiveFog.fx", "FogStart"), ("AdaptiveFog.fx", "FogColor"),
+               ("DPX.fx", "Saturation")}, diff)
 d = lint_preset(sa)["defines"]
 check("SA: UE4-diepte (omgekeerd, niet ondersteboven, niet logaritmisch)",
       d.get("RESHADE_DEPTH_INPUT_IS_REVERSED") == "1" and d.get("RESHADE_DEPTH_INPUT_IS_UPSIDE_DOWN") == "0"
@@ -88,7 +93,12 @@ rt = R.parse_ini(by["gtasa-de-jonas-rt"]["path"].read_text(encoding="utf-8"))
 rtech = rt["global"]["Techniques"].split(",")
 check("SA RT: BaBa Launcher eerst, dan GI en SSR",
       rtech[:3] == ["BaBa_Launcher@BaBa_Launcher.fx", "BaBa_GI@BaBa_GI.fx", "BaBa_SSR@BaBa_SSR.fx"])
-check("SA RT: daarna de look van Jonas Clean", rtech[3:] == techs)
+check("SA RT: daarna de look van Jonas Clean", rtech[3:] == techs
+      and all(rt["sections"][k] == sa_p["sections"][k] for k in sa_p["sections"] if k != "GLOBAL"))
+check("SA RT: geen glaslaag (geen luchtreflectie als terugval, zwakke en ruwe reflecties)",
+      rt["sections"]["BaBa_SSR.fx"]["EnableRayFallback"] == "0"
+      and float(rt["sections"]["BaBa_SSR.fx"]["Intensity"]) <= 0.3
+      and float(rt["sections"]["BaBa_SSR.fx"]["SurfaceGlossiness"]) <= 0.2)
 check("SA RT: geen zonnewidget in beeld", rt["sections"]["BaBa_GI.fx"]["Show_Sun_Widget"] == "0")
 check("SA RT: reflecties alleen op de grond", rt["sections"]["BaBa_SSR.fx"]["ReflectionMode"] == "0")
 check("SA RT: Barbatos-pakket nodig", "reshade-shaders by Barbatos" in by["gtasa-de-jonas-rt"]["packages"])

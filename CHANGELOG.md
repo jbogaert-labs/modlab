@@ -10,8 +10,9 @@ All notable changes to ModLab are listed here. Versions follow [Semantic Version
   *Download this preset's packages* ticks exactly those packages in *Download all effects*. *→ game PC* suggests the
   preset's own file name. Only `.ini` files ship; the effects still come from the installer list.
 - **ReShade: GTA San Andreas – Definitive Edition presets**: *Jonas Clean* (the FH6 look with Unreal Engine 4 depth
-  settings) and *Jonas RT*, a heavy variant with ray-marched global illumination, screen-space shadows and floor
-  reflections from Barbatos' MIT-licensed shaders. See `reshade/README.md` for the packages per preset.
+  settings, weaker sand-coloured fog and lower saturation, as SA already has blue distance fog) and *Jonas RT*, a heavy
+  variant with subtle ray-marched global illumination, screen-space shadows and a faint floor sheen from Barbatos'
+  MIT-licensed shaders. See `reshade/README.md` for the packages per preset.
 
 ### Changed
 - **ReShade: `FH6_Jonas_Clean.ini` updated to the current version** of the maintainer's FH6 preset (same effects and

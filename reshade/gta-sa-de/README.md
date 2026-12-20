@@ -5,7 +5,7 @@ Two presets for the Unreal Engine 4 remaster of San Andreas. Both use the effect
 
 | Preset | Look | Cost |
 |---|---|---|
-| `GTASA_DE_Jonas_Clean.ini` | Identical to `FH6_Jonas_Clean.ini`: colour correction, MXAO, haze, bloom with eye adaptation, colour grading, CMAA 2 and sharpening. | Moderate |
+| `GTASA_DE_Jonas_Clean.ini` | The effects of `FH6_Jonas_Clean.ini`: colour correction, MXAO, haze, bloom with eye adaptation, colour grading, CMAA 2 and sharpening. San Andreas already has strong blue distance fog, so AdaptiveFog is weaker, starts further away and is sand-coloured (0.22 → 0.08, start 0.30 → 0.60), and DPX saturation is lower (2.0 → 1.6) to keep the sky and horizon from turning cyan. | Moderate |
 | `GTASA_DE_Jonas_RT.ini` | *Jonas Clean* with three effects in front: global illumination, screen-space shadows and reflections. | Heavy |
 
 ## Installing
@@ -33,11 +33,13 @@ All three effects are from [Barbatos' ReShade shaders](https://github.com/Barbat
 | Effect | Setting | Why |
 |---|---|---|
 | **BaBa Launcher** | runs first | Builds depth, normals and motion vectors once for GI and SSR. Light texture-based bump (0.6) gives the flat SA surfaces some relief. |
-| **BaBa GI** | 4 rays, 10 steps, half resolution, multi-bounce 1.0 | Ray-marched indirect light: coloured bounce light from walls, cars and the ground. Its own AO is kept at 0.5 because MXAO already adds contact shadows. Screen-space shadows are on (0.6). The sun widget is off. |
-| **BaBa SSR** | floors only, high quality, glossiness 0.45, vegetation masking 0.7 | Reflections on roads and pavements, which looks like wet tarmac at night and after rain, without turning walls into mirrors. Temporal accumulation and anti-smear keep it stable while driving. |
+| **BaBa GI** | intensity 0.6, 4 rays, 10 steps, half resolution, no multi-bounce | Ray-marched indirect light: subtle coloured bounce light from walls, cars and the ground. Kept low because SA's sunny scenes are already bright; higher values lift the whole image. Its own AO is 0.5 because MXAO already adds contact shadows. Screen-space shadows are on (0.6). The sun widget is off. |
+| **BaBa SSR** | floors only, intensity 0.25, glossiness 0.15, roughness detection 1.5, no sky fallback | A faint, rough sheen on flat ground. Screen-space reflections cannot tell asphalt from sand, so they are kept weak and rough; the sky fallback is off because it put a mirror-like cyan layer over the desert. Temporal accumulation and anti-smear keep it stable while driving. |
 
 Both GI and SSR assume a vertical field of view of 60°. If reflections slide or GI looks offset, change *FOV* / *Game FOV*
 in both effects until the debug views line up with the scene.
+
+Want wet-looking roads at night or in rain? Raise SSR *Intensity* to 0.5–0.7 and *Glossiness* to 0.4 for that scene; in the desert that makes the sand look like glass.
 
 Expect a large frame-time cost at 4K. Lower *Rays per Pixel* to 2 or *Resolution Scale* to 0.333 in BaBa GI first, then
 *Ray Tracing Quality* to *Normal* in BaBa SSR.
