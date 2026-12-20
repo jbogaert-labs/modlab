@@ -4,6 +4,8 @@ All notable changes to ModLab are listed here. Versions follow [Semantic Version
 
 ## [Unreleased]
 
+## [1.19.0] - 2026-12-20
+
 ### Added
 - **GTA V automod: the front of a car can be crushed**, also when the car of the game has no separate front bumper (such
   as the ZR-350). The nose then changes together with the windscreen, which breaks in a hard crash at the front.
@@ -12,10 +14,30 @@ All notable changes to ModLab are listed here. Versions follow [Semantic Version
   next to the rotation gives one colour from a palette, with the same gloss. Bikes now also get the glass of the game.
 - **GTA Handling: damage per car** (San Andreas): the new column *Damage* sets how sensitive a car is in a crash. Higher
   means dents and broken windows sooner, but the car also breaks down sooner.
+- **GTA Sound: whole engine bank from one recording** *(experimental)*. Upload a recording of a real car (audio or
+  video) and pick a bank such as `GENRL/PORSCHE_P`: ModLab follows the RPM, finds idle, on-throttle and off-throttle
+  parts, splits them into engine cycles and rebuilds every sample of the bank at the pitches of the original (steady
+  tones as seamless loops, ramps along the original). *Preview* shows what happens to each sample and changes nothing;
+  *Apply* stores the replacements, and *Install* puts them in the game as before. The bank of the other cars (`_D`
+  next to `_P`) can be filled at the same time.
+- **GTA Sound: Make automatically** *(experimental)*. Enter the real car (make, model, engine) and the number of
+  cylinders: ModLab searches YouTube for stock recordings with the same rules as the FH6 automatic audio mod (right
+  model and version, no tuning, 1–15 min), scores the best two, picks the best idle, on-throttle and off-throttle
+  parts and fills the bank with them. Nothing is written to the game until you install.
+- **GTA Sound: own engine sound per car** *(experimental, San Andreas)*. San Andreas shares engine banks between cars,
+  so replacing the Admiral's bank also changed the Sentinel, taxi and police cars. *Give own slot* now moves a car to
+  one of nine engine banks that are in the game but used by no vehicle; fill that slot like any bank (own recording
+  or *Make automatically*). *Install slots* adds a small CLEO Redux script to the CLEO folder (with a backup) that
+  points those cars at their slot when the game starts. The game executable is not changed, and the script leaves the
+  game alone if its table does not look as expected.
 
 ### Fixed
 - **GTA V automod: flickering number plate**: GTA V cars can have several loose plates on the same spot. Only one is kept
   now, preferably the one with the mod's own picture, and that picture is used for the other plate as well.
+- **GTA satellite map in GTA III and Vice City: the player sank below the map or drowned during a recording**: the
+  (invisible) player is now put back above the current tile every 50 ms, in every game. GTA III cannot freeze him, and
+  while the ground is still loading he could fall through it. After the recording he is only vulnerable again once he
+  is back where he started. Install the mod menu again from ModLab (GTA -> Mod menu) to update the script.
 
 ## [1.18.0] - 2026-12-20
 

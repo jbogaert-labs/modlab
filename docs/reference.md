@@ -48,6 +48,22 @@ The detailed feature descriptions are in the [Dutch reference](reference.nl.md#w
   `MODLAB_OODLE_LIB` at it; `MODLAB_OODLE_DOWNLOAD=0` turns the download off. GTA handling reads `handling.cfg` with
   it automatically (and again after a game update); uploading by hand stays as a fallback. GTA Sound uses it for
   sounds stored with Oodle; if the library is not available, those sounds show as *Oodle (library not available)*.
+- **GTA bank from recording** (`plugins/gta_bankrec.py`): fills every sample of a GTA Trilogy engine bank (e.g.
+  `GENRL/PORSCHE_P`, optionally `_D` too) from one recording of a real car. The RPM is tracked with
+  `audiocore.rpmtrack` (idle, on throttle, off throttle), each part is split into engine cycles and
+  `gta_bankfit` builds the samples at the pitches of the originals; GTA Sound encodes them. *Make automatically*
+  uses the search and scoring rules of the FH6 automatic audio mod (YouTube, stock, right model) and needs no file.
+  Replacements only reach the game after *Install* in GTA Sound. Uploads are kept for one day in
+  `/data/gta/bankrec`.
+- **GTA own sound per car** (`plugins/gta_audioslots.py`, `addons/gta-audio`): San Andreas links each vehicle model to
+  a player (`_P`) and dummy (`_D`) engine bank in a table inside the game's memory, so many cars share one bank (the
+  Admiral shares `GENRL/MERC_P` with the Sentinel, taxi and police cars). ModLab can give a car one of the nine engine
+  banks that ship with the game but are used by no vehicle (`COUPE`, `DODGE`, `FORD_T`, `HONDA`, `MONSTER`, `PADDY`,
+  `SALOON`, `SPORT`, `ATV`); that slot is then filled like any bank. *Install slots* puts `modlab_gta_audio.dll`, the
+  CLEO Redux script `modlab-gta-audio[mem][dll].js` and the list `modlab-gta-audio.txt` in
+  `Gameface/Binaries/Win64/CLEO` (with a backup). At game start the script points those models at their slot, only
+  when the table still holds the expected original banks. The executable is never changed. Table data (from
+  gta-reversed, layout checked on the Definitive Edition) is in `plugins/gta_audio_sa_banks.json`. Experimental.
 - **GTA V automod: cook kit** (`plugins/gta_cookkit.py`, `plugins/ue4asset.py`, `plugins/gta5/fbx.py`,
   `addons/unreal/`): builds `ModLab-cook/<car>/` next to the game: UE 4.26 project `Gameface`, `modlab/car.fbx` on the
   original skeleton (bone names, hierarchy and material slots read from the cooked `SKR_<car>(_skel)` files), textures,

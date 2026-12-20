@@ -30,6 +30,37 @@ code{background:#0d0b12;padding:1px 5px;border-radius:4px}.hidden{display:none}
  <div class="wrap" style="margin-top:8px"><table><thead><tr><th data-i18n="sound"></th><th data-i18n="state"></th><th data-i18n="listen"></th><th></th></tr></thead><tbody id="list"></tbody></table></div>
 </div>
 
+<div class="section hidden" id="slotSec">
+ <h2 data-i18n="slotT"></h2>
+ <div class="note" data-i18n-html="slotWhat"></div>
+ <div class="row"><select id="slCar" style="max-width:420px"></select><button class="pri" id="btnSlot" data-i18n="slotGive"></button></div>
+ <table style="margin-top:8px"><thead><tr><th>Slot</th><th data-i18n="slCarH"></th><th>Bank</th><th data-i18n="slSounds"></th><th></th></tr></thead><tbody id="slList"></tbody></table>
+ <div class="row" style="margin-top:8px"><button id="btnSlotInst" data-i18n="slotInstall"></button><span id="slFiles" class="muted"></span></div>
+</div>
+
+<div class="section">
+ <h2 data-i18n="bankT"></h2>
+ <div class="note" data-i18n-html="bankWhat"></div>
+ <div class="row">
+  <label>Bank <select id="bk"></select></label>
+  <input type="file" id="bf" accept="audio/*,video/*,.wav,.mp3,.ogg,.flac,.m4a,.mp4,.mkv,.webm,.mov">
+  <label><span data-i18n="cyl"></span> <input type="number" id="bc" value="6" min="1" max="16" style="width:60px"></label>
+  <label><span data-i18n="etype"></span> <select id="be"><option value="petrol" data-i18n="petrol"></option><option value="diesel" data-i18n="diesel"></option><option value="highrev" data-i18n="highrev"></option></select></label>
+  <label><span data-i18n="semi"></span> <input type="number" id="bs" value="0" step="0.5" min="-24" max="24" style="width:70px"></label>
+  <button id="btnPrev" data-i18n="preview"></button><button class="pri" id="btnApply" data-i18n="apply" disabled></button>
+ </div>
+ <div class="row" style="margin-top:10px"><label class="row"><input type="checkbox" id="bboth" checked> <span data-i18n="both"></span></label></div>
+ <h2 style="margin-top:14px" data-i18n="autoT"></h2>
+ <div class="note" data-i18n-html="autoWhat"></div>
+ <div class="row">
+  <label><span data-i18n="carName"></span> <input id="an" style="width:300px" data-i18n-ph="carPh"></label>
+  <label><span data-i18n="wish"></span> <input id="aw" style="width:200px" data-i18n-ph="wishPh"></label>
+  <button class="pri" id="btnAuto" data-i18n="autoGo"></button><button id="btnAutoStop" class="hidden" data-i18n="cancel"></button>
+ </div>
+ <div id="alog" class="muted" style="margin-top:8px;max-height:220px;overflow:auto"></div>
+ <div id="bres" style="margin-top:8px"></div>
+</div>
+
 <div class="section">
  <h2 data-i18n="instT"></h2>
  <div id="modst" class="muted"></div>
@@ -59,6 +90,34 @@ I18N.add({
  done:{nl:'Geïnstalleerd (back-up {b}). Start de game om te luisteren.',en:'Installed (backup {b}). Start the game to listen.'},
  removedMod:{nl:'Geluid-mod weggehaald (back-up {b}).',en:'Sound mod removed (backup {b}).'},
  count:{nl:'{n} van {t} geluiden · {r} leesbaar',en:'{n} of {t} sounds · {r} readable'},busy:{nl:'Bezig…',en:'Working…'},
+ slotT:{nl:'Eigen geluid per auto (San Andreas)',en:'Own sound per car (San Andreas)'},
+ slotWhat:{nl:'Zoals de eigen kopie per auto in Forza. San Andreas deelt motorbanken tussen auto\'s (bv. de Admiral met de Sentinel, taxi en politie). Geef een auto een <b>eigen slot</b>: een motorbank die in de game zit maar door geen voertuig gebruikt wordt. Vul het slot daarna hieronder (kies de slot-bank, bv. <code>GENRL/COUPE_P</code>, met _D erbij). <b>Slots installeren</b> zet een klein CLEO Redux-script in de CLEO-map (met back-up) dat bij het starten van de game die auto\'s naar hun slot laat wijzen; het exe-bestand verandert niet. <b>Experimenteel.</b>',
+  en:'Like the own copy per car in Forza. San Andreas shares engine banks between cars (e.g. the Admiral with the Sentinel, taxi and police). Give a car its <b>own slot</b>: an engine bank that is in the game but used by no vehicle. Then fill the slot below (pick the slot bank, e.g. <code>GENRL/COUPE_P</code>, with _D too). <b>Install slots</b> puts a small CLEO Redux script in the CLEO folder (with backup) that points those cars at their slot when the game starts; the exe file does not change. <b>Experimental.</b>'},
+ slotGive:{nl:'Eigen slot geven',en:'Give own slot'},slCarH:{nl:'auto',en:'car'},slSounds:{nl:'geluiden',en:'sounds'},
+ slotFree:{nl:'vrij',en:'free'},slotBack:{nl:'gedeelde bank terug',en:'back to shared bank'},slotInstall:{nl:'Slots installeren',en:'Install slots'},
+ slShared:{nl:'deelt {b} met {n} andere',en:'shares {b} with {n} others'},slOwn:{nl:'eigen slot {s}',en:'own slot {s}'},
+ slFilesOn:{nl:'Script staat in de game.',en:'Script is in the game.'},slFilesOff:{nl:'Script staat niet in de game.',en:'Script is not in the game.'},
+ slConfirm:{nl:'{n} auto(\'s) met een eigen slot in de game zetten? Eerst komt er een back-up.',en:'Put {n} car(s) with an own slot in the game? A backup is made first.'},
+ slConfirmOff:{nl:'Geen auto\'s met een eigen slot: het script uit de game halen? Eerst komt er een back-up.',en:'No cars with an own slot: remove the script from the game? A backup is made first.'},
+ slDone:{nl:'Klaar (back-up {b}). Start de game: de auto\'s krijgen hun slot bij het laden.',en:'Done (backup {b}). Start the game: the cars get their slot while loading.'},
+ bankT:{nl:'Hele bank uit één opname',en:'Whole bank from one recording'},
+ bankWhat:{nl:'Upload een opname van een echte auto (audio of video): het liefst stationair, dan rustig gas erop tot hoog toerental en weer gas los. ModLab volgt het toerental, deelt de opname in motorcycli en bouwt daar <b>elk sample van de bank</b> mee op, met dezelfde toonhoogtes als het origineel. Eerst <b>Bekijken</b> (verandert niets), dan <b>Toepassen</b>; installeren gebeurt hieronder. Een bank geldt voor alle auto\'s die hem gebruiken.',
+  en:'Upload a recording of a real car (audio or video): ideally idle, then a steady pull to high RPM and off the throttle again. ModLab follows the RPM, splits the recording into engine cycles and builds <b>every sample of the bank</b> from them, at the same pitches as the original. First <b>Preview</b> (changes nothing), then <b>Apply</b>; installing happens below. A bank applies to every car that uses it.'},
+ cyl:{nl:'cilinders',en:'cylinders'},etype:{nl:'motortype',en:'engine type'},petrol:{nl:'benzine',en:'petrol'},diesel:{nl:'diesel',en:'diesel'},highrev:{nl:'hoogtoerig',en:'high-revving'},
+ semi:{nl:'halve tonen',en:'semitones'},preview:{nl:'Bekijken',en:'Preview'},apply:{nl:'Toepassen',en:'Apply'},
+ noFile:{nl:'Kies eerst een opname.',en:'Choose a recording first.'},uploading:{nl:'Opname uploaden en toerental volgen…',en:'Uploading the recording and following the RPM…'},
+ roleidle:{nl:'stationair',en:'idle'},roleaccel:{nl:'gas erop',en:'on throttle'},roledecel:{nl:'gas los',en:'off throttle'},
+ rMissing:{nl:'niet gevonden',en:'not found'},rOk:{nl:'{s}–{e} s, {lo}–{hi} rpm, {c} cycli',en:'{s}–{e} s, {lo}–{hi} rpm, {c} cycles'},
+ bankSum:{nl:'{r} van {n} samples worden gemaakt, {k} blijven origineel.',en:'{r} of {n} samples will be made, {k} stay original.'},
+ bankDone:{nl:'{r} samples vervangen. Luister in de lijst en installeer daarna.',en:'{r} samples replaced. Listen in the list, then install.'},
+ kindsteady:{nl:'vaste toon (loop)',en:'steady tone (loop)'},kindramp:{nl:'helling',en:'ramp'},skipped:{nl:'blijft origineel',en:'stays original'},
+ both:{nl:'ook de bank van de andere auto\'s (_D naast _P)',en:'also the bank of other cars (_D next to _P)'},
+ autoT:{nl:'Automatisch uit YouTube',en:'Automatically from YouTube'},
+ autoWhat:{nl:'Zoals de automatische audiomod van Forza: geef de <b>echte auto</b> (merk, model, motor) en het aantal cilinders. ModLab zoekt originele (stock) opnames van die auto op YouTube, kiest de beste stukken stationair, gas erop en gas los en vult daarmee de gekozen bank. In de game verandert pas iets als je hieronder installeert.',
+  en:'Like the Forza automatic audio mod: give the <b>real car</b> (make, model, engine) and the number of cylinders. ModLab searches YouTube for stock recordings of that car, picks the best idle, on-throttle and off-throttle parts and fills the chosen bank with them. Nothing changes in the game until you install below.'},
+ carName:{nl:'echte auto',en:'real car'},carPh:{nl:'bv. Mercedes-Benz E350 W213 2017',en:'e.g. Mercedes-Benz E350 W213 2017'},
+ wish:{nl:'wens',en:'wish'},wishPh:{nl:'bv. origineel, rauw',en:'e.g. stock, raw'},autoGo:{nl:'Automatisch maken',en:'Make automatically'},
+ autoDone:{nl:'Klaar: {r} samples vervangen. Luister in de lijst en installeer daarna.',en:'Done: {r} samples replaced. Listen in the list, then install.'},
  running:{nl:'De game draait: installeren is geblokkeerd.',en:'The game is running: installing is blocked.'},
 });
 const T=(k,v)=>I18N.t(k,v);const $=id=>document.getElementById(id);
@@ -73,7 +132,7 @@ async function tabs(){const st=await api('/api/gta/status');const ks=Object.keys
 async function load(){try{D=await api(`/api/gta/audio/${game}/sounds?engine=${$('engine').checked?1:0}&q=${encodeURIComponent($('q').value)}`);render()}catch(e){msg(e.message,'bad')}}
 const url=(kind,p)=>`/api/gta/audio/${game}/${kind}.ogg?path=${encodeURIComponent(p)}&t=${Date.now()}`;
 function render(){
- $('count').textContent=T('count',{n:D.count,t:D.total,r:D.readable});
+ $('count').textContent=T('count',{n:D.count,t:D.total,r:D.readable});banks();
  let last='',h='';
  D.sounds.forEach((s,i)=>{if(s.group!==last){last=s.group;h+=`<tr class="grp"><td colspan="4">${esc(s.group)}</td></tr>`}
   const st=!s.readable?`<span class="muted">${T('oodle')}</span>`:s.replaced?`<span class="warn">${T('repl')}</span>`:`<span class="ok">${T('orig')}</span>`;
@@ -101,13 +160,47 @@ $('list').addEventListener('click',async ev=>{const d=ev.target.dataset;
    fd.append('path',s.path);fd.append('file',f);fd.append('start',$('es').value||0);fd.append('end',$('ee').value||0);fd.append('loop_ms',$('el').value||0);fd.append('match',$('em').checked);fd.append('gain_db',$('eg').value||0);
    msg(T('busy'));const r=await api(`/api/gta/audio/${game}/replace`,{method:'POST',body:fd});editing=null;msg(T('made',{b:r.bytes,m:r.max,q:r.quality,d:r.duration}),'ok');await load()}}
  catch(e){msg(e.message,'bad')}});
+let SL=null;
+async function slots(){if(game!=='sa'){$('slotSec').classList.add('hidden');return}
+ try{SL=await api('/api/gta/audioslots/sa')}catch(e){$('slotSec').classList.add('hidden');return}
+ $('slotSec').classList.remove('hidden');
+ $('slCar').innerHTML=SL.cars.map(c=>`<option value="${c.model}">${c.model} ${esc(c.name||'')} · ${c.slot?T('slOwn',{s:c.slot}):T('slShared',{b:esc(c.bank_p),n:c.shared_with.length})}</option>`).join('');
+ $('slList').innerHTML=SL.slots.map(s=>`<tr><td>${esc(s.name)}</td><td>${s.car?esc(s.car+' '+(s.car_name||'')):`<span class="muted">${T('slotFree')}</span>`}</td><td><code>${esc(s.bank_p)}</code></td><td>${s.sounds}</td><td>${s.car?`<button class="mini" data-rel="${s.car}">${T('slotBack')}</button>`:''}</td></tr>`).join('');
+ const fs=SL.files;$('slFiles').textContent=fs.script&&fs.dll?T('slFilesOn'):T('slFilesOff')}
+$('btnSlot').onclick=async()=>{try{const r=await post('/api/gta/audioslots/sa/assign',{model:+$('slCar').value});await slots();await load();const bv=`GENRL/${r.slot}_P`;if(![...$('bk').options].some(o=>o.value===bv))$('bk').add(new Option(bv,bv));$('bk').value=bv;$('btnApply').disabled=true}catch(e){msg(e.message,'bad')}};
+$('slList').onclick=async ev=>{const m=ev.target.dataset.rel;if(!m)return;try{await post('/api/gta/audioslots/sa/release',{model:+m});slots()}catch(e){msg(e.message,'bad')}};
+$('btnSlotInst').onclick=async()=>{try{const p=await post('/api/gta/audioslots/sa/install',{});
+ if(!confirm(p.remove?T('slConfirmOff'):T('slConfirm',{n:p.cars})))return;msg(T('busy'));const r=await post('/api/gta/audioslots/sa/install',{dry_run:false});msg(T('slDone',{b:r.backup}),'ok');slots()}catch(e){msg(e.message,'bad')}};
+let rec=null;
+function banks(){const sel=$('bk'),cur=sel.value;const gs=[...new Set((D?.sounds||[]).filter(s=>s.engine).map(s=>s.group))];
+ sel.innerHTML=gs.map(g=>`<option${g===cur?' selected':''}>${esc(g)}</option>`).join('')}
+function bankBody(){return{id:rec?.id,bank:$('bk').value,cylinders:+$('bc').value,engine:$('be').value,semitones:+$('bs').value||0,both:$('bboth').checked}}
+function showBank(r,applied){const roles=['idle','accel','decel'].map(k=>{const g=r.regions[k]||{};
+  return `<div>${T('role'+k)}: ${g.status==='ok'?T('rOk',{s:g.start,e:g.end,lo:g.rpm_lo,hi:g.rpm_hi,c:g.cycles}):`<span class="muted">${esc(g.reason?I18N.err(g.reason):T('rMissing'))}</span>`}</div>`}).join('');
+ const rows=r.sounds.map(s=>`<tr><td>${esc(s.name)}</td><td>${s.status==='ok'?`<span class="ok">${T('kind'+s.kind)}</span>`:`<span class="muted">${T('skipped')}${s.reason?': '+esc(I18N.err(s.reason)):''}</span>`}</td><td>${s.rpm?s.rpm+' rpm':''}</td><td>${s.layer?T('role'+s.layer):''}</td></tr>`).join('');
+ $('bres').innerHTML=`<div class="note">${roles}</div><div class="${applied?'ok':'muted'}">${applied?T('bankDone',{r:r.replaced}):T('bankSum',{r:r.replaced,n:r.sounds.length,k:r.skipped})}</div><table><tbody>${rows}</tbody></table>`}
+async function ensureRec(){const f=$('bf').files[0];if(!f)throw new Error(T('noFile'));
+ if(rec&&rec.file===f)return;msg(T('uploading'));const fd=new FormData();fd.append('file',f);const r=await api('/api/gta/bankrec/upload',{method:'POST',body:fd});rec={id:r.id,file:f}}
+$('btnPrev').onclick=async()=>{try{await ensureRec();msg(T('busy'));const r=await post(`/api/gta/bankrec/${game}/preview`,bankBody());showBank(r,false);$('btnApply').disabled=!r.replaced;msg('')}catch(e){msg(e.message,'bad')}};
+$('btnApply').onclick=async()=>{try{await ensureRec();msg(T('busy'));const r=await post(`/api/gta/bankrec/${game}/apply`,bankBody());showBank(r,true);$('btnApply').disabled=true;msg('');await load()}catch(e){msg(e.message,'bad')}};
+let ajob=null;
+async function autoPoll(){if(!ajob)return;try{const j=await api(`/api/gta/bankrec/auto/${ajob}`);
+ $('alog').innerHTML=j.log.map(l=>`<div>${esc(I18N.lang==='en'?l.en:l.nl)}</div>`).join('');
+ if(j.state==='running'){setTimeout(autoPoll,2000);return}
+ ajob=null;$('btnAuto').disabled=false;$('btnAutoStop').classList.add('hidden');
+ if(j.state==='done'){showBank({regions:j.regions||{},sounds:j.sounds||[],replaced:j.replaced,skipped:0},true);msg(T('autoDone',{r:j.replaced}),'ok');load()}
+ else msg(I18N.err(j.error||'?'),'bad')}catch(e){msg(e.message,'bad');ajob=null;$('btnAuto').disabled=false}}
+$('btnAuto').onclick=async()=>{try{const b=bankBody();b.name=$('an').value;b.wish=$('aw').value;const r=await post(`/api/gta/bankrec/${game}/auto`,b);
+ ajob=r.id;$('btnAuto').disabled=true;$('btnAutoStop').classList.remove('hidden');$('alog').innerHTML='';msg(T('busy'));autoPoll()}catch(e){msg(e.message,'bad')}};
+$('btnAutoStop').onclick=async()=>{if(ajob)try{await post(`/api/gta/bankrec/auto/${ajob}/cancel`,{})}catch(e){msg(e.message,'bad')}};
+$('bf').onchange=()=>{rec=null;$('btnApply').disabled=true};$('bk').onchange=()=>{$('btnApply').disabled=true};
 $('engine').onchange=load;$('q').oninput=()=>{clearTimeout(timer);timer=setTimeout(load,300)};
-$('tabs').onclick=ev=>{const g=ev.target.dataset.g;if(!g)return;game=g;editing=null;history.replaceState(null,'','?game='+g);document.querySelectorAll('#tabs button').forEach(b=>b.classList.toggle('on',b.dataset.g===g));load()};
+$('tabs').onclick=ev=>{const g=ev.target.dataset.g;if(!g)return;game=g;editing=null;history.replaceState(null,'','?game='+g);slots();document.querySelectorAll('#tabs button').forEach(b=>b.classList.toggle('on',b.dataset.g===g));load()};
 $('btnInstall').onclick=async()=>{try{const p=await post(`/api/gta/audio/${game}/install`,{});
  if(!confirm(p.count?T('confirmIn',{n:p.count,p:p.pak}):T('confirmEmpty')))return;msg(T('busy'));const r=await post(`/api/gta/audio/${game}/install`,{dry_run:false});
  msg(r.removed?T('removedMod',{b:r.backup}):T('done',{b:r.backup}),'ok');load()}catch(e){msg(e.message,'bad')}};
 $('btnToggle').onclick=async()=>{try{await post(`/api/gta/audio/${game}/toggle`,{enabled:!D.mod.enabled});load()}catch(e){msg(e.message,'bad')}};
 $('langsw').innerHTML=I18N.switcher();I18N.apply();I18N.onchange(()=>{if(D)render()});
 $('q').value=new URLSearchParams(location.search).get('q')||'';
-(async()=>{if(await tabs())load()})();
+(async()=>{if(await tabs()){load();slots()}})();
 </script></body></html>

@@ -42,6 +42,9 @@ from plugins import fh6_gamefiles as G
 from plugins import gta_trilogy as T
 from plugins import oodle
 from plugins import ue4pak
+from plugins.audio_core import ffsafe as _ffsafe
+
+FF_IN = _ffsafe.INPUT  # vóór elke -i (zie audiocore/ffsafe.py)
 
 ID = "gta_audio"
 NAME = "GTA Geluid"
@@ -115,7 +118,7 @@ def decode(data: bytes, rate: int, channels: int = 1) -> np.ndarray:
     with tempfile.NamedTemporaryFile(suffix=".in") as f:
         f.write(data)
         f.flush()
-        r = subprocess.run(["ffmpeg", "-v", "error", "-i", f.name, "-ac", str(channels), "-ar", str(rate),
+        r = subprocess.run(["ffmpeg", "-v", "error", *FF_IN, "-i", f.name, "-ac", str(channels), "-ar", str(rate),
                             "-f", "f32le", "-"], capture_output=True, timeout=120)
     if r.returncode != 0 or not r.stdout:
         raise WaveError("audio niet te lezen: " + r.stderr.decode("utf-8", "replace")[-200:])
@@ -162,7 +165,7 @@ def encode_fit(x: np.ndarray, rate: int, max_bytes: int):
     raw = x.astype("<f4").tobytes()
     last = None
     for q in QUALITIES:
-        r = subprocess.run(["ffmpeg", "-v", "error", "-f", "f32le", "-ar", str(rate), "-ac", str(ch), "-i", "-",
+        r = subprocess.run(["ffmpeg", "-v", "error", *FF_IN, "-f", "f32le", "-ar", str(rate), "-ac", str(ch), "-i", "-",
                             "-map_metadata", "-1", "-fflags", "+bitexact", "-flags:a", "+bitexact",
                             "-c:a", "libvorbis", "-q:a", str(q), "-f", "ogg", "-"], input=raw, capture_output=True,
                            timeout=120)

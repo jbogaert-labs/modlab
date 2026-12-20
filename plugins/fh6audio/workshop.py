@@ -90,6 +90,9 @@ def _import_tool(C):
 # ---------------------------------------------------------------- audio-helpers
 # WAV-hulpfuncties staan in audiocore/wavio.py (spelonafhankelijk); hier onder dezelfde namen.
 from plugins.audio_core import wavio as _wavio  # noqa: E402
+from plugins.audio_core import ffsafe as _ffsafe  # noqa: E402
+
+FF_IN = _ffsafe.INPUT  # vóór elke -i: geen playlists/URLs uit een mediabestand (zie audiocore/ffsafe.py)
 
 read_pcm16, write_pcm16, arr_metrics, wav_metrics = (_wavio.read_pcm16, _wavio.write_pcm16, _wavio.arr_metrics,
                                                      _wavio.wav_metrics)
@@ -804,7 +807,7 @@ def register(app, C):
                 elif w["fmt"]["tag"] == 1 and w["fmt"]["channels"] == 1 and w["fmt"]["bits"] == 16:
                     shutil.copyfile(f, out)
                 else:
-                    r = subprocess.run(["ffmpeg", "-y", "-i", str(f), "-ac", "1", "-ar", "48000",
+                    r = subprocess.run(["ffmpeg", "-y", *FF_IN, "-i", str(f), "-ac", "1", "-ar", "48000",
                                         "-c:a", "pcm_s16le", str(out)], capture_output=True, text=True)
                     if r.returncode:
                         raise HTTPException(400, r.stderr[-500:])
@@ -897,7 +900,7 @@ def register(app, C):
     @app.get("/api/audio/info")
     def audio_info(path: str):
         p = C.safe_path(path)
-        r = subprocess.run(["ffprobe", "-v", "error", "-show_entries", "format=duration",
+        r = subprocess.run(["ffprobe", "-v", "error", *FF_IN, "-show_entries", "format=duration",
                             "-of", "default=noprint_wrappers=1:nokey=1", p],
                            capture_output=True, text=True)
         if r.returncode:
@@ -1167,7 +1170,7 @@ def register(app, C):
             raise HTTPException(400, "start/end mogen niet negatief zijn")
         if end > start:  # ook een stuk vanaf 0 s knippen (vroeger alleen bij start > 0)
             out = tmp_wav("_trim")
-            r = subprocess.run(["ffmpeg", "-y", "-ss", str(start), "-to", str(end), "-i", p,
+            r = subprocess.run(["ffmpeg", "-y", "-ss", str(start), "-to", str(end), *FF_IN, "-i", p,
                                 "-ac", "1", "-ar", "48000", "-c:a", "pcm_s16le", str(out)],
                                capture_output=True, text=True)
             if r.returncode:
@@ -1176,7 +1179,7 @@ def register(app, C):
         if p.suffix.lower() == ".wav":
             return C.stream(p, request, "audio/wav")
         out = tmp_wav("_conv")
-        r = subprocess.run(["ffmpeg", "-y", "-i", p, "-ac", "1", "-ar", "48000",
+        r = subprocess.run(["ffmpeg", "-y", *FF_IN, "-i", p, "-ac", "1", "-ar", "48000",
                             "-c:a", "pcm_s16le", str(out)], capture_output=True, text=True)
         if r.returncode:
             raise HTTPException(400, r.stderr[-500:])
@@ -1196,7 +1199,7 @@ def register(app, C):
             if b <= a:
                 raise HTTPException(400, f"segment {name}: end <= start")
             out = out_dir / f"{name}.wav"
-            r = subprocess.run(["ffmpeg", "-y", "-ss", str(a), "-to", str(b), "-i", src,
+            r = subprocess.run(["ffmpeg", "-y", "-ss", str(a), "-to", str(b), *FF_IN, "-i", src,
                                 "-ac", "1", "-ar", "48000", "-c:a", "pcm_s16le", str(out)],
                                capture_output=True, text=True)
             if r.returncode:
@@ -1476,7 +1479,7 @@ def register(app, C):
         if not Path(mp3).is_file():
             raise HTTPException(500, f"mp3 niet gevonden: {mp3}")
         out = C.UPLOAD / f"fs{body['id']}_preview.wav"
-        r = subprocess.run(["ffmpeg", "-y", "-i", mp3, "-ac", "1", "-ar", "48000",
+        r = subprocess.run(["ffmpeg", "-y", *FF_IN, "-i", mp3, "-ac", "1", "-ar", "48000",
                             "-c:a", "pcm_s16le", str(out)], capture_output=True, text=True)
         if r.returncode:
             raise HTTPException(400, r.stderr[-800:])
@@ -1574,7 +1577,7 @@ def register(app, C):
             raise HTTPException(400, f"Niet gedownload (video langer dan {max_min} min of niet beschikbaar).")
         out = C.UPLOAD / f"yt{vid}.wav"
         try:
-            r = subprocess.run(["ffmpeg", "-y", "-i", src, "-vn", "-ac", "1", "-ar", "48000", "-c:a", "pcm_s16le", str(out)],
+            r = subprocess.run(["ffmpeg", "-y", *FF_IN, "-i", src, "-vn", "-ac", "1", "-ar", "48000", "-c:a", "pcm_s16le", str(out)],
                                capture_output=True, text=True, timeout=180)
         except subprocess.TimeoutExpired:
             raise HTTPException(504, "Omzetten naar WAV duurde langer dan 180 s en is afgebroken.")

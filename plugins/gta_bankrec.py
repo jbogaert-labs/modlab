@@ -1,0 +1,536 @@
+"""Subplugin GTA Trilogy: een hele motorbank vullen uit één eigen opname (wav, mp3, flac, m4a of een video).
+
+Een motorbank van de Definitive Edition (bv. GENRL/PORSCHE_P) is een handvol korte samples die de game zelf hoger en
+lager afspeelt (zie gta_bankfit). GTA V-automods vullen zo'n bank al uit de korrels van een .awc. Dit doet hetzelfde
+met een gewone opname van een echte auto, met de audiokern die ook FH6 Audio gebruikt:
+
+  1. toerental volgen over de hele opname (audiocore.rpmtrack.curve2) en daarin stationair, gas erop en gas los
+     vinden (detect_regions2), of de stukken gebruiken die je zelf aangeeft;
+  2. elk stuk in motorcycli delen (segment_auto): dat zijn de 'korrels' die gta_bankfit nodig heeft;
+  3. gta_bankfit.fit bouwt elk sample van de bank uit die korrels (vaste toon = naadloze loop, helling volgt het
+     origineel), gta_audio codeert binnen de grootte van het origineel en zet het in de geluid-pak.
+
+Eerst bekijken (preview: wat er met elk sample gebeurt, verandert niets), dan toepassen. Opnames worden alleen
+tijdelijk bewaard (in <data>/gta/bankrec) en na een dag opgeruimd.
+
+Automatisch (zoals de automatische audiomod van FH6, zelfde zoek- en scoreregels): naam van de echte auto ->
+YouTube zoeken (stock, juiste model/uitvoering, 1-15 min) -> de beste 2 video's ophalen en scoren -> het beste stuk
+stationair, gas erop en gas los over die video's heen -> bank vullen (en desgewenst de bank van de andere auto's, _D
+naast _P). Er wordt niets in de game geschreven: installeren gebeurt in GTA Geluid, met back-up.
+"""
+from __future__ import annotations
+
+import json
+import re
+import secrets
+import shutil
+import subprocess
+import tempfile
+import threading
+import time
+from pathlib import Path
+
+import numpy as np
+from fastapi import File, Form, HTTPException, UploadFile
+
+from plugins import gta_trilogy as T
+
+ID = "gta_bankrec"
+NAME = "GTA Bank uit opname"
+SCRIPT = ""
+OPS = []
+
+RATE = 48000                 # audiocore rekent op 48 kHz
+MAX_UPLOAD = 300 << 20
+MAX_SECONDS = 600
+KEEP_SECONDS = 24 * 3600
+ENGINES = ("petrol", "diesel", "highrev")
+ROLES = ("idle", "accel", "decel")
+FH6_ROLE = {"idle": "Idle", "accel": "Acc", "decel": "Dec"}
+AUTO_VIDEOS = 2
+MIN_REGION = 0.35            # seconden
+
+
+class RecError(Exception):
+    pass
+
+
+def decode48(path: str, seconds: float = MAX_SECONDS) -> np.ndarray:
+    """Audio of het geluid van een video -> mono float32 op 48 kHz (hoogstens `seconds`)."""
+    r = subprocess.run(["ffmpeg", "-v", "error", "-i", path, "-t", str(seconds), "-vn", "-ac", "1", "-ar", str(RATE),
+                        "-f", "f32le", "-"], capture_output=True, timeout=300)
+    if r.returncode != 0 or not r.stdout:
+        raise RecError("opname niet te lezen: " + r.stderr.decode("utf-8", "replace")[-200:])
+    x = np.frombuffer(r.stdout, dtype="<f4").astype(np.float32)
+    if len(x) < RATE:
+        raise RecError("opname is korter dan één seconde")
+    return x
+
+
+def find_regions(x: np.ndarray, cyl: int, engine: str = "petrol", rpm_max: int | None = None) -> dict:
+    """Toerentalcurve en de stukken stationair / gas erop / gas los: {'curve': {times, rpms}, 'idle', 'accel',
+    'decel'} met per stuk {start, end, rpm of rpm_start/rpm_end, conf} (tijden in seconden), of None."""
+    from plugins import audio_core as AC
+    AC.ensure()
+    rt = AC.rpmtrack
+    try:
+        c = rt.curve2(x, cyl, engine, rpm_max)
+    except ValueError as e:
+        raise RecError(f"toerental niet te volgen: {e}") from None
+    t, r = np.asarray(c["times"], float), np.asarray(c["rpms"], float)
+    conf = c.get("conf")
+    reg = rt.detect_regions2(t, r, conf, rt.level_at(x, t), engine)
+    step = max(1, len(t) // 400)          # genoeg punten voor een grafiek
+    return {"curve": {"times": [round(float(v), 3) for v in t[::step]], "rpms": [round(float(v)) for v in r[::step]]},
+            "idle": reg.get("idle"), "accel": reg.get("acc"), "decel": reg.get("dec"), "_t": t, "_r": r}
+
+
+def layers_from_clips(clips: dict, cyl: int, engine: str = "petrol") -> tuple:
+    """({'accel': [Layer], 'decel': [...], 'idle': [...]}, info per stuk) uit knipsels per rol:
+    clips[role] = {'x': mono float32 op 48 kHz, 'rpm' (idle) of 'rpm_start'/'rpm_end' (optioneel), 'guide'
+    (optioneel: (tijden vanaf het begin van x, rpms)), 'start'/'end' en 'source' (alleen ter info)}."""
+    from plugins import audio_core as AC
+    from plugins import gta_bankfit as B
+    AC.ensure()
+    rt = AC.rpmtrack
+    src, info = {k: [] for k in ROLES}, {}
+    for role in ROLES:
+        c = clips.get(role)
+        if not c:
+            info[role] = {"status": "missing"}
+            continue
+        seg = np.asarray(c["x"], dtype=np.float32)
+        if len(seg) < MIN_REGION * RATE:
+            info[role] = {"status": "skipped", "reason": f"stuk korter dan {MIN_REGION} s"}
+            continue
+        if role == "idle":
+            rs = re_ = c.get("rpm")
+        else:
+            rs, re_ = c.get("rpm_start"), c.get("rpm_end")
+        guide = c.get("guide")
+        try:
+            offs, _sc, sinfo = rt.segment_auto(seg, cyl, rs, re_, engine, guide=guide, compare=guide is None)
+        except ValueError as ex:
+            info[role] = {"status": "skipped", "reason": str(ex)}
+            continue
+        layer = B.Layer(seg, RATE, np.asarray(offs[:-1]), f"engine_{role}")
+        if not layer.usable:
+            info[role] = {"status": "skipped", "reason": "te weinig bruikbare motorcycli"}
+            continue
+        lo, hi = layer.span()
+        src[role].append(layer)
+        info[role] = {"status": "ok", "start": c.get("start"), "end": c.get("end"), "cycles": int(len(layer.hz)),
+                      "rpm_lo": int(round(lo * 120)), "rpm_hi": int(round(hi * 120)), "ncc": sinfo.get("ncc"),
+                      **({"source": c["source"]} if c.get("source") else {})}
+    if not src["accel"]:
+        raise RecError("geen bruikbaar stuk 'gas erop' in de opname: neem een stuk op waarin het toerental "
+                       "duidelijk stijgt (bv. stationair naar hoog toerental), of kies het stuk zelf")
+    return src, info
+
+
+def layers_from_regions(x: np.ndarray, cyl: int, regions: dict, engine: str = "petrol") -> tuple:
+    """Zoals layers_from_clips, voor stukken (start/end in seconden) uit één opname x; regions['_t'/'_r'] = de
+    toerentalcurve van de hele opname (uit find_regions) dient als gids."""
+    clips = {}
+    for role in ROLES:
+        reg = regions.get(role)
+        if not reg:
+            continue
+        s, e = float(reg["start"]), float(reg["end"])
+        c = {k: reg[k] for k in ("rpm", "rpm_start", "rpm_end") if reg.get(k) is not None}
+        c.update(x=x[int(max(0.0, s) * RATE):int(min(len(x) / RATE, e) * RATE)], start=round(s, 2), end=round(e, 2))
+        if regions.get("_t") is not None:
+            t, r = regions["_t"], regions["_r"]
+            m = (t >= s) & (t <= e)
+            if m.sum() >= 2:
+                c["guide"] = (t[m] - s, r[m])
+        clips[role] = c
+    return layers_from_clips(clips, cyl, engine)
+
+
+def sibling(bank: str) -> str | None:
+    """San Andreas: PORSCHE_P (speler) <-> PORSCHE_D (andere auto's)."""
+    if len(bank) > 2 and bank[-2] == "_" and bank[-1] in "PD":
+        return bank[:-1] + ("D" if bank[-1] == "P" else "P")
+    return None
+
+
+def car_terms(name: str, make: str = "", wish: str = ""):
+    """(merk, merkwoorden, zoekopdrachten, controle-context, stock gewenst) met de regels van de FH6-automod."""
+    from plugins.fh6audio import autoaudio as AA
+    name = " ".join(name.split())[:100]
+    make = (make or name.split(" ")[0]).strip()
+    mw = [w.lower() for w in re.findall(r"[A-Za-z][A-Za-z0-9-]+", make)] or [make.lower()]
+    mw += [a for w in list(mw) for a in AA.MAKE_ALIAS.get(w, [])]
+    ym = re.search(r"\b((?:19|20)\d\d)\b", name)
+    year = int(ym.group(1)) if ym else None
+    trim = AA.trim_context(name, "", wish, "")
+    ctx = AA.car_context(mw, name, "", wish, "", year, None, trim)
+    return make, mw, AA.rule_queries(make, name, wish), ctx, AA.stock_wanted(wish), year, trim
+
+
+def _regions_from_body(raw) -> dict:
+    """Zelf gekozen stukken (JSON): {'idle': {start, end, rpm?}, 'accel': {start, end, rpm_start?, rpm_end?}, ...}."""
+    if not raw:
+        return {}
+    try:
+        d = json.loads(raw) if isinstance(raw, str) else raw
+    except ValueError:
+        raise HTTPException(400, "stukken: geen geldige JSON") from None
+    if not isinstance(d, dict):
+        raise HTTPException(400, "stukken: verwacht een object")
+    out = {}
+    for role in ROLES:
+        v = d.get(role)
+        if not isinstance(v, dict):
+            continue
+        try:
+            s, e = float(v["start"]), float(v["end"])
+        except (KeyError, TypeError, ValueError):
+            raise HTTPException(400, f"stuk {role}: start en end moeten getallen zijn") from None
+        if not 0 <= s < e <= MAX_SECONDS:
+            raise HTTPException(400, f"stuk {role}: begin moet voor het einde liggen, binnen {MAX_SECONDS} s")
+        r = {"start": s, "end": e}
+        for key in ("rpm", "rpm_start", "rpm_end"):
+            if v.get(key) not in (None, ""):
+                try:
+                    val = float(v[key])
+                except (TypeError, ValueError):
+                    raise HTTPException(400, f"stuk {role}: {key} moet een getal zijn") from None
+                if not 300 <= val <= 16000:
+                    raise HTTPException(400, f"stuk {role}: {key} moet tussen 300 en 16000 liggen")
+                r[key] = val
+        out[role] = r
+    return out
+
+
+# ------------------------------------------------------------------ plugin
+def register(app, C):
+    root = C.DATA / "gta" / "bankrec"
+    root.mkdir(parents=True, exist_ok=True)
+    lock = threading.Lock()
+    cache = {}       # id -> (tijd, opname, gevonden stukken); één of twee opnames tegelijk is genoeg
+
+    def audio():
+        if not getattr(C, "gta_audio", None):
+            raise HTTPException(503, "GTA Geluid-plugin niet geladen")
+        return C.gta_audio
+
+    def cleanup():
+        now = time.time()
+        for p in root.iterdir():
+            try:
+                if now - p.stat().st_mtime > KEEP_SECONDS:
+                    shutil.rmtree(p) if p.is_dir() else p.unlink()
+            except OSError:
+                pass
+        for rid in [r for r, v in cache.items() if now - v[0] > 3600]:
+            cache.pop(rid, None)
+
+    def rec_dir(rid):
+        if not (isinstance(rid, str) and len(rid) == 16 and rid.isalnum()):
+            raise HTTPException(404, "opname niet gevonden")
+        d = root / rid
+        if not (d / "rec.f32").is_file():
+            raise HTTPException(404, "opname niet gevonden (verlopen na een dag: upload hem opnieuw)")
+        return d
+
+    def load(rid):
+        with lock:
+            if rid in cache:
+                return cache[rid][1]
+        d = rec_dir(rid)
+        x = np.fromfile(d / "rec.f32", dtype="<f4")
+        with lock:
+            cache.clear()
+            cache[rid] = (time.time(), x, None)
+        return x
+
+    def opts(body):
+        try:
+            cyl = int(body.get("cylinders") or 0)
+        except (TypeError, ValueError):
+            cyl = 0
+        if not 1 <= cyl <= 16:
+            raise HTTPException(400, "aantal cilinders moet tussen 1 en 16 liggen")
+        engine = str(body.get("engine") or "petrol")
+        if engine not in ENGINES:
+            raise HTTPException(400, "motortype moet petrol, diesel of highrev zijn")
+        rpm_max = body.get("rpm_max")
+        try:
+            rpm_max = int(rpm_max) if rpm_max not in (None, "") else None
+        except (TypeError, ValueError):
+            raise HTTPException(400, "maximaal toerental moet een getal zijn") from None
+        if rpm_max is not None and not 1500 <= rpm_max <= 16000:
+            raise HTTPException(400, "maximaal toerental moet tussen 1500 en 16000 liggen")
+        try:
+            semi = float(body.get("semitones") or 0.0)
+        except (TypeError, ValueError):
+            raise HTTPException(400, "halve tonen moet een getal zijn") from None
+        if not -24 <= semi <= 24:
+            raise HTTPException(400, "halve tonen moet tussen -24 en 24 liggen")
+        return cyl, engine, rpm_max, semi
+
+    def analyse(rid, cyl, engine, rpm_max):
+        x = load(rid)
+        key = (cyl, engine, rpm_max)
+        with lock:
+            hit = cache.get(rid)
+            if hit and hit[2] and hit[2][0] == key:
+                return x, hit[2][1]
+        try:
+            reg = find_regions(x, cyl, engine, rpm_max)
+        except RecError as e:
+            raise HTTPException(400, str(e)) from None
+        with lock:
+            cache[rid] = (time.time(), x, (key, reg))
+        return x, reg
+
+    def fit_src(k, bank, src, semi):
+        """(rijen, {pad: resultaat met audio}) voor één bank uit de lagen src. Verandert niets."""
+        from plugins import gta_bankfit as B
+        a = audio()
+        sounds = [it for it in a.bank_sounds(k, bank) if it["readable"]]
+        if not sounds:
+            raise HTTPException(404, f"motorbank {bank} heeft geen leesbare geluiden in deze game")
+        originals = []
+        for it in sounds:
+            y, rate, _ch = a.original_audio(k, it["path"])
+            originals.append({"key": it["path"], "x": y, "rate": rate})
+        try:
+            res = B.fit(originals, src, semi, "both")
+        except B.FitError as e:
+            raise HTTPException(400, str(e)) from None
+        names = {it["path"]: it["name"] for it in sounds}
+        rows, out = [], {}
+        for r in res:
+            rows.append({"path": r["key"], "bank": bank, "name": names.get(r["key"], ""), "status": r["status"],
+                         "duration": r.get("duration"), "reason": r.get("reason"), "kind": r.get("kind"),
+                         "layer": r.get("layer"), "rpm": r.get("rpm")})
+            if r["status"] == "ok":
+                out[r["key"]] = r
+        return rows, out
+
+    def commit(k, rows, out, label, extra_key):
+        a = audio()
+        for row in rows:
+            r = out.get(row["path"])
+            if r is None:
+                continue
+            try:
+                st = a.replace_samples(k, row["path"], r["audio"], label,
+                                       extra={extra_key: {"rpm": r["rpm"], "kind": r["kind"]}})
+                row.update(bytes=st["bytes"], max=st["max"], quality=st["quality"])
+            except HTTPException as e:
+                row.update(status="skipped", reason=str(e.detail))
+        return sum(1 for r in rows if r["status"] == "ok")
+
+    def fit_bank(k, body):
+        """(overzicht, {pad: resultaat met audio}) voor deze bank uit deze opname. Verandert niets."""
+        k = T.game_key(k)
+        bank = str(body.get("bank") or "")
+        cyl, engine, rpm_max, semi = opts(body)
+        a = audio()
+        sounds = [it for it in a.bank_sounds(k, bank) if it["readable"]]
+        if not sounds:
+            raise HTTPException(404, f"motorbank {bank} heeft geen leesbare geluiden in deze game")
+        x, found = analyse(str(body.get("id") or ""), cyl, engine, rpm_max)
+        own = _regions_from_body(body.get("regions"))
+        regions = {"_t": found["_t"], "_r": found["_r"]}
+        for role in ROLES:
+            regions[role] = own.get(role) or found.get(role)
+        try:
+            src, used = layers_from_regions(x, cyl, regions, engine)
+        except RecError as e:
+            raise HTTPException(400, str(e)) from None
+        rows, out = fit_src(k, bank, src, semi)
+        summary = {"bank": bank, "cylinders": cyl, "engine": engine, "semitones": semi, "regions": used,
+                   "found": {r: found.get(r) for r in ROLES}, "curve": found["curve"], "sounds": rows,
+                   "replaced": len(out), "skipped": len(rows) - len(out)}
+        return summary, out
+
+    @app.post("/api/gta/bankrec/upload")
+    async def upload(file: UploadFile = File(...)):
+        cleanup()
+        rid = secrets.token_hex(8)
+        d = root / rid
+        d.mkdir()
+        try:
+            with tempfile.NamedTemporaryFile(dir=d, suffix=".in", delete=False) as f:
+                n = 0
+                while chunk := await file.read(1 << 20):
+                    n += len(chunk)
+                    if n > MAX_UPLOAD:
+                        raise HTTPException(413, "bestand is groter dan 300 MB")
+                    f.write(chunk)
+            try:
+                x = decode48(f.name)
+            except RecError as e:
+                raise HTTPException(400, str(e)) from None
+            finally:
+                Path(f.name).unlink(missing_ok=True)
+            x.astype("<f4").tofile(d / "rec.f32")
+            (d / "meta.json").write_text(json.dumps({"name": (file.filename or "")[-120:], "at": time.time()}))
+        except BaseException:
+            shutil.rmtree(d, ignore_errors=True)
+            raise
+        return {"id": rid, "name": (file.filename or "")[-120:], "seconds": round(len(x) / RATE, 2)}
+
+    @app.post("/api/gta/bankrec/analyse")
+    def analyse_ep(body: dict):
+        """Toerentalcurve en voorgestelde stukken van een geüploade opname (voor de grafiek en het kiezen)."""
+        cyl, engine, rpm_max, _ = opts(body)
+        _x, reg = analyse(str(body.get("id") or ""), cyl, engine, rpm_max)
+        return {"curve": reg["curve"], **{r: reg.get(r) for r in ROLES}}
+
+    @app.post("/api/gta/bankrec/{k}/preview")
+    def preview(k: str, body: dict):
+        return fit_bank(k, body)[0]
+
+    @app.post("/api/gta/bankrec/{k}/apply")
+    def apply(k: str, body: dict):
+        """Bank vullen: elk gelukt sample wordt een vervanging in GTA Geluid (installeren gebeurt daar)."""
+        fit, out = fit_bank(k, body)
+        meta = {}
+        try:
+            meta = json.loads((rec_dir(str(body.get("id"))) / "meta.json").read_text())
+        except (OSError, ValueError):
+            pass
+        label = f"Opname: {meta.get('name') or 'eigen opname'}"
+        fit["replaced"] = commit(T.game_key(k), fit["sounds"], out, label, "bankrec")
+        fit["skipped"] = len(fit["sounds"]) - fit["replaced"]
+        return fit
+
+    # ------------------------------------------------------------------ automatisch: van autonaam tot gevulde bank
+    jobs = {}
+
+    def fn(path, method="POST"):
+        for r in app.routes:
+            if getattr(r, "path", None) == path and method in getattr(r, "methods", ()):
+                return r.endpoint
+        raise HTTPException(503, f"{path} niet beschikbaar")
+
+    def auto_run(j):
+        from plugins.fh6audio import autoaudio as AA
+
+        def step(nl, en):
+            if j.get("cancel"):
+                raise RecError("geannuleerd")
+            j["log"].append({"t": time.time(), "nl": nl, "en": en})
+
+        try:
+            k, cyl, engine = j["game"], j["cylinders"], j["engine"]
+            make, mw, queries, ctx, stock, year, trim = car_terms(j["name"], j["make"], j["wish"])
+            step("zoekt: " + " | ".join(queries), "searching: " + " | ".join(queries))
+            yt, fetch, score = fn("/api/youtube/search", "GET"), fn("/api/youtube/fetch"), fn("/api/recsearch/score")
+            seen, results = set(), []
+            for q in queries + AA.fallback_queries(make, j["name"]):
+                if len([r for r in results if r["check"] == "ok" and r["total"] >= 3]) >= AUTO_VIDEOS * 2:
+                    break
+                try:
+                    hits = yt(q=q, n=10).get("results") or []
+                except HTTPException as e:
+                    step(f"zoeken '{q}' mislukt: {e.detail}", f"search '{q}' failed: {e.detail}")
+                    continue
+                for r in hits:
+                    if r["id"] in seen or (r.get("dur") and not AA.MIN_DUR <= r["dur"] <= AA.MAX_DUR):
+                        continue
+                    seen.add(r["id"])
+                    r["total"] = AA.title_score(r, mw, j["wish"], year, trim, stock, ctx)
+                    AA.classify(r, AA.title_check(r.get("title"), ctx, stock))
+                    if r["check"] != "ok":
+                        r["total"] = min(r["total"], 2.9 if r["check"] != "weg" else 0.0)
+                    results.append(r)
+            results.sort(key=lambda r: -r["total"])
+            pick = [r for r in results if r["check"] == "ok" and r["total"] >= 3][:AUTO_VIDEOS] or \
+                [r for r in results if r["check"] != "weg"][:1]
+            j["videos"] = [{x: r.get(x) for x in ("id", "title", "channel", "dur", "total", "check")} for r in results[:8]]
+            if not pick:
+                raise RecError(f"geen bruikbare video's gevonden voor '{j['name']}': geef een gangbare naam "
+                               "(merk, model, motor), bv. 'Mercedes-Benz E350 W213'")
+            scores = []
+            for r in pick:
+                step(f"downloaden: {(r.get('title') or '')[:70]}", f"downloading: {(r.get('title') or '')[:70]}")
+                try:
+                    got = fetch({"id": r["id"]})
+                    res = score({"path": got["path"], "cyl": cyl, "engine": engine})
+                except HTTPException as e:
+                    step(f"overgeslagen: {e.detail}", f"skipped: {e.detail}")
+                    continue
+                scores.append({"path": got["path"], "res": res, "title": got.get("title") or r.get("title"),
+                               "total": r["total"]})
+            if not scores:
+                raise RecError("geen enkele video kon worden opgehaald en gescoord")
+            segs = AA.pick_segments(scores, cyl)
+            clips = {}
+            for role in ROLES:
+                for cand in segs.get(FH6_ROLE[role]) or []:
+                    try:
+                        x = decode48(cand["path"], seconds=MAX_SECONDS)
+                    except RecError:
+                        continue
+                    a_, b_ = int(cand["start"] * RATE), int(cand["end"] * RATE)
+                    c = {"x": x[a_:b_], "start": round(cand["start"], 2), "end": round(cand["end"], 2),
+                         "source": (cand.get("title") or "")[:90]}
+                    c.update({kk: cand[kk] for kk in ("rpm", "rpm_start", "rpm_end") if cand.get(kk)})
+                    clips[role] = c
+                    break
+            step("knipsels: " + ", ".join(f"{r} {c['start']}-{c['end']} s" for r, c in clips.items()),
+                 "clips: " + ", ".join(f"{r} {c['start']}-{c['end']} s" for r, c in clips.items()))
+            src, used = layers_from_clips(clips, cyl, engine)
+            j["regions"] = used
+            banks = [j["bank"]] + ([sibling(j["bank"])] if j["both"] and sibling(j["bank"]) else [])
+            label = f"Auto: {j['name']}"
+            j["sounds"], j["replaced"] = [], 0
+            for bank in banks:
+                if not audio().bank_sounds(k, bank):
+                    continue
+                step(f"bank {bank} vullen", f"filling bank {bank}")
+                rows, out = fit_src(k, bank, src, j["semitones"])
+                j["replaced"] += commit(k, rows, out, label, "bankrec")
+                j["sounds"] += rows
+            j["state"] = "done"
+            step(f"klaar: {j['replaced']} samples vervangen; installeer in GTA Geluid",
+                 f"done: {j['replaced']} samples replaced; install in GTA Sound")
+        except (RecError, HTTPException) as e:
+            j["state"], j["error"] = "error", str(getattr(e, "detail", e))
+        except Exception as e:   # noqa: BLE001 - de taak mag de server niet laten vallen
+            j["state"], j["error"] = "error", f"{type(e).__name__}: {e}"
+
+    @app.post("/api/gta/bankrec/{k}/auto")
+    def auto_start(k: str, body: dict):
+        """Automatisch: echte auto opzoeken op YouTube en de bank ermee vullen (achtergrondtaak)."""
+        k = T.game_key(k)
+        cyl, engine, _rpm_max, semi = opts(body)
+        name = " ".join(str(body.get("name") or "").split())[:100]
+        if len(name) < 3:
+            raise HTTPException(400, "geef de naam van de echte auto (merk, model, motor)")
+        bank = str(body.get("bank") or "")
+        if not audio().bank_sounds(k, bank):
+            raise HTTPException(404, f"motorbank {bank} niet gevonden in deze game")
+        with lock:
+            if any(j["state"] == "running" for j in jobs.values()):
+                raise HTTPException(409, "er loopt al een automatische audiomod: wacht tot die klaar is")
+            jid = secrets.token_hex(6)
+            j = jobs[jid] = {"id": jid, "game": k, "bank": bank, "name": name,
+                             "make": " ".join(str(body.get("make") or "").split())[:40],
+                             "wish": " ".join(str(body.get("wish") or "").split())[:200], "cylinders": cyl,
+                             "engine": engine, "semitones": semi, "both": bool(body.get("both", True)),
+                             "state": "running", "log": [], "started": time.time()}
+        threading.Thread(target=auto_run, args=(j,), daemon=True).start()
+        return {"id": jid}
+
+    @app.get("/api/gta/bankrec/auto/{jid}")
+    def auto_status(jid: str):
+        j = jobs.get(jid)
+        if not j:
+            raise HTTPException(404, "taak niet gevonden")
+        return j
+
+    @app.post("/api/gta/bankrec/auto/{jid}/cancel")
+    def auto_cancel(jid: str):
+        j = jobs.get(jid)
+        if not j:
+            raise HTTPException(404, "taak niet gevonden")
+        j["cancel"] = True
+        return {"ok": True}
