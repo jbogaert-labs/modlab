@@ -169,6 +169,8 @@ if (-not (Get-ChildItem -Path (Join-Path $Data 'ssh_host_*_key') -ErrorAction Si
 # ------------------------------------------------------------------ 2. agent
 $Agent = Join-Path $env:ProgramData 'ModLab\gamepc'
 New-Item -ItemType Directory -Force -Path $Agent | Out-Null
+# Repair installs from older versions whose files ended up unreadable (rights are set again below)
+& icacls.exe "$Agent" /reset /T /C /Q | Out-Null
 Copy-Item -LiteralPath (Join-Path $Src 'modlab-gamepc.ps1') -Destination $Agent -Force
 $cfg = [ordered]@{
     games       = @('forzahorizon6', 'ACValhalla', 'GTA5', 'SanAndreas', 'ViceCity', 'LibertyCity')
@@ -188,7 +190,9 @@ if (Test-Path -LiteralPath $old) {   # keep what you changed by hand
 }
 [IO.File]::WriteAllText($old, ($cfg | ConvertTo-Json -Depth 4), (New-Object Text.UTF8Encoding $false))
 # SYSTEM and administrators full control, users read and run
-& icacls.exe "$Agent" /inheritance:r /grant:r '*S-1-5-18:(OI)(CI)F' '*S-1-5-32-544:(OI)(CI)F' '*S-1-5-32-545:(OI)(CI)RX' /T /Q | Out-Null
+& icacls.exe "$Agent" /inheritance:r /grant:r '*S-1-5-18:(OI)(CI)F' '*S-1-5-32-544:(OI)(CI)F' '*S-1-5-32-545:(OI)(CI)RX' /Q | Out-Null
+# Children only inherit; (OI)(CI) grants with /T make files unreadable.
+& icacls.exe "$Agent\*" /reset /T /C /Q | Out-Null
 Say "Agent: $Agent" "Agent: $Agent" 'Green'
 
 # ------------------------------------------------------------------ 3. key for this user only

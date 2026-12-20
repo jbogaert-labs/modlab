@@ -150,6 +150,11 @@ check("AI worker installer: worker runs as LOCAL SERVICE by default, never in th
       and "Games" not in ai and "SteamLibrary" not in ai)
 check("AI worker installer: accounts by SID only (works on any Windows language)",
       "NT AUTHORITY" not in ai and "trap {" in ai)
+bad_acl = [l for t in (inst, ai) for l in t.splitlines()
+           if "icacls" in l and "(OI)(CI)" in l and " /T" in l]
+check("installers: inheritable grants never combined with /T (files stay readable)", not bad_acl, bad_acl)
+check("installers: repair and reset child rights to inherit",
+      all('/reset /T /C /Q' in t for t in (inst, ai)))
 guard = (ADDON / "modlab-aiworker.ps1").read_text()
 check("AI worker guard: modes off/idle/always and an hour window",
       all(x in guard for x in ("'off'", "'idle'", "'always'", "Test-Hours", "Stop-Process")))
