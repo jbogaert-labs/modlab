@@ -660,7 +660,12 @@ def register(app, C):
                 x, rate, _ch = C.gta_audio.original_audio(k, it["path"])
             except HTTPException:               # small asset without sound in the same bank (S_001 next to S_001_Loop)
                 continue
-            originals.append({"key": it["path"], "x": x, "rate": rate})
+            o = {"key": it["path"], "x": x, "rate": rate}
+            if opts.get("long"):                # rebuilt sound files: full quality, long loops
+                o["out_rate"] = B.LONG_RATE
+                if C.gta_audio.looping(k, it["path"]):
+                    o["seconds"] = B.LONG_SECONDS
+            originals.append(o)
         if not originals:
             raise HTTPException(404, f"motorbank {bank} heeft geen leesbare geluiden in deze game")
         try:
@@ -693,7 +698,7 @@ def register(app, C):
             if r["status"] == "ok":
                 audio[r["key"]] = r
         return {"bank": bank, "source_package": sp, "source": src_path, "sounds": rows, "semitones": semi,
-                "mix": mix, "replaced": len(audio), "skipped": len(rows) - len(audio)}, audio
+                "mix": mix, "long": bool(opts.get("long")), "replaced": len(audio), "skipped": len(rows) - len(audio)}, audio
 
     def commit_bank(k, fit, audio):
         """Zet de uitgerekende geluiden als vervanging in gta_audio; wat daar niet past blijft origineel."""
@@ -704,7 +709,8 @@ def register(app, C):
                 continue
             try:
                 st = C.gta_audio.replace_samples(k, row["path"], r["audio"], label,
-                                                 extra={"automod": {"rpm": r["rpm"], "kind": r["kind"]}})
+                                                 extra={"automod": {"rpm": r["rpm"], "kind": r["kind"]}},
+                                                 rate=r["rate"] if fit.get("long") else None)
                 row.update(bytes=st["bytes"], max=st["max"], quality=st["quality"])
             except HTTPException as e:
                 row.update(status="skipped", reason=str(e.detail))

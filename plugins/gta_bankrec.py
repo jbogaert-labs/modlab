@@ -34,6 +34,7 @@ import numpy as np
 from fastapi import File, Form, HTTPException, UploadFile
 
 from plugins import gta_trilogy as T
+from plugins.gta_bankfit import LONG_RATE, LONG_SECONDS
 
 ID = "gta_bankrec"
 NAME = "GTA Bank uit opname"
@@ -355,7 +356,7 @@ def register(app, C):
             cache[rid] = (time.time(), x, (key, reg))
         return x, reg
 
-    def fit_src(k, bank, src, semi, tn=None):
+    def fit_src(k, bank, src, semi, tn=None, long=False):
         """(rijen, {pad: resultaat met audio}) voor één bank uit de lagen src. Verandert niets."""
         from plugins import gta_bankfit as B
         a = audio()
@@ -370,7 +371,12 @@ def register(app, C):
                 rows.append({"path": it["path"], "bank": bank, "name": it["name"], "status": "skipped", "duration": None,
                              "reason": str(e.detail), "kind": None, "layer": None, "rpm": None})
                 continue
-            originals.append({"key": it["path"], "x": y, "rate": rate})
+            o = {"key": it["path"], "x": y, "rate": rate}
+            if long:
+                o["out_rate"] = LONG_RATE
+                if a.looping(k, it["path"]):
+                    o["seconds"] = LONG_SECONDS
+            originals.append(o)
         if not originals:
             raise HTTPException(404, f"motorbank {bank} heeft geen leesbare geluiden in deze game")
         try:
@@ -389,7 +395,7 @@ def register(app, C):
                 out[r["key"]] = r
         return rows, out
 
-    def commit(k, rows, out, label, extra_key, tn=None):
+    def commit(k, rows, out, label, extra_key, tn=None, long=False):
         a = audio()
         for row in rows:
             r = out.get(row["path"])
@@ -398,7 +404,8 @@ def register(app, C):
             try:
                 quiet = (tn or {}).get("quiet_db", 0.0) if r.get("layer") in ("idle", "decel") else 0.0
                 st = a.replace_samples(k, row["path"], r["audio"], label, gain_db=quiet,
-                                       extra={extra_key: {"rpm": r["rpm"], "kind": r["kind"], **(tn or {})}})
+                                       extra={extra_key: {"rpm": r["rpm"], "kind": r["kind"], **(tn or {})}},
+                                       rate=LONG_RATE if long else None)
                 row.update(bytes=st["bytes"], max=st["max"], quality=st["quality"])
             except HTTPException as e:
                 row.update(status="skipped", reason=str(e.detail))
@@ -423,8 +430,8 @@ def register(app, C):
         except RecError as e:
             raise HTTPException(400, str(e)) from None
         tn = tone_opts(body)
-        rows, out = fit_src(k, bank, src, semi, tn)
-        summary = {"bank": bank, "cylinders": cyl, "engine": engine, "semitones": semi, "tone": tn, "regions": used,
+        rows, out = fit_src(k, bank, src, semi, tn, bool(body.get("long")))
+        summary = {"bank": bank, "cylinders": cyl, "engine": engine, "semitones": semi, "tone": tn, "long": bool(body.get("long")), "regions": used,
                    "found": {r: found.get(r) for r in ROLES}, "curve": found["curve"], "sounds": rows,
                    "replaced": len(out), "skipped": len(rows) - len(out)}
         return summary, out
@@ -477,7 +484,7 @@ def register(app, C):
         except (OSError, ValueError):
             pass
         label = f"Opname: {meta.get('name') or 'eigen opname'}"
-        fit["replaced"] = commit(T.game_key(k), fit["sounds"], out, label, "bankrec", fit["tone"])
+        fit["replaced"] = commit(T.game_key(k), fit["sounds"], out, label, "bankrec", fit["tone"], bool(body.get("long")))
         fit["skipped"] = len(fit["sounds"]) - fit["replaced"]
         return fit
 
@@ -566,8 +573,8 @@ def register(app, C):
                 if not audio().bank_sounds(k, bank):
                     continue
                 step(f"bank {bank} vullen", f"filling bank {bank}")
-                rows, out = fit_src(k, bank, src, j["semitones"], j["tone"])
-                j["replaced"] += commit(k, rows, out, label, "bankrec", j["tone"])
+                rows, out = fit_src(k, bank, src, j["semitones"], j["tone"], j["long"])
+                j["replaced"] += commit(k, rows, out, label, "bankrec", j["tone"], j["long"])
                 j["sounds"] += rows
             j["state"] = "done"
             step(f"klaar: {j['replaced']} samples vervangen; installeer in GTA Geluid",
@@ -596,7 +603,7 @@ def register(app, C):
             j = jobs[jid] = {"id": jid, "game": k, "bank": bank, "name": name,
                              "make": " ".join(str(body.get("make") or "").split())[:40],
                              "wish": " ".join(str(body.get("wish") or "").split())[:200], "cylinders": cyl,
-                             "engine": engine, "semitones": semi, "tone": tn, "both": bool(body.get("both", True)),
+                             "engine": engine, "semitones": semi, "tone": tn, "long": bool(body.get("long")), "both": bool(body.get("both", True)),
                              "state": "running", "log": [], "started": time.time()}
         threading.Thread(target=auto_run, args=(j,), daemon=True).start()
         return {"id": jid}

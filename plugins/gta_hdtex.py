@@ -45,6 +45,8 @@ MAX_FILE = 256 << 20          # grootste .uexp/.ubulk die ModLab inleest
 MAX_ZIP = 8 << 30             # grootste pakket-zip (download of upload)
 MAX_IMAGE = 64 << 20          # grootste PNG in een pakket
 MAX_SIDE = 4096               # nieuwe textures worden hoogstens zo groot
+WAIT_POLL_S = 60              # AI-worker weg (game gestart, buiten zijn uren): zo vaak opnieuw proberen
+WAIT_MAX_S = 24 * 3600        # en hoogstens zo lang wachten, daarna stopt de taak
 
 
 def load_packs():
@@ -258,6 +260,34 @@ def register(app, C):
                      .crop((pad * scale, pad * scale, pad * scale + size[0], pad * scale + size[1])))
         return out
 
+    def upscale_waiting(img, scale):
+        """upscale(), maar is de AI-worker even weg (game gestart op de game-pc, buiten zijn uren, GPU-venster
+        dicht, GPU bezet), dan wachten en opnieuw proberen in plaats van de hele taak te laten vallen.
+        -> (beeld, er werd gewacht) of (None, ...) als de taak gestopt werd of te lang wachtte."""
+        since = None
+        while True:
+            try:
+                out = upscale(img, scale)
+                if since is not None:
+                    job["note"] = ""
+                    job.pop("waiting", None)
+                    job["waited_s"] = job.get("waited_s", 0) + time.time() - since
+                return out, since is not None
+            except HTTPException as e:
+                if e.status_code not in (502, 503):
+                    raise
+                since = since or time.time()
+                job["note"] = "wacht op de AI-worker"
+                job["waiting"] = {"since": since, "reason": str(e.detail)[:200]}
+                if time.time() - since > WAIT_MAX_S:
+                    raise HTTPException(503, f"AI-worker al {int(WAIT_MAX_S // 3600)} uur weg: {e.detail}")
+                end = time.time() + WAIT_POLL_S
+                while time.time() < end:
+                    if job.get("stop"):
+                        job["note"] = "gestopt"
+                        return None, True
+                    time.sleep(1)
+
     def make_local(pid):
         """Elke texture van het recept die nog geen beeld heeft: uit de game lezen, opschalen, als PNG bewaren."""
         pk = pack(pid)
@@ -279,7 +309,12 @@ def register(app, C):
                         raise X.TexError("niet in de game")
                     info = X.parse(fl["uexp"], len(fl["ubulk"]) if fl["ubulk"] else None)
                     img = X.decode(fl["uexp"], info, fl["ubulk"], 0)
-                    big = upscale(img, int(pk["scale"]))
+                    big, waited = upscale_waiting(img, int(pk["scale"]))
+                    if big is None:
+                        break
+                    if waited:   # na uren wachten de game-bestanden opnieuw openen (SMB kan intussen weg zijn)
+                        gt.close()
+                        gt = GameTextures(pk["game"])
                     tmp = d / (image_name(path) + ".part")
                     big.save(tmp, "PNG")
                     tmp.replace(d / image_name(path))
