@@ -306,16 +306,27 @@ def _geometry(model, rig, R):
     return np.vstack(pos), np.vstack(nrm), np.vstack(uvs), np.concatenate(uv_idx), poly, mats, weights
 
 
-def build_doc(model, rig, yaw=0.0):
+def _node_props(t=(0.0, 0.0, 0.0)):
+    """Eigenschappen van elk Model zoals Blender ze schrijft. DefaultAttributeIndex 0 is nodig: zonder kan de FBX SDK
+    het attribuut (Skeleton, Mesh) van een knoop niet vinden, en dan ziet Unreal geen botten ('has no bones')."""
+    return [P("Lcl Translation", "Lcl Translation", "", "A", t[0], t[1], t[2]),
+            P("Lcl Rotation", "Lcl Rotation", "", "A", 0, 0, 0),
+            P("Lcl Scaling", "Lcl Scaling", "", "A", 1, 1, 1),
+            P("DefaultAttributeIndex", "int", "Integer", "", 0),
+            P("InheritType", "enum", "", "", 1)]
+
+
+def build_doc(model, rig, yaw=0.0, armature=False):
     """De hele FBX-scène als boom: één mesh met alle onderdelen, een skin met een cluster per bot met geometrie, de
-    botten (LimbNode met een Skeleton-attribuut) en een bindpose."""
+    botten (LimbNode met een Skeleton-attribuut) en een bindpose. armature = zoals Blender: botten en mesh onder een
+    lege knoop 'Armature' (Unreal neemt die niet als bot)."""
     R = _yaw(yaw)
     Pp, Nn, UV, UVI, poly, mats, weights = _geometry(model, rig, R)
     materials = model.materials or []
     nb = len(rig["bones"])
     clusters = [b for b in range(nb) if weights.get(b)]
     nm = max(1, len(materials))
-    MESH, GEO, SKIN, POSE, DOC = L(1000), L(2000), L(5000), L(10000), L(900)
+    MESH, GEO, SKIN, POSE, DOC, ARM, ARM_ATTR = L(1000), L(2000), L(5000), L(10000), L(900), L(2500), L(2600)
     bone_id = lambda i: L(3000 + i)        # noqa: E731
     attr_id = lambda i: L(400000 + i)      # noqa: E731
     clus_id = lambda i: L(600000 + i)      # noqa: E731
@@ -352,11 +363,11 @@ def build_doc(model, rig, yaw=0.0):
             kids.append(N("PropertyTemplate", template, children=[N("Properties70", children=list(props))]))
         return N("ObjectType", name, children=kids)
     definitions = N("Definitions", children=[
-        N("Version", 100), N("Count", 1 + (1 + nb) + 1 + nb + (1 + len(clusters)) + nm + 1),
+        N("Version", 100), N("Count", 1 + (1 + nb) + 1 + nb + (1 + len(clusters)) + nm + 1 + (2 if armature else 0)),
         otype("GlobalSettings", 1),
-        otype("Model", 1 + nb, "FbxNode", [P("Lcl Translation", "Lcl Translation", "", "A", 0, 0, 0)]),
+        otype("Model", 1 + nb + (1 if armature else 0), "FbxNode", _node_props()),
         otype("Geometry", 1, "FbxMesh", [P("Color", "ColorRGB", "Color", "", 0.8, 0.8, 0.8)]),
-        otype("NodeAttribute", nb, "FbxSkeleton", [P("Size", "double", "Number", "", 100),
+        otype("NodeAttribute", nb + (1 if armature else 0), "FbxSkeleton", [P("Size", "double", "Number", "", 100),
                                                    P("LimbLength", "double", "Number", "H", 1)]),
         otype("Deformer", 1 + len(clusters)),
         otype("Material", nm, "FbxSurfacePhong", [P("DiffuseColor", "Color", "", "A", 0.8, 0.8, 0.8)]),
@@ -384,15 +395,21 @@ def build_doc(model, rig, yaw=0.0):
                                 N("LayerElement", children=[N("Type", "LayerElementMaterial"), N("TypedIndex", 0)]),
                                 N("LayerElement", children=[N("Type", "LayerElementUV"), N("TypedIndex", 0)])])]))
     objects.append(N("Model", MESH, Obj("Model", "car"), "Mesh", children=[
-        N("Version", 232), N("Properties70", children=[]), N("Shading", True), N("Culling", "CullingOff")]))
+        N("Version", 232), N("Properties70", children=_node_props()), N("MultiLayer", 0), N("MultiTake", 0),
+        N("Shading", True), N("Culling", "CullingOff")]))
+    if armature:
+        objects.append(N("NodeAttribute", ARM_ATTR, Obj("NodeAttribute", "Armature"), "Null", children=[
+            N("TypeFlags", "Null")]))
+        objects.append(N("Model", ARM, Obj("Model", "Armature"), "Null", children=[
+            N("Version", 232), N("Properties70", children=_node_props()), N("MultiLayer", 0), N("MultiTake", 0),
+            N("Shading", True), N("Culling", "CullingOff")]))
     for i, b in enumerate(rig["bones"]):
         par = gpos[b["parent"]] if b["parent"] >= 0 else np.zeros(3)
         t = b["pos"] - par
         objects.append(N("NodeAttribute", attr_id(i), Obj("NodeAttribute", b["name"]), "LimbNode", children=[
             N("Properties70", children=[P("Size", "double", "Number", "", 100)]), N("TypeFlags", "Skeleton")]))
         objects.append(N("Model", bone_id(i), Obj("Model", b["name"]), "LimbNode", children=[
-            N("Version", 232),
-            N("Properties70", children=[P("Lcl Translation", "Lcl Translation", "", "A", t[0], t[1], t[2])]),
+            N("Version", 232), N("Properties70", children=_node_props(t)), N("MultiLayer", 0), N("MultiTake", 0),
             N("Shading", True), N("Culling", "CullingOff")]))
     for j in range(nm):
         m = materials[j] if j < len(materials) else None
@@ -409,17 +426,23 @@ def build_doc(model, rig, yaw=0.0):
             N("Version", 100), N("UserData", "", ""), N("Indexes", Arr("i", idx)),
             N("Weights", Arr("d", np.ones(len(idx)))), N("Transform", _m16(np.linalg.inv(link))),
             N("TransformLink", _m16(link))]))
-    pose = [N("Type", "BindPose"), N("Version", 100), N("NbPoseNodes", 1 + nb),
+    pose = [N("Type", "BindPose"), N("Version", 100), N("NbPoseNodes", 1 + nb + (1 if armature else 0)),
             N("PoseNode", children=[N("Node", MESH), N("Matrix", _m16(np.eye(4)))])]
+    if armature:
+        pose.append(N("PoseNode", children=[N("Node", ARM), N("Matrix", _m16(np.eye(4)))]))
     for i in range(nb):
         pose.append(N("PoseNode", children=[N("Node", bone_id(i)), N("Matrix", _m16(_mat(gpos[i])))]))
     objects.append(N("Pose", POSE, Obj("Pose", "BIND_POSES"), "BindPose", children=pose))
 
-    con = [N("C", "OO", MESH, L(0)), N("C", "OO", GEO, MESH)]
+    top = ARM if armature else L(0)
+    con = []
+    if armature:
+        con += [N("C", "OO", ARM, L(0)), N("C", "OO", ARM_ATTR, ARM)]
+    con += [N("C", "OO", MESH, top), N("C", "OO", GEO, MESH)]
     for j in range(nm):
         con.append(N("C", "OO", mat_id(j), MESH))
     for i, b in enumerate(rig["bones"]):
-        con.append(N("C", "OO", bone_id(i), bone_id(b["parent"]) if b["parent"] >= 0 else L(0)))
+        con.append(N("C", "OO", bone_id(i), bone_id(b["parent"]) if b["parent"] >= 0 else top))
         con.append(N("C", "OO", attr_id(i), bone_id(i)))
     con.append(N("C", "OO", SKIN, GEO))
     for i in clusters:
@@ -436,6 +459,6 @@ def to_fbx(model, rig, yaw=0.0) -> str:
     return write_ascii([n for n in doc if n.name not in ("FileId", "CreationTime", "Creator")])
 
 
-def to_fbx_binary(model, rig, yaw=0.0) -> bytes:
+def to_fbx_binary(model, rig, yaw=0.0, armature=False) -> bytes:
     """Binaire FBX 7.4, zoals Blender hem schrijft: de vorm die Unreal het zekerst leest."""
-    return write_binary(build_doc(model, rig, yaw))
+    return write_binary(build_doc(model, rig, yaw, armature))
