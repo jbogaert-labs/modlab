@@ -372,13 +372,35 @@ res2 = CV.run(cfg, base="/kit/modlab")
 imps2 = [c[1] for c in calls if c[0] == "import" and c[1].endswith(".fbx")]
 check(imps2 == ["car_bin.fbx", "car_arm.fbx"] and res2["slots"] == 2, "Unreal: binaire FBX mislukt -> de volgende versie")
 Tools.import_asset_tasks = _imp
+# het model verwijst naar een skelet met een andere naam: dat wordt hernoemd naar het pad van de game
+Lib.get_path_name_for_loaded_asset = staticmethod(lambda o: o.name + "." + o.name.rsplit("/", 1)[-1])
+
+
+def _odd_skel(self, tasks):
+    _imp(self, tasks)
+    p = tasks[0].props["destination_path"] + "/" + tasks[0].props["destination_name"]
+    if tasks[0].props.get("options") is not None:
+        sk = assets_db.pop(p + "_Skeleton")
+        sk.name = "/Game/SanAndreas/Vehicles/Armature_Skeleton"
+        assets_db[sk.name] = sk
+        assets_db[p].props["skeleton"] = sk
+
+
+Tools.import_asset_tasks = _odd_skel
+calls.clear()
+assets_db.clear()
+CV.run(cfg, base="/kit/modlab")
+check(("rename", "/Game/SanAndreas/Vehicles/Armature_Skeleton", "/Game/SanAndreas/Vehicles/SKR_pcj600_skel") in calls,
+      "Unreal: skelet met een andere naam toch naar het pad van de game")
+Tools.import_asset_tasks = _imp
+del Lib.get_path_name_for_loaded_asset
 
 docker = (ROOT / "Dockerfile").read_text()
 check("COPY addons/unreal/ /app/addons/unreal/" in docker, "Dockerfile kopieert het cooksjabloon")
 ps = (ROOT / "addons" / "unreal" / "cook.ps1").read_text()
 check("-targetplatform=WindowsNoEditor" in ps and "-unversioned" in ps and "../../../Gameface/Content/" in ps,
       "cook.ps1: cooken voor Windows, unversioned, pak met Gameface/Content-paden")
-check("$Skip = @($Cfg.skeleton, $Cfg.physics)" in ps and "GetFileNameWithoutExtension($f.Name)) {" in ps,
+check("$Skip = @($Cfg.skeleton, $Cfg.physics" in ps and "_(Skeleton|PhysicsAsset)$" in ps,
       "cook.ps1: skelet en PhysicsAsset blijven die van de game (niet in de pak)")
 
 # ------------------------------------------------------------------ hulpje op de game-pc

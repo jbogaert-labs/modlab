@@ -33,7 +33,7 @@ TEMPLATE_FILES = ["cook.bat", "cook.ps1", "find-ue.ps1", "Gameface.uproject", "C
 SKR_RE = re.compile(r"^Gameface/Content/(.+)/(SKR_[A-Za-z0-9]+)\.uasset$", re.I)
 DIR_NAME = "ModLab-cook"
 HELPER_DIR = "_helper"
-HELPER_VERSION = "5"     # gelijk aan $Version in modlab-helper.ps1; ophogen bij elke wijziging aan het hulpje
+HELPER_VERSION = "6"     # gelijk aan $Version in modlab-helper.ps1; ophogen bij elke wijziging aan het hulpje
 HELPER_FILES = ["modlab-helper.ps1", "install-helper.ps1", "install-helper.bat", "uninstall-helper.bat"]
 
 

@@ -68,9 +68,12 @@ try {
     # skelet en PhysicsAsset NIET in de pak: de game houdt zijn eigen (de animaties en de rijphysica van de motor zijn
     # op het originele skelet gebouwd; een nieuw skelet laat de game vastlopen bij het spawnen). Het model gebruikt
     # dezelfde botten en verwijst naar dezelfde paden, dus het past op het originele skelet.
-    $Skip = @($Cfg.skeleton, $Cfg.physics) | Where-Object { $_ }
+    $Skip = @($Cfg.skeleton, $Cfg.physics, "$($Cfg.mesh)_Skeleton", "$($Cfg.mesh)_PhysicsAsset") | Where-Object { $_ }
+    Write-Host "ModLab: gecookte bestanden in $Src :"
+    Get-ChildItem -Path $Src -Recurse -File | ForEach-Object { Write-Host ("  " + $_.FullName.Substring($Src.Length).TrimStart("\") + "  " + $_.Length) }
     $Lines = foreach ($f in Get-ChildItem -Path $Src -Recurse -File) {
-        if ($Skip -contains [IO.Path]::GetFileNameWithoutExtension($f.Name)) { Write-Host "ModLab: niet in de pak (origineel blijft): $($f.Name)"; continue }
+        $stem = [IO.Path]::GetFileNameWithoutExtension($f.Name)
+        if ($Skip -contains $stem -or $stem -match '_(Skeleton|PhysicsAsset)$') { Write-Host "ModLab: niet in de pak (origineel blijft): $($f.Name)"; continue }
         $inner = $f.FullName.Substring($Cooked.Length).TrimStart("\") -replace "\\", "/"
         '"{0}" "../../../Gameface/Content/{1}"' -f $f.FullName, $inner
     }
