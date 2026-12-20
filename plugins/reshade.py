@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import configparser
+import json
 import re
 import shutil
 from pathlib import Path
@@ -27,6 +28,8 @@ _COMMENT_RE = re.compile(_STR + r'|/\*.*?\*/|//[^\n]*', re.S)
 _ANN_ITEM_RE = re.compile(r'(?P<k>\w+)\s*=\s*(?P<v>(?:[^;"]|' + _STR + r')*)')
 _NUM_RE = re.compile(r'\(?\s*([-+]?(?:\d+\.?\d*|\.\d+)(?:[eE][-+]?\d+)?)\s*[fFuUdDlL]?\s*\)?')
 _cache = {}
+# voorbeeldpresets die met ModLab meekomen (alleen .ini's; de shaders komen uit de pakketlijst van de installer)
+EXAMPLES_DIR = Path(__file__).resolve().parent.parent / "reshade"
 
 
 def strip_comments(s: str) -> str:
@@ -158,6 +161,33 @@ def parse_ini(text: str) -> dict:
     return out
 
 
+def load_examples(root: Path = EXAMPLES_DIR) -> list:
+    """reshade/examples.json -> de voorbeeldpresets, met per preset de technieken en .fx-bestanden uit de ini.
+    Een regel waarvan het bestand ontbreekt of buiten de map valt, wordt overgeslagen."""
+    try:
+        data = json.loads((root / "examples.json").read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return []
+    out = []
+    for e in data.get("examples") or []:
+        rel = str(e.get("file") or "")
+        f = (root / rel).resolve()
+        try:
+            f.relative_to(root.resolve())
+        except ValueError:
+            continue
+        if not rel.lower().endswith(".ini") or not f.is_file():
+            continue
+        g = parse_ini(f.read_text(encoding="utf-8", errors="replace"))["global"]
+        techs = [t.strip() for t in (g.get("Techniques") or "").split(",") if "@" in t]
+        files = sorted({t.split("@", 1)[1] for t in techs}, key=str.lower)
+        out.append({"id": str(e.get("id") or f.stem), "file": rel, "name": f.name, "game": e.get("game") or "",
+                    "title": e.get("title") or {}, "description": e.get("description") or {},
+                    "packages": list(e.get("packages") or []), "techniques": techs, "effect_files": files,
+                    "path": f})
+    return out
+
+
 def register(app, C):
     base = (C.DATA / "reshade").resolve()
     for sub in ("shaders", "presets", "screenshots"):
@@ -199,6 +229,25 @@ def register(app, C):
     @app.post("/api/reshade/parseini")
     def parse(body: dict):
         return parse_ini(body.get("text", ""))
+
+    @app.get("/api/reshade/examples")
+    def examples():
+        """Voorbeeldpresets die met ModLab meekomen. missing = .fx-bestanden die nog niet op de server staan
+        (alleen als er al effecten op de server staan; anders weet de editor het niet)."""
+        have = {p.name.lower() for p in (base / "shaders").rglob("*.fx")} if (base / "shaders").is_dir() else set()
+        out = []
+        for e in load_examples():
+            item = {k: v for k, v in e.items() if k != "path"}
+            item["missing"] = [f for f in e["effect_files"] if f.lower() not in have] if have else None
+            out.append(item)
+        return out
+
+    @app.get("/api/reshade/examples/{eid}")
+    def example(eid: str):
+        for e in load_examples():
+            if e["id"] == eid:
+                return {"id": e["id"], "name": e["name"], "content": e["path"].read_text(encoding="utf-8")}
+        raise HTTPException(404, "voorbeeld niet gevonden")
 
     @app.get("/api/reshade/files")
     def files(path: str = ""):

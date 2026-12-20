@@ -4063,5 +4063,16 @@ I18N.phrases({
 "geen vrij slot meer: geef eerst een andere auto zijn gedeelde bank terug": "no free slot left: give another car its shared bank back first",
 "modlab_gta_audio.dll of het CLEO-script ontbreekt op de server (addons/gta-audio)": "modlab_gta_audio.dll or the CLEO script is missing on the server (addons/gta-audio)",
 "Eigen geluid per auto verwijderen ({})": "Remove own sound per car ({})",
-"Eigen geluid per auto installeren ({})": "Install own sound per car ({})"
+"Eigen geluid per auto installeren ({})": "Install own sound per car ({})",
+"voorbeeld niet gevonden": "example not found",
+"Voorbeeldpresets": "Example presets",
+"Presets die met ModLab meekomen: laad er een en pas hem aan, of zet hem meteen op de game-pc": "Presets that ship with ModLab: load one and adjust it, or put it straight on the game PC",
+"Voorbeeld geladen": "Example loaded",
+"Nodig in de ReShade-installer (effectpakketten)": "Needed in the ReShade installer (effect packages)",
+"Er staan nog geen effecten op de server: download de pakketten om de preset hier te bewerken": "There are no effects on the server yet: download the packages to edit the preset here",
+"Nog niet op de server": "Not on the server yet",
+"Alle effecten van deze preset staan op de server": "All effects of this preset are on the server",
+"Pakketten van deze preset downloaden": "Download this preset's packages",
+"De pakketten van deze preset zijn aangevinkt": "This preset's packages are ticked",
+"Alle pakketten van deze preset staan al op de server": "All packages of this preset are already on the server"
 });
