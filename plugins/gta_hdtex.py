@@ -86,7 +86,7 @@ def tiles(img) -> bool:
     across = (np.abs(a[:, 0] - a[:, -1]).mean() + np.abs(a[0] - a[-1]).mean()) / 2
     inside = (np.abs(a[:, 0] - a[:, 1]).mean() + np.abs(a[0] - a[1]).mean()
               + np.abs(a[:, -1] - a[:, -2]).mean() + np.abs(a[-1] - a[-2]).mean()) / 4
-    return across <= max(1.0, inside) * 1.6
+    return across <= max(1.0, inside) * 2.5
 
 
 def padded(img, pad):
