@@ -77,26 +77,30 @@ def target_size(info: dict, scale: int):
     return w, h
 
 
-def tiles(img) -> bool:
-    """Herhaalt de texture zich (muur, grond)? Dan sluiten de tegenoverliggende randen aan zoals gewone buurpixels."""
+def tiles(img) -> tuple[bool, bool]:
+    """Herhaalt de texture zich (muur, grond), per richting (links-rechts, boven-onder)? Dan sluiten de
+    tegenoverliggende randen aan zoals gewone buurpixels. Sommige textures herhalen maar in één richting."""
     import numpy as np
     a = np.asarray(img.convert("RGB"), dtype=np.int16)
     if a.shape[0] < 4 or a.shape[1] < 4:
-        return False
-    across = (np.abs(a[:, 0] - a[:, -1]).mean() + np.abs(a[0] - a[-1]).mean()) / 2
-    inside = (np.abs(a[:, 0] - a[:, 1]).mean() + np.abs(a[0] - a[1]).mean()
-              + np.abs(a[:, -1] - a[:, -2]).mean() + np.abs(a[-1] - a[-2]).mean()) / 4
-    return across <= max(1.0, inside) * 2.5
+        return False, False
+    x_across = np.abs(a[:, 0] - a[:, -1]).mean()
+    x_inside = (np.abs(a[:, 0] - a[:, 1]).mean() + np.abs(a[:, -1] - a[:, -2]).mean()) / 2
+    y_across = np.abs(a[0] - a[-1]).mean()
+    y_inside = (np.abs(a[0] - a[1]).mean() + np.abs(a[-1] - a[-2]).mean()) / 2
+    return bool(x_across <= max(1.0, x_inside) * 2.5), bool(y_across <= max(1.0, y_inside) * 2.5)
 
 
 def padded(img, pad):
-    """Rand van pad pixels erbij voor het opschalen: rondom herhaald als de texture tegelt (geen naden), anders
-    gespiegeld. Na het opschalen gaat de rand er weer af."""
+    """Rand van pad pixels erbij voor het opschalen: per richting rondom herhaald als de texture in die richting
+    tegelt (geen naden), anders gespiegeld. Na het opschalen gaat de rand er weer af."""
     import numpy as np
     from PIL import Image
     a = np.asarray(img.convert("RGBA"))
-    mode = "wrap" if tiles(img) else "symmetric"
-    return Image.fromarray(np.pad(a, ((pad, pad), (pad, pad), (0, 0)), mode=mode))
+    wx, wy = tiles(img)
+    a = np.pad(a, ((0, 0), (pad, pad), (0, 0)), mode="wrap" if wx else "symmetric")
+    a = np.pad(a, ((pad, pad), (0, 0), (0, 0)), mode="wrap" if wy else "symmetric")
+    return Image.fromarray(a)
 
 
 class _LocalFile:

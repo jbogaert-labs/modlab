@@ -138,8 +138,9 @@ def main():
 
         yy, xx = np.mgrid[0:64, 0:64]
         wave = (128 + 100 * np.sin(xx * 2 * np.pi / 64) * np.cos(yy * 2 * np.pi / 64)).astype(np.uint8)
-        check(H.tiles(Image.fromarray(wave)), "repeating texture recognised (wrap-around padding, no seams)")
-        check(not H.tiles(Image.fromarray((xx * 4).astype(np.uint8))), "gradient is not a repeating texture")
+        check(H.tiles(Image.fromarray(wave)) == (True, True), "repeating texture recognised (wrap-around padding)")
+        check(H.tiles(Image.fromarray((xx * 4).astype(np.uint8))) == (False, True),
+              "horizontal gradient repeats only top to bottom: decided per direction")
 
         r = c.get(P + "/export")
         z = zipfile.ZipFile(io.BytesIO(r.content))
