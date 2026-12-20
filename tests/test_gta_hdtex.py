@@ -37,7 +37,8 @@ A, B = TEX + "T_test_grass_BC", TEX + "T_test_wall_BC"
 
 
 class Worker(BaseHTTPRequestHandler):
-    """Fake AI worker: /health and /upscale (nearest neighbour, exactly scale x)."""
+    """Fake AI worker: /health and /upscale (nearest neighbour, exactly scale x). Answers 503 while down > 0."""
+    down = 0
 
     def log_message(self, *a):
         pass
@@ -51,6 +52,13 @@ class Worker(BaseHTTPRequestHandler):
     def do_POST(self):
         n = int(self.headers["Content-Length"])
         body = self.rfile.read(n)
+        if Worker.down:
+            Worker.down -= 1
+            self.send_response(503)
+            self.send_header("Content-Type", "application/json")
+            self.end_headers()
+            self.wfile.write(b'{"detail": "busy"}')
+            return
         start = body.index(b"\x89PNG")
         img = Image.open(io.BytesIO(body[start:]))
         out = io.BytesIO()
@@ -141,6 +149,37 @@ def main():
         check(H.tiles(Image.fromarray(wave)) == (True, True), "repeating texture recognised (wrap-around padding)")
         check(H.tiles(Image.fromarray((xx * 4).astype(np.uint8))) == (False, True),
               "horizontal gradient repeats only top to bottom: decided per direction")
+
+        # worker away for a while (game started on the game PC): the job waits and goes on, it does not fail
+        H.WAIT_POLL_S = 0.1
+        imgs = tmp / "data" / "gta" / "hdtex" / "test-hd" / "images"
+        keep = {p.name: p.read_bytes() for p in imgs.glob("*.png")}
+        for p in imgs.glob("*.png"):
+            p.unlink()
+        Worker.down = 2
+        c.post(P + "/prepare", json={})
+        seen = None
+        for _ in range(100):
+            j = c.get("/api/gta/hdtex/job").json()
+            if j.get("note") == "wacht op de AI-worker":
+                seen = j
+                break
+            time.sleep(0.05)
+        j = wait(c)
+        check(seen is not None and seen.get("waiting", {}).get("since"), "job shows that it waits for the AI worker")
+        check(j["error"] is None and j["done"] == 3 and j["errors"] == 1 and j.get("waited_s", 0) > 0
+              and len(list(imgs.glob("*.png"))) == 2, f"job went on after the worker came back ({j})")
+        Worker.down = 10 ** 6
+        for p in imgs.glob("*.png"):
+            p.unlink()
+        c.post(P + "/prepare", json={})
+        time.sleep(0.5)
+        c.post("/api/gta/hdtex/stop")
+        j = wait(c)
+        check(j["error"] is None and j["note"] == "gestopt", "stop works while waiting for the worker")
+        Worker.down = 0
+        for n, b in keep.items():
+            (imgs / n).write_bytes(b)
 
         r = c.get(P + "/export")
         z = zipfile.ZipFile(io.BytesIO(r.content))

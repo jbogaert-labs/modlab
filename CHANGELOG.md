@@ -8,6 +8,17 @@ All notable changes to ModLab are listed here. Versions follow [Semantic Version
 - **GTA Sound: long samples** *(experimental)* for *Whole bank from one recording*, *Make automatically* and the GTA V automod. The sound
   files are rebuilt instead of squeezed into the old ones: 44.1 kHz instead of mostly 18 kHz, and a held engine speed is
   a 6 second loop that moves a little instead of a loop of less than a second.
+- **GTA HD textures: San Andreas HD 2 and HD 3.** Two more pack recipes (paths only, no game images): HD 2 takes the
+  3,626 colour textures of 512 px to 2048 px (x4), HD 3 the 3,465 colour textures of 1024 px to 2048 px (x2, the most
+  the game shows). Same selection rules as HD 1 (no signs, text, masks or normal maps). Each pack installs as its own
+  pak (`961-` and `962-ModLab-HDTextures…_P.pak`); plan about 25 GB free on the ModLab server per pack while it is
+  made and built.
+
+### Changed
+- **GTA HD textures: making a pack waits for the AI worker** instead of failing when it goes away for a while (a game
+  started on the game PC, outside the worker's hours, the GPU window closed or the GPU busy). The job shows that it
+  waits, tries again every minute for up to 24 hours and can still be stopped.
+
 
 ## [1.20.0] - 2026-12-20
 
