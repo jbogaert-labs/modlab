@@ -10,6 +10,10 @@ All notable changes to ModLab are listed here. Versions follow [Semantic Version
   3.5 times the detail. The camera comes down a little so every tile still shows the same ground. A tile is never
   enlarged beyond the screen. 4K tiles are about 14 MB each (about 6 GB for Vice City). Install the mod menu again from
   ModLab (GTA -> Mod menu) to update the add-on.
+- **ModLab satellite maps: sharp maps in tiles.** When ModLab has a map as n x n pictures
+  (`assets/gta-maps/<game>/<row>_<col>.jpg`), each picture goes on its own land model with its own 8192 px texture,
+  so a map can be far sharper than one texture allows. The textures clamp at their edges, all tiles share the depth
+  of the land, and the sea plane keeps the whole map as a background.
 
 ## [1.22.0] - 2026-12-20
 

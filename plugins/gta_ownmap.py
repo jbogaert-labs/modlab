@@ -29,6 +29,7 @@ ASSETS = Path(__file__).resolve().parent.parent / "assets" / "gta-maps"
 SIDE = 8192
 TEXTURE = "T_ModLabMap_BC"
 LAND_MI = "MI_Grey_01"
+TILE_DEPTH = 0.9        # 'Pixel Depth' of MI_Grey_01 (the land in the game), the same for every tile
 PAK_NAME = "970-ModLab-Map_P.pak"
 
 GAMES = {
@@ -54,6 +55,21 @@ def picture_path(k: str) -> Path:
 
 def available(k: str) -> bool:
     return k in GAMES and picture_path(k).is_file()
+
+
+def tile_paths(k: str) -> list[list[Path]] | None:
+    """Sharp version of the map as n x n pictures assets/gta-maps/<game>/<row>_<col>.jpg (row 0 = north), each on its
+    own land model with its own texture of SIDE px; None when there are none (then only the single picture is used)."""
+    d = ASSETS / k
+    if k not in GAMES or not d.is_dir():
+        return None
+    n = 0
+    while (d / f"{n}_0.jpg").is_file():
+        n += 1
+    if n < 2:
+        return None
+    grid = [[d / f"{r}_{c}.jpg" for c in range(n)] for r in range(n)]
+    return grid if all(x.is_file() for row in grid for x in row) else None
 
 
 def radar_dir(k: str) -> str:
@@ -184,6 +200,51 @@ def _scale_bounds(d: bytearray, p, original_v, grow):
         raise OwnMapError("grenzen van het zeevlak niet gevonden")
 
 
+def _bounds_tag(p, center, extent, radius) -> bytes:
+    """ExtendedBounds as a tagged struct (Origin, BoxExtent, SphereRadius)."""
+    n = lambda s: struct.pack("<ii", *p.name(s))   # noqa: E731
+
+    def tag(name, typ, data, extra=b""):
+        return n(name) + n(typ) + struct.pack("<ii", len(data), 0) + extra + b"\0" + data
+    vec = n("Vector") + bytes(16)
+    inner = (tag("Origin", "StructProperty", struct.pack("<3f", *center), vec)
+             + tag("BoxExtent", "StructProperty", struct.pack("<3f", *extent), vec)
+             + tag("SphereRadius", "FloatProperty", struct.pack("<f", radius)) + n("None"))
+    return tag("ExtendedBounds", "StructProperty", inner, n("BoxSphereBounds") + bytes(16))
+
+
+def tile_plane(uasset: bytes, uexp: bytes, rect) -> tuple[bytes, bytes, ue4pkg.Package]:
+    """The sea model stretched over rect = (x0, y0, width, height) in model units, with UVs 0..1 over the rect:
+    one tile of the sharp map. Bounds and ExtendedBounds are set to the rect."""
+    m = read_mesh(uasset, uexp)
+    p, e = m["package"], m["export"]
+    v = m["v"]
+    lo, size = v[:, :2].min(0), np.ptp(v[:, :2], 0)
+    nxy = (v[:, :2] - lo) / size
+    x0, y0, w, h = rect
+    nv = np.c_[x0 + nxy[:, 0] * w, y0 + nxy[:, 1] * h, v[:, 2]].astype("<f4")
+    d = bytearray(e["data"])
+    d[m["pos_at"]:m["pos_at"] + nv.nbytes] = nv.tobytes()
+    dtype = "<f2" if m["uv_size"] == 4 else "<f4"
+    all_uv = np.frombuffer(bytes(d[m["uv_at"]:m["uv_at"] + m["uv_size"] * m["channels"] * len(v)]), dtype)
+    all_uv = all_uv.reshape(len(v), m["channels"], 2).copy()
+    all_uv[:, 0] = nxy                                   # the texture clamps at its edge (texture(..., clamp=True))
+    d[m["uv_at"]:m["uv_at"] + all_uv.nbytes] = all_uv.astype(dtype).tobytes()
+    center = (x0 + w / 2, y0 + h / 2, 0.0)
+    extent = (w / 2, h / 2, 0.0)
+    radius = float(np.hypot(w / 2, h / 2))
+    tags, start = ue4de._tags(bytes(d), 0, len(d), p.names)
+    old = next((t for t in tags if t[0] == "ExtendedBounds"), None)
+    if old is None:
+        raise OwnMapError("zeevlak zonder ExtendedBounds")
+    new = _bounds_tag(p, center, extent, radius)
+    d = d[:old[3]] + new + d[old[5]:]
+    start += len(new) - (old[5] - old[3])
+    struct.pack_into("<7f", d, start + 4 + 2, *center, *extent, radius)     # render bounds after guid flag + strip flags
+    e["data"] = bytes(d)
+    return (*p.write(), p)
+
+
 def plane(uasset: bytes, uexp: bytes, grow: float, frame, drawn: float = 1.0) -> tuple[bytes, bytes, ue4pkg.Package]:
     """The sea model grown by `grow`, with UVs that put the picture (x0, y0, span) on it; drawn = the scale at which
     the game draws this model (its component), so the picture lands on the same place as on the land model."""
@@ -222,8 +283,9 @@ def emptied(uasset: bytes, uexp: bytes) -> bytes:
 
 
 # ---------------------------------------------------------------------------------------------- material and texture
-def with_picture(uasset: bytes, uexp: bytes, texture_path: str) -> tuple[bytes, bytes]:
-    """Material instance of M_Radar with the picture as BaseColor and no tint (ColorMult white, alpha 1)."""
+def with_picture(uasset: bytes, uexp: bytes, texture_path: str, depth: float | None = None) -> tuple[bytes, bytes]:
+    """Material instance of M_Radar with the picture as BaseColor and no tint (ColorMult white, alpha 1).
+    depth: set the scalar 'Pixel Depth' (each land colour has its own; tiles next to each other need the same one)."""
     p = ue4pkg.Package(uasset, uexp)
     e = p.exports[0]
     d = e["data"]
@@ -247,6 +309,14 @@ def with_picture(uasset: bytes, uexp: bytes, texture_path: str) -> tuple[bytes, 
             seen = True
         if name == "CachedReferencedTextures":
             body = body[:-4] + struct.pack("<i", ref)
+        if name == "ScalarParameterValues" and depth is not None:
+            body = bytearray(body)
+            count, size = struct.unpack_from("<i", d, s)[0], struct.unpack_from("<i", d, s + 4 + 16)[0]
+            each = size // count if count else 0
+            for i in range(count):
+                at = s + 4 + 49 + i * each            # element: ParameterInfo name (8) ... value at +13
+                if each == 33 and p.text(struct.unpack_from("<ii", d, at)) == "Pixel Depth":
+                    struct.pack_into("<f", body, at - tag + 13, depth)
         out += body
     if not seen:
         raise OwnMapError("materiaal zonder kleur (ColorMult)")
@@ -257,12 +327,30 @@ def with_picture(uasset: bytes, uexp: bytes, texture_path: str) -> tuple[bytes, 
     return p.write()
 
 
-def texture(template_uasset: bytes, template_uexp: bytes, template_name: str, path: str, img) -> tuple[bytes, bytes]:
-    """New Texture2D package at `path` (/Game/.../Name) with the picture, built on a small cooked DXT1 texture."""
+def texture(template_uasset: bytes, template_uexp: bytes, template_name: str, path: str, img,
+            clamp: bool = False) -> tuple[bytes, bytes]:
+    """New Texture2D package at `path` (/Game/.../Name) with the picture, built on a small cooked DXT1 texture.
+    clamp: the texture does not repeat (AddressX/AddressY = TA_Clamp), so a tile does not bleed into its far edge."""
     info = X.parse(template_uexp, None)
     if info["format"] != "PF_DXT1" or any(m["where"] != "uexp" for m in info["mips"]):
         raise OwnMapError("sjabloon-texture is geen DXT1 met alle mips in de .uexp")
     p = ue4pkg.Package(template_uasset, template_uexp)
+    if clamp:
+        e = p.exports[0]
+        d = e["data"]
+        tags, end = ue4de._tags(d, 0, len(d), p.names)
+        if any(t[0] in ("AddressX", "AddressY") for t in tags):
+            raise OwnMapError("sjabloon-texture heeft al een AddressX/AddressY")
+        n = lambda s: struct.pack("<ii", *p.name(s))   # noqa: E731
+        add = b"".join(n(a) + n("ByteProperty") + struct.pack("<ii", 8, 0) + n("TextureAddress") + b"\0" + n("TA_Clamp")
+                       for a in ("AddressX", "AddressY"))
+        none = end - 8                                  # the closing 'None' of the properties
+        if d[none:end] != n("None"):
+            raise OwnMapError("eigenschappen van de sjabloon-texture niet herkend")
+        e["data"] = d[:none] + add + d[none:]
+        template_uasset, template_uexp = p.write()
+        info = X.parse(template_uexp, None)
+        p = ue4pkg.Package(template_uasset, template_uexp)
     folder, _, name = path.rpartition("/")
     old_folder = next((n for n in p.names if n.endswith("/" + template_name)), None)
     if not old_folder:
@@ -302,10 +390,11 @@ def find_template(have: dict, read):
 
 
 # ---------------------------------------------------------------------------------------------- the pak
-def build(k: str, read, entries, img=None, progress=None) -> dict:
-    """All files of the map pak for game k: {path in the pak: bytes}.
+def build(k: str, read, entries, img=None, progress=None, tiles=True) -> dict:
+    """All files of the map pak for game k: {path in the pak: bytes, or a function that gives them}.
     read(path) -> bytes from the game's own paks; entries = all paths in them (for the land models and the
-    template texture); img = PIL image (default: the picture of ModLab)."""
+    template texture); img = PIL image (default: the picture of ModLab). tiles: add the sharp tiles when ModLab has
+    them (tile_paths)."""
     from PIL import Image
     if k not in GAMES:
         raise OwnMapError("onbekende game")
@@ -335,31 +424,85 @@ def build(k: str, read, entries, img=None, progress=None) -> dict:
     t_ua, t_ux, t_name = find_template(have, read)
     tex = folder + TEXTURE
     out[base + TEXTURE + ".uasset"], out[base + TEXTURE + ".uexp"] = texture(t_ua, t_ux, t_name, tex, img)
+    img = None
     step("materialen")
-    for mi in (cfg["sea_mi"], LAND_MI):
+    for mi in (cfg["sea_mi"],) + (() if tiles and tile_paths(k) else (LAND_MI,)):
         out[base + mi + ".uasset"], out[base + mi + ".uexp"] = with_picture(get(mi, ".uasset"), get(mi, ".uexp"), tex)
     step("vlakken")
     # radar: the sea plane (drawn at sea_scale by the game)
     ua, ux, _p = plane(*sea, cfg["grow"] / cfg["sea_scale"], frame, cfg["sea_scale"])
     out[base + cfg["sea"] + ".uasset"], out[base + cfg["sea"] + ".uexp"] = ua, ux
-    # pause menu: the same plane as a land model
-    ua, ux, p = plane(*sea, cfg["grow"], frame)
-    rename_package(p, cfg["sea"], cfg["host"], folder)
-    replace_name(p, folder + cfg["sea_mi"], folder + LAND_MI)
-    replace_name(p, cfg["sea_mi"], LAND_MI)
-    out[base + cfg["host"] + ".uasset"], out[base + cfg["host"] + ".uexp"] = p.write()
+    grid = tile_paths(k) if tiles else None
+    if not grid:
+        # pause menu: the same plane as a land model (with tiles, the tiles are the land)
+        ua, ux, p = plane(*sea, cfg["grow"], frame)
+        rename_package(p, cfg["sea"], cfg["host"], folder)
+        replace_name(p, folder + cfg["sea_mi"], folder + LAND_MI)
+        replace_name(p, cfg["sea_mi"], LAND_MI)
+        out[base + cfg["host"] + ".uasset"], out[base + cfg["host"] + ".uexp"] = p.write()
     step("land")
     land = sorted({e.rsplit("/", 1)[1][:-7] for e in entries
                    if e.lower().startswith(base.lower()) and e.lower().endswith(".uasset")
-                   and e.rsplit("/", 1)[1].startswith(cfg["land"])})
+                   and e.rsplit("/", 1)[1].startswith(cfg["land"])} - {cfg["sea"]})
+    used = set() if grid else {cfg["host"]}
+    if grid:
+        step("tegels")
+        used |= _tiles(k, grid, sea, frame, land, entries, get, (t_ua, t_ux, t_name), out)
     for name in land:
-        if name in (cfg["sea"], cfg["host"]):
+        if name in used:
             continue
         ua, ux = get(name, ".uasset"), get(name, ".uexp")
         out[base + name + ".uasset"], out[base + name + ".uexp"] = ua, emptied(ua, ux)
     if len(land) < 8:
         raise OwnMapError("te weinig landmodellen gevonden")
     return out
+
+
+def _tiles(k, grid, sea, frame, land, entries, get, template, out) -> set:
+    """The sharp map: tile (r, c) of n x n on land model number r*n+c, each with its own material and texture.
+    The textures are made one at a time when the pak is written (functions in out), so the memory holds one tile."""
+    from PIL import Image
+    cfg = GAMES[k]
+    base, folder = radar_dir(k), game_dir(k)
+    n = len(grid)
+    mis = sorted({e.rsplit("/", 1)[1][:-7] for e in entries
+                  if e.lower().startswith(base.lower()) and e.lower().endswith(".uasset")
+                  and e.rsplit("/", 1)[1].startswith("MI_")} - {cfg["sea_mi"], LAND_MI, "MI_HiddenZone"}
+                 - {x for x in (e.rsplit("/", 1)[1][:-7] for e in entries) if x.startswith("MI_GangTerritory")})
+    hosts = list(land)
+    if len(mis) < n * n or len(hosts) < n * n:
+        raise OwnMapError(f"te weinig materialen of landmodellen voor {n} x {n} tegels")
+    x0, y0, span = frame
+    t_ua, t_ux, t_name = template
+    used = set()
+    for r in range(n):
+        for c in range(n):
+            i = r * n + c
+            mi, host, tex = mis[i], hosts[i], f"{TEXTURE[:-3]}_{r}_{c}_BC"
+            ua, ux, p = tile_plane(*sea, (x0 + c * span / n, y0 + r * span / n, span / n, span / n))
+            rename_package(p, cfg["sea"], host, folder)
+            replace_name(p, folder + cfg["sea_mi"], folder + mi)
+            replace_name(p, cfg["sea_mi"], mi)
+            out[base + host + ".uasset"], out[base + host + ".uexp"] = p.write()
+            out[base + mi + ".uasset"], out[base + mi + ".uexp"] = with_picture(get(mi, ".uasset"), get(mi, ".uexp"),
+                                                                                folder + tex, TILE_DEPTH)
+            made = {}
+
+            def make(part, path=grid[r][c], name=tex, made=made):
+                if not made:
+                    Image.MAX_IMAGE_PIXELS = SIDE * SIDE * 2
+                    im = Image.open(path).convert("RGB")
+                    if im.size != (SIDE, SIDE):
+                        im = im.resize((SIDE, SIDE), Image.LANCZOS)
+                    made["files"] = texture(t_ua, t_ux, t_name, folder + name, im, clamp=True)
+                files = made["files"]
+                if part == 1:
+                    made.clear()              # .uexp is written after the .uasset: free the memory
+                return files[part]
+            out[base + tex + ".uasset"] = lambda make=make: make(0)
+            out[base + tex + ".uexp"] = lambda make=make: make(1)
+            used.add(host)
+    return used
 
 
 def preview(k: str, size: int = 1024) -> bytes:
