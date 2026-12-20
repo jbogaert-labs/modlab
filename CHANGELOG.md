@@ -24,10 +24,22 @@ All notable changes to ModLab are listed here. Versions follow [Semantic Version
   colour textures of San Andreas (256 px or less); signs with text are left out.
 - **Unreal textures at a new size**: `ue4tex.rebuild()` writes a cooked Texture2D at any size in the same pixel format,
   with all mips and the package header (export size, bulk data offset) updated.
+- **Game PC control: AI worker on the game PC.** `install-aiworker.bat` (in the installer zip) turns the Windows game
+  PC's NVIDIA GPU into ModLab's AI worker for texture upscaling: a private, pinned Python with PyTorch and the same
+  worker as the Linux image in `C:\ProgramData\ModLab\aiworker`, a firewall rule for the ModLab server only, a key
+  ModLab generates, and a scheduled task (LOCAL SERVICE) that starts and stops the worker. A switch on the Game PC
+  control page sets *Off*, *Only while not gaming* (default; the worker stops the moment a game starts) or *Always*,
+  with an optional hour window, and *Use as ModLab's AI worker* points the AI settings at the game PC.
+
 ### Changed
 - **ReShade: `FH6_Jonas_Clean.ini` updated to the current version** of the maintainer's FH6 preset (same effects and
   values; Lightroom is no longer active), with `TechniqueSorting` reduced to the 16 active effects and settings of
   disabled effects removed.
+
+- The AI settings can keep a worker key next to the worker address (encrypted, never shown); it is forgotten when the
+  address changes and wins over `MODLAB_AI_WORKER_TOKEN`.
+- Game PC agent version 2 (new actions `aiworker`, `aiworker-mode`, `aiworker-hours`): download the installer zip
+  again and run `install-gamepc.bat` or `install-aiworker.bat` to update it.
 
 
 ### Fixed

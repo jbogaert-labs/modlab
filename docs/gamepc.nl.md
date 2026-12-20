@@ -56,3 +56,33 @@ iets anders, gebruik daar dan ook sleutels.
 Dubbelklik `uninstall-gamepc.bat`: dat haalt de sleutel van ModLab, de agent, het sshd-blok en de firewallregel weg.
 OpenSSH zelf blijft geïnstalleerd (`uninstall-gamepc.ps1 -StopSshd` stopt het ook; verwijderen via *Instellingen →
 Apps*).
+
+## AI-worker op de game-pc (optioneel)
+
+De NVIDIA-GPU van de game-pc kan als AI-worker voor ModLab werken (HD-textures, FH6 Textures) terwijl je niet gamet.
+In de installatie-zip zit ook `install-aiworker.bat`. Dubbelklik die op de game-pc (beheerdersrechten; eenmalig
+ongeveer 3 GB voor PyTorch). Het:
+
+- zet een eigen Python (de officiële python.org-build van NuGet, vaste versie, sha256 en handtekening gecontroleerd),
+  PyTorch met CUDA, de AI-worker (dezelfde `upscaler/app.py` als op een Linux-AI-server) en het Real-ESRGAN
+  x4plus-model (sha256 gecontroleerd) in `C:\ProgramData\ModLab\aiworker`. Niets op `PATH`, geen andere Python
+  aangeraakt en de gamemap wordt nooit aangeraakt;
+- maakt één firewallregel, *ModLab AI worker*, voor poort 7860 alleen vanaf de ModLab-server. De worker vraagt ook
+  een sleutel die ModLab ervoor maakte (die staat in `settings.json` van de zip);
+- maakt een geplande taak, *ModLab AI worker*, als LOCAL SERVICE (`-AsSystem` draait hem als SYSTEM als dat account
+  de GPU niet ziet). Die start en stopt de worker volgens de schakelaar;
+- werkt de agent van Game-pc beheer bij, zodat ModLab de schakelaar kan omzetten.
+
+Op de pagina *Game-pc beheer*, onderdeel **AI-worker**:
+
+| Schakelaar | Wat het doet |
+|---|---|
+| Uit | De worker draait nooit. |
+| Alleen als er niet gegamed wordt (standaard) | Draait zolang geen game uit de lijst van de agent draait, vanaf 2 minuten nadat de laatste game sloot. Start een game en de worker stopt meteen, zodat de game de GPU en het geheugen terugkrijgt. |
+| Altijd | Draait ook tijdens het gamen. |
+
+*Alleen tussen* beperkt beide aan-standen tot een urenvenster, zoals 22–8 voor 's nachts. **Gebruik als AI-worker van
+ModLab** zet de AI-instellingen van ModLab op de game-pc (adres en sleutel); de knop wordt dan *Terug naar de vorige
+AI-worker*. Het GPU-venster op de AI-pagina blijft gelden: zet het op *altijd* als de game-pc de enige worker is.
+
+Weghalen: `uninstall-aiworker.bat` (taak, firewallregel en de hele map `C:\ProgramData\ModLab\aiworker`).
