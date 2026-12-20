@@ -90,5 +90,11 @@ Set up the game share, add it in ModLab and run local AI on the same PC: see [Wi
 | `.env` | your settings and secrets; created once, never overwritten |
 | `data/` | all ModLab data; back it up together with `.env` |
 
-ModLab has no login of its own. Do not expose port 8000 to the internet directly: put a reverse proxy with
-authentication in front of it.
+**Login.** ModLab has its own login with a password and a code from an authenticator app (MFA). On the first visit
+it asks for a one-time **setup code**: run `docker compose logs modlab | grep "Setup code"` in the install folder, or
+read `data/auth/setup-code.txt`. Then you pick a user name and password and scan a QR code with an app such as Aegis,
+Google Authenticator or 1Password. Lost the password or the app? `docker compose exec modlab python -m plugins.auth
+reset` removes the account and prints a new setup code.
+
+Already behind a reverse proxy that does the login (such as Authentik)? Set `MODLAB_AUTH=off` in `.env` to skip the
+built-in login. Either way, do not expose port 8000 to the internet directly: put a reverse proxy with HTTPS in front.

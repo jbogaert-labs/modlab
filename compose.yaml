@@ -13,7 +13,7 @@ services:
         MODLAB_VERSION: ${MODLAB_VERSION:-}
     restart: unless-stopped
     ports:
-      # web UI; ModLab has no login of its own: put a reverse proxy with authentication in front if it faces the internet
+      # web UI with its own login (password + authenticator app); see MODLAB_AUTH below
       - "${MODLAB_PORT:-8000}:8000"
       # FH6 Data Out (telemetry) from the game PC
       - "5685:5685/udp"
@@ -22,6 +22,10 @@ services:
     extra_hosts: ["host.docker.internal:host-gateway"]
     environment:
       MODLAB_DATA: /data
+      # login: local (default; the first visit asks for the setup code from this container's log) or off (only
+      # behind a reverse proxy that does the login, such as Authentik).
+      MODLAB_AUTH: ${MODLAB_AUTH:-local}
+      MODLAB_COOKIE_SECURE: ${MODLAB_COOKIE_SECURE:-}
       FREESOUND_API_KEY: ${FREESOUND_API_KEY:-}
       MODLAB_TELEMETRY_PORT: "5685"
       # memory budget (MB) for heavy audio analyses
