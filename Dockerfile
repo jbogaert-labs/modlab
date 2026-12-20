@@ -12,6 +12,8 @@ COPY vendor/universal-radio/ /app/vendor/universal-radio/
 COPY vendor/python_fsb5/ /app/vendor/python_fsb5/
 # ModLab GTA-modmenu (ReShade-add-on, gebouwd uit addons/gta-menu met build.sh)
 COPY vendor/gta-menu/ /app/vendor/gta-menu/
+# FH6 Menu (ReShade add-on, built from addons/fh6-menu with build.sh): plugins/fh6_menu.py installs it in the game
+COPY vendor/fh6-menu/ /app/vendor/fh6-menu/
 # CLEO Redux-brugscript van het F2-modmenu (plugins/gta_menu.py zet het als CLEO/modlab-menu[mem][dll].js in de game)
 COPY addons/gta-menu/cleo/ /app/addons/gta-menu/cleo/
 # cookset voor de GTA V-automod (Unreal-project, cook.bat/cook.ps1, cook_vehicle.py): plugins/gta_cookkit.py
