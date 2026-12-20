@@ -174,7 +174,25 @@ class Ctx:
 
 
 C = Ctx()
-app = FastAPI(title="ModLab")
+# API-documentatie (Swagger UI, ReDoc, openapi.json) is standaard uit: ze tonen elke route aan wie de pagina bereikt.
+# MODLAB_API_DOCS=1 zet ze aan, bv. op een testinstallatie of voor een API-scan.
+_API_DOCS = os.environ.get("MODLAB_API_DOCS", "0") == "1"
+app = FastAPI(title="ModLab", docs_url="/docs" if _API_DOCS else None, redoc_url="/redoc" if _API_DOCS else None,
+              openapi_url="/openapi.json" if _API_DOCS else None)
+
+SECURITY_CONTACT = "https://github.com/jbogaert-labs/modlab/security/advisories/new"
+SECURITY_POLICY = "https://github.com/jbogaert-labs/modlab/security/policy"
+
+
+@app.get("/.well-known/security.txt", include_in_schema=False)
+def security_txt():
+    """RFC 9116: waar beveiligingsproblemen gemeld worden. Expires schuift mee (altijd 180 dagen vooruit)."""
+    expires = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(time.time() + 180 * 86400))
+    body = (f"Contact: {SECURITY_CONTACT}\n"
+            f"Expires: {expires}\n"
+            f"Policy: {SECURITY_POLICY}\n"
+            "Preferred-Languages: en, nl\n")
+    return Response(body, media_type="text/plain; charset=utf-8")
 
 # Webcheck ronde 2: security-headers in de app zelf, voor installaties zonder Nginx Proxy Manager ervoor.
 # 'unsafe-inline' is nodig: de pagina's gebruiken inline <script> en onclick. Externe bronnen alleen voor
