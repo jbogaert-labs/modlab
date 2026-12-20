@@ -4,6 +4,8 @@ All notable changes to ModLab are listed here. Versions follow [Semantic Version
 
 ## [Unreleased]
 
+## [1.22.0] - 2026-12-20
+
 ### Added
 - **GTA V automod: sound style for the rebuilt engine bank.** A GTA V sound has an engine layer (intake,
   supercharger) and an exhaust layer; played higher in San Andreas, the engine layer can sound like a shriek. New
@@ -23,10 +25,10 @@ All notable changes to ModLab are listed here. Versions follow [Semantic Version
   the game's own road network. It shows on the radar and on the pause menu map. ModLab builds the map pak on the server
   from the picture and the game's own radar files, so no map pak from another mod is needed or shipped. Installs as
   `970-ModLab-Map_P.pak` with a backup; another map pak that replaces the same models is switched off.
+
 ### Fixed
 - **FH6 Menu could not be installed**: the add-on file (`vendor/fh6-menu/modlab_fh6_menu.addon64`) was never copied into
   the container image, so the FH6 Menu page always reported the add-on as missing. The Docker image now includes it.
-
 
 ## [1.21.0] - 2026-12-20
 
