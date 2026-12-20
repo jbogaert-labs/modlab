@@ -41,7 +41,8 @@
   "FH6 velg omwisselen / wheel swap: {} -> {}\n\nNL\n…",
   "; ModLab: DisplayDepth-test. Links/boven: diepte (dichtbij donker, ver licht), rechts: normalen.…",
   "# ModLab GTA menu: gegevens, geschreven door ModLab op {}",
-  "lang\t{}"
+  "lang\t{}",
+  "Contact: {}\nExpires: {}\nPolicy: {}\nPreferred-Languages: en, nl"
  ],
  "fh6synth als losse command-line tool (ontwikkelaarsrapporten, niet in de webinterface)": [
   "# Freesound-kandidaten (alleen CC0 / CC-BY)",
