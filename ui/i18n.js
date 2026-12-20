@@ -326,6 +326,7 @@
   const ofetch = window.fetch.bind(window);
   window.fetch = async (...args) => {
     const r = await ofetch(...args);
+    if (r.status === 400 && r.headers.get('x-modlab-error') === 'no-source') noSourceBar();
     if (r.ok || I.lang !== 'en' || !(r.headers.get('content-type') || '').includes('json')) return r;
     try {
       await Promise.race([phrasesReady, new Promise(ok => setTimeout(ok, 3000))]);
@@ -342,6 +343,28 @@
       return new Response(JSON.stringify(j), { status: r.status, statusText: r.statusText, headers: h });
     } catch (e) { return r; }
   };
+  // Nog geen game-bron: één duidelijke balk met een link naar het instellen, i.p.v. losse foutjes per onderdeel.
+  function noSourceBar() {
+    if (location.pathname === '/' || location.pathname === '/index.html') return;   // daar staat het instelpaneel al
+    const show = () => {
+      if (!document.body || document.getElementById('i18nNoSrc')) return;
+      const d = document.createElement('div');
+      d.id = 'i18nNoSrc'; d.setAttribute('role', 'status'); d.setAttribute('data-no-i18n', '');
+      d.style.cssText = 'background:#3a2a10;color:#ffd58a;border:1px solid #6b4a14;border-radius:6px;padding:8px 12px;margin:44px 10px 8px;font-size:14px';
+      const draw = () => {
+        const en = I.lang === 'en';
+        d.textContent = (en ? 'No game source set up yet: ModLab cannot read the game files. ' : 'Nog geen game-bron ingesteld: ModLab kan de gamebestanden niet lezen. ');
+        const a = document.createElement('a');
+        a.href = '/?bron=1'; a.style.color = 'inherit'; a.style.fontWeight = '700';
+        a.textContent = en ? 'Set up the shared folder →' : 'Gedeelde map instellen →';
+        d.appendChild(a);
+      };
+      draw(); I.onchange(draw);
+      const fl = document.querySelector('.i18n-float');
+      document.body.insertBefore(d, fl ? fl.nextSibling : document.body.firstChild);
+    };
+    if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', show); else show();
+  }
   if (PHRASES) {
     const sc = document.createElement('script');
     sc.src = '/i18n-en.js';

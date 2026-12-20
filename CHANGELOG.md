@@ -5,16 +5,6 @@ All notable changes to ModLab are listed here. Versions follow [Semantic Version
 ## [Unreleased]
 
 ### Added
-- **Mod catalog** (*Home → Mod catalog*): publish your own mods as a GitHub Release in a public mods repository
-  (default `jbogaert-labs/modlab-mods`), with the mod files, source PNGs, automatic screenshots and a manifest (name,
-  game, version, description, licence and sources, sha256 of every file and of the zip). *From GTA Map* fills a draft
-  with the installed `970-ModLab-Map_P.pak`, the map textures and screenshots made from the map. Publishing uses the
-  organisation's release app or a fine-grained token (from `.env` or stored encrypted); without one, download the
-  bundle and upload it yourself. The catalog lists the published mods with previews and installs them after checking
-  every sha256, always backing up the original first; *Remove* restores it. `addons/modlab-mods` holds the workflow
-  that builds the repository's `index.json` and README gallery.
-- **Bundle for AI chat** (Mod catalog and GTA Map, step 4): a zip with the map texture (full size and 2048 px),
-  screenshots, manifest and a task text, to have a separate chat make the map more realistic.
 - **Game PC control** (Home → Game PC control): manage the Windows game PC over OpenSSH with a fixed set of actions:
   status, processes, force-close the game, close one process, restart (and cancel), game and Windows logs, and
   fetching crash dumps, with a history of every action. No free shell: ModLab's key only works for one Windows user,
@@ -25,6 +15,45 @@ All notable changes to ModLab are listed here. Versions follow [Semantic Version
   removes them again. New settings `MODLAB_GAMEPC_HOST`, `_PORT`, `_USER` and `_ALLOW_FROM` in `.env`. See
   [docs/gamepc.md](docs/gamepc.md).
 
+## [1.17.2] - 2026-12-20
+
+### Fixed
+- **GTA Sound: sounds stored with Oodle were not readable** (*Oodle (not readable)*, e.g. 161 of the 377 San Andreas
+  engine sounds). Oodle is only the compression of the entry in the pak; the sound itself is the same Ogg Vorbis
+  SoundWave. GTA Sound now unpacks these entries with the same Oodle library as GTA Handling, so they can be played
+  and replaced like the others; the replacement is written uncompressed into the sound pak as before. If the library
+  is not available, the list says so and ModLab tries again after five minutes.
+
+## [1.17.1] - 2026-12-20
+
+### Fixed
+- **GTA V automod: 'Fatal error!' or a hang while loading with the cooked car**: the Definitive Edition stores two things
+  differently from a stock Unreal 4.26. Parameters of material instances are binary instead of tagged properties (the
+  game read random bytes as a texture reference and crashed), and models have no adjacency index buffer (the game read
+  it as the next part of the model). ModLab now converts both when it installs the cooked pak; everything else in the
+  pak stays the same. Tested in the game with a GTA V bike in place of the PCJ-600. Nothing to cook again: *Install
+  cooked pak* is enough.
+
+## [1.17.0] - 2026-12-20
+
+### Added
+- **Mod catalog** (*Home → Mod catalog*): publish your own mods as a GitHub Release in a public mods repository
+  (default `jbogaert-labs/modlab-mods`), with the mod files, source PNGs, automatic screenshots and a manifest (name,
+  game, version, description, licence and sources, sha256 of every file and of the zip). *From GTA Map* fills a draft
+  with the installed `970-ModLab-Map_P.pak`, the map textures and screenshots made from the map. Publishing uses the
+  organisation's release app or a fine-grained token (from `.env` or stored encrypted); without one, download the
+  bundle and upload it yourself. The catalog lists the published mods with previews and installs them after checking
+  every sha256, always backing up the original first; *Remove* restores it. `addons/modlab-mods` holds the workflow
+  that builds the repository's `index.json` and README gallery.
+- **Bundle for AI chat** (Mod catalog and GTA Map, step 4): a zip with the map texture (full size and 2048 px),
+  screenshots, manifest and a task text, to have a separate chat make the map more realistic.
+- **FH6 Audio: Load AI proposal**: a motor sound proposal from the AI assistant can now be loaded straight into the
+  workbench (above *Sources per part*). It fills the source per part and role with the newest cut of the proposed
+  recording, sets the peak and the idle gain, and fills the Acc/Dec levels for *Rebuild*. Recordings that have not
+  been cut yet or are no longer in the session are listed.
+
+## [1.16.7] - 2026-12-20
+
 ### Security
 - ModLab refuses writing requests (POST, PUT, DELETE) that come from another website (CSRF). Behind Authentik the
   browser sends the login cookie along, so a foreign page could post uploads or forms to ModLab. ModLab's own pages,
@@ -34,18 +63,27 @@ All notable changes to ModLab are listed here. Versions follow [Semantic Version
   now escaped, and only `http(s)` links are used. Also escaped: telemetry recording names and AI audio assignments.
 
 ### Fixed
+- **GTA V automod: wrong scale in the skeleton of the cooked car**: the model was written in metres with a
+  mirrored axis, so Unreal put the conversion in the root bone (scale -100, 100, 100 and half a turn), while the game
+  keeps its own skeleton (scale 1, centimetres). The FBX now uses Unreal's own units and axes, so the root bone
+  stays at scale 1. Cook the car again after updating; the helper stays at version 7.
 - Duplicate banks were not merged automatically at startup: the background task could start before a helper existed,
   so it stopped after removing the duplicates and before writing the aliases for the old bank ids.
 - Audio streaming: a `Range: bytes=-N` request (the last N bytes, used by some players) returned the first N bytes.
 - FH6 Map: the Dutch and English help text of *Find the problem* now say the same thing.
+- **No game source set up**: 16 pages (Weather God, Lights, Map, Textures, Backup, Add-on and others) only showed
+  *server and share are required*. Every page now shows one clear bar, in Dutch or English, with a link to set up
+  the shared folder on the start page. The API answers 400 with the header `X-ModLab-Error: no-source`.
+- **English**: parts of the explanations on Backup all, Sound per car, ReShade and Handling stayed Dutch (text that
+  ran over more than one line). My own copies now shows server errors fully in English.
+- Weather God and Sky & time: the chosen preset was dark text on a dark background.
+- Livery planner: the status could read *done* without a result (state read after an older `meta.json`), and a
+  status request during the final write could read a half-written file. Status is now read first and the file is
+  replaced atomically.
 
 ## [1.16.6] - 2026-12-20
 
 ### Fixed
-- **GTA V automod: game still crashed while loading with the cooked car**: the model was written in metres with a
-  mirrored axis, so Unreal put the conversion in the root bone (scale -100, 100, 100 and half a turn), while the game
-  keeps its own skeleton (scale 1, centimetres). The FBX now uses Unreal's own units and axes, so the root bone should
-  stay at scale 1. Not yet tested in the game. Cook the car again after updating; the helper stays at version 7.
 - **GTA V automod: game hung while loading with the cooked car**: the car brought its own materials, with shaders
   made by a stock Unreal 4.26; the Definitive Edition hangs on those while loading. The materials are now material
   instances of a material that is already in the game (`MI_Env_Base`, the one HD map mods use too): texture in

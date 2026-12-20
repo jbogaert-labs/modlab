@@ -260,9 +260,12 @@ def main():
     st = cl.get("/api/map/info").json()["parts"]
     check(st["map"]["installed"] == [] and st["map"]["staged"] == ["Summer"], "na terugzetten blijft de kopie klaargezet")
     n = len(backups)
+    # de kaart en het icoon-sheet kunnen elk een eigen back-upmap (tijdstempel per seconde) hebben: tel vóór en na
+    origs = sorted(p.name for p in (data / "map" / "originals").iterdir())
     r = cl.post("/api/map/install", json={"what": "map", "seasons": ["Summer"], "dry_run": False, "mode": "loose"}).json()
     check(len(list(out.glob("*.swatchbin"))) == 85 and not r["orig_backup"], "met één klik weer aan, zonder opnieuw te bouwen")
-    check(len(list((data / "map" / "originals").iterdir())) == 1, "originelen maar één keer geback-upt")
+    check(origs and sorted(p.name for p in (data / "map" / "originals").iterdir()) == origs,
+          "originelen maar één keer geback-upt")
 
     # --- kaart als volledige zip (fix zwarte kaart 13-12-2026): losse tegels gaan weg, zip + manifestregel erbij
     zt = game / "mediapc/UI/Textures/Data_Bound/Map_Brio_Summer.zip"
