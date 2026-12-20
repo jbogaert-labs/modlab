@@ -4,6 +4,8 @@ All notable changes to ModLab are listed here. Versions follow [Semantic Version
 
 ## [Unreleased]
 
+## [1.19.0] - 2026-12-20
+
 ### Added
 - **GTA V automod: the front of a car can be crushed**, also when the car of the game has no separate front bumper (such
   as the ZR-350). The nose then changes together with the windscreen, which breaks in a hard crash at the front.
