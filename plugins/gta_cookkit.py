@@ -33,7 +33,7 @@ TEMPLATE_FILES = ["cook.bat", "cook.ps1", "find-ue.ps1", "Gameface.uproject", "C
 SKR_RE = re.compile(r"^Gameface/Content/(.+)/(SKR_[A-Za-z0-9]+)\.uasset$", re.I)
 DIR_NAME = "ModLab-cook"
 HELPER_DIR = "_helper"
-HELPER_VERSION = "6"     # gelijk aan $Version in modlab-helper.ps1; ophogen bij elke wijziging aan het hulpje
+HELPER_VERSION = "7"     # gelijk aan $Version in modlab-helper.ps1; ophogen bij elke wijziging aan het hulpje
 HELPER_FILES = ["modlab-helper.ps1", "install-helper.ps1", "install-helper.bat", "uninstall-helper.bat"]
 
 
@@ -97,7 +97,7 @@ def build(model, textures: dict, target: str, assets, target_info: dict | None, 
     stem = slug(f"{source or 'mod'}-{target}")
     cfg = {"content_dir": paths["content_dir"], "mesh": paths["mesh"], "skeleton": paths["skeleton"],
            "physics": paths["physics"], "material_dir": f"{paths['content_dir']}/ModLab_{target}",
-           "fbx": "car_bin.fbx", "fbx_alt": ["car_arm.fbx", "car.fbx"], "materials": mats, "pak_name": f"{stem}.pak", "yaw": yaw, "label": label,
+           "fbx": "car_bin.fbx", "fbx_alt": ["car_arm.fbx", "car.fbx"], "materials": mats, "material_mode": "game", "pak_name": f"{stem}.pak", "yaw": yaw, "label": label,
            "source": source, "target": target,
            "skeleton_from_game": rig["from_game"], "bones": [b["name"] for b in rig["bones"]],
            "target_slots": (target_info or {}).get("materials")}

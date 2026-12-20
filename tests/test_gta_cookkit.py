@@ -312,6 +312,23 @@ class MEL:
     def recompile_material(mat):
         calls.append(("recompile", mat.name))
 
+    @staticmethod
+    def set_material_instance_parent(mi, parent):
+        mi.props["parent"] = parent
+        calls.append(("parent", mi.name, parent.name))
+
+    @staticmethod
+    def set_material_instance_texture_parameter_value(mi, name, tex):
+        calls.append(("texparam", mi.name, name, getattr(tex, "name", None)))
+
+    @staticmethod
+    def set_material_instance_vector_parameter_value(mi, name, v):
+        calls.append(("vecparam", mi.name, name, tuple(v)))
+
+    @staticmethod
+    def set_material_instance_scalar_parameter_value(mi, name, v):
+        calls.append(("scalar", mi.name, name, v))
+
 
 fake = types.ModuleType("unreal")
 fake.AssetImportTask = lambda: Obj("Task")
@@ -322,10 +339,15 @@ fake.AssetToolsHelpers = types.SimpleNamespace(get_asset_tools=lambda: TOOLS)
 fake.EditorAssetLibrary = Lib
 fake.MaterialEditingLibrary = MEL
 fake.Material, fake.MaterialFactoryNew = "Material", lambda: None
+fake.MaterialInstanceConstant, fake.MaterialInstanceConstantFactoryNew = "MIC", lambda: None
+for n in ("MaterialExpressionTextureSampleParameter2D", "MaterialExpressionVectorParameter",
+          "MaterialExpressionScalarParameter"):
+    setattr(fake, n, n)
 for n in ("MaterialExpressionTextureSample", "MaterialExpressionConstant3Vector", "MaterialExpressionConstant",
           "MaterialExpressionMultiply"):
     setattr(fake, n, n)
-fake.MaterialProperty = types.SimpleNamespace(MP_BASE_COLOR="BaseColor", MP_ROUGHNESS="Roughness", MP_OPACITY="Opacity")
+fake.MaterialProperty = types.SimpleNamespace(MP_BASE_COLOR="BaseColor", MP_ROUGHNESS="Roughness", MP_OPACITY="Opacity",
+                                             MP_METALLIC="Metallic", MP_SPECULAR="Specular")
 fake.BlendMode = types.SimpleNamespace(BLEND_TRANSLUCENT="Translucent")
 fake.LinearColor = lambda *a: a
 fake.SkeletalMaterial = lambda material_interface=None, material_slot_name="": ("slot", material_slot_name,
@@ -338,6 +360,22 @@ sys.path.insert(0, str(ROOT / "addons" / "unreal"))
 import cook_vehicle as CV  # noqa: E402
 
 cfg["materials"][0]["color"] = [0.8, 0.1, 0.1]
+check(cfg.get("material_mode") == "game", "vehicle.json: materialen als instanties van een materiaal van de game")
+# standaard: instanties van een materiaal van de game, geen eigen shaders
+resg = CV.run(cfg, base="/kit/modlab")
+mesh_g = assets_db["/Game/SanAndreas/Vehicles/SKR_pcj600"]
+check(("parent", "/Game/Common/Materials/MI_Env_Base", "/Game/ModLabStandIn/M_StandIn") in calls
+      and ("parent", "/Game/SanAndreas/Vehicles/ModLab_pcj600/MI_mat_00", "/Game/Common/Materials/MI_Env_Base") in calls
+      and ("texparam", "/Game/SanAndreas/Vehicles/ModLab_pcj600/MI_mat_00", "BaseColor",
+           "/Game/SanAndreas/Vehicles/ModLab_pcj600/T_pcj_body") in calls
+      and ("vecparam", "/Game/SanAndreas/Vehicles/ModLab_pcj600/MI_mat_00", "ColorMult", (0.8, 0.1, 0.1, 1.0)) in calls
+      and not any(c[0] == "recompile" and "ModLab_pcj600" in c[1] for c in calls),
+      "Unreal: materiaalinstanties met het materiaal van de game als ouder, zonder eigen shaders")
+check(mesh_g.props["materials"][0] == ("slot", "mat_00", "/Game/SanAndreas/Vehicles/ModLab_pcj600/MI_mat_00"),
+      "Unreal: instanties in de slots")
+calls.clear()
+assets_db.clear()
+cfg["material_mode"] = "own"
 res = CV.run(cfg, base="/kit/modlab")
 imps = [c for c in calls if c[0] == "import"]
 check(imps[0] == ("import", "textures/pcj_body.png", "/Game/SanAndreas/Vehicles/ModLab_pcj600/T_pcj_body")

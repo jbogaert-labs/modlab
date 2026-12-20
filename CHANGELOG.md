@@ -5,6 +5,16 @@ All notable changes to ModLab are listed here. Versions follow [Semantic Version
 ## [Unreleased]
 
 ### Fixed
+- **GTA V automod: game hung while loading with the cooked car**: the car brought its own materials, with shaders
+  made by a stock Unreal 4.26; the Definitive Edition hangs on those while loading. The materials are now material
+  instances of a material that is already in the game (`MI_Env_Base`, the one HD map mods use too): texture in
+  *BaseColor*, colour in *ColorMult*, no shaders of their own. A stand-in with the same parameters lives only in the
+  cook project and does not go into the pak. Glass is dark instead of see-through (that would need its own shader).
+  Helper version 7: put the helper on the PC again, run `install-helper.bat` and cook again.
+
+## [1.16.5] - 2026-12-20
+
+### Fixed
 - **GTA V automod: skeleton still in the pak**: the skeleton the import created did not always carry the expected
   name, so it was neither renamed to the game's path nor left out of the pak. ModLab now asks the model which skeleton
   and physics asset it uses, renames exactly those to the paths of the original car, and leaves every skeleton and
