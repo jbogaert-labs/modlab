@@ -1,5 +1,5 @@
-# Draait in de PUBLIEKE repo jbogaert-labs/modlab zodra een Release gepubliceerd wordt (Releases > Draft a new
-# release > tag kiezen > Publish). Bouwt de image ghcr.io/jbogaert-labs/modlab (amd64 + arm64) en de docs.
+# Runs when a Release is published (Releases > Draft a new release > choose tag > Publish).
+# Builds the image ghcr.io/jbogaert-labs/modlab (amd64 + arm64) and the docs.
 name: Release
 
 on:
@@ -40,7 +40,7 @@ jobs:
           push: true
           tags: ${{ steps.meta.outputs.tags }}
           labels: ${{ steps.meta.outputs.labels }}
-          # versie rechtsboven in de UI en in /api/version
+          # version in the top right of the UI and in /api/version
           build-args: MODLAB_VERSION=${{ github.ref_name }}
           cache-from: type=gha
           cache-to: type=gha,mode=max
@@ -51,8 +51,8 @@ jobs:
           push-to-registry: true
 
   docs:
-    # docs/ + mkdocs.yml naar GitHub Pages (docs.jbogaert.be/modlab/, met install.sh en install.ps1)
-    # de gedeelde workflow vraagt deze rechten (ook voor zijn image-job, die hier uit staat)
+    # docs/ + mkdocs.yml to GitHub Pages (docs.jbogaert.be/modlab/, with install.sh and install.ps1)
+    # the shared workflow asks for these permissions (also for its image job, which is off here)
     permissions:
       contents: write
       packages: write

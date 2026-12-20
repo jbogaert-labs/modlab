@@ -1,6 +1,6 @@
-# Bouwt en test de ReShade-add-ons (FH6-menu, GTA-menu) bij elke push/PR die addons/ raakt, of met de hand (Actions >
-# Add-ons > Run workflow). De resultaten staan als artefacten 'modlab-fh6-menu' en 'modlab-gta-menu' bij de run; zet ze
-# in vendor/ zodat ModLab ze kan installeren:
+# Builds and tests the ReShade add-ons (FH6 menu, GTA menu) on every push/PR that touches addons/, or by hand (Actions >
+# Add-ons > Run workflow). The results are the artifacts 'modlab-fh6-menu' and 'modlab-gta-menu' of the run; put them
+# in vendor/ so ModLab can install them:
 #   gh run download --repo jbogaert-labs/modlab -n modlab-fh6-menu -D vendor/fh6-menu
 #   gh run download --repo jbogaert-labs/modlab -n modlab-gta-menu -D vendor/gta-menu
 name: Add-ons
@@ -20,11 +20,11 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
-      - name: MinGW-w64 en clang
+      - name: MinGW-w64 and clang
         run: sudo apt-get update && sudo apt-get install -y --no-install-recommends g++-mingw-w64-x86-64 clang
-      - name: Logicatest (zoeker, pointerscan, opslaan, teleport)
+      - name: Logic test (scanner, pointer scan, save, teleport)
         run: addons/fh6-menu/test.sh
-      - name: Bouwen
+      - name: Build
         run: addons/fh6-menu/build.sh
       - uses: actions/upload-artifact@v4
         with:
@@ -36,11 +36,11 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
-      - name: MinGW-w64, clang en node
+      - name: MinGW-w64, clang and node
         run: sudo apt-get update && sudo apt-get install -y --no-install-recommends g++-mingw-w64-x86-64 clang nodejs
-      - name: Logicatest (F2-menu, toetsen, wachtrij) en CLEO Redux-brugscript
+      - name: Logic test (F2 menu, keys, queue) and CLEO Redux bridge script
         run: addons/gta-menu/test.sh
-      - name: Bouwen
+      - name: Build
         run: addons/gta-menu/build.sh
       - uses: actions/upload-artifact@v4
         with:

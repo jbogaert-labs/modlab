@@ -1,0 +1,47 @@
+# Tests and leak scan on every push to main and every pull request (public repo: Actions are free).
+# Same thing locally: .github/scripts/run-tests.sh and .github/scripts/lekscan.sh
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  lekscan:
+    name: Leak scan (gitleaks + internal addresses)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - run: .github/scripts/lekscan.sh
+
+  tests:
+    name: Tests (Python 3.12, like the image)
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+          cache: pip
+      - uses: actions/setup-node@v5
+        with:
+          node-version: "22"
+      - name: Python packages
+        run: pip install -r requirements.txt httpx soundfile
+      - name: Playwright + Chromium (UI tests)
+        run: |
+          npm install -g playwright
+          npx playwright install --with-deps chromium
+          echo "NODE_PATH=$(npm root -g)" >> "$GITHUB_ENV"
+      - name: All tests
+        run: .github/scripts/run-tests.sh
