@@ -63,5 +63,8 @@
  "cookset voor Windows (LEESMIJ.txt, tweetalig in het bestand zelf)": [
   "ModLab - auto cooken voor GTA Trilogy DE…",
   "ModLab-hulpje (eenmalig installeren)…"
+ ],
+ "vaste Engelse veldnamen uit een standaard (security.txt, RFC 9116)": [
+  "Contact: {}\nExpires: {}\nPolicy: {}\nPreferred-Languages: en, nl"
  ]
 }

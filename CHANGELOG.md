@@ -8,6 +8,20 @@ All notable changes to ModLab are listed here. Versions follow [Semantic Version
 - **GTA Sound: Adjust the sound** for *Whole bank from one recording* and *Make automatically*: *more bass* (low
   shelf), *tame whine* (single tones that stick out above the other harmonics are lowered; loops stay seamless) and
   *idle and off-throttle louder*. Defaults are 4, 10 and 6 dB; set them to 0 for the recording as it is.
+- **ReShade: example presets in the editor**. *📚 Example presets* loads a preset that ships with ModLab, shows which
+  effect packages of the ReShade installer it needs and which of its effects are not on the server yet, and
+  *Download this preset's packages* ticks exactly those packages in *Download all effects*. *→ game PC* suggests the
+  preset's own file name. Only `.ini` files ship; the effects still come from the installer list.
+- **ReShade: GTA San Andreas – Definitive Edition presets**: *Jonas Clean* (recommended; the FH6 look with Unreal
+  Engine 4 depth settings, weaker sand-coloured fog and lower saturation, as SA already has blue distance fog) and
+  *Jonas RT* (experimental), a heavy variant with subtle ray-marched global illumination, screen-space shadows and a
+  faint floor sheen from Barbatos' MIT-licensed shaders. See `reshade/README.md` for the packages per preset.
+
+### Changed
+- **ReShade: `FH6_Jonas_Clean.ini` updated to the current version** of the maintainer's FH6 preset (same effects and
+  values; Lightroom is no longer active), with `TechniqueSorting` reduced to the 16 active effects and settings of
+  disabled effects removed.
+
 
 ### Fixed
 - **FH6 Tire smoke: the real effect files are now understood.** `TireEffectsDefinitions.xml` and `BreakEffects.xml`

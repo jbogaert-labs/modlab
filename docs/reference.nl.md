@@ -301,7 +301,9 @@ modding tool** (`ui/fh6.html`, alle FH6-tools hieronder) en **ReShade**. De pagi
   bron, sha256 en datum), zodat de editor alle effecten kent. Per pakket dezelfde regels als de installer (de map
   `Shaders`, `DenyEffectFiles`, geen add-ons); een pakket dat mislukt houdt de rest niet tegen, eigen mappen in
   `shaders/` blijven staan en op de game-pc verandert niets. Hetzelfde `.fx`-bestand in twee mappen toont de editor
-  één keer. Test: `python tests/test_reshade_packs.py`.
+  één keer. Test: `python tests/test_reshade_packs.py`. **Voorbeeldpresets** (keuzelijst in de editor) laadt een
+  preset uit `reshade/` (lijst in `reshade/examples.json`), toont welke pakketten hij nodig heeft en vinkt die aan in
+  *Alle effecten downloaden*. Test: `python tests/test_reshade_examples.py`.
 - **Audio-bibliotheek**: originele en gemodde bestanden naast elkaar bewaren en vergelijken.
 
 ### FH6 telemetrie aanzetten
