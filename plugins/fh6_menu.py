@@ -283,7 +283,7 @@ def register(app, C):
                 return p.read_bytes()
         fetch = getattr(C, "gta_prereq_fetch", None) or getattr(C, "fh6_menu_fetch", None)
         if not fetch:
-            raise HTTPException(503, "downloaden is niet beschikbaar (GTA Benodigdheden niet geladen)")
+            raise HTTPException(503, "downloaden is niet beschikbaar op deze server")
         blob = fetch(RESHADE["url"])
         RS_CACHE[1].mkdir(parents=True, exist_ok=True)
         (RS_CACHE[1] / RESHADE["file"]).write_bytes(blob)

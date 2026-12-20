@@ -3887,6 +3887,8 @@ I18N.phrases({
 "geen enkel sample van deze motorbank kan worden nagebouwd uit dit motorgeluid": "not a single sample of this engine bank can be rebuilt from this engine sound",
 "in dit pakket zit geen model (.yft) voor {}": "this package has no model (.yft) for {}",
 "de add-on ontbreekt op de server: download het CI-artefact of bouw de add-on met build.sh": "the add-on is missing on the server: download the CI artifact or build the add-on with build.sh",
+"downloaden is niet beschikbaar op deze server": "downloading is not available on this server",
+"geen bewaarde dxgi.dll om terug te zetten": "no saved dxgi.dll to restore",
 "het menu is niet geïnstalleerd": "the menu is not installed",
 "ModLab-adres moet beginnen met http:// of https://": "ModLab address must start with http:// or https://",
 "game-bron niet beschikbaar (stel eerst de bron in bij FH6 Audio)": "game source not available (set up the source in FH6 Audio first)",
