@@ -4,6 +4,8 @@
 #   Trivy      - known vulnerabilities in the built ModLab image, plus Dockerfile/Compose misconfigurations
 #   pip-audit  - known vulnerabilities in requirements.txt (fails the job when one is found)
 # Runs on every pull request, on pushes to main and weekly, so new advisories show up without a code change.
+# Each run also lists every result in the job log and the run summary, and keeps the raw SARIF reports as
+# artifacts (14 days), for review without code-scanning access.
 name: Security
 
 on:
@@ -48,6 +50,17 @@ jobs:
       - uses: github/codeql-action/analyze@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4.39.7
         with:
           category: /language:${{ matrix.language }}
+          output: sarif-results
+      - name: Summary
+        if: always()
+        run: python3 .github/scripts/sarif-summary.py sarif-results/*.sarif
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        if: always()
+        with:
+          name: sarif-codeql-${{ matrix.language }}
+          path: sarif-results
+          retention-days: 14
+          if-no-files-found: ignore
 
   semgrep:
     name: Semgrep
@@ -74,6 +87,16 @@ jobs:
         with:
           sarif_file: semgrep.sarif
           category: semgrep
+      - name: Summary
+        if: always()
+        run: python3 .github/scripts/sarif-summary.py semgrep.sarif
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        if: always()
+        with:
+          name: sarif-semgrep
+          path: semgrep.sarif
+          retention-days: 14
+          if-no-files-found: ignore
 
   trivy:
     name: Trivy (image and config)
@@ -113,6 +136,16 @@ jobs:
         with:
           sarif_file: trivy-config.sarif
           category: trivy-config
+      - name: Summary
+        if: always()
+        run: python3 .github/scripts/sarif-summary.py trivy-image.sarif trivy-config.sarif
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        if: always()
+        with:
+          name: sarif-trivy
+          path: trivy-*.sarif
+          retention-days: 14
+          if-no-files-found: ignore
 
   pip-audit:
     name: pip-audit

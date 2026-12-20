@@ -6,6 +6,7 @@ Pure functies (herkennen van soort/eigenschap, schalen, kleur mengen) en de hele
 toepassen (voorbeeld en opslaan als eigen kopie in mediapc), opnieuw toepassen vanaf het origineel (niet opstapelen),
 handmatige waarde, terug naar origineel via Mijn eigen kopieën, community-bestand niet weghalen."""
 import os
+import re
 import sys
 import tempfile
 from pathlib import Path
@@ -154,7 +155,98 @@ def test_app():
     print("app ok")
 
 
+# Same shape as the real game files (read 20-12), with made-up values: vec4 attributes whose name says what each
+# number is, and the smoke/water thresholds as attributes of the effect.
+REAL_TIRE = ('<Definitions>\n  <Surfaces>\n'
+             '    <Surface Name="Asphalt_Smooth" Type="PhysicsSurface">\n'
+             '      <Effect Name="Surface_Smoke" MinTyreTemperatureForSmoke="0.04" />\n'
+             '      <Effect Name="Surface_Water" MinEnvIntensity="0.5"/>\n    </Surface>\n'
+             '    <Surface Name="Dirt_General" Type="PhysicsSurface">\n'
+             '      <Effect Name="Surface_Offroad_Master">\n'
+             '        <Attribute Name="DustRGBDepth" Type="vec4" Value="0.2, 0.1, 0.1, 0.2" />\n'
+             '      </Effect>\n    </Surface>\n'
+             '    <Surface Name="3d_gcr_reeds_by_the_water" Type="GroundCoverTemplate">\n'
+             '      <Effect Name="Surface_Debris_Master">\n'
+             '        <Attribute Name="DebrisTypeAmountSizeColour" Type="vec4" Value="3, 100, 0.5, 2" />\n'
+             '      </Effect>\n    </Surface>\n'
+             '    <Surface Name="Snow_Deep" Type="PhysicsSurface">\n'
+             '      <Effect Name="Surface_Snow_Master" Seasons="Winter">\n'
+             '        <Attribute Name="DepthAmountSizeAIQual" Type="vec4" Value="0.5, 60, 0.1, 15" />\n'
+             '      </Effect>\n    </Surface>\n'
+             '    <Surface Name="Asphalt_Debug" Type="PhysicsSurface">\n'
+             '      <Effect Name="Surface_Debug"><Attribute Name="RGBSize" Type="vec4" Value="1, 0, 0, 0.2" /></Effect>\n'
+             '    </Surface>\n  </Surfaces>\n</Definitions>\n')
+REAL_BREAK = ('<BreakEffects>\n  <SystemEffect Name="Prop_Generic_Concrete" Index="2">\n'
+              '    <Effect Name="Break_Props_Common">\n'
+              '      <Attribute Name="Debris_TexID_SpawnCount_GlassRocksDust" Type="vec4" Value="2, 0, 40, 6" />\n'
+              '      <EmitFromSmashableCentre Value="false" />\n    </Effect>\n  </SystemEffect>\n</BreakEffects>\n')
+
+
+def _fields(text):
+    from plugins import fh6_settings as S
+    r = S.scan(text)
+    return r[0] if isinstance(r, tuple) else r
+
+
+def _apply(text, key, preset=None, factors=None, tint=None):
+    from plugins import fh6_settings as S
+    p = next(x for x in F.PRESETS if x["id"] == preset) if preset else {"factors": factors or {}, "tint": tint or {}}
+    fields = _fields(text)
+    ed = F.plan_edits(fields, key, p["factors"], p.get("tint"), {})
+    r = S.apply_edits(text, ed)
+    out = r[0] if isinstance(r, tuple) else r
+    S.parse_check(out)
+    return out
+
+
+def test_real_format():
+    out, counts = F.overview_of("tire", {"fields": _fields(REAL_TIRE)})
+    assert counts["smoke"] == {"amount": 1} and counts["spray"] == {"amount": 1}, counts
+    assert counts["dust"] == {"color": 1, "opacity": 1}, counts
+    assert counts["kickup"] == {"amount": 1, "size": 1}, counts          # reeds by the water: not spray
+    assert counts["snow"] == {"amount": 1, "size": 1}, counts
+    assert not any(x["prop"] for x in out if any("Debug" in q for q in x["path"])), "debug surface ignored"
+    vec = next(x for x in out if x["components"] and x["type"] == "kickup")
+    assert vec["components"] == [None, "amount", "size", None], vec
+    # thresholds: more smoke = lower threshold, none = unreachable
+    assert 'MinTyreTemperatureForSmoke="0.02"' in _apply(REAL_TIRE, "tire", "drift")
+    assert re.search(r'MinTyreTemperatureForSmoke="100(\.0+)?"', _apply(REAL_TIRE, "tire", "nosmoke"))
+    real = _apply(REAL_TIRE, "tire", "real")
+    assert 'MinEnvIntensity="0.333"' in real, real                     # more spray: wet threshold down
+    assert 'Value="3, 140, 0.5, 2"' in real, real                     # kind and colour id stay, amount x1.4
+    assert 'Value="0.5, 84, 0.1, 15"' in real, real                   # snow amount x1.4; depth and AI quality stay
+    assert 'Value="0.2, 0.1, 0.1, 0.24"' in real, real                # dust thickness x1.2, colour unchanged
+    assert 'Value="1, 0, 0, 0.2"' in real                              # debug untouched
+    tinted = _apply(REAL_TIRE, "tire", tint={"dust": ["#ff0000", 1.0]})
+    assert 'Value="1.0, 0.0, 0.0, 0.2"' in tinted or 'Value="1.000, 0.000, 0.000, 0.2"' in tinted, tinted
+    brk = _apply(REAL_BREAK, "break", "debris")
+    assert 'Value="2, 0, 72, 11"' in brk, brk                          # texture id stays, counts x1.8
+    print("echte opbouw ok")
+
+
+def test_real_files():
+    """Optional: FH6_TIREFX_DIR=<folder with media/Physics/*.xml from the game> checks every preset on the real files."""
+    d = os.environ.get("FH6_TIREFX_DIR")
+    if not d:
+        print("echte bestanden: overgeslagen (zet FH6_TIREFX_DIR)")
+        return
+    from plugins import fh6_settings as S
+    for key, name in (("tire", "TireEffectsDefinitions.xml"), ("break", "BreakEffects.xml")):
+        r = S.decode((Path(d) / "media" / "Physics" / name).read_bytes())
+        text = r[0] if isinstance(r, tuple) else r
+        _, counts = F.overview_of(key, {"fields": _fields(text)})
+        assert counts, name
+        changed = 0
+        for p in F.PRESETS:
+            if _apply(text, key, p["id"]) != text:
+                changed += 1
+        assert changed >= (5 if key == "tire" else 1), (name, changed)
+        print(f"echt {name}: {counts}")
+
+
 if __name__ == "__main__":
     test_pure()
+    test_real_format()
+    test_real_files()
     test_app()
     print("\nalle FH6 Bandenrook & spray-tests geslaagd")

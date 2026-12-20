@@ -44,6 +44,7 @@ from plugins import gamepc  # noqa: E402  Game PC control over OpenSSH
 from plugins import fh6audio  # noqa: E402  FH6 Audio: alle audio-onderdelen in één plugin (plugins/fh6audio/)
 from plugins import gta_trilogy, gta_handling, gta_trainer, gta_cars, gta_menu, gta_audio, gta_carlist, gta_prereq, gta_map, gta_satmap, gta_automod, gta_bankrec, gta_audioslots, unreal_engine, source_health  # noqa: E402
 from plugins import mod_catalog  # noqa: E402
+from plugins import gamepc_errors  # noqa: E402  leesbare 409/503/502 voor fouten van de game-pc
 
 SAFE = re.compile(r"[^A-Za-z0-9._-]")
 # Controleronde 20-12: bovengrens voor /api/uploads (opnames, video's, game-zips); standaard 4 GB
@@ -173,7 +174,25 @@ class Ctx:
 
 
 C = Ctx()
-app = FastAPI(title="ModLab")
+# API-documentatie (Swagger UI, ReDoc, openapi.json) is standaard uit: ze tonen elke route aan wie de pagina bereikt.
+# MODLAB_API_DOCS=1 zet ze aan, bv. op een testinstallatie of voor een API-scan.
+_API_DOCS = os.environ.get("MODLAB_API_DOCS", "0") == "1"
+app = FastAPI(title="ModLab", docs_url="/docs" if _API_DOCS else None, redoc_url="/redoc" if _API_DOCS else None,
+              openapi_url="/openapi.json" if _API_DOCS else None)
+
+SECURITY_CONTACT = "https://github.com/jbogaert-labs/modlab/security/advisories/new"
+SECURITY_POLICY = "https://github.com/jbogaert-labs/modlab/security/policy"
+
+
+@app.get("/.well-known/security.txt", include_in_schema=False)
+def security_txt():
+    """RFC 9116: waar beveiligingsproblemen gemeld worden. Expires schuift mee (altijd 180 dagen vooruit)."""
+    expires = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(time.time() + 180 * 86400))
+    body = (f"Contact: {SECURITY_CONTACT}\n"
+            f"Expires: {expires}\n"
+            f"Policy: {SECURITY_POLICY}\n"
+            "Preferred-Languages: en, nl\n")
+    return Response(body, media_type="text/plain; charset=utf-8")
 
 # Webcheck ronde 2: security-headers in de app zelf, voor installaties zonder Nginx Proxy Manager ervoor.
 # 'unsafe-inline' is nodig: de pagina's gebruiken inline <script> en onclick. Externe bronnen alleen voor
@@ -279,6 +298,8 @@ async def readable_validation(request: Request, exc: RequestValidationError):
     if bad:
         parts.append("Ongeldige aanvraag, ongeldige waarde: " + ", ".join(dict.fromkeys(bad)))
     return JSONResponse({"detail": "; ".join(parts) or "Ongeldige aanvraag", "fields": missing + bad}, status_code=400)
+
+gamepc_errors.register(app)      # vergrendeld bestand / naamconflict / vastgelopen SMB / download weg: geen 500
 
 
 @app.exception_handler(OSError)

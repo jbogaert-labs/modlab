@@ -4065,5 +4065,10 @@ I18N.phrases({
 "Eigen geluid per auto verwijderen ({})": "Remove own sound per car ({})",
 "Eigen geluid per auto installeren ({})": "Install own sound per car ({})",
 "{} moet een getal zijn": "{} must be a number",
-"{} moet tussen # en {} liggen": "{} must be between # and {}"
+"{} moet tussen # en {} liggen": "{} must be between # and {}",
+"Bestand is in gebruik op de game-pc ({}). Sluit eerst de game af en probeer opnieuw": "File is in use on the game PC ({}). Close the game first and try again",
+"Er staat al een bestand met deze naam op de game-pc ({}). Vernieuw de pagina en probeer opnieuw": "A file with this name already exists on the game PC ({}). Refresh the page and try again",
+"Geen schrijfrechten op de game-pc ({}). Controleer de rechten van de gedeelde map": "No write permission on the game PC ({}). Check the permissions of the shared folder",
+"Verbinding met de game-pc was verbroken en is vernieuwd. Probeer opnieuw": "The connection to the game PC was lost and has been renewed. Try again",
+"Downloadserver niet bereikbaar. Controleer de internetverbinding van ModLab en probeer later opnieuw": "Download server unreachable. Check ModLab's internet connection and try again later"
 });

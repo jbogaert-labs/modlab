@@ -123,6 +123,6 @@ $('btnRefresh').onclick=async()=>{const gs=games();if(!gs.length)return msg(T('p
 document.body.addEventListener('click',async ev=>{const d=ev.target.dataset;
  try{if(d.t){await post('/api/gta/menu/toggle',{game:d.t,enabled:d.en==='1'});refresh()}
   else if(d.u){if(!confirm(T('confirmUn')))return;await post('/api/gta/menu/uninstall',{game:d.u,dry_run:false});msg(T('removed'),'ok');refresh()}}catch(e){msg(e.message,'bad')}});
-const boxes=()=>{GtaPrereq.box($('pq'),'reshade',{onDone:refresh});GtaPrereq.box($('pqAsi'),'asi',{onDone:refresh});GtaPrereq.box($('pqCleo'),'cleo',{onDone:refresh})};
+const boxes=()=>{for(const [id,item] of [['pq','reshade'],['pqAsi','asi'],['pqCleo','cleo']])GtaPrereq.box($(id),item,{onDone:refresh}).catch(e=>{$(id).innerHTML=`<span class="bad">${esc(e.message)}</span>`})};
 $('langsw').innerHTML=I18N.switcher();I18N.apply();I18N.onchange(()=>{if(S)render();renderCars();boxes()});refresh();boxes();
 </script></body></html>

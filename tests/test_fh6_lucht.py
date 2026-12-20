@@ -33,7 +33,7 @@ def make_tod():
     doc.root = S("TimeOfDay")
     sky = Block(S("Sky"), 0, 0, S("Brio_Sky"))
     sky.fields = [f(5, "SkyIntensity", hours(0.1, 0.1, 1, 1, 0.1)), f(6, "SunColor", colc),
-                  f(2, "StarIntensity", fl(1.0)), f(5, "Sun.Intensity", frac(0, 1, 2, 1, 0)),
+                  f(2, "StarIntensity", fl(1.0)), f(5, "Sun.LightingIntensity", frac(0, 1, 2, 1, 0)),
                   f(7, "HorizonTint", struct.pack("<4f", 0.5, 0.5, 0.5, 1)), f(0, "Enabled", struct.pack("<i", 1))]
     fog = Block(S("Fog"), 0, 0, S("Brio_Fog"))
     fog.fields = [f(2, "Fog.Density", fl(0.02)), f(5, "HeightFogDensity", hours(0.5, 0.5, 0.5)),
@@ -63,8 +63,21 @@ def test_build():
     d = Ppr.parse(out)
     c = d.get(d.block("Brio_Sky"), "SunColor")[0]["keys"]
     assert abs(c[1][3] - 0.6 * 0.8) < 1e-6 and abs(c[2][3] - 1.0) < 1e-6 and abs(c[3][3] - 0.5 * 0.8) < 1e-6, c  # 6:29 en 18:00 warm, 12:00 niet
-    s = d.get(d.block("Brio_Sky"), "Sun.Intensity")[0]["keys"]
+    s = d.get(d.block("Brio_Sky"), "Sun.LightingIntensity")[0]["keys"]
     assert abs(s[2][1] - 2.2) < 1e-6, "kubische curve 0..1 schaalt mee"
+    # vlakke curve in een daglucht blijft staan bij Nachtlicht; een lucht met 'Night' in de naam wordt heel aangepast
+    flat = encode_curve([{"cubic": False, "keys": [[0, 2.0], [1, 2.0]]}])
+    doc = Ppr.parse(raw)
+    S2 = doc.string_index
+    day = Block(S2("Sky"), 0, 0, S2("Day_Sky_01"))
+    day.fields = [Field(5, S2("Moon.Intensity"), S2("00000abc-0000-4000-8000-000000000001"), flat)]
+    night = Block(S2("Sky"), 0, 0, S2("Forte_Night_01"))
+    night.fields = [Field(5, S2("Moon.Intensity"), S2("00000abc-0000-4000-8000-000000000002"), flat)]
+    doc.blocks += [day, night]
+    out, cnt = B.build(doc.dump(), B.validate({"sliders": {"night": 0.5}}))
+    d = Ppr.parse(out)
+    assert d.get(d.block("Day_Sky_01"), "Moon.Intensity")[0]["keys"] == [[0, 2.0], [1, 2.0]], "flat day curve stays"
+    assert [k[1] for k in d.get(d.block("Forte_Night_01"), "Moon.Intensity")[0]["keys"]] == [1.0, 1.0], "night sky whole"
     # eigen regels
     cfg = B.validate({"rules": [{"field": "HorizonTint", "op": "tint", "value": [1, 0.5, 2]},
                                 {"type": "Fog", "field": "fog.range", "op": "mul", "value": 2}]})
@@ -88,6 +101,22 @@ def test_build():
         for p in B.PRESETS:
             _, cnt = B.build(b, B.validate(B.preset(p)))
             print(f"     echt bestand, preset {p}: {cnt}")
+        cfg = B.validate({"sliders": {k: 1.5 for k in B.SLIDERS}, "golden": 1.0})
+        out, cnt = B.build(b, cfg)
+        assert all(cnt.get(k, {}).get("fields", 0) > 0 for k in list(B.SLIDERS) + ["golden"]), cnt
+        d0, d1 = Ppr.parse(b), Ppr.parse(out)
+        get = lambda d, blk, fld: d.get(next(x for x in d.blocks if d.s(x.name) == blk and d.s(x.type) == "Sky"), fld)
+        n0 = get(d0, "Forte_Night_01_Summer", "Moon.Intensity")[0]["keys"]
+        n1 = get(d1, "Forte_Night_01_Summer", "Moon.Intensity")[0]["keys"]
+        assert all(abs(y[1] - x[1] * 1.5) < 1e-4 for x, y in zip(n0, n1)), "night sky: whole curve"
+        c0 = get(d0, "Forte_Summer_01", "EmissiveScales.Cubemap")[0]["keys"]
+        c1 = get(d1, "Forte_Summer_01", "EmissiveScales.Cubemap")[0]["keys"]
+        assert abs(c1[0][1] - c0[0][1] * 1.5) < 1e-4, "sky slider (no hours) still applies"
+        out2, _ = B.build(b, B.validate({"sliders": {"night": 0.3}}))
+        d2 = Ppr.parse(out2)
+        assert get(d2, "Forte_Summer_01", "EmissiveScales.Cubemap") == get(d0, "Forte_Summer_01", "EmissiveScales.Cubemap"), \
+            "flat day curve untouched by the night window"
+        print("     echt bestand: elke schuif raakt velden; nachtluchten heel, vlakke dagcurves niet")
     print("OK   opbouw (schuifjes, uurvensters, tint, eigen regels, validatie)")
 
 

@@ -47,6 +47,24 @@ def main():
         check(H.guess_glyph(name) == want, f"icoon raden: {name} -> {want}")
     check(H.classify("Buttons/Xbox/XB_A.swatchbin") == "button" and H.classify("HUD/Speedo/Dial.swatchbin") == "hud"
           and H.classify("HUD/RadioLogos/Pulse.swatchbin") is None and H.classify("Badges/x.swatchbin") is None, "soorten")
+    # Namen zoals ze in de echte FH6-UI-zips staan (alleen bestandsnamen, geen game-inhoud)
+    ci, sp = "media/UI/Textures/Data_Bound/ControllerIcons.zip", "media/UI/Textures/Data_Bound/Speedo_Analogue.zip"
+    for zp, m, want in ((ci, "Controller_A.swatchbin", "button"), (ci, "Medium/Controller_LB.swatchbin", "button"),
+                        (sp, "HUD_Dial_Analog_Gear_1.swatchbin", "hud"),
+                        ("media/UI/Textures/Data_Bound/Speedo_Electric.zip", "GearGauge0.swatchbin", "hud"),
+                        ("media/UI/Textures/Data_Bound/HUD.zip", "HUD_Reticle.swatchbin", "hud"),
+                        ("media/UI/Textures/Anthem.zip", "HUD/Radar_BG.swatchbin", "hud"),
+                        ("media/UI/Textures/Anthem.zip", "HUD/MinorNotificationIcons/Notification_Photo.swatchbin", None),
+                        ("media/UI/Textures/Anthem.zip", "HUD/LeaderboardIcons/Timer_Icon.swatchbin", None),
+                        ("media/UI/Textures/Data_Bound/HUD.zip", "Voiceover_Icons/Amy.swatchbin", None),
+                        ("media/UI/Textures/Data_Bound/WheelIcons.zip", "Wheel_Controller_3.swatchbin", None),
+                        ("media/UI/Textures/Data_Bound/Upgrade_Parts.zip", "Front_Bumper.swatchbin", None),
+                        ("media/UI/Textures/Data_Bound/SkillPerks.zip", "Perk_SpeedBoost.swatchbin", None),
+                        ("media/UI/Textures/Data_Bound/OptionsPreview.zip", "ProximityRadarBackground_Off.swatchbin", None)):
+        check(H.classify(m, zp) == want, f"echte naam {zp.rsplit('/', 1)[-1]}:{m} -> {want}")
+    for m, want in (("Controller_A", "cross"), ("Controller_LT", "L2"), ("Controller_MENU", "options"),
+                    ("Medium/Controller_View", "create"), ("Controller_DPadUp", "up"), ("Controller_Unknown", None)):
+        check(H.guess_glyph(m + ".swatchbin") == want, f"icoon raden (echt): {m} -> {want}")
 
     ref = disc(64, margin=16)
     g = H.render_glyph("cross", 64, 64, "colour", ref)
