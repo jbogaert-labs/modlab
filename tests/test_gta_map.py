@@ -474,8 +474,22 @@ def test_app():
     check(c.post(B + "/carrier/select", json={"path": UI + "nope.uexp"}).status_code == 404, "onbekende texture = 404")
     r = c.post(B + "/carrier/select", json={"path": UI + "T_RadarIcon.uexp"})
     check(r.status_code == 200 and r.json()["selected"].endswith("T_RadarIcon.uexp") and c.get(B + "/status").json()["staged"] is None,
-          "andere texture gekozen: wat klaarstond vervalt")
+          "andere texture gekozen: voor die texture staat nog niets klaar")
     check(png(c.get(B + "/preview.png", params={"view": "all"})).size == (32, 32), "voorbeeld volgt de gekozen texture")
+    c.post(B + "/stage", json={"preset": "satelliet-kleur"})
+    check(wait_job(c, "tweede texture")["state"] == "klaar", "tweede texture (radar) klaargezet")
+    st = c.get(B + "/status").json()
+    check(sorted(x["texture"].rsplit("/", 1)[-1] for x in st["staged_all"]) == ["T_RadarIcon.uexp", "T_RadarMap.uexp"]
+          and st["staged"]["texture"].endswith("T_RadarIcon.uexp"), "kaart én radar staan samen klaar")
+    plan = c.post(B + "/install", json={}).json()
+    check(sorted(x.rsplit("/", 1)[-1] for x in plan["textures"]) == ["T_RadarIcon.uexp", "T_RadarMap.uexp"],
+          "installeren neemt alle klaargezette textures mee")
+    r = c.post(B + "/install", json={"dry_run": False})
+    assert r.status_code == 200, r.text
+    out = ue4pak.Pak(io.BytesIO((mods / M.PAK_NAME).read_bytes()))
+    check(out.read(UI + "T_RadarMap.uexp") == nx and out.read(UI + "T_RadarIcon.uexp") != files[UI + "T_RadarIcon.uexp"],
+          "in de pak: de eerder klaargezette kaart én de nieuwe radar")
+    c.post(B + "/uninstall", json={"dry_run": False})
     r = c.post(B + "/carrier/from-mod", json={"file": "500-HDMap_P.pak"})
     check(r.status_code == 200 and r.json()["name"] == "500-HDMap_P.pak" and r.json()["selected"].endswith("T_RadarMap.uexp"),
           "pak uit ~mods als drager")

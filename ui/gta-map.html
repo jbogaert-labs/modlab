@@ -37,9 +37,10 @@ progress{width:260px}.scroll{max-height:340px;overflow:auto}
  <div class="note" data-i18n-html="satD"></div>
  <div class="row"><label class="inl"><span data-i18n="satQ"></span><select id="satQ"><option value="test" data-i18n="satQ_test"></option><option value="normal" data-i18n="satQ_normal"></option><option value="high" data-i18n="satQ_high"></option></select></label><span id="satSet" class="muted"></span></div>
  <div class="row"><span id="satSt" class="muted"></span></div>
- <div class="row"><button class="pri" id="satGo" data-i18n="satGo"></button><a id="satDl" href="#" hidden data-i18n="satDl"></a><button id="satUse" hidden data-i18n="satUse"></button><span id="satMsg" class="muted"></span></div>
+ <div class="row"><button class="pri" id="satGo" data-i18n="satGo"></button><label class="inl"><input type="checkbox" id="satColor" checked><span data-i18n="satColor"></span></label><a id="satDl" href="#" hidden data-i18n="satDl"></a><button id="satUse" hidden data-i18n="satUse"></button><span id="satMsg" class="muted"></span></div>
  <progress id="satProg" hidden></progress>
  <figure id="satFig" hidden><img id="satImg" alt="" style="max-width:100%;max-height:520px"><figcaption id="satCap"></figcaption></figure>
+ <div class="note" id="satCarrier" hidden data-i18n-html="satCarrier"></div>
 </div>
 
 <div class="section">
@@ -83,6 +84,7 @@ progress{width:260px}.scroll{max-height:340px;overflow:auto}
 <div class="section">
  <h2 data-i18n="instT"></h2>
  <div class="row"><button class="pri" id="btnStage" data-i18n="stageBtn"></button><progress id="prog" max="1" value="0" hidden></progress><span id="jobmsg" class="muted"></span></div>
+ <div class="muted" id="stagedAll"></div>
  <div class="cmp" id="stagedBox" style="display:none"><figure><img id="pStaged" alt=""><figcaption id="cStaged"></figcaption></figure></div>
  <div class="row"><label class="inl"><input type="checkbox" id="offOthers" checked><span data-i18n="offOthers"></span></label></div>
  <div class="row"><button id="btnInstall" data-i18n="installBtn"></button></div>
@@ -122,7 +124,10 @@ I18N.add({
  satTiles:{nl:'In de game: {n} tegels{x}. Op de server: {c}.',en:'In the game: {n} tiles{x}. On the server: {c}.'},
  satIdx:{nl:' (opname: {d} gedaan, {f} mislukt{e})',en:' (recording: {d} done, {f} failed{e})'},satFin:{nl:', klaar',en:', finished'},
  satGo:{nl:'Tegels ophalen en aan elkaar zetten',en:'Fetch and stitch tiles'},satDl:{nl:'⬇ satellietkaart (JPG)',en:'⬇ satellite map (JPG)'},
- satUse:{nl:'Als kaartbeeld gebruiken',en:'Use as map image'},satUsed:{nl:'Gekozen als eigen kaartbeeld met stijl "eigen beeld"; kijk het voorbeeld na in stap 2.',en:'Chosen as own map image with style "own image"; check the preview in step 2.'},
+ satColor:{nl:'kleuren en ruitjes in de zee automatisch corrigeren',en:'correct colours and squares in the sea automatically'},
+ satCarrier:{nl:'Om dit beeld echt op de kaart en radar in de game te krijgen is een kaart-pak nodig die de 3D-kaart van de DE door een vlak met een afbeelding vervangt (een HD-kaartmod, bv. een "HD Satellite Map" voor de DE). Upload die bij stap 1 als drager; de drager "uit de game" bevat alleen radar-icoontjes.',en:'To really get this image onto the map and radar in the game you need a map pak that replaces the DE\'s 3D map with a plane with an image (an HD map mod, e.g. an "HD Satellite Map" for the DE). Upload it as carrier in step 1; the carrier "from the game" only holds radar icons.'},
+ satUse:{nl:'Als kaartbeeld gebruiken',en:'Use as map image'},satUsed:{nl:'Gekozen als eigen kaartbeeld met stijl "eigen beeld". ModLab legt de opname zelf op de gekozen texture (wegen en kust op elkaar, even geduld bij het eerste voorbeeld). Zet de kaart klaar, kies dan de radartexture en zet die ook klaar: installeren neemt ze samen mee.',en:'Chosen as own map image with style "own image". ModLab lays the capture onto the selected texture itself (roads and coast matched, the first preview takes a moment). Stage the map, then pick the radar texture and stage it too: installing takes them together.'},
+ stagedAll:{nl:'Staat samen klaar voor installeren:',en:'Staged together for installing:'},
  satJob:{nl:'{s}: {d}/{t}',en:'{s}: {d}/{t}'},
  satCap:{nl:'{w} × {h} px uit {n} tegels, ±{m} m per pixel{x} · {d}',en:'{w} × {h} px from {n} tiles, ±{m} m per pixel{x} · {d}'},
  satMiss:{nl:', {n} vakken ontbreken',en:', {n} tiles missing'},satGuess:{nl:', overlap geschat (te weinig herkenbare buren: kijk de naden na)',en:', overlap estimated (too few recognisable neighbours: check the seams)'},
@@ -191,7 +196,7 @@ const post=(u,b)=>api(u,{method:'POST',headers:{'Content-Type':'application/json
 const mb=n=>(n/1e6).toFixed(n<1e6?2:1);const sz=n=>n<1e6?Math.max(1,Math.round(n/1e3))+' kB':(n/1e6).toFixed(1)+' MB';
 const SL=['photo','lines','water','variation','saturation','contrast','brightness'];
 const VIEWS=[['all','all'],['nw','0.2,0.2'],['n','0.5,0.2'],['ne','0.8,0.2'],['w','0.2,0.5'],['c','0.5,0.5'],['e','0.8,0.5'],['sw','0.2,0.8'],['s','0.5,0.8'],['se','0.8,0.8']];
-let S=null,BIG=null,SCAN=null;
+let S=null,BIG=null,SCAN=null,FIT='';
 const G=()=>$('game').value,B=()=>'/api/gta/map/'+G();
 function log(lines){$('logbox').style.display='';$('log').textContent=lines.map(x=>tr(String(x))).join('\n')}
 const msg=(t,c)=>{$('msg').innerHTML=`<span class="${c||'muted'}">${esc(t)}</span>`};
@@ -207,6 +212,7 @@ function style(){const o={preset:$('preset').value};SL.forEach(k=>o[k]=+$(k).val
 function vals(){SL.forEach(k=>$('v_'+k).textContent=$(k).value)}
 function setPreset(){const p=S.presets[$('preset').value];for(const k in p)if($(k))$(k).value=p[k];vals()}
 function image(){return $('usebig').checked&&BIG?BIG:''}
+function fit(){return image()&&FIT?FIT:''}
 function render(){
  $('status').innerHTML=S.error?`<span class="bad">${esc(tr(S.error))}</span> <a href="/gta.html">GTA Trilogy</a>`
   :esc(T('stSrc',{r:S.running===true?T('yes'):S.running===false?T('no'):T('unknown')}));
@@ -226,6 +232,8 @@ function render(){
  $('btnStage').disabled=!c||!c.selected||!!(S.job&&S.job.running);$('btnInstall').disabled=!st;$('btnPrev').disabled=!c||!c.selected;
  $('attr').textContent=tr(S.attribution);
  if(st)show('pStaged','cStaged',B()+'/staged.png?max=768&t='+st.at,T('stagedCap',{w:st.width,h:st.height,f:st.format,s:T('p_'+st.style.preset),mb:mb(st.bytes),d:I18N.date(st.at)}));
+ const all=S.staged_all||[];$('btnInstall').disabled=!all.length;
+ $('stagedAll').innerHTML=all.length>1?esc(T('stagedAll',{n:all.length}))+' '+all.map(x=>`<code>${esc(x.texture.split('/').pop().replace(/\.uexp$/,''))}</code>`).join(', '):'';
 }
 let LOADS=0;
 async function load(){const my=++LOADS;let s;
@@ -241,7 +249,7 @@ async function load(){const my=++LOADS;let s;
 const TRIED={};
 function clearImg(img,cap,text){const i=$(img);i.dataset.q=String(++SHOWN);i.removeAttribute('src');$(cap).textContent=text;$(cap).className=''}
 function preview(){if(!S||!S.carrier||!S.carrier.selected){clearImg('pOrig','cOrig',T('orig'));clearImg('pNew','cNew',T('styled'));return}
- const q='?view='+encodeURIComponent($('view').value)+'&max=768'+(image()?'&image='+encodeURIComponent(image()):'')+'&t='+Date.now();
+ const q='?view='+encodeURIComponent($('view').value)+'&max=768'+(image()?'&image='+encodeURIComponent(image()):'')+(fit()?'&fit='+fit():'')+'&t='+Date.now();
  show('pOrig','cOrig',B()+'/preview.png'+q,T('orig'));
  show('pNew','cNew',B()+'/preview.png'+q+'&style='+encodeURIComponent(JSON.stringify(style())),T('styled'))}
 let polling=false;
@@ -251,11 +259,12 @@ async function poll(){if(polling)return;polling=true;
   $('jobmsg').innerHTML=j.state==='fout'?`<span class="bad">${esc(T('jobErr',{e:tr(j.error)}))}</span>`:j.state==='klaar'?`<span class="ok">${esc(T('jobDone'))}</span>`:'';break}}
  catch(e){$('jobmsg').innerHTML=`<span class="bad">${esc(e.message)}</span>`}
  polling=false;$('prog').hidden=true;load()}
-$('btnStage').onclick=async()=>{try{$('btnStage').disabled=true;await post(B()+'/stage',{...style(),...(image()?{image:image()}:{})});poll()}
+$('btnStage').onclick=async()=>{try{$('btnStage').disabled=true;await post(B()+'/stage',{...style(),...(image()?{image:image()}:{}),...(fit()?{fit:fit()}:{})});poll()}
  catch(e){$('btnStage').disabled=false;$('jobmsg').innerHTML=`<span class="bad">${esc(e.message)}</span>`}};
 $('btnInstall').onclick=async()=>{const off=$('offOthers').checked;
  try{const p=await post(B()+'/install',{disable_conflicts:off});
   let q=T('cInstall',{p:p.pak,mb:mb(p.bytes),n:p.files,g:S.game});
+  if((p.textures||[]).length>1)q+='\n\n'+T('stagedAll')+'\n'+p.textures.map(x=>'- '+x.split('/').pop().replace(/\.uexp$/,'')).join('\n');
   if(p.conflicts.length)q+='\n\n'+(off?T('cOff'):T('cKeep'))+'\n'+p.conflicts.map(x=>'- '+x.file).join('\n');
   if(p.running)q+='\n\n'+T('running');
   if(!confirm(q))return;msg(T('busy'));
@@ -271,7 +280,7 @@ $('btnUp').onclick=async()=>{const f=$('file').files[0];if(!f)return;const fd=ne
 $('btnGame').onclick=async()=>{$('btnGame').disabled=true;$('upMsg').textContent=T('busy');
  try{await post(B()+'/carrier/from-game');$('upMsg').textContent='';await load();preview()}
  catch(e){$('upMsg').innerHTML=`<span class="bad">${esc(e.message)}</span>`}finally{$('btnGame').disabled=false}};
-$('bigfile').onchange=async()=>{const f=$('bigfile').files[0];BIG=null;$('bigMsg').textContent='';if(!f)return;const fd=new FormData();fd.append('file',f);$('bigMsg').textContent=T('busy');
+$('bigfile').onchange=async()=>{const f=$('bigfile').files[0];BIG=null;FIT='';$('bigMsg').textContent='';if(!f)return;const fd=new FormData();fd.append('file',f);$('bigMsg').textContent=T('busy');
  try{BIG=(await api('/api/uploads',{method:'POST',body:fd})).path;$('bigMsg').textContent=T('uploaded');$('usebig').checked=true;preview()}catch(e){$('bigMsg').innerHTML=`<span class="bad">${esc(e.message)}</span>`}};
 document.body.addEventListener('click',async ev=>{const d=ev.target.dataset;
  try{if(d.m){$('upMsg').textContent=T('busy');await post(B()+'/carrier/from-mod',{file:d.m});$('upMsg').textContent='';await load();preview()}
@@ -302,15 +311,17 @@ async function satLoad(){try{SAT=await api(SB()+'/status')}catch(e){$('satSt').i
  $('satGo').disabled=!SAT.game_tiles;const r=SAT.result;$('satFig').hidden=$('satDl').hidden=$('satUse').hidden=!r;
  if(r){$('satImg').src=SB()+'/preview.jpg?t='+r.at;$('satDl').href=SB()+'/satmap.jpg';
   $('satCap').textContent=T('satCap',{w:r.width,h:r.height,n:r.tiles,m:r.m_per_px?r.m_per_px.toFixed(2):'?',x:(r.missing?T('satMiss',{n:r.missing}):'')+(r.measured?'':T('satGuess')),d:I18N.date(r.at)})}
+ $('satCarrier').hidden=!r||satCarrierOk();
  if(SAT.job&&SAT.job.running)satPoll()}
 async function satPoll(){if(satPolling)return;satPolling=true;$('satProg').hidden=false;$('satGo').disabled=true;
  try{for(;;){const j=await api('/api/gta/satmap/job');$('satProg').max=j.total||1;$('satProg').value=j.done||0;
   if(j.running){$('satMsg').textContent=T('satJob',{s:tr(j.step||T('busy')),d:j.done||0,t:j.total||'?'});await new Promise(r=>setTimeout(r,1000));continue}
   $('satMsg').innerHTML=j.error?`<span class="bad">${esc(tr(j.error))}</span>`:'';break}}catch(e){$('satMsg').innerHTML=`<span class="bad">${esc(e.message)}</span>`}
  satPolling=false;$('satProg').hidden=true;satLoad()}
-$('satGo').onclick=async()=>{try{await post(SB()+'/stitch');satPoll()}catch(e){$('satMsg').innerHTML=`<span class="bad">${esc(e.message)}</span>`}};
+$('satGo').onclick=async()=>{try{await post(SB()+'/stitch',{color:$('satColor').checked});satPoll()}catch(e){$('satMsg').innerHTML=`<span class="bad">${esc(e.message)}</span>`}};
 $('satQ').onchange=async()=>{try{const r=await post(SB()+'/quality',{quality:$('satQ').value});$('satMsg').textContent=r.refreshed?T('satRefresh'):'';satLoad()}catch(e){$('satMsg').innerHTML=`<span class="bad">${esc(e.message)}</span>`}};
-$('satUse').onclick=()=>{if(!SAT||!SAT.result)return;BIG=SAT.result.image;$('usebig').checked=true;$('bigMsg').textContent=T('uploaded');
+function satCarrierOk(){return !!(S&&S.carrier&&S.carrier.name&&!/^(uit de game|from the game)/i.test(S.carrier.name)&&!String(S.carrier.name).startsWith('game:'))}
+$('satUse').onclick=()=>{if(!SAT||!SAT.result)return;if(!satCarrierOk()){$('satCarrier').hidden=false;$('satCarrier').scrollIntoView({behavior:'smooth',block:'nearest'});return}BIG=SAT.result.image;FIT='auto';$('usebig').checked=true;$('bigMsg').textContent=T('uploaded');
  if(S&&S.presets['eigen-beeld']){$('preset').value='eigen-beeld';setPreset()}$('satMsg').textContent=T('satUsed');preview()};
 $('game').addEventListener('change',satLoad);
 load().then(preview);satLoad();

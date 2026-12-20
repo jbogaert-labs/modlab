@@ -4,6 +4,27 @@ All notable changes to ModLab are listed here. Versions follow [Semantic Version
 
 ## [Unreleased]
 
+### Added
+- **GTA map: your satellite capture straight onto an HD map mod**: with *Use as map image* ModLab now lays the
+  capture onto the carrier's texture by itself. It looks for where roads and coastline coincide, so the aspect ratio
+  and the part of the world no longer have to match (tested with the *San Andreas Satellite Map* pak: map 4096x4096
+  and radar 4096x4136 both line up). Where the capture does not reach, the carrier's own image stays. A capture that
+  does not fit the texture (a radar icon, another game) is refused with a clear message.
+- **GTA map: map and radar in one go**: every texture of the carrier can be staged separately (choosing another
+  texture keeps what is already staged) and *Install* puts all staged textures into the same pak.
+
+### Fixed
+- **GTA map: a normal map was picked as the map**: map mods with a relief texture (`_N`, purple-blue) had that
+  one selected because it is the biggest. ModLab now skips normal maps when choosing and refuses to put a capture on one.
+- **GTA satellite map: squares in the sea and a blue-green haze**: the water looks lighter straight below the camera
+  than at the edge of the screen, so every tile left a light square in the sea. ModLab now measures that brightness
+  pattern over all tiles and removes it, and corrects the colours automatically (levels per colour: the haze and the
+  blue-green tint from 950 m of air go away). Can be switched off (*correct colours and squares in the sea*); just
+  stitch again, no new recording needed.
+- **GTA map: 'Use as map image' only with a real map carrier**: the carrier "from the game" only holds radar icons, so
+  the map image ended up in one of them and nothing changed on the map. The page now explains that an HD map pak (a map
+  mod that replaces the DE's 3D map with a plane with an image) is needed as carrier.
+
 ## [1.15.1] - 2026-12-19
 
 ### Fixed
