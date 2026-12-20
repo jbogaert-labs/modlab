@@ -19,6 +19,7 @@ from plugins import ue4de, ue4pkg
 
 USER_DATA = "GTAVehicleUserData"
 USER_DATA_MODULE = "/Script/GTABase"
+PAINT_PARENT = "/Game/Common/Materials/Vehicle/MI_Vehicle_Paint_Base"
 
 
 class CarError(Exception):
@@ -145,8 +146,20 @@ def _order_damage(data, pos, names, colors):
     return bytes(out), damage
 
 
-def finish_car(uasset, uexp, original, wheel_path=None, glass=None):
+def _game_paint(o):
+    """Folder of the paint materials of the game (MI_VehicleColor1 ...), from what the original car uses, or None."""
+    for m in o.imports:
+        name = o.text(m[5:7])
+        if m[4] < 0 and o.text(m[2:4]) == "MaterialInstanceConstant" and name.startswith(("MI_VehicleColor", "MI_VehicleGrunge")):
+            return o.text(o.imports[-m[4] - 1][5:7]).rsplit("/", 1)[0]
+    return None
+
+
+def finish_car(uasset, uexp, original, wheel_path=None, glass=None, paint=None, fitted=True):
     """(uasset, uexp) of SKR_<car> with user data, damage order and glass.
+
+    paint = {name: 1 or 2}: first and second paint of the game, which the game colours itself (respray shops too).
+    fitted = False (bikes): only the materials.
 
     original = (uasset, uexp) of the car of the game. glass = {name of a material instance in the pak: 'glass',
     'glass_broken' or 'scratch'}: those become the material of the game."""
@@ -157,7 +170,10 @@ def finish_car(uasset, uexp, original, wheel_path=None, glass=None):
     if any(x[0] == "AssetUserData" for x in props):
         raise CarError("model heeft al gegevens van de game")
     colors = any(n == "bHasVertexColors" and data[tag + 24] for n, _t, _x, tag, _s, _e in props)
-    data, damage = _order_damage(data, pos, p.names, colors)
+    damage = []
+    if fitted:
+        data, damage = _order_damage(data, pos, p.names, colors)
+    folder = _game_paint(o)
     game = {"glass": None, "glass_broken": None, "scratch": None}
     for m in o.imports:
         name = o.text(m[5:7])
@@ -169,11 +185,15 @@ def finish_car(uasset, uexp, original, wheel_path=None, glass=None):
     for m in list(p.imports):
         name = p.text(m[5:7])
         path = game.get((glass or {}).get(name)) if m[4] < 0 and p.text(m[2:4]) == "MaterialInstanceConstant" else None
+        if folder and m[4] < 0 and (paint or {}).get(name) in (1, 2):
+            path = f"{folder}/MI_VehicleColor{paint[name]}"
         path = path or (game["glass"] if (glass or {}).get(name) == "glass_broken" and m[4] < 0 else None)
         if path:
             m[4] = p.import_index("/Script/CoreUObject", "Package", path)
             m[5:7] = p.name(path.rsplit("/", 1)[-1])
             changed.append(name)
+    if not fitted:
+        return (*p.write(), {"damage": damage, "glass": changed})
     wheel = p.import_asset(wheel_path, "StaticMesh") if wheel_path else None
     module = p.import_index("/Script/CoreUObject", "Package", USER_DATA_MODULE)
     cls = p.import_index("/Script/CoreUObject", "Class", USER_DATA, module)
@@ -382,8 +402,19 @@ def finish_pak(src, dst, cfg, wheel, read) -> dict:
             raise CarError("het model staat niet in de gecookte pak")
         new = {}
         a, b, info = finish_car(p.read(mesh + ".uasset"), p.read(mesh + ".uexp", ue4de.READ_LIMIT), original,
-                                wheel_path, cfg.get("glass"))
+                                wheel_path, cfg.get("glass"), cfg.get("paint") if cfg.get("paint_mode") == "game" else None,
+                                cfg.get("fitted", True))
         new[paths[key + ".uasset"]], new[paths[key + ".uexp"]] = a, b
+        if cfg.get("paint_mode") == "fixed":    # own colour, with the gloss of the paint of the game
+            for mat in cfg.get("paint") or {}:
+                k = disk(f"{cfg['material_dir']}/{mat}").lower()
+                if k + ".uasset" in paths:
+                    q = ue4pkg.Package(p.read(paths[k + ".uasset"]), p.read(paths[k + ".uexp"]))
+                    for m in q.imports:
+                        if m[4] < 0 and q.text(m[5:7]) == "MI_Env_Base":
+                            m[4] = q.import_index("/Script/CoreUObject", "Package", PAINT_PARENT)
+                            m[5:7] = q.name(PAINT_PARENT.rsplit("/", 1)[-1])
+                    new[paths[k + ".uasset"]], new[paths[k + ".uexp"]] = q.write()
         if wheel and wheel_path:
             names = {m["name"] for m in cfg["materials"]}
             mats = {m.material: f"{cfg['material_dir']}/MI_mat_{m.material:02d}" for m in wheel

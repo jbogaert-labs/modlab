@@ -58,6 +58,11 @@ try:
 except ue4pkg.PackageError:
     check(True, "package: truncated header refused")
 
+game = make_package()
+game.import_asset("/Game/SA/Base/MI_VehicleGrunge1", "MaterialInstanceConstant")
+check(ue4car._game_paint(game) == "/Game/SA/Base" and ue4car._game_paint(make_package()) is None,
+      "paint: the folder of the game's paint comes from the original car")
+
 # ------------------------------------------------------------------------------------------------ car fit
 IDENT = {"rotation": [0.0, 0.0, 0.0, 1.0], "scale": [1.0, 1.0, 1.0]}
 BONES = [{"name": n, "parent": pa, "translation": t, **IDENT} for n, pa, t in (

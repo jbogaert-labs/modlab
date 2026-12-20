@@ -7,6 +7,9 @@ All notable changes to ModLab are listed here. Versions follow [Semantic Version
 ### Added
 - **GTA V automod: the front of a car can be crushed**, also when the car of the game has no separate front bumper (such
   as the ZR-350). The nose then changes together with the windscreen, which breaks in a hard crash at the front.
+- **GTA V automod: paint of the game or your own colour**. Cars and bikes were always red. The main and second paint now
+  use the paint of the game by default, so they can get the colours of San Andreas and a respray. *Own fixed colour*
+  next to the rotation gives one colour from a palette, with the same gloss. Bikes now also get the glass of the game.
 - **GTA Handling: damage per car** (San Andreas): the new column *Damage* sets how sensitive a car is in a crash. Higher
   means dents and broken windows sooner, but the car also breaks down sooner.
 
