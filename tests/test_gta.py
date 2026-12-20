@@ -245,6 +245,52 @@ def make_share(tmp):
     return share, tri
 
 
+def test_audio_oodle():
+    """Geluiden die met Oodle in de pak staan: leesbaar zodra Oodle werkt (nep-Oodle op basis van zlib), anders niet
+    leesbaar met een duidelijke reden, en de lijst springt mee zodra de bibliotheek wel werkt."""
+    import types
+    from fastapi import FastAPI
+    from fastapi.testclient import TestClient
+    from plugins import gta_audio as AU, oodle
+    tmp = Path(tempfile.mkdtemp(prefix="modlab_gta_oodle_"))
+    snd = "Gameface/Content/SanAndreas/Audio/SFX/GENRL/PORSCHE_P/S_001.uexp"
+    pak = tmp / "base.pak"
+    pak.write_bytes(oodle_pak_v3({snd: synth_uexp(18000, 1.0)}, lambda b: b"\x8c\x06" + zlib.compress(b)))
+
+    class FS:
+        def open(self, rel):
+            return open(tmp / rel, "rb")
+
+        def size(self, rel):
+            return (tmp / rel).stat().st_size
+
+        def listdir(self, rel):
+            return []
+
+    gta = types.SimpleNamespace(fs=FS, game=lambda k, f: {"name": "GTA San Andreas", "base_pak": "base.pak", "mods": ""},
+                                running=lambda f, g: False)
+    app = FastAPI()
+    real = (oodle.decompress, oodle.available)
+    try:
+        oodle.available = lambda load=True: False
+        AU.register(app, types.SimpleNamespace(DATA=tmp / "data", gta=gta))
+        c = TestClient(app)
+        r = c.get("/api/gta/audio/sa/sounds").json()
+        assert r["count"] == 1 and r["readable"] == 0 and r["sounds"][0]["method"] == "Oodle", r
+        r = c.get("/api/gta/audio/sa/original.ogg", params={"path": snd})
+        assert r.status_code == 409 and "Oodle" in r.text, r.text
+        # bibliotheek werkt (weer): zelfde (gecachete) lijst, nu leesbaar en af te spelen
+        oodle.available = lambda load=True: True
+        oodle.decompress = lambda b, n: zlib.decompress(b[2:])[:n]
+        r = c.get("/api/gta/audio/sa/sounds").json()
+        assert r["readable"] == 1, r
+        o = c.get("/api/gta/audio/sa/original.ogg", params={"path": snd})
+        assert o.status_code == 200 and o.content.startswith(b"OggS"), o.text
+    finally:
+        oodle.decompress, oodle.available = real
+    print("OK   geluid met Oodle in de pak: leesbaar zodra Oodle werkt")
+
+
 def test_app():
     tmp = Path(tempfile.mkdtemp(prefix="modlab_gta_"))
     share, tri = make_share(tmp)
@@ -611,5 +657,6 @@ if __name__ == "__main__":
     test_pak_oodle()
     test_parse_apply()
     test_package()
+    test_audio_oodle()
     test_app()
     print("alles OK")

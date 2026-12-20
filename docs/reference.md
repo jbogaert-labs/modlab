@@ -46,7 +46,8 @@ The detailed feature descriptions are in the [Dutch reference](reference.nl.md#w
   `liboo2corelinux64.so.9` (Oodle 2.9.10, arm64: `liboo2corelinuxarm64.so.9`) from the OodleUE mirror on GitHub,
   checks the sha256 and keeps it in `/data/tools/oodle`. Without internet: put the file there yourself or point
   `MODLAB_OODLE_LIB` at it; `MODLAB_OODLE_DOWNLOAD=0` turns the download off. GTA handling reads `handling.cfg` with
-  it automatically (and again after a game update); uploading by hand stays as a fallback.
+  it automatically (and again after a game update); uploading by hand stays as a fallback. GTA Sound uses it for
+  sounds stored with Oodle; if the library is not available, those sounds show as *Oodle (library not available)*.
 - **GTA V automod: cook kit** (`plugins/gta_cookkit.py`, `plugins/ue4asset.py`, `plugins/gta5/fbx.py`,
   `addons/unreal/`): builds `ModLab-cook/<car>/` next to the game: UE 4.26 project `Gameface`, `modlab/car.fbx` on the
   original skeleton (bone names, hierarchy and material slots read from the cooked `SKR_<car>(_skel)` files), textures,
