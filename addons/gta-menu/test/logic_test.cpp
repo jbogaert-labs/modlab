@@ -259,6 +259,15 @@ int main()
     while (modlab_cmd_next() == C_SAT_BEGIN) {}
     sat_tick(nullptr);
     CHECK(g_sat.skipped == 1 && modlab_cmd_next() == C_SAT_CAM && modlab_cmd_arg(3) == 2, "doorgaan: bestaande tegel overgeslagen");
+    sat_tick(nullptr);
+    CHECK(g_sat.state == SAT_WAIT, "doorgaan: wacht op de brug");
+    modlab_bridge_hello(1);
+    modlab_status(S_RESULT, C_SAT_CAM);
+    modlab_status(S_ERROR, 5);
+    sat_tick(nullptr);
+    CHECK(g_sat.state == SAT_IDLE && g_sat_msg.find("de speler is dood") != std::string::npos,
+          "speler dood (wasted): opname stopt in plaats van steeds opnieuw te beginnen");
+    while (modlab_cmd_next()) {}
     sat_stop(nullptr, "x", "x");
     { g_sat.cols = 5; int r, c; sat_rc(5, r, c); int r2, c2; sat_rc(9, r2, c2);
       CHECK(r == 1 && c == 4 && r2 == 1 && c2 == 0, "slangvolgorde: rij 1 loopt van oost naar west"); }
