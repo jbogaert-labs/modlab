@@ -4,6 +4,11 @@ All notable changes to ModLab are listed here. Versions follow [Semantic Version
 
 ## [Unreleased]
 
+### Added
+- **GTA Sound: Adjust the sound** for *Whole bank from one recording* and *Make automatically*: *more bass* (low
+  shelf), *tame whine* (single tones that stick out above the other harmonics are lowered; loops stay seamless) and
+  *idle and off-throttle louder*. Defaults are 4, 10 and 6 dB; set them to 0 for the recording as it is.
+
 ## [1.19.0] - 2026-12-20
 
 ### Added

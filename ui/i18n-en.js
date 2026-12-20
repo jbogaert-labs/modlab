@@ -4063,5 +4063,7 @@ I18N.phrases({
 "geen vrij slot meer: geef eerst een andere auto zijn gedeelde bank terug": "no free slot left: give another car its shared bank back first",
 "modlab_gta_audio.dll of het CLEO-script ontbreekt op de server (addons/gta-audio)": "modlab_gta_audio.dll or the CLEO script is missing on the server (addons/gta-audio)",
 "Eigen geluid per auto verwijderen ({})": "Remove own sound per car ({})",
-"Eigen geluid per auto installeren ({})": "Install own sound per car ({})"
+"Eigen geluid per auto installeren ({})": "Install own sound per car ({})",
+"{} moet een getal zijn": "{} must be a number",
+"{} moet tussen # en {} liggen": "{} must be between # and {}"
 });

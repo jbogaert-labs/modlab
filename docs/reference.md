@@ -54,7 +54,9 @@ The detailed feature descriptions are in the [Dutch reference](reference.nl.md#w
   `gta_bankfit` builds the samples at the pitches of the originals; GTA Sound encodes them. *Make automatically*
   uses the search and scoring rules of the FH6 automatic audio mod (YouTube, stock, right model) and needs no file.
   Replacements only reach the game after *Install* in GTA Sound. Uploads are kept for one day in
-  `/data/gta/bankrec`.
+  `/data/gta/bankrec`. *Adjust the sound* filters each made sample before it is stored: a low shelf below 220 Hz
+  (*more bass*), a cut of spectral peaks that stand more than 6 dB above the other harmonics within ±35 %
+  (*tame whine*; circular for loops) and extra gain for the idle and off-throttle samples.
 - **GTA own sound per car** (`plugins/gta_audioslots.py`, `addons/gta-audio`): San Andreas links each vehicle model to
   a player (`_P`) and dummy (`_D`) engine bank in a table inside the game's memory, so many cars share one bank (the
   Admiral shares `GENRL/MERC_P` with the Sentinel, taxi and police cars). ModLab can give a car one of the nine engine
