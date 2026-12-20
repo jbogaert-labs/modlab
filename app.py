@@ -44,6 +44,7 @@ from plugins import gamepc  # noqa: E402  Game PC control over OpenSSH
 from plugins import fh6audio  # noqa: E402  FH6 Audio: alle audio-onderdelen in één plugin (plugins/fh6audio/)
 from plugins import gta_trilogy, gta_handling, gta_trainer, gta_cars, gta_menu, gta_audio, gta_carlist, gta_prereq, gta_map, gta_satmap, gta_automod, gta_bankrec, gta_audioslots, unreal_engine, source_health  # noqa: E402
 from plugins import mod_catalog  # noqa: E402
+from plugins import gamepc_errors  # noqa: E402  leesbare 409/503/502 voor fouten van de game-pc
 from plugins import auth  # noqa: E402  ingebouwde login met MFA
 
 SAFE = re.compile(r"[^A-Za-z0-9._-]")
@@ -174,7 +175,25 @@ class Ctx:
 
 
 C = Ctx()
-app = FastAPI(title="ModLab")
+# API-documentatie (Swagger UI, ReDoc, openapi.json) is standaard uit: ze tonen elke route aan wie de pagina bereikt.
+# MODLAB_API_DOCS=1 zet ze aan, bv. op een testinstallatie of voor een API-scan.
+_API_DOCS = os.environ.get("MODLAB_API_DOCS", "0") == "1"
+app = FastAPI(title="ModLab", docs_url="/docs" if _API_DOCS else None, redoc_url="/redoc" if _API_DOCS else None,
+              openapi_url="/openapi.json" if _API_DOCS else None)
+
+SECURITY_CONTACT = "https://github.com/jbogaert-labs/modlab/security/advisories/new"
+SECURITY_POLICY = "https://github.com/jbogaert-labs/modlab/security/policy"
+
+
+@app.get("/.well-known/security.txt", include_in_schema=False)
+def security_txt():
+    """RFC 9116: waar beveiligingsproblemen gemeld worden. Expires schuift mee (altijd 180 dagen vooruit)."""
+    expires = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(time.time() + 180 * 86400))
+    body = (f"Contact: {SECURITY_CONTACT}\n"
+            f"Expires: {expires}\n"
+            f"Policy: {SECURITY_POLICY}\n"
+            "Preferred-Languages: en, nl\n")
+    return Response(body, media_type="text/plain; charset=utf-8")
 
 # Webcheck ronde 2: security-headers in de app zelf, voor installaties zonder Nginx Proxy Manager ervoor.
 # 'unsafe-inline' is nodig: de pagina's gebruiken inline <script> en onclick. Externe bronnen alleen voor
@@ -284,6 +303,19 @@ async def readable_validation(request: Request, exc: RequestValidationError):
         parts.append("Ongeldige aanvraag, ongeldige waarde: " + ", ".join(dict.fromkeys(bad)))
     return JSONResponse({"detail": "; ".join(parts) or "Ongeldige aanvraag", "fields": missing + bad}, status_code=400)
 
+gamepc_errors.register(app)      # vergrendeld bestand / naamconflict / vastgelopen SMB / download weg: geen 500
+
+
+@app.exception_handler(OSError)
+async def name_too_long(request: Request, exc: OSError):
+    """Een pad of bestandsnaam uit een aanvraag die het bestandssysteem te lang vindt (ENAMETOOLONG): 400 i.p.v. een
+    500 met stacktrace in het log. Andere OSErrors blijven echte serverfouten."""
+    import errno
+    if exc.errno == errno.ENAMETOOLONG:
+        return JSONResponse({"detail": "Ongeldige aanvraag: naam of pad is te lang",
+                             "detail_en": "Invalid request: name or path is too long"}, status_code=400)
+    raise exc
+
 with C.db() as c:
     c.execute("""CREATE TABLE IF NOT EXISTS jobs(
         id TEXT PRIMARY KEY, plugin TEXT, op TEXT, status TEXT, argv TEXT,
@@ -365,6 +397,9 @@ def plugins():
 @app.post("/api/uploads")
 async def upload(file: UploadFile = File(...)):
     name = SAFE.sub("_", file.filename or "upload.bin").lstrip(".") or "upload.bin"   # nooit '.' of '..'
+    if len(name) > 150:   # bestandssystemen kappen af bij 255 bytes: lange namen inkorten, extensie behouden
+        stem, dot, ext = name.rpartition(".")
+        name = (stem[:140] + "." + ext[:9]) if dot and stem and len(ext) <= 9 else name[:150]
     d = UPLOAD / uuid.uuid4().hex[:8]; d.mkdir(parents=True)
     n = 0
     with (d / name).open("wb") as f:

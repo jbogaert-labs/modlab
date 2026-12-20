@@ -1,0 +1,6 @@
+# Trivy findings that were checked and do not apply. Keep a reason next to every entry.
+
+# DS-0002 "Image user should not be 'root'" (Dockerfile): the image has no USER line on purpose. The entrypoint
+# (docker-entrypoint.sh) starts as root only to make the /data bind mount writable for uid 10001, then drops to that
+# user with setpriv before the app starts. The application process never runs as root.
+AVD-DS-0002
