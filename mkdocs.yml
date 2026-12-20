@@ -12,6 +12,7 @@ nav:
   - Windows & SMB: windows.md
   - Audio mods: audio.md
   - Backups: backups.md
+  - Mod catalog: catalog.md
   - Game PC control: gamepc.md
   - Updating: updating.md
   - Reference: reference.md
@@ -20,6 +21,7 @@ nav:
       - Windows & SMB: windows.nl.md
       - Audiomods: audio.nl.md
       - Back-ups: backups.nl.md
+      - Mod-catalogus: catalog.nl.md
       - Game-pc beheer: gamepc.nl.md
       - Bijwerken: updating.nl.md
       - Naslag: reference.nl.md
