@@ -351,8 +351,9 @@ if nj:
     r = subprocess.run([sys.executable, str(TOOL / "fh6synth.py"), "build", "config.json", "--wav-preview"], cwd=wd,
                        capture_output=True, text=True)
     log = r.stdout + r.stderr
-    check("N5 build met niveau per rol", r.returncode == 0 and "[Exh] extra niveau per rol: Dec +6.0 dB" in log
-          and "[Eng] extra niveau" not in log, log[-500:])
+    # +6 dB 'Dec luider' wordt begrensd: gas los blijft minstens 4 dB onder gas (in-game opname dec. 2026)
+    check("N5 build met niveau per rol", r.returncode == 0 and "[Exh] Dec luider +6.0 dB begrensd tot +1.0 dB" in log
+          and "[Exh] extra niveau per rol: Dec +1.0 dB" in log and "[Eng] extra niveau" not in log, log[-500:])
     check("N3 afgeleide Eng krijgt een eigen klankprofiel", "[Eng] klankprofiel afgeleid kanaal" in log
           and "[Exh] klankprofiel afgeleid" not in log, log[-500:])
     check("N13 Dec-log legt 'van laag naar hoog' uit", "dit is geen fout" in log, log[-500:])
@@ -361,8 +362,8 @@ if nj:
         pe, pg = refcompare.zip_profile(str(zips["Exh"])), refcompare.zip_profile(str(zips["Eng"]))
         de = (pe.get("summary") or {}).get("dec_minus_acc_db")
         dg = (pg.get("summary") or {}).get("dec_minus_acc_db")
-        check("N5 Dec t.o.v. Acc: Exh ~6 dB luider dan normaal (-3,3), Eng ongemoeid",
-              de is not None and dg is not None and de > 0.5 and dg < -2, f"Exh {de} Eng {dg}")
+        check("N5 Dec t.o.v. Acc: Exh luider dan de basis (-5) maar minstens ~4 dB onder Acc, Eng ongemoeid",
+              de is not None and dg is not None and -5.0 < de <= -3.0 and dg < -5, f"Exh {de} Eng {dg}")
 
         def low_share(part):
             ws = sorted((wd / "out" / "preview").glob(f"*_{part}/Acc_0[4-8]_*.wav"))
