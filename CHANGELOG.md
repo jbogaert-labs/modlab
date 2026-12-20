@@ -4,6 +4,11 @@ All notable changes to ModLab are listed here. Versions follow [Semantic Version
 
 ## [Unreleased]
 
+### Fixed
+- **GTA Sound: filling a whole bank stopped with "no Ogg data"**: some banks hold a small asset without sound. It is
+  skipped now, also when the GTA V automod fills a bank.
+- **GTA Sound: *Install slots* did not work on the server**: the Docker image missed the DLL and the CLEO script.
+
 ## [1.19.0] - 2026-12-20
 
 ### Added

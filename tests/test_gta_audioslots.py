@@ -21,6 +21,13 @@ import test_gta as TG  # noqa: E402
 SFX = "Gameface/Content/SanAndreas/Audio/SFX/GENRL/"
 
 
+def test_image_has_files():
+    docker = (ROOT / "Dockerfile").read_text()
+    for f in (S.DLL, S.SCRIPT_SRC):
+        assert f.is_file() and f"COPY {f.relative_to(ROOT).parent.as_posix()}/ " in docker, f
+    print("OK   Dockerfile copies the DLL and the CLEO script")
+
+
 def test_data():
     d = S.load_data()
     assert d["models"][445] == [87, 86], d["models"][445]               # Admiral = MERC_P / MERC_D
@@ -99,6 +106,7 @@ def test_app():
 
 
 if __name__ == "__main__":
+    test_image_has_files()
     test_data()
     test_app()
     print("alles OK")

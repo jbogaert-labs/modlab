@@ -650,8 +650,13 @@ def register(app, C):
             raise HTTPException(404, f"motorbank {bank} heeft geen leesbare geluiden in deze game")
         originals = []
         for it in sounds:
-            x, rate, _ch = C.gta_audio.original_audio(k, it["path"])
+            try:
+                x, rate, _ch = C.gta_audio.original_audio(k, it["path"])
+            except HTTPException:               # small asset without sound in the same bank (S_001 next to S_001_Loop)
+                continue
             originals.append({"key": it["path"], "x": x, "rate": rate})
+        if not originals:
+            raise HTTPException(404, f"motorbank {bank} heeft geen leesbare geluiden in deze game")
         try:
             semi = float(opts.get("semitones") or 0.0)
         except (TypeError, ValueError):

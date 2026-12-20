@@ -54,16 +54,23 @@ def make_app(tmp):
     for bank in ("GENRL/TEST_P", "GENRL/TEST_D"):
         for name, x in (("S_000", tone(40, 1.0)), ("S_001", tone(40, 1.5, ramp=True)), ("S_002", tone(14, 1.0))):
             sounds[f"{bank}/{name}"] = {"path": f"{bank}/{name}", "group": bank, "name": name, "readable": True, "x": x}
+    sounds["GENRL/TEST_P/S_003"] = {"path": "GENRL/TEST_P/S_003", "group": "GENRL/TEST_P", "name": "S_003", "readable": True,
+                                    "silent": True}
     replaced = {}
 
     def replace_samples(k, path, x, source, extra=None):
         assert np.isfinite(x).all() and len(x) > 0
         replaced[path] = {"source": source, "extra": extra, "n": len(x)}
         return {"bytes": 1000, "max": 2000, "quality": 4}
+
+    def original_audio(k, path):
+        if sounds[path].get("silent"):          # like S_001 next to S_001_Loop in the game: an asset without Ogg data
+            raise HTTPException(409, "geen Ogg-data gevonden in dit geluid")
+        return sounds[path]["x"], 22050, 1
     audio = types.SimpleNamespace(
         bank_sounds=lambda k, bank: [{x: v for x, v in s.items() if x != "x"} for s in sounds.values()
                                      if s["group"] == bank],
-        original_audio=lambda k, path: (sounds[path]["x"], 22050, 1),
+        original_audio=original_audio,
         replace_samples=replace_samples)
     app = FastAPI()
     rec = tmp / "yt.wav"
@@ -119,8 +126,10 @@ def test_recording_to_bank():
     p = p.json()
     assert all(p["regions"][k]["status"] == "ok" for k in ("idle", "accel", "decel")), p["regions"]
     assert p["replaced"] == 3 and not replaced, "bekijken mag niets vervangen"
-    kinds = {s["name"]: s["kind"] for s in p["sounds"]}
+    kinds = {s["name"]: s["kind"] for s in p["sounds"] if s["status"] == "ok"}
     assert kinds == {"S_000": "steady", "S_001": "ramp", "S_002": "steady"}, kinds
+    skipped = [s for s in p["sounds"] if s["status"] == "skipped"]
+    assert [s["name"] for s in skipped] == ["S_003"] and "Ogg" in skipped[0]["reason"], skipped
     # te weinig cilinders/ongeldige invoer: nette fout
     assert c.post("/api/gta/bankrec/sa/preview", json=dict(body, cylinders=0)).status_code == 400
     assert c.post("/api/gta/bankrec/sa/preview", json=dict(body, id="../../etc")).status_code == 404
