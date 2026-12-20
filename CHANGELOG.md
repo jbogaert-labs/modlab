@@ -4,6 +4,8 @@ All notable changes to ModLab are listed here. Versions follow [Semantic Version
 
 ## [Unreleased]
 
+## [1.18.0] - 2026-12-20
+
 ### Added
 - **Game PC control** (Home → Game PC control): manage the Windows game PC over OpenSSH with a fixed set of actions:
   status, processes, force-close the game, close one process, restart (and cancel), game and Windows logs, and
@@ -14,6 +16,12 @@ All notable changes to ModLab are listed here. Versions follow [Semantic Version
   checked, no Windows optional features needed), the agent, the key and the firewall rule; `uninstall-gamepc.bat`
   removes them again. New settings `MODLAB_GAMEPC_HOST`, `_PORT`, `_USER` and `_ALLOW_FROM` in `.env`. See
   [docs/gamepc.md](docs/gamepc.md).
+- **GTA V automod: cars that fit the game** (San Andreas). Cars of the Definitive Edition are larger than in GTA V and
+  have fixed places for seats, doors and wheels. ModLab now scales the model and lines it up with the wheels of the car
+  it replaces, hangs doors, bonnet, boot, bumpers, wings and windows on the right bones, puts the wheel of the mod into
+  the separate wheel mesh of the game, uses the glass of the game for windows and makes damaged versions of the parts
+  that can break: dents, a folded bonnet, a hanging bumper, scratches and broken glass. Bikes stay as they were. Make
+  the cook kit again for cars you already built; the helper stays at version 7.
 
 ## [1.17.2] - 2026-12-20
 

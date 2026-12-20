@@ -37,8 +37,10 @@ from plugins import gta_trilogy as T
 from plugins import fh6_gamefiles as G
 from plugins import gta_cookkit as CK
 from plugins import ue4asset
+from plugins import ue4car
 from plugins import ue4de
 from plugins import ue4pak
+from plugins import ue4pkg
 from plugins.gta5 import awc, dlc, export, meta, rpf, rsc, texture
 
 ID = "gta_automod"
@@ -882,7 +884,7 @@ def register(app, C):
         c = load_json(cp, {})
         key = f"{g['key']}/{target}"
         hit = c.get(key)
-        if hit and hit.get("size") == size:
+        if hit and hit.get("size") == size and "sockets" in hit["info"]:
             return hit["info"]
         try:
             paths = CK.target_paths(target, assets)
@@ -941,6 +943,10 @@ def register(app, C):
             p.parent.mkdir(parents=True, exist_ok=True)
             p.write_bytes(data)
         zip_dir(local, exp / k / f"cook-{target}.zip")
+        wheel = exp / k / f"wheel-{target}.npz"     # for cook_install: goes into the wheel mesh of the game
+        wheel.unlink(missing_ok=True)
+        if kit["wheel"]:
+            ue4car.save_wheel(wheel, kit["wheel"])
         dest = kit_rel(g, target)
         old_out = f.find(G.join(dest, "out"))
         if old_out:     # resultaat van een vorige cook weg, zodat de status niet de oude pak toont
@@ -1066,7 +1072,17 @@ def register(app, C):
         try:            # materials and model to the game's format (a stock Unreal stores them differently)
             if ue4de.fix_pak(tmp, fixed):
                 fixed.replace(tmp)
-        except (ue4de.DEError, ue4asset.AssetError, ue4pak.PakError, struct.error, IndexError, KeyError) as e:
+            car = load_json(exp / k / f"cook-{target}" / "modlab" / "vehicle.json", {})
+            if car.get("fitted") and car.get("pak_name") == name:       # wheel, glass and damage (plugins/ue4car.py)
+                wheel = exp / k / f"wheel-{target}.npz"
+                bp = g.get("base_pak")
+                if not bp:
+                    raise ue4car.CarError("basis-pak niet gevonden")
+                with f.open(bp) as h:
+                    base = ue4pak.Pak(h, f.size(bp))
+                    ue4car.finish_pak(tmp, fixed, car, ue4car.load_wheel(wheel) if wheel.is_file() else [], base.read)
+                fixed.replace(tmp)
+        except (ue4de.DEError, ue4car.CarError, ue4pkg.PackageError, ue4asset.AssetError, ue4pak.PakError, struct.error, IndexError, KeyError) as e:
             fixed.unlink(missing_ok=True)
             tmp.unlink(missing_ok=True)
             raise HTTPException(409, f"de materialen of het model in de gecookte pak zijn niet om te zetten naar het formaat van de game: {e}")

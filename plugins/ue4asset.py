@@ -224,11 +224,31 @@ def skeleton_start(uexp: bytes, names) -> int | None:
     return None
 
 
+def find_sockets(uasset: bytes, uexp: bytes) -> list:
+    """Sockets of a cooked Skeleton: [{name, bone, location (cm)}] (wheels, seats, lights ...)."""
+    from . import ue4de, ue4pkg
+    out = []
+    p = ue4pkg.Package(uasset, uexp)
+    for e in p.exports:
+        c = e["class"]
+        if c >= 0 or p.text(p.imports[-c - 1][5:7]) != "SkeletalMeshSocket":
+            continue
+        d = e["data"]
+        got = {"name": "", "bone": "", "location": [0.0, 0.0, 0.0]}
+        for name, _typ, _extra, _tag, s, _end in ue4de._tags(d, 0, len(d), p.names)[0]:
+            if name in ("SocketName", "BoneName"):
+                got["name" if name == "SocketName" else "bone"] = p.text(struct.unpack_from("<ii", d, s))
+            elif name == "RelativeLocation":
+                got["location"] = [float(x) for x in struct.unpack_from("<3f", d, s)]
+        out.append(got)
+    return out
+
+
 def vehicle_info(read, base: str) -> dict:
     """Skelet en materiaalslots van een auto. read(pad) geeft de bytes van een bestand uit de pak (of gooit),
     base = pad zonder extensie, bv. Gameface/Content/SanAndreas/Vehicles/SKR_pcj600.
     Geeft {'bones', 'materials', 'source', 'warnings'}; velden zijn None als ze niet te lezen waren."""
-    out = {"bones": None, "materials": None, "source": None, "warnings": []}
+    out = {"bones": None, "materials": None, "source": None, "sockets": [], "warnings": []}
     for suffix in ("_skel", ""):
         try:
             ua, ue = read(base + suffix + ".uasset"), read(base + suffix + ".uexp")
@@ -240,6 +260,11 @@ def vehicle_info(read, base: str) -> dict:
         bones = find_ref_skeleton(ue, names)
         if bones and not out["bones"]:
             out["bones"], out["source"] = bones, base.rsplit("/", 1)[-1] + suffix
+        if suffix == "_skel":
+            try:
+                out["sockets"] = find_sockets(ua, ue)
+            except Exception as e:  # noqa: BLE001 - without sockets the car is not fitted, the rest still works
+                out["warnings"].append(f"{base.rsplit('/', 1)[-1]}{suffix}: {e}")
         if suffix == "":
             st = skeleton_start(ue, names)
             if st is not None:
