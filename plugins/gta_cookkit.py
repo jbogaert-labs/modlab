@@ -25,7 +25,7 @@ import json
 import re
 from pathlib import Path
 
-from plugins.gta5 import export, fbx
+from plugins.gta5 import carfit, export, fbx
 
 ROOT = Path(__file__).resolve().parent.parent
 TEMPLATE = ROOT / "addons" / "unreal"
@@ -80,7 +80,18 @@ def build(model, textures: dict, target: str, assets, target_info: dict | None, 
     """{'files': {pad in de set: bytes}, 'info': {...}} — alles wat in <game>/ModLab-cook/<doel>/ komt."""
     paths = target_paths(target, assets)
     bones = (target_info or {}).get("bones")
-    rig = fbx.build_rig(model, [{"name": b["name"], "parent": b["parent"]} for b in bones] if bones else None, yaw)
+    fitted, fit_warning = None, None
+    if not yaw:                                 # cars: the size of the game, doors, separate wheels, damaged parts
+        try:
+            scratches = any("vehiclescratch" in (x.get("material") or "").lower()
+                            for x in (target_info or {}).get("materials") or [])
+            fitted = carfit.fit(model, bones, (target_info or {}).get("sockets"), scratches)
+        except ValueError as e:
+            fit_warning = str(e)
+    if fitted:
+        model, rig = fitted["model"], fitted["rig"]
+    else:
+        rig = fbx.build_rig(model, [{"name": b["name"], "parent": b["parent"]} for b in bones] if bones else None, yaw)
     files, tex_files = {}, {}
     used = {(m.textures.get("diffuse") or "").lower() for m in model.materials}
     for key, t in sorted(textures.items()):
@@ -112,7 +123,12 @@ def build(model, textures: dict, target: str, assets, target_info: dict | None, 
         data = (TEMPLATE / rel).read_bytes()
         files[rel] = _crlf(data) if rel.endswith((".bat", ".ps1", ".ini")) else data
     files["LEESMIJ.txt"] = _crlf(README.format(label=label or source, target=target, pak=cfg["pak_name"]).encode("utf-8"))
+    cfg["glass"] = {"MI_" + m["name"]: m["kind"] for m in mats if m["kind"] in ("glass", carfit.GLASS_BROKEN, carfit.SCRATCH)}
+    cfg["fitted"] = bool(fitted)
+    files["modlab/vehicle.json"] = json.dumps(cfg, indent=1, ensure_ascii=False).encode("utf-8")
     warnings = list((target_info or {}).get("warnings") or [])
+    if fit_warning:
+        warnings.append(fit_warning)
     if not rig["from_game"]:
         warnings.append({"nl": "Het skelet van de doelauto kon niet uit de game gelezen worden: het model krijgt de "
                                "standaardbotten (chassis_dummy, wheel_..._dummy ...). Wielen en deuren werken misschien "
@@ -127,7 +143,9 @@ def build(model, textures: dict, target: str, assets, target_info: dict | None, 
     return {"files": files, "info": {"pak_name": cfg["pak_name"], "paths": paths, "materials": len(mats),
                                      "textures": len(tex_files), "bones": len(rig["bones"]),
                                      "mapped": rig["mapped"], "unmapped_parts": rig["unmapped_parts"],
-                                     "skeleton_from_game": rig["from_game"], "warnings": warnings}}
+                                     "skeleton_from_game": rig["from_game"], "warnings": warnings,
+                                     "scale": round(fitted["scale"], 3) if fitted else None},
+            "wheel": fitted["wheel"] if fitted else []}
 
 
 README = """ModLab - auto cooken voor GTA Trilogy DE
