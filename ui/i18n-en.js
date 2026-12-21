@@ -4146,4 +4146,6 @@ I18N.phrases({
 "{}{} niet gevonden in de paks van de game": "{}{} not found in the game's paks",
 "geen kaartbeeld van ModLab voor deze game": "no ModLab map picture for this game",
 "onbekende opbouw van het materiaal": "unknown material layout",
+"cloud: alleen https:// (de API-sleutel gaat mee in elk verzoek)": "cloud: https:// only (the API key is sent with every request)",
+"alleen een gewone http(s)-link": "only a plain http(s) link",
 });

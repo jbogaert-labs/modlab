@@ -373,7 +373,8 @@ def register(app, C):
             raise HTTPException(400, "downloadlink moet met http:// of https:// beginnen")
         tmp = pdir(pid) / "download.zip"
         try:
-            with requests.get(url, stream=True, timeout=60) as r:
+            from plugins.netsafe import public_get
+            with public_get(url, timeout=60) as r:     # alleen publieke adressen, ook na een doorverwijzing
                 if r.status_code != 200:
                     raise HTTPException(502, f"download gaf {r.status_code}")
                 n = 0
@@ -499,6 +500,9 @@ def register(app, C):
         url = (body.get("download_url") or "").strip()
         if url and not re.match(r"https?://\S+$", url):
             raise HTTPException(400, "downloadlink moet met http:// of https:// beginnen")
+        if url:
+            from plugins.netsafe import check_public_url
+            check_public_url(url)
         s = state(pid)
         s["download_url"] = url
         save_json(pdir(pid) / "state.json", s)
