@@ -4,19 +4,7 @@ All notable changes to ModLab are listed here. Versions follow [Semantic Version
 
 ## [Unreleased]
 
-### Fixed
-- **FH6 Menu: the game closed itself right after start.** With the add-on loaded, Forza Horizon 6 exited within a second,
-  without a crash dump. The add-on now does nothing at load time except register its ReShade events: its threads,
-  memory reads and telemetry requests start the first time you open the menu, when the game is already running.
-- Game PC installers: files no longer end up unreadable (even for administrators) after setting rights; existing installs are repaired on reinstall.
-- **Game PC AI worker installer on a non-English Windows.** The scheduled task's account (LOCAL SERVICE) is now given
-  by its SID instead of its English name, which does not exist on, for example, a Dutch or French Windows; there the
-  installer stopped after placing the worker and the task was never created. Unexpected errors now keep the window
-  open with the message instead of closing it.
-- **GTA HD textures:** the job line now says *finished* once the last job is done, instead of looking as if it is
-  still creating.
-
-@## [1.23.0] - 2026-12-21
+## [1.23.0] - 2026-12-21
 ## [1.23.0] - 2026-12-21
 
 This release fixes the findings of an independent security review of 1.22.0. Read **Upgrade notes** before
@@ -90,6 +78,19 @@ updating: proxy mode (`MODLAB_AUTH=off`) and the AI worker now refuse to start o
   buildings, walls/roofs/roads, street props/vehicles/nature and interiors (`sa-hd-3-1` to `sa-hd-3-4`, paks 962 to
   965). Each part can be made and installed on its own.
 
+### Fixed
+- **FH6 Menu: the game closed itself right after start.** With the add-on loaded, Forza Horizon 6 exited within a second,
+  without a crash dump. The add-on now does nothing at load time except register its ReShade events: its threads,
+  memory reads and telemetry requests start the first time you open the menu, when the game is already running.
+- Game PC installers: files no longer end up unreadable (even for administrators) after setting rights; existing installs are repaired on reinstall.
+- **Game PC AI worker installer on a non-English Windows.** The scheduled task's account (LOCAL SERVICE) is now given
+  by its SID instead of its English name, which does not exist on, for example, a Dutch or French Windows; there the
+  installer stopped after placing the worker and the task was never created. Unexpected errors now keep the window
+  open with the message instead of closing it.
+- **GTA HD textures:** the job line now says *finished* once the last job is done, instead of looking as if it is
+  still creating.
+
+@
 
 ## [1.22.0] - 2026-12-20
 
