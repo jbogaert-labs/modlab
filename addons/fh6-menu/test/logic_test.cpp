@@ -152,5 +152,25 @@ int main(){
   nt_test_start(5000); nt_test_tick(5000+NT_TEST_MS); nt_answer(true);
   CHECK(g_nt.empty() && pos_addr()==second && g_cmd==C_PSCAN && g_s.target==second);
   g_cmd=C_NONE;
+  // camera automatisch: helften 30 m hoger zetten, beeld vergelijken (nagebootst: het beeld volgt de y van ca)
+  {
+    static float y0; static uintptr_t CA; CA=ca; float cv[3]; memcpy(cv,(void*)ca,12); y0=cv[1];
+    g_ac_grab=[](reshade::api::effect_runtime*, std::vector<uint8_t>&g){ float v[3]; memcpy(v,(void*)CA,12); g.assign(AC_GW*AC_GH, v[1]>y0+20?200:100); return true; };
+    g_entries.clear(); g_cam.clear();
+    for (int i=0;i<7;++i){ uintptr_t a=(uintptr_t)B+0xE00+i*16; float v[3]={10.f+i,20.f,30.f}; memcpy((void*)a,v,12); g_cam.push_back({a,{v[0],v[1],v[2]}}); }
+    g_cam.insert(g_cam.begin()+5,{ca,{cv[0],cv[1],cv[2]}});
+    g_cmd=C_NONE; ac_start(false); CHECK(g_ac_request==1);
+    int n=0; ac_tick(nullptr); CHECK(ac_running());
+    while (ac_running() && n<1000){ ac_tick(nullptr); ++n; }
+    printf("  %s (%d beelden)\n", g_cam_msg.c_str(), n);
+    CHECK(!ac_running() && cam_addr()==ca && g_cmd==C_PSCAN && g_s.target==ca);
+    float after[3]; memcpy(after,(void*)ca,12); CHECK(after[1]==y0);           // teruggezet
+    float o0[3]; memcpy(o0,(void*)((uintptr_t)B+0xE00),12); CHECK(o0[1]==20.f); // andere ook
+    // niemand beweegt het beeld -> stopt netjes
+    g_ac_grab=[](reshade::api::effect_runtime*, std::vector<uint8_t>&g){ g.assign(AC_GW*AC_GH,100); return true; };
+    g_cmd=C_NONE; ac_start(false); n=0; while ((ac_running()||g_ac_request) && n<1000){ ac_tick(nullptr); ++n; }
+    CHECK(!ac_running() && g_cam_msg.find("geen")!=std::string::npos);
+    g_cmd=C_NONE;
+  }
   printf("ALLES OK\n"); return 0;
 }

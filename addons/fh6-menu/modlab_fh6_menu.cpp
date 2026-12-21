@@ -1506,7 +1506,13 @@ void use_as_camera(uintptr_t a)
         found->addr = a;
         found->chains.clear();
     }
-    cmsg(tr("camera ingesteld (alleen deze sessie)", "camera set (this session only)"));
+    {
+        Guard g(g_s_lock);
+        g_s.target = a;
+    }
+    InterlockedExchange(&g_cmd, C_PSCAN); // pointerketen zoeken: dan werkt de camera ook na een herstart
+    cmsg(tr("camera ingesteld; de pointerscan in de Zoeker bewaart hem voor deze gameversie",
+            "camera set; the pointer scan in the Finder keeps it for this game version"));
 }
 
 uintptr_t cam_addr()
@@ -1804,6 +1810,9 @@ void notele_ui()
         ImGui::TextDisabled("%s", msg.c_str());
 }
 
+void ac_start(bool fresh); // camera automatisch (verderop)
+bool ac_running();
+
 void tab_camera()
 {
     ImGui::TextWrapped("%s", tr("Zo vind je de camera: ga in de Drone-modus (pauzemenu), kijk recht naar beneden en klik "
@@ -1812,9 +1821,18 @@ void tab_camera()
                                 "How to find the camera: enter Drone mode (pause menu), look straight down and click "
                                 "'First search'. Then fly up and click 'Higher', fly down and click 'Lower', hover and "
                                 "click 'Same'. Repeat until few candidates are left and test them."));
-    bool busy = g_cam_busy != 0;
+    bool busy = g_cam_busy != 0 || ac_running();
+    ImGui::TextWrapped("%s", tr("Of automatisch: drone stil laten hangen, recht naar beneden kijken, 'Automatisch zoeken'. Het "
+                                "menu sluit even en zet groepjes kandidaten kort 30 m hoger tot het beeld meespringt.",
+                                "Or automatically: let the drone hover, look straight down, 'Find automatically'. The menu "
+                                "closes for a moment and lifts groups of candidates 30 m until the view jumps."));
     if (busy)
         ImGui::BeginDisabled();
+    if (ImGui::Button(tr("Automatisch zoeken", "Find automatically")))
+        ac_start(true);
+    ImGui::SameLine();
+    if (ImGui::Button(tr("Verder automatisch", "Continue automatically")))
+        ac_start(false);
     if (ImGui::Button(tr("Eerste zoekopdracht", "First search")))
         cam_run(cam_first_thread, 0);
     ImGui::SameLine();
@@ -2120,6 +2138,240 @@ void sat_tick(reshade::api::effect_runtime *runtime)
     g_sat.state = SAT_MOVE;
 }
 
+// ------------------------------------------------------------------------------------------------ camera automatisch
+// Zonder vliegen: de drone hangt stil en kijkt naar beneden. Eerst de gewone eerste zoekopdracht plus een paar rondes
+// 'gelijk' (alles wat vanzelf beweegt valt weg). Daarna, elk beeld vanuit on_present: de helft van de kandidaten een
+// paar beelden 30 m hoger zetten en het beeld vergelijken met ervoor (verkleind naar grijswaarden). Verandert het beeld
+// duidelijk meer dan de ruis, dan zit de camera in die helft, anders in de andere. Na ~log2(n) stappen blijft er één
+// over; die wordt nog één keer apart gecontroleerd en dan als camera ingesteld (met pointerscan).
+const size_t AC_MAX = 40000;  // meer kandidaten: eerst met de hand verfijnen (elk beeld schrijven kost tijd)
+const int AC_GW = 64, AC_GH = 36; // vergelijkingsbeeld
+const int AC_HOLD = 4, AC_WAIT = 6;
+enum AcState { AC_IDLE = 0, AC_PREP, AC_BASE, AC_BASE2, AC_HOLD_ST, AC_RESTORE };
+struct AutoCam
+{
+    int st = AC_IDLE, frames = 0, steps = 0;
+    bool verify = false;
+    std::vector<CamCand> c;      // huidige kandidaten
+    size_t half = 0;             // c[0..half) wordt getest
+    std::vector<float> old;      // oude waarden van de testgroep
+    std::vector<uint8_t> base, base2;
+    float noise = 0;
+};
+AutoCam g_ac;
+volatile LONG g_ac_request = 0;  // 1 = de voorbereiding is klaar, on_present mag beginnen
+
+// Grijswaardenbeeld AC_GW x AC_GH uit een screenshot (RGBA8 of 10-bit).
+bool ac_grab_real(reshade::api::effect_runtime *runtime, std::vector<uint8_t> &g)
+{
+    if (!runtime)
+        return false;
+    uint32_t w = 0, h = 0;
+    runtime->get_screenshot_width_and_height(&w, &h);
+    if (!w || !h)
+        return false;
+    std::vector<unsigned char> px((size_t)w * h * 4);
+    if (!runtime->capture_screenshot(px.data()))
+        return false;
+    if (looks_rgb10(px.data(), (size_t)w * h))
+        rgb10_to_rgba8(px.data(), (size_t)w * h);
+    g.assign(AC_GW * AC_GH, 0);
+    for (int y = 0; y < AC_GH; ++y)
+        for (int x = 0; x < AC_GW; ++x)
+        {
+            const unsigned char *p = &px[(((size_t)(y * h / AC_GH + h / AC_GH / 2)) * w + (x * w / AC_GW + w / AC_GW / 2)) * 4];
+            g[y * AC_GW + x] = (uint8_t)((p[0] * 3 + p[1] * 6 + p[2]) / 10);
+        }
+    return true;
+}
+bool (*g_ac_grab)(reshade::api::effect_runtime *, std::vector<uint8_t> &) = ac_grab_real;
+
+float ac_diff(const std::vector<uint8_t> &a, const std::vector<uint8_t> &b)
+{
+    if (a.size() != b.size() || a.empty())
+        return 0;
+    double s = 0;
+    for (size_t i = 0; i < a.size(); ++i)
+        s += abs((int)a[i] - (int)b[i]);
+    return (float)(s / a.size());
+}
+
+bool ac_running() { return g_ac.st != AC_IDLE; }
+
+void ac_stop(const std::string &m)
+{
+    g_ac = AutoCam();
+    cmsg(m);
+}
+
+DWORD WINAPI ac_prep_thread(LPVOID)
+{
+    cam_first_thread(nullptr);
+    for (int i = 0; i < 3; ++i)
+    {
+        Sleep(400);
+        cam_next_thread((LPVOID)(intptr_t)0);
+    }
+    size_t n;
+    {
+        Guard g(g_cam_lock);
+        n = g_cam.size();
+    }
+    if (n == 0)
+        cmsg(tr("geen kandidaten: is de positie van de auto gevonden en hangt de drone vlak bij de auto?",
+                "no candidates: is the car position found and is the drone close to the car?"));
+    else if (n > AC_MAX)
+    {
+        char b[260];
+        snprintf(b, sizeof(b), tr("nog %zu kandidaten (te veel om automatisch te testen): vlieg een stukje omhoog of omlaag en klik 'Hoger' of 'Lager', daarna opnieuw 'Automatisch zoeken' -> 'Verder automatisch'",
+                                  "still %zu candidates (too many to test automatically): fly up or down a bit and click 'Higher' or 'Lower', then 'Continue automatically'"),
+                 n);
+        cmsg(b);
+    }
+    else
+        InterlockedExchange(&g_ac_request, 1);
+    InterlockedExchange(&g_cam_busy, 0);
+    return 0;
+}
+
+// Start: met fresh = true eerst een nieuwe zoekopdracht, anders verder met de huidige kandidaten.
+void ac_start(bool fresh)
+{
+    if (g_ac.st != AC_IDLE || InterlockedExchange(&g_cam_busy, 1) != 0)
+        return;
+    if (fresh)
+    {
+        cmsg(tr("zoeken... laat de drone stil hangen", "searching... keep the drone still"));
+        CreateThread(nullptr, 0, ac_prep_thread, nullptr, 0, nullptr);
+        return;
+    }
+    size_t n;
+    {
+        Guard g(g_cam_lock);
+        n = g_cam.size();
+    }
+    InterlockedExchange(&g_cam_busy, 0);
+    if (n == 0 || n > AC_MAX)
+        return cmsg(tr("eerst verfijnen tot hoogstens 40000 kandidaten", "refine to at most 40000 candidates first"));
+    InterlockedExchange(&g_ac_request, 1);
+}
+
+void ac_write_group(bool up)
+{
+    for (size_t i = 0; i < g_ac.half; ++i)
+    {
+        const float *o = &g_ac.old[i * 3];
+        float v[3] = {o[0], o[1] + (up ? 30.0f : 0.0f), o[2]};
+        wr(g_ac.c[i].a, v, 12);
+    }
+}
+
+void ac_next_group()
+{
+    if (g_ac.c.size() == 1 && g_ac.verify)
+        g_ac.half = 1;
+    else if (g_ac.c.size() == 1)
+    {
+        g_ac.verify = true;
+        g_ac.half = 1;
+    }
+    else
+        g_ac.half = (g_ac.c.size() + 1) / 2;
+    g_ac.old.assign(g_ac.half * 3, 0);
+    for (size_t i = 0; i < g_ac.half; ++i)
+        if (!rd(g_ac.c[i].a, &g_ac.old[i * 3], 12))
+            memcpy(&g_ac.old[i * 3], g_ac.c[i].v, 12);
+    g_ac.st = AC_BASE;
+    g_ac.frames = 0;
+}
+
+// Elk beeld vanuit on_present.
+void ac_tick(reshade::api::effect_runtime *runtime)
+{
+    if (g_ac.st == AC_IDLE)
+    {
+        if (InterlockedExchange(&g_ac_request, 0) == 0)
+            return;
+        Guard g(g_cam_lock);
+        g_ac = AutoCam();
+        g_ac.c = g_cam;
+        g_ac.st = AC_PREP;
+        g_open = false; // geen menu in de vergelijkingsbeelden
+        if (runtime)
+            runtime->open_overlay(false, reshade::api::input_source::keyboard);
+        return;
+    }
+    g_ac.frames++;
+    switch (g_ac.st)
+    {
+    case AC_PREP:
+        if (g_ac.frames >= AC_WAIT)
+            ac_next_group();
+        return;
+    case AC_BASE:
+        if (!g_ac_grab(runtime, g_ac.base))
+            return ac_stop(tr("automatisch zoeken gestopt: geen screenshot mogelijk", "automatic search stopped: no screenshot"));
+        g_ac.st = AC_BASE2;
+        g_ac.frames = 0;
+        return;
+    case AC_BASE2:
+        if (g_ac.frames < 2)
+            return;
+        if (!g_ac_grab(runtime, g_ac.base2))
+            return ac_stop(tr("automatisch zoeken gestopt: geen screenshot mogelijk", "automatic search stopped: no screenshot"));
+        g_ac.noise = ac_diff(g_ac.base, g_ac.base2);
+        g_ac.st = AC_HOLD_ST;
+        g_ac.frames = 0;
+        ac_write_group(true);
+        return;
+    case AC_HOLD_ST:
+    {
+        if (g_ac.frames < AC_HOLD)
+            return ac_write_group(true);
+        std::vector<uint8_t> now;
+        bool ok = g_ac_grab(runtime, now);
+        ac_write_group(false);
+        if (!ok)
+            return ac_stop(tr("automatisch zoeken gestopt: geen screenshot mogelijk", "automatic search stopped: no screenshot"));
+        float d = ac_diff(g_ac.base2, now);
+        bool moved = d > std::max(4.0f * g_ac.noise, 6.0f);
+        g_ac.steps++;
+        if (g_ac.verify)
+        {
+            if (moved)
+            {
+                uintptr_t a = g_ac.c[0].a;
+                char b[200];
+                snprintf(b, sizeof(b), "%s (%d %s)", tr("camera automatisch gevonden", "camera found automatically"), g_ac.steps,
+                         tr("stappen", "steps"));
+                g_ac = AutoCam();
+                use_as_camera(a);
+                cmsg(b);
+                return;
+            }
+            return ac_stop(tr("geen kandidaat bewoog het beeld: hangt de drone stil? Probeer opnieuw of verfijn met de hand",
+                              "no candidate moved the view: is the drone still? Try again or refine by hand"));
+        }
+        if (moved)
+            g_ac.c.resize(g_ac.half);
+        else
+            g_ac.c.erase(g_ac.c.begin(), g_ac.c.begin() + g_ac.half);
+        if (g_ac.c.empty())
+            return ac_stop(tr("geen kandidaat over: probeer opnieuw", "no candidate left: try again"));
+        g_ac.st = AC_RESTORE;
+        g_ac.frames = 0;
+        char b[160];
+        snprintf(b, sizeof(b), "%s: %zu %s", tr("automatisch", "automatic"), g_ac.c.size(), tr("kandidaten over", "candidates left"));
+        cmsg(b);
+        return;
+    }
+    case AC_RESTORE:
+        if (g_ac.frames >= AC_WAIT)
+            ac_next_group();
+        return;
+    }
+}
+
 void tab_map(reshade::api::effect_runtime *runtime)
 {
     bool have_pos = pos_addr() != 0, have_cam = cam_addr() != 0;
@@ -2239,6 +2491,18 @@ void on_present(reshade::api::effect_runtime *runtime)
         if (runtime->is_key_pressed(g_key))
             return sat_stop(runtime, "Opname gestopt", "Recording stopped");
         return sat_tick(runtime);
+    }
+    if (ac_running() || g_ac_request)
+    {
+        if (ac_running() && runtime->is_key_pressed(g_key))
+        {
+            for (size_t i = 0; i < g_ac.half && g_ac.st == AC_HOLD_ST; ++i)
+                wr(g_ac.c[i].a, &g_ac.old[i * 3], 12);
+            return ac_stop(tr("automatisch zoeken gestopt", "automatic search stopped"));
+        }
+        ac_tick(runtime);
+        if (ac_running())
+            return;
     }
     nt_test_tick(GetTickCount());
     if (g_cam_test)

@@ -20,6 +20,14 @@ All notable changes to ModLab are listed here. Versions follow [Semantic Version
   staying put (*Stood still*). With 64 or fewer left, *Test* holds half of them 15 m higher for 1.5 s and you answer
   whether the car went up; the last one is saved as the position and the pointer scan starts. The Camera and Map tabs
   use this position as well.
+- **FH6 Menu: find the drone camera automatically.** *Find automatically* in the Camera tab needs no flying: with the
+  drone hovering, the menu runs the first search and a few *Same* rounds by itself, then closes for a moment and lifts
+  half of the candidates 30 m for a few frames while comparing a small greyscale screenshot before and after. Whichever
+  half makes the view jump is kept, so the camera is found in about log2(n) steps and then checked once more on its
+  own. *Continue automatically* does the same with the candidates you already narrowed down by hand. The menu key
+  stops the search.
+- **FH6 Menu: the camera is kept per game version.** *Use as camera* now starts the pointer scan, so the camera address
+  is saved with the other addresses and works again after a restart.
 
 ## [1.23.0] - 2026-12-21
 
