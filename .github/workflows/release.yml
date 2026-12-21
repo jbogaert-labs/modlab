@@ -61,7 +61,7 @@ jobs:
       pages: write
       id-token: write
       attestations: write
-    uses: jbogaert-labs/.github/.github/workflows/public-release.yml@main
+    uses: jbogaert-labs/.github/.github/workflows/public-release.yml@2a4a56ced5306c94be836540ed961555bdbbc243 # main, 2026-12-21
     with:
       image: false
       docs: true

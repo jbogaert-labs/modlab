@@ -34,7 +34,10 @@ import numpy as np
 from fastapi import File, Form, HTTPException, UploadFile
 
 from plugins import gta_trilogy as T
+from plugins.audio_core import ffsafe as _ffsafe
 from plugins.gta_bankfit import LONG_RATE, LONG_SECONDS
+
+FF_IN = _ffsafe.INPUT  # vóór elke -i: alleen lokale bestanden, geen playlists of netwerkprotocollen
 
 ID = "gta_bankrec"
 NAME = "GTA Bank uit opname"
@@ -115,7 +118,7 @@ def tone(x: np.ndarray, rate: int, bass_db: float = 0.0, tame_db: float = 0.0, l
 
 def decode48(path: str, seconds: float = MAX_SECONDS) -> np.ndarray:
     """Audio of het geluid van een video -> mono float32 op 48 kHz (hoogstens `seconds`)."""
-    r = subprocess.run(["ffmpeg", "-v", "error", "-i", path, "-t", str(seconds), "-vn", "-ac", "1", "-ar", str(RATE),
+    r = subprocess.run(["ffmpeg", "-v", "error", *FF_IN, "-i", path, "-t", str(seconds), "-vn", "-ac", "1", "-ar", str(RATE),
                         "-f", "f32le", "-"], capture_output=True, timeout=300)
     if r.returncode != 0 or not r.stdout:
         raise RecError("opname niet te lezen: " + r.stderr.decode("utf-8", "replace")[-200:])

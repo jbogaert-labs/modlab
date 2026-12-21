@@ -1,13 +1,15 @@
-fastapi
-uvicorn[standard]
-python-multipart
-numpy
-scipy
-requests
-smbprotocol
-yt-dlp
-pillow
-etcpak
-cryptography
-paramiko
-segno
+# Pinned so every image build installs the same, audited versions. Dependabot (weekly) proposes updates;
+# CI runs pip-audit on this file. yt-dlp only has a minimum: YouTube changes often and old versions stop working.
+fastapi==0.168.3
+uvicorn[standard]==0.58.0
+python-multipart==0.0.37
+numpy==2.5.5
+scipy==1.18.1
+requests==2.34.2
+smbprotocol==1.17.0
+yt-dlp>=2026.12.12
+pillow==13.0.0
+etcpak==0.9.15
+cryptography==51.0.1
+paramiko==5.1.0
+segno==1.6.6

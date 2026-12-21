@@ -4,10 +4,64 @@ All notable changes to ModLab are listed here. Versions follow [Semantic Version
 
 ## [Unreleased]
 
-### Changed
-- **GTA HD textures: San Andreas HD 3 is split into four packs** of about one night of AI work each, by theme:
-  buildings, walls/roofs/roads, street props/vehicles/nature and interiors (`sa-hd-3-1` to `sa-hd-3-4`, paks 962 to
-  965). Each part can be made and installed on its own.
+### Fixed
+- Game PC installers: files no longer end up unreadable (even for administrators) after setting rights; existing installs are repaired on reinstall.
+- **Game PC AI worker installer on a non-English Windows.** The scheduled task's account (LOCAL SERVICE) is now given
+  by its SID instead of its English name, which does not exist on, for example, a Dutch or French Windows; there the
+  installer stopped after placing the worker and the task was never created. Unexpected errors now keep the window
+  open with the message instead of closing it.
+
+## [1.23.0] - 2026-12-21
+
+This release fixes the findings of an independent security review of 1.22.0. Read **Upgrade notes** before
+updating: proxy mode (`MODLAB_AUTH=off`) and the AI worker now refuse to start or answer without a shared key.
+
+### Upgrade notes
+- **Proxy mode** (`MODLAB_AUTH=off`, behind Nginx Proxy Manager/Authentik): set `MODLAB_PROXY_SECRET` in `.env` and let
+  the proxy send it as `X-ModLab-Proxy-Secret`. Without it every non-public request gets 503 with an explanation.
+  `MODLAB_AUTH_INSECURE=1` restores the old behaviour for a port that only the proxy can reach. Also set
+  `MODLAB_ALLOWED_HOSTS` (your domain) and `MODLAB_TRUSTED_PROXIES` (the proxy's address). The built-in login
+  (`MODLAB_AUTH=local`, the default) needs none of this.
+- **AI worker**: set `AI_WORKER_TOKEN` on the worker and the same key in ModLab (`MODLAB_AI_WORKER_TOKEN`, or saved with the worker address on the AI page). A worker without a key refuses to start
+  unless `AI_WORKER_ALLOW_NO_KEY=1`.
+- **Unreal Engine (GTA V automod)**: image, editor path, host folder and user are no longer set on the web page. Use
+  `compose.unreal.yaml` (`MODLAB_UNREAL=1`, `MODLAB_UNREAL_IMAGE`, `MODLAB_UNREAL_EDITOR`, `MODLAB_UNREAL_HOST_WORK`,
+  `MODLAB_UNREAL_USER`).
+- **Stored secrets** (game PC share password, cloud AI key, authenticator secrets) are now encrypted with
+  `MODLAB_SECRET_KEY` or `data/ai/secret.key`. Keep that key with your backups. Changing the server, share, user name
+  or port of the game source asks for the password again; changing the cloud AI provider or address asks for the key
+  again.
+- **Telemetry**: Data Out packets are only accepted from the game PC (taken from the game source or game PC settings,
+  or `MODLAB_TELEMETRY_FROM`).
+- The container now runs with `no-new-privileges` and only the capabilities it needs; the app files are read-only for
+  the app user.
+
+### Security
+- **Unreal Engine helper**: the Docker image, editor path and host folder could be set from the web page, which gave
+  anyone with access to ModLab a way to start any container with any host folder. These now come from the environment
+  only; the Unreal container runs without network, without capabilities, with `no-new-privileges` and as an
+  unprivileged user (ML-01, ML-14).
+- **Stored cross-site scripting**: file names from the game PC, mod zips, backups and project zips were placed in
+  inline `onclick` handlers and could run as script. All handlers now pass names through one escaping helper; unusual
+  names are refused or skipped at the source; the login page only follows same-origin `next` links (ML-03, ML-08).
+- **Project zips** are built in a confined mode: paths must stay inside the project, motor and channel names are
+  checked, the zip size and file count are limited, tools get a minimal environment and secret files under `data/`
+  can no longer be read through file paths (ML-04, ML-13, ML-15).
+- **Proxy mode** requires a shared secret from the proxy; host names are allow-listed; the login brake counts per
+  user and address pair, decays over time and slows down every failed attempt (ML-02, ML-07).
+- **Telemetry**: UDP packets from other addresses are ignored and counted, non-finite values are dropped, the car list
+  and stored rides are bounded; the public live endpoint only answers the game PC or signed-in users (ML-05, ML-17).
+- **Secrets at rest**: the game PC share password and authenticator secrets are encrypted; the cloud AI key is bound
+  to its provider and address and only sent over HTTPS (ML-06, ML-13).
+- **AI worker**: requires a key, limits upload size and image dimensions, and checks audio length before decoding;
+  `/health` without a key only says that the worker is up (ML-10).
+- **Outbound links**: GTA HD texture and branding downloads only go to public addresses, also after redirects (ML-11).
+- **Supply chain**: the installer takes `compose.yaml` from the latest release; the release workflow, model download,
+  GTA prerequisites (ASI Loader by sha256, ReShade by exact size) and Python dependencies are pinned; prebuilt
+  add-ons are listed in `vendor/SHA256SUMS` and checked by the tests (ML-09, ML-12, ML-16).
+- **Game PC**: GTA Trilogy restore refuses backup manifests that point outside the game folders; the game PC agent only
+  uploads crash dumps of the game itself; ffmpeg decodes GTA banks with the protocol allow-list; a warning when the
+  game source share is a whole drive (ML-18).
 
 ### Added
 - **GTA HD textures for Vice City and GTA III**, cut into parts of at most about one night of AI work: small
@@ -15,12 +69,10 @@ All notable changes to ModLab are listed here. Versions follow [Semantic Version
   Andreas: colour textures only, no normal maps, masks or signs with text. Packs are listed per game, San Andreas
   first.
 
-### Fixed
-- Game PC installers: files no longer end up unreadable (even for administrators) after setting rights; existing installs are repaired on reinstall.
-- **Game PC AI worker installer on a non-English Windows.** The scheduled task's account (LOCAL SERVICE) is now given
-  by its SID instead of its English name, which does not exist on, for example, a Dutch or French Windows; there the
-  installer stopped after placing the worker and the task was never created. Unexpected errors now keep the window
-  open with the message instead of closing it.
+### Changed
+- **GTA HD textures: San Andreas HD 3 is split into four packs** of about one night of AI work each, by theme:
+  buildings, walls/roofs/roads, street props/vehicles/nature and interiors (`sa-hd-3-1` to `sa-hd-3-4`, paks 962 to
+  965). Each part can be made and installed on its own.
 
 ## [1.22.0] - 2026-12-20
 

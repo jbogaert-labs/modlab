@@ -189,6 +189,12 @@ def register(app, C):
         for r in man.get("absent", []):
             if f.find(G.join(rt, r)):
                 remove.append(r)
+        # het manifest ligt op de game-pc: alleen paden binnen een gamemap terugzetten (nooit elders in de share)
+        pres = [g["path"][len(rt):].lstrip("/").lower() + "/" for g in games(f, rt).values()]
+        bad = [r for r in write + remove if not any(str(r).lower().startswith(p) for p in pres)]
+        if bad:
+            raise HTTPException(400, f"back-up {bid} noemt bestanden buiten de gamemappen ({bad[0][:120]}); niet "
+                                     f"teruggezet")
         plan = {"id": bid, "label": man.get("label", ""), "write": write, "remove": remove}
         if dry_run:
             return {"dry_run": True, **plan}

@@ -7,9 +7,16 @@ ModLab-image. Wie hem wil gebruiken, laat ModLab een container starten met een i
   - Downloaden van ghcr.io vraagt een GitHub-token met een gekoppeld Epic-account. Dat token wordt één keer gebruikt
     en niet bewaard.
 
-Toegang tot Docker: via de Docker-socket van de host (apart compose-bestand compose.unreal.yaml). Zonder socket doet
-deze plugin niets. De socket geeft in feite root op de host: ModLab start daarom alleen het ingestelde image, met een
-vaste naam en label, en voert alleen vaste opdrachten uit (testen, cooken), nooit tekst uit de webpagina.
+Toegang tot Docker: via de Docker-socket van de host (apart compose-bestand compose.unreal.yaml, dat ook
+MODLAB_UNREAL=1 zet). Zonder MODLAB_UNREAL=1 of zonder socket doet deze plugin niets; de socket van
+compose.update.yaml alleen zet deze plugin dus niet aan. De socket geeft in feite root op de host. Daarom komt alles
+wat bepaalt wat Docker doet uit de omgeving (compose-bestand), nooit uit de webpagina:
+  - image: MODLAB_UNREAL_IMAGE, pad naar de editor in het image: MODLAB_UNREAL_EDITOR;
+  - werkmap op de host: afgeleid uit de eigen /data-mount van ModLab (of MODLAB_UNREAL_HOST_WORK);
+  - de container draait zonder capabilities, met no-new-privileges, als MODLAB_UNREAL_USER (standaard 10001:10001,
+    dezelfde eigenaar als de datamap) en zonder netwerk.
+De pagina toont die waarden alleen; enkel 'GPU doorgeven' is er een instelling. Opdrachten in de container zijn vast
+(testen, cooken), nooit tekst uit de webpagina.
 
 Geen extra Python-pakketten: de Docker Engine-API wordt rechtstreeks over de unix-socket aangesproken.
 
@@ -37,12 +44,31 @@ SCRIPT = ""
 OPS = []
 
 SOCK = os.environ.get("MODLAB_DOCKER_SOCK", "/var/run/docker.sock")
+
+
+def enabled():
+    """Alleen aan als compose.unreal.yaml erom vraagt; de socket van compose.update.yaml alleen volstaat niet."""
+    return os.environ.get("MODLAB_UNREAL", "0").strip() == "1"
+
+
+def settings():
+    """Vaste instellingen uit de omgeving (compose.unreal.yaml / .env). Wie die kan wijzigen, is al root op de host."""
+    img = os.environ.get("MODLAB_UNREAL_IMAGE", "").strip() or DEFAULT_IMAGE
+    ed = os.environ.get("MODLAB_UNREAL_EDITOR", "").strip() or DEFAULT_EDITOR
+    user = os.environ.get("MODLAB_UNREAL_USER", "").strip() or DEFAULT_USER
+    hw = os.environ.get("MODLAB_UNREAL_HOST_WORK", "").strip()
+    return {"image": img if IMAGE_RE.match(img) else DEFAULT_IMAGE,
+            "editor": ed if PATH_RE.match(ed) and ".." not in ed.split("/") else DEFAULT_EDITOR,
+            "user": user if USER_RE.match(user) else DEFAULT_USER,
+            "host_work": hw if PATH_RE.match(hw) and ".." not in hw.split("/") else ""}
 CONTAINER = "modlab-unreal"
 LABEL = "be.jbogaert.modlab.unreal"
 DEFAULT_IMAGE = "modlab/ue4-cook:4.26"
 DEFAULT_EDITOR = "/home/ue4/UnrealEngine/Engine/Binaries/Linux/UE4Editor-Cmd"
 IMAGE_RE = re.compile(r"^[a-z0-9][a-z0-9._/-]{0,200}(:[A-Za-z0-9._-]{1,128})?$")
 PATH_RE = re.compile(r"^/[A-Za-z0-9._/-]{1,250}$")
+USER_RE = re.compile(r"^[0-9]{1,10}(:[0-9]{1,10})?$")
+DEFAULT_USER = "10001:10001"
 WORK = "/work"
 BUILD_STEPS = [
     {"nl": "Koppel je Epic-account aan GitHub (Epic Games-account → Apps en accounts → GitHub) en aanvaard de "
@@ -56,9 +82,9 @@ BUILD_STEPS = [
      "en": "Build a UE 4.26 image on the Docker host with the community tool ue4-docker (pip install ue4-docker, then "
            "ue4-docker build 4.26.2 --target full). Expect several hours and well over 100 GB of free disk space."},
     {"nl": "Geef het image de naam die hier staat ingesteld (docker tag adamrehn/ue4-full:4.26.2 modlab/ue4-cook:4.26) "
-           "of pas de naam hieronder aan.",
-     "en": "Give the image the name set here (docker tag adamrehn/ue4-full:4.26.2 modlab/ue4-cook:4.26) or change the "
-           "name below."},
+           "of zet MODLAB_UNREAL_IMAGE in compose.unreal.yaml.",
+     "en": "Give the image the name set here (docker tag adamrehn/ue4-full:4.26.2 modlab/ue4-cook:4.26) or set "
+           "MODLAB_UNREAL_IMAGE in compose.unreal.yaml."},
     {"nl": "Druk op Container starten en daarna op Testen: ModLab start de editor zonder scherm en toont het resultaat.",
      "en": "Press Start container and then Test: ModLab starts the editor without a screen and shows the result."},
 ]
@@ -148,23 +174,25 @@ def register(app, C):
     C.docker = Docker()
 
     def load_cfg():
+        """GPU is de enige instelling op de pagina; image, editor, gebruiker en werkmap komen uit settings()."""
         try:
             c = json.loads(CFG.read_text())
         except (OSError, ValueError):
             c = {}
-        c.setdefault("image", DEFAULT_IMAGE)
-        c.setdefault("editor", DEFAULT_EDITOR)
-        c.setdefault("gpu", False)
-        c.setdefault("host_work", "")
-        return c
+        out = settings()
+        out["gpu"] = bool(c.get("gpu", False))
+        return out
 
     def save_cfg(c):
         tmp = CFG.with_suffix(".part")
-        tmp.write_text(json.dumps(c, indent=1))
+        tmp.write_text(json.dumps({"gpu": bool(c.get("gpu"))}, indent=1))
         tmp.replace(CFG)
 
     def dk():
         d = C.docker
+        if not enabled():
+            raise HTTPException(503, "de Unreal-plugin staat uit: start ModLab met compose.unreal.yaml "
+                                     "(MODLAB_UNREAL=1) om hem te gebruiken")
         if not d.available():
             raise HTTPException(503, "geen toegang tot Docker: start ModLab met compose.unreal.yaml (Docker-socket) "
                                      "om deze plugin te gebruiken")
@@ -177,18 +205,22 @@ def register(app, C):
             raise HTTPException(502 if e.status >= 500 else e.status, f"Docker: {e}")
 
     def host_work(d, cfg):
-        """Pad op de host van de werkmap: ingesteld, of afgeleid uit de mounts van de ModLab-container zelf."""
+        """Pad op de host van de werkmap: uit MODLAB_UNREAL_HOST_WORK, of afgeleid uit de eigen /data-mount van de
+        ModLab-container. Nooit uit de webpagina: dit pad wordt in de Unreal-container gekoppeld."""
         if cfg.get("host_work"):
             return cfg["host_work"]
         me = os.environ.get("HOSTNAME", "")
+        if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_.-]{0,127}", me):
+            return None
         try:
-            info = d.json("GET", f"/containers/{me}/json") if me else None
+            info = d.json("GET", f"/containers/{me}/json")
         except DockerError:
             info = None
         for m in (info or {}).get("Mounts", []):
             dest = m.get("Destination", "").rstrip("/")
-            if dest and (str(work) + "/").startswith(dest + "/"):
-                return m["Source"].rstrip("/") + str(work)[len(dest):]
+            src = str(m.get("Source", "")).rstrip("/")
+            if dest and src.startswith("/") and (str(work) + "/").startswith(dest + "/"):
+                return src + str(work)[len(dest):]
         return None
 
     def container(d):
@@ -214,7 +246,8 @@ def register(app, C):
     @app.get("/api/unreal/status")
     def status():
         cfg = load_cfg()
-        out = {"config": {k: v for k, v in cfg.items()}, "socket": C.docker.available(), "docker": None,
+        out = {"config": {k: v for k, v in cfg.items()}, "enabled": enabled(),
+               "socket": enabled() and C.docker.available(), "docker": None,
                "gpu_runtime": False, "image": None, "container": None, "host_work": None, "error": None,
                "steps": BUILD_STEPS, "job": job_view()}
         if not out["socket"]:
@@ -240,24 +273,15 @@ def register(app, C):
 
     @app.post("/api/unreal/config")
     def set_cfg(body: dict):
+        """Alleen 'gpu' is instelbaar. Image, editor en werkmap staan vast in de omgeving (zie settings())."""
+        fixed = [k for k in ("image", "editor", "host_work", "user") if k in body and body[k] != load_cfg()[k]]
+        if fixed:
+            raise HTTPException(400, "image, editor en werkmap stel je in compose.unreal.yaml in "
+                                     "(MODLAB_UNREAL_IMAGE, MODLAB_UNREAL_EDITOR, MODLAB_UNREAL_HOST_WORK), "
+                                     "niet op deze pagina")
         cfg = load_cfg()
-        if "image" in body:
-            img = str(body["image"]).strip()
-            if not IMAGE_RE.match(img):
-                raise HTTPException(400, "ongeldige image-naam")
-            cfg["image"] = img
-        if "editor" in body:
-            p = str(body["editor"]).strip()
-            if not PATH_RE.match(p) or ".." in p.split("/"):
-                raise HTTPException(400, "ongeldig pad naar de editor")
-            cfg["editor"] = p
         if "gpu" in body:
             cfg["gpu"] = bool(body["gpu"])
-        if "host_work" in body:
-            p = str(body["host_work"] or "").strip()
-            if p and (not PATH_RE.match(p) and not re.match(r"^[A-Za-z]:\\", p)):
-                raise HTTPException(400, "ongeldig pad voor de werkmap")
-            cfg["host_work"] = p
         save_cfg(cfg)
         return cfg
 
@@ -344,16 +368,21 @@ def register(app, C):
                 raise HTTPException(400, "werkmap op de host niet gevonden: vul het pad van data/unreal/work op de "
                                          "host in")
             c = call(container, d)
-            if c and c["Config"]["Image"] != cfg["image"]:
+            # andere image, of een container van vóór de beperkingen hierboven: opnieuw maken
+            if c and (c["Config"]["Image"] != cfg["image"] or
+                      "ALL" not in ((c.get("HostConfig") or {}).get("CapDrop") or [])):
                 call(d.json, "DELETE", f"/containers/{CONTAINER}?force=true")
                 c = None
             if not c:
-                hc = {"Binds": [f"{hw}:{WORK}"], "RestartPolicy": {"Name": "no"}}
+                # zo weinig mogelijk rechten: geen capabilities, geen privilege-verhoging, geen netwerk, geen root
+                hc = {"Binds": [f"{hw}:{WORK}"], "RestartPolicy": {"Name": "no"}, "CapDrop": ["ALL"],
+                      "SecurityOpt": ["no-new-privileges"], "NetworkMode": "none", "Privileged": False}
                 if cfg["gpu"]:
                     hc["DeviceRequests"] = [{"Driver": "nvidia", "Count": -1, "Capabilities": [["gpu"]]}]
                 call(d.json, "POST", f"/containers/create?name={CONTAINER}",
-                     body={"Image": cfg["image"], "Cmd": ["sleep", "infinity"], "WorkingDir": WORK,
-                           "Labels": {LABEL: "1"}, "HostConfig": hc})
+                     body={"Image": cfg["image"], "User": cfg["user"], "Cmd": ["sleep", "infinity"],
+                           "WorkingDir": WORK, "Env": [f"HOME={WORK}/.home"], "Labels": {LABEL: "1"},
+                           "HostConfig": hc})
             c = call(container, d)
             if c["State"]["Status"] != "running":
                 call(d.json, "POST", f"/containers/{CONTAINER}/start")
