@@ -5,9 +5,11 @@
 #
 # ModLab then gets the Docker socket of the host. When you press "Update", it starts a small helper container from its
 # own image that pulls the new image, recreates the ModLab container with the same settings and rolls back if the new
-# one does not keep running. Nothing typed on the page is ever run as a command.
-# WARNING: whoever controls the Docker socket effectively has root on the host. Only enable this on a machine you trust
-# and never expose ModLab to the internet without authentication in front of it.
+# one does not keep running. Nothing typed on the page is ever run as a command, and this file alone does not enable
+# the Unreal page (that needs compose.unreal.yaml, which sets MODLAB_UNREAL=1).
+# WARNING: whoever controls the Docker socket effectively has root on the host, and a signed-in ModLab session can
+# press Update. Only enable this on a machine you trust and never expose ModLab to the internet without
+# authentication in front of it.
 # Do NOT use this when ClusterForge manages ModLab: update through ClusterForge instead.
 services:
   modlab:

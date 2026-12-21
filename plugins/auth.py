@@ -4,6 +4,10 @@ Modes (environment variable MODLAB_AUTH):
 - ``local`` (default): every page and API call needs a session. The first visit asks for a one-time setup code
   (written to the log and to data/auth/setup-code.txt), a user name, a password and a code from an authenticator app.
 - ``off``: no login in ModLab itself, for installations that already sit behind a login proxy such as Authentik.
+  ModLab cannot see whether a request passed the proxy, so this mode needs MODLAB_PROXY_SECRET: the proxy adds the
+  header ``X-ModLab-Proxy-Secret: <secret>`` to every request and ModLab refuses requests without it (403). Without a
+  secret every non-public request gets 503 with an explanation, unless MODLAB_AUTH_INSECURE=1 is set (for a port that
+  nothing but the proxy can reach, and for tests).
 
 Security choices:
 - passwords: scrypt (stdlib hashlib), per-user salt, constant-time compare;
@@ -11,7 +15,10 @@ Security choices:
 - TOTP: RFC 6238 (SHA-1, 30 s, 6 digits), one step of clock drift either way, a code is accepted only once;
 - sessions: 256-bit random token in an HttpOnly, SameSite=Lax cookie (Secure over HTTPS or with
   MODLAB_COOKIE_SECURE=1); only its SHA-256 is stored, so the session file cannot be replayed;
-- brute force: after 5 failed attempts per user name and per client address, waits grow from 1 minute to 1 hour;
+- brute force: every failure costs a short fixed delay; after 5 failed attempts for a user name from one client
+  address that pair waits 1 minute, doubling up to 1 hour; a second limit per address (25 failures) slows down
+  guessing many names. Counters decay after 15 minutes without failures, so nobody can keep the owner locked out
+  from another address. Unknown names cost the same work as known ones (no user-name probing by timing).
 - recovery: ``python -m plugins.auth reset`` removes the account and prints a new setup code.
 
 Paths that stay open without a session: the login page and its scripts/styles, /api/auth/status|login|setup*,
@@ -39,7 +46,11 @@ from fastapi.responses import JSONResponse
 COOKIE = "modlab_session"
 MIN_PASSWORD = 12
 STEP = 30
-MAX_FAILS = 5
+MAX_FAILS = 5              # per user name + client address
+MAX_FAILS_ADDR = 25        # per client address, over all names
+DECAY_S = 900              # counters forget after this long without a failure
+FAIL_DELAY_S = 0.4         # fixed delay on every failed attempt
+PROXY_HEADER = b"x-modlab-proxy-secret"
 SCRYPT = {"n": 2 ** 15, "r": 8, "p": 1, "maxmem": 64 * 1024 * 1024, "dklen": 32}
 STATIC_EXT = (".js", ".css", ".png", ".svg", ".ico", ".woff", ".woff2", ".webmanifest")
 OPEN_API = ("/api/auth/status", "/api/auth/login", "/api/auth/logout", "/api/auth/setup", "/api/auth/setup/begin")
@@ -58,6 +69,15 @@ MSG = {
                  "User name: 1 to 64 letters, digits, dot, dash or underscore"),
     "totp_bad": ("Code uit de authenticator-app klopt niet (controleer ook de klok van de server)",
                  "Code from the authenticator app is wrong (also check the server's clock)"),
+    "proxy_secret": ("Geweigerd: dit verzoek kwam niet via de login-proxy (header X-ModLab-Proxy-Secret ontbreekt of "
+                     "klopt niet)",
+                     "Refused: this request did not come through the login proxy (header X-ModLab-Proxy-Secret "
+                     "missing or wrong)"),
+    "proxy_unset": ("ModLab staat in proxymodus (MODLAB_AUTH=off) zonder MODLAB_PROXY_SECRET. Stel een geheim in en laat "
+                    "de proxy het meesturen als header X-ModLab-Proxy-Secret, of zet MODLAB_AUTH=local voor de "
+                    "ingebouwde login",
+                    "ModLab runs in proxy mode (MODLAB_AUTH=off) without MODLAB_PROXY_SECRET. Set a secret and let the "
+                    "proxy send it as header X-ModLab-Proxy-Secret, or set MODLAB_AUTH=local for the built-in login"),
     "no_begin": ("Start het instellen opnieuw: de geheime sleutel voor de app ontbreekt",
                  "Start the setup again: the secret key for the app is missing"),
 }
@@ -75,6 +95,9 @@ def hash_password(pw: str) -> str:
     return "scrypt${n}${r}${p}${s}${h}".format(s=salt.hex(), h=dk.hex(), **SCRYPT)
 
 
+DUMMY_HASH = None   # set below: one scrypt run for unknown names, like for a known name
+
+
 def check_password(pw: str, stored: str) -> bool:
     try:
         kind, n, r, p, salt, want = stored.split("$")
@@ -85,6 +108,9 @@ def check_password(pw: str, stored: str) -> bool:
         return hmac.compare_digest(dk.hex(), want)
     except (ValueError, TypeError):
         return False
+
+
+DUMMY_HASH = hash_password(secrets.token_urlsafe(16))
 
 
 def new_totp_secret() -> str:
@@ -213,16 +239,22 @@ class Store:
     # ---- brute-force brake
     def blocked(self, *keys) -> int:
         now = time.time()
-        return max([int(self.fails.get(k, [0, 0])[1] - now) + 1 for k in keys if self.fails.get(k, [0, 0])[1] > now]
+        return max([int(self.fails[k][1] - now) + 1 for k in keys if k in self.fails and self.fails[k][1] > now]
                    or [0])
 
     def failed(self, *keys):
         now = time.time()
         for k in keys:
-            n, _ = self.fails.get(k, [0, 0])
+            n, _, last = self.fails.get(k) or [0, 0, 0]
+            if now - last > DECAY_S:      # quiet for a while: start counting again
+                n = 0
             n += 1
-            wait = min(3600, 60 * 2 ** (n - MAX_FAILS)) if n >= MAX_FAILS else 0
-            self.fails[k] = [n, now + wait]
+            limit = MAX_FAILS_ADDR if k.startswith("ip:") else MAX_FAILS
+            wait = min(3600, 60 * 2 ** (n - limit)) if n >= limit else 0
+            self.fails[k] = [n, now + wait, now]
+        if len(self.fails) > 10000:       # many addresses: forget the oldest
+            for k in sorted(self.fails, key=lambda x: self.fails[x][-1])[:5000]:
+                self.fails.pop(k, None)
 
     def succeeded(self, *keys):
         for k in keys:
@@ -290,6 +322,35 @@ async def _send(send, status, body, headers):
     await send({"type": "http.response.body", "body": body})
 
 
+class ProxyGate:
+    """Proxy mode (MODLAB_AUTH=off): only requests that carry the proxy's shared secret reach the app."""
+
+    def __init__(self, app, secret: str, insecure: bool):
+        self.app, self.secret, self.insecure = app, secret.encode(), insecure
+        self.extra = tuple(p.strip() for p in os.environ.get("MODLAB_AUTH_PUBLIC", "/api/tele/live").split(",")
+                           if p.strip())
+
+    async def __call__(self, scope, receive, send):
+        if scope["type"] not in ("http", "websocket"):
+            return await self.app(scope, receive, send)
+        if self.insecure:
+            scope.setdefault("state", {})["proxy_ok"] = True
+            return await self.app(scope, receive, send)
+        if self.secret and hmac.compare_digest(_header(scope, PROXY_HEADER).encode("latin-1"), self.secret):
+            scope.setdefault("state", {})["proxy_ok"] = True    # came through the proxy: like a signed-in user
+            return await self.app(scope, receive, send)
+        path = scope.get("path") or "/"
+        if public_path(path, self.extra) and path not in OPEN_API:
+            return await self.app(scope, receive, send)
+        if scope["type"] == "websocket":
+            return await send({"type": "websocket.close", "code": 1008})
+        key = "proxy_secret" if self.secret else "proxy_unset"
+        nl, en = MSG[key]
+        body = json.dumps({"detail": nl, "detail_en": en}).encode()
+        return await _send(send, 403 if self.secret else 503, body, [(b"content-type", b"application/json"),
+                                                                     (b"x-modlab-error", b"proxy")])
+
+
 # ------------------------------------------------------------------ API
 def setup(app, data_dir: Path):
     """Routes + gate. Call before the security-header middleware is added, so a 401/303 also gets those headers."""
@@ -297,6 +358,12 @@ def setup(app, data_dir: Path):
     store = Store(data_dir)
     if on:
         app.add_middleware(AuthGate, store=store)
+    else:
+        secret = os.environ.get("MODLAB_PROXY_SECRET", "").strip()
+        insecure = os.environ.get("MODLAB_AUTH_INSECURE", "") == "1"
+        if not secret and not insecure:
+            print("[modlab] " + MSG["proxy_unset"][1], file=sys.stderr, flush=True)
+        app.add_middleware(ProxyGate, secret=secret, insecure=insecure)
 
     @app.get("/api/auth/status")
     def status(request: Request):
@@ -334,6 +401,11 @@ def setup(app, data_dir: Path):
 
     def client(request: Request) -> str:
         return "ip:" + (request.client.host if request.client else "?")
+
+    def pair_keys(user: str, request: Request):
+        """Brake per (user name, address) and per address: failures from elsewhere never lock out the owner."""
+        ip = client(request)
+        return ("pair:" + user.lower() + "|" + ip, ip)
 
     def valid_user(u: str) -> bool:
         return 0 < len(u) <= 64 and all(ch.isalnum() or ch in "._-" for ch in u)
@@ -398,18 +470,19 @@ def setup(app, data_dir: Path):
     @app.post("/api/auth/login")
     def login(body: dict, request: Request):
         user = str(body.get("username") or "").strip()
-        keys = ("user:" + user.lower(), client(request))
+        keys = pair_keys(user, request)
         wait = store.blocked(*keys)
         if wait:
             return answer(429, "wait", wait)
         with store.lock:
             st = store.load()
             u = st.get("users", {}).get(user)
-            ok_pw = check_password(str(body.get("password") or ""), u["pw"] if u else hash_password("x" * 16))
-            secret = user_totp(u) if (u and ok_pw) else None
+            ok_pw = check_password(str(body.get("password") or ""), u["pw"] if u else DUMMY_HASH) and bool(u)
+            secret = user_totp(u) if ok_pw else None
             step = totp_match(secret, body.get("totp"), after=u.get("last_step", -1)) if secret else None
             if not u or not ok_pw or step is None:
                 store.failed(*keys)
+                time.sleep(FAIL_DELAY_S)
                 return answer(401, "bad")
             u["last_step"] = step
             if not sealed(u.get("totp")):
@@ -431,7 +504,7 @@ def setup(app, data_dir: Path):
         user = store.session_user(request.cookies.get(COOKIE))
         if not user:
             return answer(401, "login")
-        keys = ("user:" + user.lower(), client(request))
+        keys = pair_keys(user, request)
         wait = store.blocked(*keys)
         if wait:
             return answer(429, "wait", wait)

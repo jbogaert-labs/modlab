@@ -4156,6 +4156,8 @@ I18N.phrases({
 "ongeldige motornaam {}": "invalid engine name {}",
 "ongeldige kanaalnaam {}": "invalid channel name {}",
 "Weigering": "Refused",
+"de Unreal-plugin staat uit: start ModLab met compose.unreal.yaml (MODLAB_UNREAL=#) om hem te gebruiken": "the Unreal plugin is off: start ModLab with compose.unreal.yaml (MODLAB_UNREAL=#) to use it",
+"image, editor en werkmap stel je in compose.unreal.yaml in (MODLAB_UNREAL_IMAGE, MODLAB_UNREAL_EDITOR, MODLAB_UNREAL_HOST_WORK), niet op deze pagina": "image, editor and work folder are set in compose.unreal.yaml (MODLAB_UNREAL_IMAGE, MODLAB_UNREAL_EDITOR, MODLAB_UNREAL_HOST_WORK), not on this page",
 "manifest-id klopt niet": "manifest id does not match",
 "ongewone bestandsnaam, genegeerd: {}": "unusual file name, ignored: {}",
 });
