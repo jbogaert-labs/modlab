@@ -41,6 +41,7 @@
 #include <reshade.hpp>
 
 #include <algorithm>
+#include <cstdarg>
 #include <cmath>
 #include <cstdint>
 #include <cstdio>
@@ -2915,6 +2916,30 @@ std::wstring dr_tile_path(int r, int c)
     return sat_dir() + b;
 }
 
+// Logboek van de drone-opname: modlab-satmap\drone.log (wordt bij elke start aangevuld, max ~2 MB dan opnieuw).
+void dr_log(const char *fmt, ...)
+{
+    std::wstring p = sat_dir() + L"\\drone.log";
+    FILE *f = _wfopen(p.c_str(), L"ab");
+    if (!f)
+        return;
+    fseek(f, 0, SEEK_END);
+    if (ftell(f) > 2000000)
+    {
+        fclose(f);
+        f = _wfopen(p.c_str(), L"wb");
+        if (!f)
+            return;
+    }
+    fprintf(f, "%lu\t%d\t%d\t", (unsigned long)GetTickCount(), g_dr.st, g_dr.frame);
+    va_list a;
+    va_start(a, fmt);
+    vfprintf(f, fmt, a);
+    va_end(a);
+    fputc('\n', f);
+    fclose(f);
+}
+
 void dr_write_index()
 {
     FILE *f = _wfopen((sat_dir() + L"\\dronemap.txt").c_str(), L"wb");
@@ -2933,6 +2958,7 @@ void dr_stop(reshade::api::effect_runtime *runtime, const char *nl, const char *
 {
     if (g_dr.st == DR_IDLE)
         return;
+    dr_log("stop\t%s (photos=%d)", en, g_dr.done);
     dr_release();
     if (g_dr.tap_frames > 0)
         g_key_send(g_dr.tap_sc, false, false), g_dr.tap_frames = 0;
@@ -2973,6 +2999,10 @@ void dr_start(reshade::api::effect_runtime *runtime)
     if (g_dcfg.hide_hud)
         dr_tap(0x0E);
     CreateDirectoryW(sat_dir().c_str(), nullptr);
+    dr_log("start\trun=%lu exe=%s rows=%d cols=%d advance=%d settle=%d every=%d keys=%d stabilize=%d hide_hud=%d up=0x%X "
+           "climb=%d pad=%d",
+           g_dr.run, g_exe_id.c_str(), g_dcfg.rows, g_dcfg.cols, g_dcfg.advance, g_dcfg.settle, g_dcfg.every,
+           g_dcfg.keys, g_dcfg.stabilize ? 1 : 0, g_dcfg.hide_hud ? 1 : 0, g_dcfg.up_sc, g_dcfg.climb, (int)g_pad_state);
     g_dr_msg = tr("opname loopt: F2 stopt", "recording: F2 stops");
     g_open = false;
     if (runtime)
@@ -2990,11 +3020,16 @@ void dr_track(const std::vector<unsigned char> &px, uint32_t w, uint32_t h)
     std::vector<uint8_t> g;
     grey_small(px.data(), w, h, g);
     int dx = 0, dy = 0;
-    if (!g_dr.prev.empty() && track_shift(g_dr.prev, g, dx, dy))
+    bool ok = false;
+    if (!g_dr.prev.empty() && (ok = track_shift(g_dr.prev, g, dx, dy)))
     {
         g_dr.tx += dx, g_dr.ty += dy, g_dr.sx += dx, g_dr.sy += dy;
         g_dr.still_frames = (dx == 0 && dy == 0) ? g_dr.still_frames + g_dcfg.every : 0;
     }
+    // zoom > 0 = beeld trekt samen (drone hoger), < 0 = beeld groeit (drone zakt naar de grond)
+    if (!g_dr.prev.empty() && (g_dr.frame % 10 == 0 || !ok))
+        dr_log("track\tok=%d dx=%d dy=%d tx=%.0f ty=%.0f sx=%.0f sy=%.0f still=%d held=0x%X zoom=%d", ok ? 1 : 0, dx, dy,
+               g_dr.tx, g_dr.ty, g_dr.sx, g_dr.sy, g_dr.still_frames, g_dr.held, zoom_sign(g_dr.prev, g));
     g_dr.prev.swap(g);
     g_dr.w = w, g_dr.h = h;
 }
@@ -3063,6 +3098,7 @@ void dr_findup_tick(reshade::api::effect_runtime *runtime)
             return dr_stop(runtime, "Gestopt: geen screenshot", "Stopped: no screenshot");
         grey_small(px.data(), w, h, g);
         int z = zoom_sign(g_dr.base, g);
+        dr_log("findup\tcand=%s zoom=%d", UP_CANDS[g_dr.cand].name, z);
         if (z >= 2)
         {
             const KeyCand &k = UP_CANDS[g_dr.cand];
@@ -3082,6 +3118,8 @@ void dr_findup_start(reshade::api::effect_runtime *runtime)
         return;
     g_dr = DroneJob();
     g_dr.st = DR_FINDUP;
+    CreateDirectoryW(sat_dir().c_str(), nullptr);
+    dr_log("findup_start\tpad=%d", (int)g_pad_state);
     g_dr_msg = tr("stijgtoets zoeken: niets aanraken (F2 stopt)", "looking for the ascend key: hands off (F2 stops)");
     g_open = false;
     if (runtime)
@@ -3113,8 +3151,22 @@ void dr_tick(reshade::api::effect_runtime *runtime)
             }
             g_key_send(g_dr.held, false, true); // (opnieuw) indrukken: na een toetsaanslag weer de controller
         }
+        if (g_dr.frame % 15 == 0)
+        {
+            std::vector<unsigned char> px;
+            uint32_t w = 0, h = 0;
+            std::vector<uint8_t> g;
+            if (g_dr_grab(runtime, px, w, h))
+            {
+                grey_small(px.data(), w, h, g);
+                dr_log("climb\tpad=%d held=0x%X zoom=%d", g_pad_status(), g_dr.held,
+                       g_dr.base.empty() ? 0 : zoom_sign(g_dr.base, g));
+                g_dr.base.swap(g);
+            }
+        }
         if (g_dr.frame >= g_dcfg.climb)
         {
+            dr_log("climb_end");
             dr_release();
             dr_stabilize();
             g_dr.st = DR_SETTLE;
@@ -3142,8 +3194,11 @@ void dr_tick(reshade::api::effect_runtime *runtime)
                 float scale = (float)w / DR_GW;
                 // de camera schoof tegengesteld aan de inhoud
                 g_dr.tiles.push_back({g_dr.row, c, -g_dr.tx * scale, -g_dr.ty * scale});
-                if (write_file(dr_tile_path(g_dr.row, c), encode_tile(px.data(), (int)w, (int)h, 1000, g_dcfg.out)))
+                bool saved = write_file(dr_tile_path(g_dr.row, c), encode_tile(px.data(), (int)w, (int)h, 1000, g_dcfg.out));
+                if (saved)
                     g_dr.done++;
+                dr_log("photo\tr=%d c=%d px=%.0f py=%.0f saved=%d w=%u h=%u", g_dr.row, c, -g_dr.tx * scale,
+                       -g_dr.ty * scale, saved ? 1 : 0, w, h);
                 dr_write_index();
                 g_dr.held_frames = 0;
                 dr_next_after_capture(runtime);
@@ -3166,6 +3221,7 @@ void dr_tick(reshade::api::effect_runtime *runtime)
     bool stuck = g_dr.still_frames >= g_dcfg.stuck || g_dr.held_frames > 1800;
     if (moved >= need)
     {
+        dr_log("moved\tst=%d row=%d col=%d moved=%.1f need=%.1f", g_dr.st, g_dr.row, g_dr.col, moved, need);
         dr_release();
         dr_stabilize();
         if (g_dr.st == DR_STEP)
@@ -3175,6 +3231,8 @@ void dr_tick(reshade::api::effect_runtime *runtime)
     }
     else if (stuck)
     {
+        dr_log("stuck\tst=%d row=%d col=%d moved=%.1f still=%d held_frames=%d", g_dr.st, g_dr.row, g_dr.col, moved,
+               g_dr.still_frames, g_dr.held_frames);
         dr_release();
         if (g_dr.st == DR_MOVE && g_dr.row + 1 < g_dcfg.rows)
         {
