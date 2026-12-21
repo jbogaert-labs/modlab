@@ -2377,6 +2377,18 @@ void tab_map(reshade::api::effect_runtime *runtime)
     bool have_pos = pos_addr() != 0, have_cam = cam_addr() != 0;
     ImGui::Text("%s: %s   %s: %s", tr("Positie", "Position"), have_pos ? tr("ja", "yes") : tr("nee", "no"),
                 tr("Camera", "Camera"), have_cam ? tr("ja", "yes") : tr("nee", "no"));
+    if (!have_pos)
+        ImGui::TextColored(ImVec4(1, 0.8f, 0.3f, 1), "%s",
+                           tr("Stap 1: zoek eerst je positie, gewoon rijdend (niet in de Drone-modus): Zoeker > Positie "
+                              "zonder telemetrie (of Positie automatisch zoeken als Data Out werkt).",
+                              "Step 1: find your position first, while driving (not in Drone mode): Finder > Position "
+                              "without telemetry (or Find position automatically if Data Out works)."));
+    else if (!have_cam)
+        ImGui::TextColored(ImVec4(1, 0.8f, 0.3f, 1), "%s",
+                           tr("Stap 2: ga in de Drone-modus, hang stil boven de auto en kijk recht naar beneden, dan "
+                              "Camera > Automatisch zoeken.",
+                              "Step 2: enter Drone mode, hover above the car looking straight down, then Camera > Find "
+                              "automatically."));
     ImGui::TextWrapped("%s", tr("Zet de game op middag en helder weer (fotomodus), ga in de Drone-modus en kijk recht naar "
                                 "beneden. Begin met 'Proef rond mij' (3 x 3 vakken). F2 stopt de opname.",
                                 "Set the game to midday and clear weather (photo mode), enter Drone mode and look straight "
