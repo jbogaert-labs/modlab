@@ -675,8 +675,13 @@ ai_assistant.ASK_POLL_S = 5
 c.put("/api/ai/config", json={"plugins": {"audio": {"model": "llama3.1:8b"}}})
 
 # ---------------------------------------------------------------- 10. cloud
+# the fake cloud runs on plain http: allowed only with MODLAB_AI_CLOUD_HTTP=1. A changed address clears the stored
+# key (it belongs to the old provider), so set the key again afterwards.
+os.environ["MODLAB_AI_CLOUD_HTTP"] = "1"
 c.put("/api/ai/config", json={"cloud": {"type": "anthropic", "url": BOX, "model": "claude-test"},
                               "plugins": {"reshade": {"provider": "cloud"}}})
+check("cloud: changed address cleared the old key", c.get("/api/ai/config").json()["cloud"]["key_set"] is False)
+c.post("/api/ai/key", json={"key": KEY})
 FAKE["chat"] = json.dumps({"name": "Cloudy", "effects": [{"technique": "Vibrance", "params": {"Vibrance": 0.1}}]})
 FAKE["seen"].clear()
 r = c.post("/api/ai/reshade/generate", json={"description": "subtiel"}).json()

@@ -62,8 +62,8 @@ In `/srv/modlab/.env` (optioneel, alles kan ook op de pagina `/ai.html`):
 ```
 MODLAB_OLLAMA_URL=http://ai-server:11434
 MODLAB_AI_WORKER_URL=http://ai-server:7860
-# alleen als de worker met AI_WORKER_TOKEN draait: dezelfde waarde
-# MODLAB_AI_WORKER_TOKEN=...
+# dezelfde waarde als AI_WORKER_TOKEN op de worker (verplicht sinds 1.23)
+MODLAB_AI_WORKER_TOKEN=...
 # aanbevolen: eigen sleutel voor het versleutelen van de cloud-API-sleutel
 # maak er een met: python3 -c "from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())"
 MODLAB_SECRET_KEY=...

@@ -189,6 +189,9 @@ if (-not (Test-Path -LiteralPath $modeFile)) {
 
 # rights: SYSTEM and administrators full control; the worker account reads and runs, and writes only tmp and logs;
 # the ModLab user (agent) may change mode.json only
+if ($AsSystem) {
+    Write-Warning 'The AI worker will run as SYSTEM: its image, audio and model parsers then have full control of this PC. Use this only temporarily; the default (LOCAL SERVICE) is safer.'
+}
 $Acct = if ($AsSystem) { '*S-1-5-18' } else { '*S-1-5-19' }
 & icacls.exe "$Root" /inheritance:r /grant:r '*S-1-5-18:(OI)(CI)F' '*S-1-5-32-544:(OI)(CI)F' "$($Acct):(OI)(CI)RX" '*S-1-5-32-545:(OI)(CI)RX' /T /Q | Out-Null
 & icacls.exe "$cfgFile" /inheritance:r /grant:r '*S-1-5-18:F' '*S-1-5-32-544:F' "$($Acct):R" /Q | Out-Null

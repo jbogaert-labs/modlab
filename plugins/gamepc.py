@@ -351,6 +351,7 @@ AGENT_ERRORS = {
     "restart": "herstarten mislukt",
     "events": "Windows-logboek niet leesbaar",
     "too-big": "crashdump is te groot",
+    "not-game": "alleen dumpbestanden van een game worden verstuurd",
     "error": "fout op de game-pc",
 }
 

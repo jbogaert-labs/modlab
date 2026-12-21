@@ -33,8 +33,11 @@ curl http://<host>:7860/health
 `/health` geeft `version`, `device` (`cuda` = GPU gezien), `audio` (opschonen beschikbaar) en `auth` (sleutel aan).
 Staat er `"device": "cpu"`, dan ziet de container de GPU niet: controleer `NVIDIA_LIB_DIR` en `/dev/nvidia*`.
 
-Sleutel: zet `AI_WORKER_TOKEN` op de worker en dezelfde waarde als `MODLAB_AI_WORKER_TOKEN` in ModLab. Alleen `/health`
-blijft dan zonder sleutel bereikbaar. Zet de worker liever niet open naar het internet, ook niet met een sleutel.
+Sleutel (verplicht sinds ModLab 1.23): zet `AI_WORKER_TOKEN` op de worker en dezelfde waarde als
+`MODLAB_AI_WORKER_TOKEN` in ModLab. Zonder sleutel start de worker niet, tenzij `AI_WORKER_ALLOW_NO_KEY=1` (alleen als
+niets anders dan ModLab de poort kan bereiken). `/health` zonder sleutel zegt alleen of de worker draait en welke versie.
+Publiceer de poort op één adres met `WORKER_BIND` (een poort die Docker publiceert, gaat langs de firewall van de host)
+en zet de worker niet open naar het internet, ook niet met een sleutel.
 
 De worker gebruikt zelf geen Ollama: ModLab praat met Ollama en met de worker apart. Daarom staat er geen `OLLAMA_URL`
 in deze compose.
@@ -43,7 +46,10 @@ in deze compose.
 | --- | --- | --- |
 | `WORKER_VERSION` | `1.0.0` | image-tag |
 | `WORKER_PORT` | `7860` | poort (host en container) |
-| `AI_WORKER_TOKEN` | leeg | sleutel, leeg = geen |
+| `AI_WORKER_TOKEN` | leeg | sleutel, verplicht (zonder: de worker start niet) |
+| `AI_WORKER_ALLOW_NO_KEY` | leeg | `1` = toch starten zonder sleutel |
+| `AI_WORKER_MAX_MB` | `200` | grootste upload in MB |
+| `WORKER_BIND` | `0.0.0.0` | adres waarop de poort gepubliceerd wordt |
 | `AI_WORKER_GPU` | `0` | `CUDA_VISIBLE_DEVICES` |
 | `NVIDIA_DEVICE` | `/dev/nvidia0` | GPU-apparaat van de host |
 | `NVIDIA_LIB_DIR` | `/usr/lib/x86_64-linux-gnu` | driver-bibliotheken van de host |

@@ -12,7 +12,10 @@
 # Env-variabelen (allemaal optioneel):
 #   WORKER_VERSION   image-tag (standaard de vastgezette versie hieronder; nooit 'latest')
 #   WORKER_PORT      poort op de host en in de container (7860)
-#   AI_WORKER_TOKEN  sleutel; leeg = geen. Gezet: ModLab moet MODLAB_AI_WORKER_TOKEN met dezelfde waarde hebben
+#   AI_WORKER_TOKEN  sleutel (VERPLICHT); ModLab moet MODLAB_AI_WORKER_TOKEN met dezelfde waarde hebben. Zonder sleutel
+#                    start de worker alleen met AI_WORKER_ALLOW_NO_KEY=1 (alleen als niets anders dan ModLab erbij kan)
+#   WORKER_BIND      adres van deze host waarop de poort gepubliceerd wordt (0.0.0.0 = alle; liever het LAN-adres)
+#   AI_WORKER_MAX_MB grootste upload in MB (200)
 #   AI_WORKER_GPU    CUDA_VISIBLE_DEVICES in de container (0)
 #   NVIDIA_DEVICE    GPU-apparaat van de host (/dev/nvidia0)
 #   NVIDIA_LIB_DIR   map met libcuda.so.1 enz. op de host (/usr/lib/x86_64-linux-gnu)
@@ -24,7 +27,9 @@ services:
     image: ghcr.io/jbogaert-labs/modlab-ai-worker:${WORKER_VERSION:-1.0.0}
     container_name: modlab-ai-worker
     restart: unless-stopped
-    ports: ["${WORKER_PORT:-7860}:${WORKER_PORT:-7860}"]
+    # WORKER_BIND: the address of this host that ModLab uses (e.g. 192.0.2.20); a port published by Docker is not
+    # filtered by the host firewall, so do not leave it on every interface when the network is shared
+    ports: ["${WORKER_BIND:-0.0.0.0}:${WORKER_PORT:-7860}:${WORKER_PORT:-7860}"]
     devices:
       - ${NVIDIA_DEVICE:-/dev/nvidia0}:/dev/nvidia0
       - /dev/nvidiactl:/dev/nvidiactl
@@ -38,7 +43,10 @@ services:
       - ${NVIDIA_SMI:-/usr/bin/nvidia-smi}:/usr/bin/nvidia-smi:ro
     environment:
       WORKER_PORT: ${WORKER_PORT:-7860}
+      # required: the worker does not start without a key (unless AI_WORKER_ALLOW_NO_KEY=1)
       AI_WORKER_TOKEN: ${AI_WORKER_TOKEN:-}
+      AI_WORKER_ALLOW_NO_KEY: ${AI_WORKER_ALLOW_NO_KEY:-}
+      AI_WORKER_MAX_MB: ${AI_WORKER_MAX_MB:-200}
       UPSCALE_TILE: ${UPSCALE_TILE:-512}
       CUDA_VISIBLE_DEVICES: ${AI_WORKER_GPU:-0}
       LD_LIBRARY_PATH: /usr/local/nvidia/lib64

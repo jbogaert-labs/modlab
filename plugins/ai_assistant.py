@@ -17,6 +17,7 @@ from __future__ import annotations
 
 import io
 import json
+import os
 import re
 import threading
 import time
@@ -623,7 +624,12 @@ def register(app, C):
             url = str(c.get("url", cfg["cloud"]["url"]) or "").strip().rstrip("/")
             if url and not A.URL_RE.fullmatch(url):
                 raise HTTPException(400, "cloud: adres als https://host/pad")
-            cfg["cloud"].update({"type": c.get("type") or cfg["cloud"]["type"], "url": url,
+            if url and not url.lower().startswith("https://") and os.environ.get("MODLAB_AI_CLOUD_HTTP") != "1":
+                raise HTTPException(400, "cloud: alleen https:// (de API-sleutel gaat mee in elk verzoek)")
+            typ = c.get("type") or cfg["cloud"]["type"]
+            if (url != (cfg["cloud"].get("url") or "") or typ != cfg["cloud"].get("type")):
+                cfg["cloud"]["key_enc"] = ""   # a saved key belongs to its provider address only (like the worker)
+            cfg["cloud"].update({"type": typ, "url": url,
                                  "model": str(c.get("model", cfg["cloud"]["model"]) or "")[:120]})
         if "window" in body:
             w = body["window"] or {}

@@ -128,6 +128,8 @@ sp = types.ModuleType("spandrel")
 sp.ModelLoader = object
 sys.modules.setdefault("torch", torch)
 sys.modules.setdefault("spandrel", sp)
+import os  # noqa: E402
+os.environ.setdefault("AI_WORKER_ALLOW_NO_KEY", "1")   # the worker refuses to start without a key otherwise
 import app as W  # noqa: E402
 from fastapi.testclient import TestClient  # noqa: E402
 

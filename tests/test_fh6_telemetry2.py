@@ -104,6 +104,8 @@ def test_app():
     from fastapi.testclient import TestClient
     import app as modlab
     c = TestClient(modlab.app)
+    # these packets arrive within milliseconds: also keep such a short ride (normally 20 points or 5 s)
+    T2.MIN_SAVE_POINTS, T2.MIN_SAVE_S = 1, 0.0
     assert c.get("/api/tele/live").json()["car"] is None
     for i in range(20):
         raw, _ = packet(PositionX=float(i * 3), PositionZ=5.0, Speed=15.0)
