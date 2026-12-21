@@ -237,6 +237,62 @@ def main():
         check(pak_path.is_file(), "switched on again")
         r = c.post(P + "/uninstall", json={"dry_run": False}).json()
         check(r["removed"] and not pak_path.exists(), "removed (with backup)")
+
+        # one texture on demand: search, look, upscale into "your own picks", install as its own pak
+        H.CACHE_S = 0
+        S = "/api/gta/hdtex/tex"
+        r = c.get(S + "/search", params={"game": "sa", "q": "grass"}).json()
+        hit = next((t for t in r["textures"] if t["path"] == A), None)
+        check(r["total"] == 1 and hit and hit["mod"] is None and "test-hd" in hit["packs"], f"search finds A ({r})")
+        info = c.get(S + "/info", params={"game": "sa", "path": A}).json()
+        check(info["width"] == 64 and info["suggest"] == 4 and info["mod"] is None, "texture info with 4x suggestion")
+        img = Image.open(io.BytesIO(c.get(S + "/original.png", params={"game": "sa", "path": A}).content))
+        check(img.size == (64, 64), "original shown from the game")
+        check(c.get(S + "/info", params={"game": "sa", "path": "../etc/passwd"}).status_code == 400, "bad path refused")
+        r = c.post(S + "/upscale", json={"game": "sa", "path": A, "scale": 2})
+        check(r.status_code == 200 and r.json()["width"] == 128, f"one texture upscaled 2x ({r.text[:120]})")
+        st = c.get("/api/gta/hdtex/status").json()
+        own = next((p for p in st["packs"] if p["id"] == "sa-hd-own"), None)
+        check(own and own["own"] and own["textures"] == 1 and own["ready"] == 1, "listed as pack 'your own picks'")
+        img = Image.open(io.BytesIO(c.get("/api/gta/hdtex/sa-hd-own/preview.png",
+                                          params={"path": A, "max": 4096}).content))
+        check(img.size == (128, 128), "preview of the upscaled texture")
+        c.post("/api/gta/hdtex/sa-hd-own/install", json={"dry_run": False})
+        j = wait(c)
+        own_pak = sa / "Gameface/Content/Paks/~mods" / H.OWN_PAK
+        ok = j["error"] is None and own_pak.is_file()
+        if ok:
+            with open(own_pak, "rb") as h:
+                pk2 = ue4pak.Pak(h)
+                ue = pk2.read(A + ".uexp")
+                ub = pk2.read(A + ".ubulk") if (A + ".ubulk").lower() in pk2.entries else None
+                ok = X.parse(ue, len(ub) if ub else None)["width"] == 128
+        check(ok, f"own picks installed as their own pak ({j.get('error') or j.get('note')})")
+
+        # a texture replaced by another mod (e.g. a GTA V automod) is shown as such and never upscaled
+        mods_dir = sa / "Gameface/Content/Paks/~mods"
+        with open(sa / "Gameface/Content/Paks/pakchunk0-WindowsNoEditor.pak", "rb") as h:
+            p0 = ue4pak.Pak(h)
+            fb = {B + ".uasset": p0.read(B + ".uasset"), B + ".uexp": p0.read(B + ".uexp")}
+        (mods_dir / "zz-GTA5-Car_P.pak").write_bytes(ue4pak.write_pak(fb))
+        r = c.get(S + "/search", params={"game": "sa", "source": "mod"}).json()
+        check([t["path"] for t in r["textures"]] == [B] and r["textures"][0]["mod"] == "zz-GTA5-Car_P.pak"
+              and r["mods"] == ["zz-GTA5-Car_P.pak"], f"search shows which texture a mod replaces ({r})")
+        r = c.get(S + "/search", params={"game": "sa", "source": "game", "q": "test"}).json()
+        check([t["path"] for t in r["textures"]] == [A], "only originals when asked")
+        check(c.get(S + "/original.png", params={"game": "sa", "path": B, "mod": "true"}).status_code == 200,
+              "the mod's version can be shown")
+        r = c.post(S + "/upscale", json={"game": "sa", "path": B, "scale": 4})
+        check(r.status_code == 409, "texture replaced by a mod is not upscaled")
+        for p in imgs.glob("*.png"):
+            p.unlink()
+        c.post(P + "/prepare", json={})
+        j = wait(c)
+        check(j.get("by_mod") == 1 and len(list(imgs.glob("*.png"))) == 1 and "andere mod" in j["note"],
+              f"pack job skips textures a mod replaces ({j})")
+        r = c.post(S + "/forget", json={"game": "sa", "path": A})
+        st = c.get("/api/gta/hdtex/status").json()
+        check(r.status_code == 200 and not any(p["id"] == "sa-hd-own" for p in st["packs"]), "forget a pick")
     finally:
         (H.PACK_DIR / "test-hd.json").unlink(missing_ok=True)
         srv.shutdown()

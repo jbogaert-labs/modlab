@@ -47,6 +47,10 @@ MAX_IMAGE = 64 << 20          # grootste PNG in een pakket
 MAX_SIDE = 4096               # nieuwe textures worden hoogstens zo groot
 WAIT_POLL_S = 60              # AI-worker weg (game gestart, buiten zijn uren): zo vaak opnieuw proberen
 WAIT_MAX_S = 24 * 3600        # en hoogstens zo lang wachten, daarna stopt de taak
+OWN_PAK = "969-ModLab-HDTextures-Own_P.pak"   # pakket "eigen keuze": losse textures, één voor één opgeschaald
+HD_PAK_RE = re.compile(r"\d+-ModLab-HDTextures[^/]*_P\.pak", re.I)   # onze eigen HD-paks (geen "andere mod")
+CACHE_S = 120                 # index van de game en van ~mods zo lang bewaren (SMB lezen is traag)
+GAME_NAMES = {"sa": "San Andreas", "vc": "Vice City", "gta3": "GTA III"}
 
 
 def load_packs():
@@ -121,6 +125,38 @@ def register(app, C):
     PACKS = load_packs()
     lock = threading.Lock()
     job = {"running": False}
+    cache = {}
+
+    # ------------------------------------------------------------------ pakket "eigen keuze" (één voor één)
+    def own_id(game):
+        return f"{game}-hd-own"
+
+    def own_file(game):
+        d = root / "own"
+        d.mkdir(exist_ok=True)
+        return d / f"{game}.json"
+
+    def own_load(game):
+        """Recept van de losse textures die de gebruiker zelf koos; staat in de datamap, niet in de repo."""
+        d = load_json(own_file(game), {})
+        scales = {k: int(v) for k, v in (d.get("scales") or {}).items()
+                  if PATH_RE.fullmatch(k) and ".." not in k.split("/") and int(v) in (2, 4)}
+        gn = GAME_NAMES.get(game, game)
+        PACKS[own_id(game)] = {
+            "id": own_id(game), "game": game, "version": 1, "own": True,
+            "name": {"nl": f"{gn} HD · eigen keuze", "en": f"{gn} HD · your own picks"},
+            "description": {"nl": "Losse textures die je zelf één voor één opschaalde onder 'Eén texture'.",
+                            "en": "Single textures you upscaled yourself, one by one, under 'One texture'."},
+            "scale": 2, "scales": scales, "model": "AI-worker", "pak": OWN_PAK, "textures": sorted(scales)}
+        if not scales:
+            PACKS.pop(own_id(game), None)
+
+    def own_save(game, scales):
+        save_json(own_file(game), {"scales": scales})
+        own_load(game)
+
+    def scale_of(pk, path):
+        return int((pk.get("scales") or {}).get(path, pk["scale"]))
 
     def api():
         if not getattr(C, "gta", None):
@@ -147,6 +183,9 @@ def register(app, C):
         tmp = p.with_suffix(".part")
         tmp.write_text(json.dumps(obj, indent=1))
         tmp.replace(p)
+
+    for _g in T.GAMES:
+        own_load(_g)
 
     def state(pid):
         return load_json(pdir(pid) / "state.json", {})
@@ -181,25 +220,37 @@ def register(app, C):
 
     # ------------------------------------------------------------------ de game lezen
     class GameTextures:
-        """Opent de basis-paks (niet ~mods) en leest per texture .uasset/.uexp/.ubulk; een latere pak wint."""
+        """Opent de basis-paks (of met mods=True de andere mods in ~mods, zonder onze HD-paks) en leest per texture
+        .uasset/.uexp/.ubulk; een latere pak wint."""
 
-        def __init__(self, k):
+        def __init__(self, k, mods=False):
             a = api()
             self.f = f = a.fs()
             self.g = g = a.game(k, f)
-            d = f.find(G.join(g["path"], T.PAKS))
+            d = g.get("mods") if mods else f.find(G.join(g["path"], T.PAKS))
             names = sorted(((e.name, e.size) for e in (f.listdir(d) if d else [])
-                            if not e.is_dir and e.name.lower().endswith(".pak")), key=lambda x: x[0].lower())
-            if not names:
+                            if not e.is_dir and e.name.lower().endswith(".pak")
+                            and not (mods and HD_PAK_RE.fullmatch(e.name))), key=lambda x: x[0].lower())
+            if not names and not mods:
                 raise HTTPException(404, "basis-pak niet gevonden")
-            self.handles, self.paks = [], []
+            self.handles, self.paks, self.names = [], [], []
             for name, size in names:
                 h = f.open(G.join(d, name))
                 self.handles.append(h)
                 try:
                     self.paks.append(ue4pak.Pak(h, size))
+                    self.names.append(name)
                 except ue4pak.PakError:
                     continue
+
+        def textures(self):
+            """{pad zonder extensie (kleine letters): (pad zoals in de pak, naam van de pak)} van elke texture."""
+            out = {}
+            for p, name in zip(self.paks, self.names):
+                for k, e in p.entries.items():
+                    if k.endswith(".uexp") and k.startswith("gameface/content/"):
+                        out[k[:-5]] = (e.path[:-5], name)
+            return out
 
         def files(self, path):
             """{'uasset': bytes, 'uexp': bytes, 'ubulk': bytes|None, 'paths': {ext: pad in de pak}} of None."""
@@ -223,6 +274,33 @@ def register(app, C):
         def close(self):
             for h in self.handles:
                 h.close()
+
+    def cached(key, fn):
+        hit = cache.get(key)
+        if hit and time.time() - hit[0] < CACHE_S:
+            return hit[1]
+        val = fn()
+        cache[key] = (time.time(), val)
+        return val
+
+    def index(game, mods=False):
+        def build():
+            gt = GameTextures(game, mods=mods)
+            try:
+                return gt.textures()
+            finally:
+                gt.close()
+        return cached((game, mods), build)
+
+    def overrides(game):
+        """{pad (kleine letters): naam van de pak} voor textures die een andere mod in ~mods vervangt (bv. een
+        GTA V-automod). Die schaalt ModLab niet op: de mod overschrijft ze toch."""
+        try:
+            return {k: v[1] for k, v in index(game, mods=True).items()}
+        except HTTPException:
+            raise
+        except Exception:       # noqa: BLE001 - ~mods niet leesbaar: dan niets overslaan
+            return {}
 
     # ------------------------------------------------------------------ AI-opschaling (zelfde worker als FH6 Textures)
     def worker():
@@ -297,9 +375,14 @@ def register(app, C):
         if not todo:
             return
         worker()
+        over = overrides(pk["game"])
         gt = GameTextures(pk["game"])
         try:
             for path in todo:
+                if path.lower() in over:     # een andere mod vervangt deze texture: geen GPU-tijd aan verspillen
+                    job["by_mod"] = job.get("by_mod", 0) + 1
+                    job["done"] += 1
+                    continue
                 if job.get("stop"):
                     job["note"] = "gestopt"
                     break
@@ -309,7 +392,7 @@ def register(app, C):
                         raise X.TexError("niet in de game")
                     info = X.parse(fl["uexp"], len(fl["ubulk"]) if fl["ubulk"] else None)
                     img = X.decode(fl["uexp"], info, fl["ubulk"], 0)
-                    big, waited = upscale_waiting(img, int(pk["scale"]))
+                    big, waited = upscale_waiting(img, scale_of(pk, path))
                     if big is None:
                         break
                     if waited:   # na uren wachten de game-bestanden opnieuw openen (SMB kan intussen weg zijn)
@@ -324,6 +407,8 @@ def register(app, C):
                 job["done"] += 1
         finally:
             gt.close()
+        if job.get("by_mod"):
+            job["note"] = f"{job['by_mod']} overgeslagen: vervangen door een andere mod"
 
     # ------------------------------------------------------------------ pakket-zip (download, upload, export)
     def take_zip(pid, zpath):
@@ -415,6 +500,7 @@ def register(app, C):
         mods = g.get("mods") or G.join(g["path"], T.MODS)
         rel_mods = mods[len(rt):].lstrip("/")
         a.refuse_if_running(f, g)
+        over = overrides(pk["game"])
         gt = GameTextures(pk["game"])
         tmp = d / "build.pak"
         done, skipped = [], {}
@@ -423,13 +509,15 @@ def register(app, C):
             built = {}
             for path in paths:
                 try:
+                    if path.lower() in over:
+                        raise X.TexError("vervangen door een andere mod")
                     fl = gt.files(path)
                     if not fl:
                         raise X.TexError("niet in de game")
                     info = X.parse(fl["uexp"], len(fl["ubulk"]) if fl["ubulk"] else None)
                     with Image.open(d / "images" / image_name(path)) as im:
                         img = im.convert("RGBA")
-                    want = target_size(info, int(pk["scale"]))
+                    want = target_size(info, scale_of(pk, path))
                     if img.size != want:
                         if img.size[0] * info["height"] != img.size[1] * info["width"]:
                             raise X.TexError(f"beeld {img.size[0]}x{img.size[1]} past niet bij de texture")
@@ -484,8 +572,140 @@ def register(app, C):
             out["packs"].append({"id": pid, "game": pk["game"], "name": pk.get("name"),
                                  "description": pk.get("description"), "scale": pk["scale"], "model": pk.get("model"),
                                  "textures": len(pk["textures"]), "ready": len(ready(pid)),
-                                 "download_url": s.get("download_url", ""), "installed": s.get("installed")})
+                                 "download_url": s.get("download_url", ""), "installed": s.get("installed"),
+                                 "own": bool(pk.get("own"))})
         return out
+
+    # ------------------------------------------------------------------ één texture: zoeken, bekijken, opschalen
+    def tex_path(path):
+        path = (path or "").strip().strip("/")
+        if not PATH_RE.fullmatch(path) or ".." in path.split("/"):
+            raise HTTPException(400, "ongeldig texturepad")
+        return path
+
+    def tex_game(game):
+        if game not in T.GAMES:
+            raise HTTPException(400, "onbekende game")
+        return game
+
+    def recipes_of(game):
+        out = {}
+        for pid, pk in PACKS.items():
+            if pk["game"] == game and not pk.get("own"):
+                for x in pk["textures"]:
+                    out.setdefault(x.lower(), []).append(pid)
+        return out
+
+    @app.get("/api/gta/hdtex/tex/search")
+    def tex_search(game: str, q: str = "", source: str = "all", limit: int = 60):
+        """Textures van de game (kleur, T_..._BC) die bij de zoekwoorden passen. source: all, game (origineel) of
+        mod (door een andere mod vervangen, bv. een GTA V-automod)."""
+        game = tex_game(game)
+        base, over = index(game), overrides(game)
+        words = [w for w in q.lower().split() if w][:6]
+        rec = recipes_of(game)
+        own = PACKS.get(own_id(game), {}).get("scales", {})
+        out, total = [], 0
+        for k in sorted(base):
+            name = k.rsplit("/", 1)[-1]
+            if not (name.startswith("t_") and name.endswith("_bc")):
+                continue
+            if any(w not in k for w in words):
+                continue
+            src = over.get(k)
+            if (source == "game" and src) or (source == "mod" and not src):
+                continue
+            total += 1
+            if len(out) >= max(1, min(limit, 200)):
+                continue
+            path = base[k][0]
+            pids = rec.get(k, [])
+            out.append({"path": path, "mod": src, "packs": pids,
+                        "ready": [p for p in pids if (pdir(p) / "images" / image_name(path)).is_file()],
+                        "own": path in own})
+        return {"textures": out, "total": total, "mods": sorted(set(over.values()))}
+
+    def read_tex(game, path, from_mod=False):
+        gt = GameTextures(game, mods=from_mod)
+        try:
+            fl = gt.files(path)
+        finally:
+            gt.close()
+        if not fl:
+            raise HTTPException(404, "texture niet gevonden in de mods" if from_mod else "texture niet gevonden in de game")
+        try:
+            info = X.parse(fl["uexp"], len(fl["ubulk"]) if fl["ubulk"] else None)
+        except X.TexError as e:
+            raise HTTPException(422, f"texture niet leesbaar: {e}")
+        return fl, info
+
+    @app.get("/api/gta/hdtex/tex/info")
+    def tex_info(game: str, path: str):
+        game, path = tex_game(game), tex_path(path)
+        _, info = read_tex(game, path)
+        side = max(info["width"], info["height"])
+        own = PACKS.get(own_id(game), {}).get("scales", {})
+        return {"path": path, "width": info["width"], "height": info["height"], "format": info.get("format"),
+                "mod": overrides(game).get(path.lower()), "suggest": 4 if side <= 512 else 2 if side <= 1024 else 0,
+                "own": own.get(path), "packs": recipes_of(game).get(path.lower(), [])}
+
+    @app.get("/api/gta/hdtex/tex/original.png")
+    def tex_original(game: str, path: str, max: int = 512, mod: bool = False):
+        """Het origineel uit de game, of met mod=true de versie uit de andere mod die hem vervangt."""
+        game, path = tex_game(game), tex_path(path)
+        fl, info = read_tex(game, path, from_mod=mod)
+        try:
+            img = X.decode(fl["uexp"], info, fl["ubulk"], 0).convert("RGBA")
+        except X.TexError as e:
+            raise HTTPException(422, f"texture niet leesbaar: {e}")
+        img.thumbnail((min(max, 2048), min(max, 2048)))
+        buf = io.BytesIO()
+        img.save(buf, "PNG")
+        return Response(buf.getvalue(), media_type="image/png", headers={"Cache-Control": "no-store"})
+
+    @app.post("/api/gta/hdtex/tex/upscale")
+    def tex_upscale(body: dict):
+        """Eén texture nu opschalen en bewaren in het pakket 'eigen keuze' van die game (installeren zoals elk pakket).
+        Kan naast een lopende pakkettaak: de AI-worker neemt ze om beurten."""
+        game, path = tex_game(body.get("game")), tex_path(body.get("path"))
+        scale = int(body.get("scale") or 0)
+        if scale not in (2, 4):
+            raise HTTPException(400, "kies 2x of 4x")
+        mod = overrides(game).get(path.lower())
+        if mod:
+            raise HTTPException(409, f"deze texture komt uit de mod {mod}: die vervangt hem toch, opschalen heeft geen zin")
+        worker()
+        fl, info = read_tex(game, path)
+        if max(info["width"], info["height"]) * scale > MAX_SIDE:
+            raise HTTPException(400, f"te groot: hoogstens {MAX_SIDE} px na opschalen")
+        try:
+            img = X.decode(fl["uexp"], info, fl["ubulk"], 0)
+        except X.TexError as e:
+            raise HTTPException(422, f"texture niet leesbaar: {e}")
+        big = upscale(img, scale)
+        pid = own_id(game)
+        d = pdir(pid) / "images"
+        tmp = d / (image_name(path) + ".part")
+        big.save(tmp, "PNG")
+        tmp.replace(d / image_name(path))
+        scales = dict(PACKS.get(pid, {}).get("scales", {}))
+        scales[path] = scale
+        own_save(game, scales)
+        return {"pack": pid, "path": path, "scale": scale, "width": big.width, "height": big.height}
+
+    @app.post("/api/gta/hdtex/tex/forget")
+    def tex_forget(body: dict):
+        """Een texture uit 'eigen keuze' halen (het beeld wordt gewist; wat al geïnstalleerd is, blijft tot je opnieuw
+        installeert)."""
+        game, path = tex_game(body.get("game")), tex_path(body.get("path"))
+        pid = own_id(game)
+        scales = dict(PACKS.get(pid, {}).get("scales", {}))
+        if path not in scales:
+            raise HTTPException(404, "staat niet in eigen keuze")
+        scales.pop(path)
+        (pdir(pid) / "images" / image_name(path)).unlink(missing_ok=True)
+        own_save(game, scales)
+        return {"pack": pid, "textures": len(scales)}
 
     @app.get("/api/gta/hdtex/{pid}/mod")
     def mod_status(pid: str):

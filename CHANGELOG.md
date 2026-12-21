@@ -4,6 +4,16 @@ All notable changes to ModLab are listed here. Versions follow [Semantic Version
 
 ## [Unreleased]
 
+### Added
+- **GTA HD textures: one texture at a time.** Search the game's colour textures, see the original next to the
+  upscaled result and upscale a single texture 2x or 4x whenever you like, also while a pack is being made. Picks go
+  into a per-game pack *your own picks* (`969-ModLab-HDTextures-Own_P.pak`), installed like any other pack.
+
+### Changed
+- **GTA HD textures skip textures that another mod replaces** (for example a car from a GTA V automod), both when
+  making and when installing a pack, so no GPU time goes into textures the game never shows. Search marks them with
+  the mod's name and can show the mod's version next to the original.
+
 ## [1.23.0] - 2026-12-21
 
 This release fixes the findings of an independent security review of 1.22.0. Read **Upgrade notes** before
