@@ -7,6 +7,7 @@ Modes (environment variable MODLAB_AUTH):
 
 Security choices:
 - passwords: scrypt (stdlib hashlib), per-user salt, constant-time compare;
+- the TOTP secret is stored encrypted (plugins/secretstore.py: MODLAB_SECRET_KEY or data/ai/secret.key);
 - TOTP: RFC 6238 (SHA-1, 30 s, 6 digits), one step of clock drift either way, a code is accepted only once;
 - sessions: 256-bit random token in an HttpOnly, SameSite=Lax cookie (Secure over HTTPS or with
   MODLAB_COOKIE_SECURE=1); only its SHA-256 is stored, so the session file cannot be replayed;
@@ -306,6 +307,12 @@ def setup(app, data_dir: Path):
 
     if not on:
         return store
+    from plugins.secretstore import Box, sealed
+    box = Box(data_dir)    # TOTP secret encrypted at rest (MODLAB_SECRET_KEY or data/ai/secret.key)
+
+    def user_totp(u) -> str | None:
+        return box.open(u.get("totp")) if u else None
+
     if not store.has_user():
         code = store.setup_code()
         print(f"[modlab] Login: no account yet. Setup code: {code}  (also in data/auth/setup-code.txt)",
@@ -381,8 +388,8 @@ def setup(app, data_dir: Path):
                 store.failed(*keys)
                 return answer(400, "totp_bad")
             st.pop("pending_totp", None)
-            st.setdefault("users", {})[user] = {"pw": hash_password(pw), "totp": pend["secret"], "last_step": used,
-                                               "created": time.time()}
+            st.setdefault("users", {})[user] = {"pw": hash_password(pw), "totp": box.seal(pend["secret"]),
+                                               "last_step": used, "created": time.time()}
             store.save(st)
             store.code_file.unlink(missing_ok=True)
         store.succeeded(*keys)
@@ -399,11 +406,14 @@ def setup(app, data_dir: Path):
             st = store.load()
             u = st.get("users", {}).get(user)
             ok_pw = check_password(str(body.get("password") or ""), u["pw"] if u else hash_password("x" * 16))
-            step = totp_match(u["totp"], body.get("totp"), after=u.get("last_step", -1)) if (u and ok_pw) else None
+            secret = user_totp(u) if (u and ok_pw) else None
+            step = totp_match(secret, body.get("totp"), after=u.get("last_step", -1)) if secret else None
             if not u or not ok_pw or step is None:
                 store.failed(*keys)
                 return answer(401, "bad")
             u["last_step"] = step
+            if not sealed(u.get("totp")):
+                u["totp"] = box.seal(secret)     # account from an older version: encrypt the secret now
             store.save(st)
         store.succeeded(*keys)
         return with_cookie(JSONResponse({"ok": True, "user": user}), request, store.new_session(user))
@@ -431,7 +441,8 @@ def setup(app, data_dir: Path):
         with store.lock:
             st = store.load()
             u = st["users"][user]
-            step = totp_match(u["totp"], body.get("totp"), after=u.get("last_step", -1))
+            secret = user_totp(u)
+            step = totp_match(secret, body.get("totp"), after=u.get("last_step", -1)) if secret else None
             if not check_password(str(body.get("current") or ""), u["pw"]) or step is None:
                 store.failed(*keys)
                 return answer(401, "bad")
