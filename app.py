@@ -283,6 +283,13 @@ class CrossSiteGuard:
 C.auth = auth.setup(app, DATA)
 if os.environ.get("MODLAB_CSRF_CHECK", "1") != "0":
     app.add_middleware(CrossSiteGuard)
+# MODLAB_ALLOWED_HOSTS (komma's, bv. modlab.example.org,192.0.2.10): alleen die Host-namen worden beantwoord. Beschermt
+# tegen DNS-rebinding (een vreemde site die haar naam naar het adres van ModLab laat wijzen). 127.0.0.1 en localhost
+# blijven altijd toegestaan (healthcheck, game-pc-menu via een tunnel).
+ALLOWED_HOSTS = [h.strip() for h in os.environ.get("MODLAB_ALLOWED_HOSTS", "").split(",") if h.strip()]
+if ALLOWED_HOSTS:
+    from starlette.middleware.trustedhost import TrustedHostMiddleware
+    app.add_middleware(TrustedHostMiddleware, allowed_hosts=ALLOWED_HOSTS + ["127.0.0.1", "localhost", "testserver"])
 # SecurityHeaders als laatste toegevoegd = buitenste laag: ook een 403 van de guard krijgt de headers
 if os.environ.get("MODLAB_SECURITY_HEADERS", "1") != "0":
     app.add_middleware(SecurityHeaders)

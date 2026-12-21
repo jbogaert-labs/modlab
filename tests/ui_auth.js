@@ -47,7 +47,8 @@ function totp(secret, off = 0) { const step = Math.floor(Date.now() / 30000) + o
   await ctx.clearCookies(); await page.goto(BASE + '/login.html'); await sleep(500);
   await page.click('.i18n-sw button:has-text("EN")'); await sleep(400);
   check('login page in English', (await page.textContent('#fLogin button')) === 'Sign in', await page.textContent('#fLogin button'));
-  await page.fill('#lUser', 'jonas'); await page.fill('#lPw', 'nope nope nope'); await page.fill('#lCode', '000000'); await page.click('#fLogin button'); await sleep(500);
+  await page.fill('#lUser', 'jonas'); await page.fill('#lPw', 'nope nope nope'); await page.fill('#lCode', '000000'); await page.click('#fLogin button');
+  await page.waitForFunction(() => document.querySelector('#msg').textContent.includes('wrong'), null, {timeout: 8000}).catch(() => {});   // failed logins are slowed down on purpose
   check('error message in English', (await page.textContent('#msg')).includes('User name, password or code is wrong'), await page.textContent('#msg'));
   check('no script errors', errors.length === 0, errors.join(' | '));
   await browser.close();
