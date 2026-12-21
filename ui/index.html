@@ -128,7 +128,7 @@ async function loadJobs(){
  const old=all.filter(r=>(r.status==='failed'||r.status==='interrupted')&&(r.created||0)<lim);
  $('oldWrap').style.display=old.length?'':'none';$('oldLbl').textContent=I18N.t('showOld',{n:old.length,d:OLD_DAYS});
  const rows=$('showOld').checked?all:all.filter(r=>!old.includes(r));
- $('jobs').innerHTML=rows.map(r=>`<tr style="cursor:pointer" onclick="loadDetail('${r.id}')">
+ $('jobs').innerHTML=rows.map(r=>`<tr style="cursor:pointer" onclick="loadDetail(${jsArg(r.id)})">
   <td>${r.id}</td><td>${r.plugin}</td><td>${r.op}</td>
   <td class="s-${r.status}">${I18N.t('st_'+r.status)}</td><td>${r.exit_code??''}</td>
   <td>${I18N.date(r.created)}</td></tr>`).join('')||`<tr><td colspan="6">${I18N.t('noJobs')}</td></tr>`}
@@ -137,7 +137,7 @@ async function loadDetail(id){
  $('detail').style.display='block';$('djid').textContent=id;
  $('dstatus').textContent=I18N.t('st_'+j.status)+' (exit '+j.exit_code+')';$('dstatus').className='s-'+j.status;
  $('dlog').textContent=j.log||I18N.t('empty');
- $('dfiles').innerHTML=j.artifacts.map(a=>`<div><a href="/api/jobs/${id}/file?path=${encodeURIComponent(a)}">${a}</a></div>`).join('')||`<small>${I18N.t('none')}</small>`;
+ $('dfiles').innerHTML=j.artifacts.map(a=>`<div><a href="/api/jobs/${encodeURIComponent(id)}/file?path=${encodeURIComponent(a)}">${escHtml(a)}</a></div>`).join('')||`<small>${I18N.t('none')}</small>`;
  clearTimeout(timer);if(j.status==='queued'||j.status==='running')timer=setTimeout(()=>{loadDetail(id);loadJobs()},1500)}
 loadJobs();setInterval(loadJobs,5000);I18N.onchange(()=>{loadJobs();if(cur)loadDetail(cur)});
 </script></html>

@@ -4156,4 +4156,6 @@ I18N.phrases({
 "ongeldige motornaam {}": "invalid engine name {}",
 "ongeldige kanaalnaam {}": "invalid channel name {}",
 "Weigering": "Refused",
+"manifest-id klopt niet": "manifest id does not match",
+"ongewone bestandsnaam, genegeerd: {}": "unusual file name, ignored: {}",
 });
