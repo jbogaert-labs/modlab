@@ -12,6 +12,13 @@
    Woordenboek: ui/i18n-en.js, Nederlandse zin -> Engelse zin; {} in een zin staat voor ingevulde tekst. Dezelfde
    regels gelden aan de serverkant (plugins/i18n_server.py) en tests/test_i18n.py bewaakt dat alles vertaald is.
    De keuze staat in localStorage 'modlab-lang' en geldt voor alle ModLab-pagina's. */
+/* Veilig HTML bouwen (gedeeld door alle pagina's):
+     escHtml(v)  -> tekst veilig in HTML en in een attribuut tussen "..." (ook ').
+     jsArg(v)    -> waarde als JS-tekst voor een inline handler: onclick="edit(${jsArg(code)})". Nooit '${...}'
+                    in een handler zetten: de HTML-parser maakt &#39; weer een ' vóór het script draait.
+   tests/test_ui_xss.py controleert dat geen handler nog '${...}' bevat. */
+window.escHtml = v => String(v ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+window.jsArg = v => window.escHtml(JSON.stringify(String(v ?? '')).replace(/[\u2028\u2029]/g, c => c === '\u2028' ? '\\u2028' : '\\u2029'));
 (function () {
   // webcheck 7: screenshotmodus (?mask=1 / ?mask=0) vóór de paginascripts laden, zie mask.js
   try {

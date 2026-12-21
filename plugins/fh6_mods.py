@@ -154,6 +154,11 @@ def manifest_apply(raw: bytes | None, add: dict, remove=()):
 
 
 # ---------------------------------------------------------------------------------------------------- mod-zips
+# letters (ook met accenten), cijfers, spatie en _ . - ( ) [ ] + , & ! #: genoeg voor mods, en geen aanhalingstekens,
+# < > ; ` $ of stuurtekens die in een pagina of opdracht als code gelezen kunnen worden
+SAFE_PART = re.compile(r"[\w .\-()\[\]+,&!#]{1,200}")
+
+
 def _clean_parts(name):
     parts = [x for x in name.replace("\\", "/").split("/") if x not in ("", ".")]
     if not parts or ".." in parts or name.startswith("/") or ":" in parts[0]:
@@ -185,6 +190,10 @@ def inspect_zip(z: zipfile.ZipFile, media_top: set | None = None, media_as_media
         name = i.filename
         if parts is None:
             problems.append({"nl": f"ongeldig pad: {name}", "en": f"invalid path: {name}"})
+            continue
+        if not all(SAFE_PART.fullmatch(x) for x in parts):
+            problems.append({"nl": f"ongewone tekens in bestandsnaam: {name}",
+                             "en": f"unusual characters in file name: {name}"})
             continue
         low = parts[-1].lower()
         if low.endswith(EXEC_EXT):

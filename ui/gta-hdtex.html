@@ -48,7 +48,7 @@ I18N.add({
  preview:{nl:'Voorbeelden',en:'Previews'},saved:{nl:'Opgeslagen.',en:'Saved.'},
 });
 const T=(k,v)=>I18N.t(k,v);const $=id=>document.getElementById(id);
-const esc=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 async function api(u,o){const r=await fetch(u,o);const t=await r.text();let j;try{j=JSON.parse(t)}catch{j=t}if(!r.ok)throw new Error(I18N.err((j&&j.detail)||t||r.status));return j}
 const post=(u,b)=>api(u,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(b||{})});
 const msg=(t,c)=>{$('msg').innerHTML=`<span class="${c||'muted'}">${esc(t)}</span>`};
