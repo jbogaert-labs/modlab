@@ -2063,13 +2063,46 @@ void cmsg(const std::string &m)
 }
 
 // Referentie: de positie van de auto (gevonden adres, anders de telemetrie).
+// Laatste geldige positie: een kopie van de positie (referentie) kan in de Drone-modus of in menu's op 0 springen.
+// De auto staat dan stil, dus de laatste geldige waarde klopt nog.
+float g_car_last[3] = {};
+bool g_car_have = false;
+
+bool car_valid(const float v[3])
+{
+    return std::isfinite(v[0]) && std::isfinite(v[1]) && std::isfinite(v[2]) && (fabsf(v[0]) > 1 || fabsf(v[2]) > 1) &&
+           fabsf(v[0]) < 50000 && fabsf(v[2]) < 50000;
+}
+
+// Elk beeld (on_present): de laatste geldige positie bijhouden.
+void car_cache_tick()
+{
+    uintptr_t a;
+    {
+        Guard g(g_data_lock);
+        Entry *e = find_entry(K_POS);
+        a = e ? e->addr : 0;
+    }
+    float v[3];
+    if (a && rd(a, v, 12) && car_valid(v))
+        memcpy(g_car_last, v, 12), g_car_have = true;
+}
+
 bool car_pos(float out[3])
 {
     {
         Guard g(g_data_lock);
         Entry *e = find_entry(K_POS);
-        if (e && rd(e->addr, out, 12) && std::isfinite(out[0]))
+        if (e && rd(e->addr, out, 12) && car_valid(out))
+        {
+            memcpy(g_car_last, out, 12), g_car_have = true;
             return true;
+        }
+    }
+    if (g_car_have)
+    {
+        memcpy(out, g_car_last, 12);
+        return true;
     }
     Tele t = tele();
     if (!t.ok)
@@ -2830,7 +2863,7 @@ void sat_start(reshade::api::effect_runtime *runtime, bool resume, bool around)
     const SatCfg &c = g_satcfg;
     uintptr_t pos = pos_addr(), cam = cam_addr();
     float car[3];
-    if (!pos || !cam || !rd(pos, car, 12))
+    if (!pos || !cam || !car_pos(car))
     {
         g_sat_msg = tr("eerst de positie (Zoeker) en de camera (tabblad Camera) vinden", "find the position (Finder) and the camera (Camera tab) first");
         return;
@@ -3223,7 +3256,7 @@ void tab_map(reshade::api::effect_runtime *runtime)
     ImGui::SetNextItemWidth(220);
     ImGui::InputFloat2("z min / max", &c.zmin, "%.0f");
     float car[3];
-    if (have_pos && rd(pos_addr(), car, 12))
+    if (have_pos && car_pos(car))
     {
         ImGui::TextDisabled("%s: x %.0f  z %.0f", tr("auto nu", "car now"), car[0], car[2]);
         ImGui::SameLine();
@@ -3327,6 +3360,8 @@ void on_present(reshade::api::effect_runtime *runtime)
             return;
     }
     nt_test_tick(GetTickCount());
+    if (g_started)
+        car_cache_tick();
     if (g_cam_test)
     {
         if (GetTickCount() < g_cam_test_until)
