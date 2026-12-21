@@ -478,6 +478,16 @@ def _tiles(k, grid, sea, frame, land, entries, get, template, out) -> set:
                   if e.lower().startswith(base.lower()) and e.lower().endswith(".uasset")
                   and e.rsplit("/", 1)[1].startswith("MI_")} - {cfg["sea_mi"], LAND_MI, "MI_HiddenZone"}
                  - {x for x in (e.rsplit("/", 1)[1][:-7] for e in entries) if x.startswith("MI_GangTerritory")})
+    # only the plain land colours (children of MI_Radar_Base); emissive road and highway materials look different
+    plain = []
+    for mi in mis:
+        try:
+            pk = ue4pkg.Package(get(mi, ".uasset"), get(mi, ".uexp"))
+        except (OwnMapError, ue4pkg.PackageError):
+            continue
+        if "/Game/Common/Materials/MI_Radar_Base" in pk.names:
+            plain.append(mi)
+    mis = plain
     hosts = list(land)
     if len(mis) < n * n or len(hosts) < n * n:
         raise OwnMapError(f"te weinig materialen of landmodellen voor {n} x {n} tegels")
