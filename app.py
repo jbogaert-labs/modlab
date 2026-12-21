@@ -68,9 +68,10 @@ def tool_env():
 
 
 def secret_path(q: Path) -> bool:
-    """True als q in de datamap een bestand of map met geheimen is (zie SECRET_DIRS / SECRET_FILES)."""
+    """True als q (al opgelost met resolve(), zoals in safe_path) in de datamap een bestand of map met geheimen is
+    (zie SECRET_DIRS / SECRET_FILES). Rekent alleen met de padnaam; raakt het bestandssysteem niet aan."""
     try:
-        rel = q.resolve().relative_to(DATA.resolve())
+        rel = q.relative_to(DATA.resolve())
     except ValueError:
         return False
     parts = rel.parts
