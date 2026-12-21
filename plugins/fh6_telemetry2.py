@@ -24,7 +24,7 @@ import threading
 import time
 from pathlib import Path
 
-from fastapi import HTTPException
+from fastapi import HTTPException, Request
 from fastapi.responses import Response
 
 ID = "fh6_telemetry2"
@@ -38,6 +38,9 @@ LAP_STEP_M = 5.0        # punt in een ronde-spoor (voor de delta)
 MIN_LAP_S = 10.0        # kortere 'rondes' (heen en weer over de lijn) tellen niet
 GATE_HALF = 15.0        # halve breedte van de start/finish-lijn in meter
 MAX_POINTS = 40000
+MIN_SAVE_POINTS = 20    # een rit wordt pas als bestand bewaard met zoveel punten ...
+MIN_SAVE_S = 5.0        # ... of na zoveel seconden; een enkel (vreemd) pakket maakt geen bestand
+MAX_SESSIONS = 2000     # zoveel rit-bestanden bewaren; de oudste gaan weg
 SAVE_EVERY_S = 30.0
 SID_RE = re.compile(r"\d{8}_\d{6}(_\d+)?")
 CLASSES = {0: "D", 1: "C", 2: "B", 3: "A", 4: "S1", 5: "S2", 6: "R", 7: "X"}
@@ -128,8 +131,21 @@ class Tracker:
         os.replace(tmp, p)
 
     def save_session(self):
-        if self.s and self.s["points"]:
+        s = self.s
+        if s and s["points"] and (len(s["points"]) >= MIN_SAVE_POINTS or s["end"] - s["start"] >= MIN_SAVE_S):
             self._write(f"sessions/{self.s['id']}.json", self.s)
+
+    def prune_sessions(self):
+        """Hoogstens MAX_SESSIONS rit-bestanden; de oudste (op naam = tijd) gaan weg."""
+        try:
+            files = sorted((self.dir / "sessions").glob("*.json"))
+        except OSError:
+            return
+        for f in files[:max(0, len(files) - MAX_SESSIONS)]:
+            try:
+                f.unlink()
+            except OSError:
+                pass
 
     # ---------------------------------------------------------------- invoer
     def feed(self, p, d, now):
@@ -186,6 +202,7 @@ class Tracker:
             s.pop("_z", None)
             self.save_session()
             self.s, self.lap = None, None
+            self.prune_sessions()
             return s["id"]
 
     # ---------------------------------------------------------------- rondes
@@ -394,8 +411,19 @@ def register(app, C):
         return f
 
     @app.get("/api/tele/live")
-    def live(tail: int = 0, raw: int = 0):
-        st = tel().status()
+    def live(request: Request, tail: int = 0, raw: int = 0):
+        """Openbaar (MODLAB_AUTH_PUBLIC) voor het FH6-menu in de game. Zonder sessie: alleen vanaf de game-pc
+        (zelfde lijst als voor de UDP-pakketten) en zonder het adres van de game-pc in het antwoord."""
+        state = request.scope.get("state") or {}
+        trusted = bool(state.get("user") or state.get("proxy_ok"))
+        t = tel()
+        if not trusted and getattr(t, "allow", None) is not None and request.client and \
+                not t.allow.allowed(request.client.host):
+            raise HTTPException(403, {"nl": "alleen de game-pc mag de live telemetrie zonder login lezen",
+                                      "en": "only the game PC may read live telemetry without signing in"})
+        st = dict(t.status())
+        for k in ("from", "ignored_from"):
+            st.pop(k, None)
         out = tr.live(st)
         if raw:
             out.update(tr.raw())
