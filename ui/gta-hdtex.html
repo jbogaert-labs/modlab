@@ -106,22 +106,22 @@ $('packs').addEventListener('change',async ev=>{const f=ev.target.closest('[data
  const fd=new FormData();fd.append('file',f.files[0]);try{job(await api(`/api/gta/hdtex/${pid}/import`,{method:'POST',body:fd}))}catch(e){msg(e.message,'bad')}});
 $('packs').addEventListener('toggle',ev=>{const d=ev.target.closest('[data-prev]');if(d&&d.open)previews(d,d.closest('[data-p]').dataset.p).catch(e=>msg(e.message,'bad'))},true);
 // ---------------------------------------------------------------- one texture
-const OG=()=>$('oGame').value;const enc=encodeURIComponent;
-const orig=(path,max,mod)=>`/api/gta/hdtex/tex/original.png?game=${OG()}&max=${max}&path=${enc(path)}${mod?'&mod=true':''}`;
+const GAMES=['sa','vc','gta3'];const OG=()=>GAMES.includes($('oGame').value)?$('oGame').value:'sa';const enc=encodeURIComponent;
+const orig=(path,max,mod)=>`/api/gta/hdtex/tex/original.png?game=${enc(OG())}&max=${+max}&path=${enc(path)}${mod?'&mod=true':''}`;
 async function oSearch(){$('oRes').innerHTML='';$('oDet').innerHTML='';$('oCount').textContent=T('oLoading');
- try{const r=await api(`/api/gta/hdtex/tex/search?game=${OG()}&source=${$('oSrc').value}&q=${enc($('oQ').value)}`);
+ try{const r=await api(`/api/gta/hdtex/tex/search?game=${enc(OG())}&source=${enc($('oSrc').value)}&q=${enc($('oQ').value)}`);
   $('oCount').textContent=T('oCount',{n:r.total,s:r.textures.length});
-  $('oRes').innerHTML=r.textures.map(t=>`<figure data-path="${esc(t.path)}" style="cursor:pointer"><img loading="lazy" src="${orig(t.path,128)}"><figcaption>${esc(t.path.split('/').pop())}<br>
+  $('oRes').innerHTML=r.textures.map(t=>`<figure data-path="${esc(t.path)}" style="cursor:pointer"><img loading="lazy" src="${esc(orig(t.path,128))}"><figcaption>${esc(t.path.split('/').pop())}<br>
    ${t.mod?`<span class="b other">${esc(T('oFromMod',{m:t.mod}))}</span>`:`<span class="b stock">${T('oOrig')}</span>`}${t.own?` <span class="b mod">${T('oOwn')}</span>`:''}${t.packs.length?` <span class="b">${esc(T('oInPack',{p:t.packs.join(', ')}))}</span>`:''}</figcaption></figure>`).join('')}
  catch(e){$('oCount').textContent='';msg(e.message,'bad')}}
 async function oDetail(path){const D=$('oDet');D.innerHTML=T('oLoading');
- try{const i=await api(`/api/gta/hdtex/tex/info?game=${OG()}&path=${enc(path)}`);const side=Math.max(i.width,i.height);
-  const fig=(src,cap)=>`<figure style="margin:0;width:480px;max-width:100%"><img src="${src}" style="width:100%"><figcaption class="muted">${esc(cap)}</figcaption></figure>`;
-  let h=`<h3 style="margin:0 0 4px">${esc(path.split('/').pop())}</h3><div class="muted">${esc(path)} · ${T('oInfo',{w:i.width,h:i.height,f:i.format||''})}</div>`;
+ try{const i=await api(`/api/gta/hdtex/tex/info?game=${enc(OG())}&path=${enc(path)}`);const side=Math.max(i.width,i.height);
+  const fig=(src,cap)=>`<figure style="margin:0;width:480px;max-width:100%"><img src="${esc(src)}" style="width:100%"><figcaption class="muted">${esc(cap)}</figcaption></figure>`;
+  let h=`<h3 style="margin:0 0 4px">${esc(path.split('/').pop())}</h3><div class="muted">${esc(path)} · ${esc(T('oInfo',{w:+i.width,h:+i.height,f:i.format||''}))}</div>`;
   if(i.mod){h+=`<div class="note">${esc(T('oModNote',{m:i.mod}))}</div><div class="row" style="align-items:flex-start">${fig(orig(path,512),T('oBefore'))}${fig(orig(path,512,true),T('oModV'))}</div>`}
   else{h+=`<div class="row" style="margin:8px 0">`+(i.suggest?[2,4].filter(s=>side*s<=4096).map(s=>`<button data-up="${s}" class="${s===i.suggest?'on':''}">${T('oUp',{s})}</button>`).join(''):`<span class="muted">${T('oBig')}</span>`)
     +(i.own?`<button data-forget>${T('oForget')}</button>`:'')+`<span id="oMsg" class="muted"></span></div>
-    <div class="row" style="align-items:flex-start">${fig(orig(path,1024),T('oBefore')+` (${i.width}×${i.height})`)}<span id="oAfter">${i.own?fig(`/api/gta/hdtex/${OG()}-hd-own/preview.png?max=1024&path=${enc(path)}&t=${Date.now()}`,T('oAfter')+` (${i.own}×)`):''}</span></div>`}
+    <div class="row" style="align-items:flex-start">${fig(orig(path,1024),T('oBefore')+` (${+i.width}×${+i.height})`)}<span id="oAfter">${i.own?fig(`/api/gta/hdtex/${enc(OG())}-hd-own/preview.png?max=1024&path=${enc(path)}&t=${Date.now()}`,T('oAfter')+` (${+i.own}×)`):''}</span></div>`}
   D.innerHTML=h;D.dataset.path=path}catch(e){D.innerHTML='';msg(e.message,'bad')}}
 $('oGo').onclick=oSearch;$('oQ').addEventListener('keydown',e=>{if(e.key==='Enter')oSearch()});
 $('oRes').addEventListener('click',e=>{const f=e.target.closest('[data-path]');if(f)oDetail(f.dataset.path)});
