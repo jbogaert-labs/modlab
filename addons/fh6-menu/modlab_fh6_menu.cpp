@@ -2450,6 +2450,362 @@ void sat_tick(reshade::api::effect_runtime *runtime)
     g_sat.state = SAT_MOVE;
 }
 
+// ------------------------------------------------------------------------------------------------ opnemen met de drone
+// Zonder geheugen: de speler hangt met de drone recht naar beneden boven een vast startpunt. Het menu drukt zelf de
+// vliegtoetsen in (scancodes, dus dezelfde plek op QWERTY en AZERTY) en vliegt rijen heen en terug. Elk paar beelden
+// vergelijkt het een verkleind grijsbeeld met het vorige en telt zo de verschuiving op; is het beeld genoeg opgeschoven,
+// dan toets los, wachten tot de drone stilhangt, foto. dronemap.txt bewaart per foto de verschuiving in pixels, zodat
+// ModLab de foto's exact aan elkaar kan zetten. Schuift het beeld niet meer (rand van het bereik), dan draait het om.
+const int DR_GW = 96, DR_GH = 54, DR_R = 14; // volgbeeld en zoekbereik (pixels in het volgbeeld)
+struct DroneCfg
+{
+    int keys = 0;          // 0 = letters (plek van W/A/S/D), 1 = pijltjes
+    int rows = 3, cols = 3;
+    int advance = 500;     // promille van het beeld tussen twee foto's
+    int settle = 25;       // beelden wachten na het loslaten
+    int every = 2;         // elke zoveel beelden volgen
+    int stuck = 240;       // beelden zonder verschuiving = rand
+    int out = 1024;        // breedte van een foto
+};
+DroneCfg g_dcfg;
+enum DrState { DR_IDLE = 0, DR_SETTLE, DR_MOVE, DR_STEP };
+struct DroneTile
+{
+    int r, c;
+    float px, py;
+};
+struct DroneJob
+{
+    int st = DR_IDLE, row = 0, col = 0, frame = 0, held_frames = 0, still_frames = 0, done = 0;
+    float tx = 0, ty = 0, sx = 0, sy = 0; // totale en deelverschuiving van de inhoud (volgbeeld-pixels)
+    std::vector<uint8_t> prev;
+    uint16_t held = 0;
+    bool held_ext = false, fx_was = true, fx_set = false, finished = false;
+    uint32_t w = 0, h = 0;
+    unsigned long run = 0;
+    std::vector<DroneTile> tiles;
+};
+DroneJob g_dr;
+std::string g_dr_msg;
+DWORD g_dr_test_until = 0;
+
+void key_send_real(uint16_t sc, bool ext, bool down)
+{
+#ifdef _WIN32
+    INPUT in = {};
+    in.type = INPUT_KEYBOARD;
+    in.ki.wScan = sc;
+    in.ki.dwFlags = KEYEVENTF_SCANCODE | (ext ? KEYEVENTF_EXTENDEDKEY : 0) | (down ? 0 : KEYEVENTF_KEYUP);
+    SendInput(1, &in, sizeof(in));
+#else
+    (void)sc, (void)ext, (void)down;
+#endif
+}
+void (*g_key_send)(uint16_t, bool, bool) = key_send_real;
+
+// richting: 0 = vooruit, 1 = achteruit, 2 = links, 3 = rechts
+void dr_key(int dir, uint16_t &sc, bool &ext)
+{
+    static const uint16_t letters[4] = {0x11, 0x1F, 0x1E, 0x20}; // W S A D (plek), AZERTY: Z S Q D
+    static const uint16_t arrows[4] = {0x48, 0x50, 0x4B, 0x4D};
+    ext = g_dcfg.keys == 1;
+    sc = ext ? arrows[dir] : letters[dir];
+}
+
+void dr_press(int dir)
+{
+    uint16_t sc;
+    bool ext;
+    dr_key(dir, sc, ext);
+    if (g_dr.held && (g_dr.held != sc))
+        g_key_send(g_dr.held, g_dr.held_ext, false);
+    g_dr.held = sc, g_dr.held_ext = ext, g_dr.held_frames = 0, g_dr.still_frames = 0;
+    g_key_send(sc, ext, true);
+}
+
+void dr_release()
+{
+    if (g_dr.held)
+        g_key_send(g_dr.held, g_dr.held_ext, false);
+    g_dr.held = 0;
+}
+
+bool grab_rgba_real(reshade::api::effect_runtime *runtime, std::vector<unsigned char> &px, uint32_t &w, uint32_t &h)
+{
+    if (!runtime)
+        return false;
+    runtime->get_screenshot_width_and_height(&w, &h);
+    if (!w || !h)
+        return false;
+    px.resize((size_t)w * h * 4);
+    if (!runtime->capture_screenshot(px.data()))
+        return false;
+    if (looks_rgb10(px.data(), (size_t)w * h))
+        rgb10_to_rgba8(px.data(), (size_t)w * h);
+    return true;
+}
+bool (*g_dr_grab)(reshade::api::effect_runtime *, std::vector<unsigned char> &, uint32_t &, uint32_t &) = grab_rgba_real;
+
+void grey_small(const unsigned char *px, uint32_t w, uint32_t h, std::vector<uint8_t> &g)
+{
+    g.assign(DR_GW * DR_GH, 0);
+    for (int y = 0; y < DR_GH; ++y)
+        for (int x = 0; x < DR_GW; ++x)
+        {
+            // gemiddelde van een vakje 2x2 rond het midden van de cel
+            size_t cx = (size_t)x * w / DR_GW + w / DR_GW / 2, cy = (size_t)y * h / DR_GH + h / DR_GH / 2;
+            int s = 0;
+            for (int k = 0; k < 4; ++k)
+            {
+                size_t xx = std::min<size_t>(cx + (k & 1), w - 1), yy = std::min<size_t>(cy + (k >> 1), h - 1);
+                const unsigned char *p = &px[(yy * w + xx) * 4];
+                s += (p[0] * 3 + p[1] * 6 + p[2]) / 10;
+            }
+            g[y * DR_GW + x] = (uint8_t)(s / 4);
+        }
+}
+
+// Verschuiving (dx, dy) van de inhoud van a naar b: b(x, y) ~ a(x - dx, y - dy). Volledige zoektocht in +-DR_R.
+bool track_shift(const std::vector<uint8_t> &a, const std::vector<uint8_t> &b, int &dx, int &dy, float *score = nullptr)
+{
+    if (a.size() != (size_t)DR_GW * DR_GH || b.size() != a.size())
+        return false;
+    double best = 1e18;
+    int bx = 0, by = 0;
+    for (int sy = -DR_R; sy <= DR_R; ++sy)
+        for (int sx = -DR_R; sx <= DR_R; ++sx)
+        {
+            int x0 = std::max(0, sx), x1 = std::min(DR_GW, DR_GW + sx), y0 = std::max(0, sy), y1 = std::min(DR_GH, DR_GH + sy);
+            long s = 0, n = 0;
+            for (int y = y0; y < y1; y += 2)
+                for (int x = x0; x < x1; x += 2)
+                    s += abs((int)b[y * DR_GW + x] - (int)a[(y - sy) * DR_GW + (x - sx)]), n++;
+            if (n < 200)
+                continue;
+            double m = (double)s / n + 0.002 * (sx * sx + sy * sy); // kleine voorkeur voor geen verschuiving
+            if (m < best)
+                best = m, bx = sx, by = sy;
+        }
+    dx = bx, dy = by;
+    if (score)
+        *score = (float)best;
+    return best < 1e17;
+}
+
+std::wstring dr_tile_path(int r, int c)
+{
+    wchar_t b[64];
+    swprintf(b, 64, L"\\drone_%03d_%03d.bmp", r, c);
+    return sat_dir() + b;
+}
+
+void dr_write_index()
+{
+    FILE *f = _wfopen((sat_dir() + L"\\dronemap.txt").c_str(), L"wb");
+    if (!f)
+        return;
+    fprintf(f, "# ModLab FH6 drone-opname: per foto de positie van de linkerbovenhoek in pixels van het volle beeld\n");
+    fprintf(f, "# (x naar rechts, y naar beneden), gemeten door beelden te vergelijken; foto's zijn verkleind tot 'out'.\n");
+    fprintf(f, "game\tfh6\nexe\t%s\nrun\t%lu\nframe_w\t%u\nframe_h\t%u\nout\t%d\nrows\t%d\ncols\t%d\nfinished\t%d\n",
+            g_exe_id.c_str(), g_dr.run, g_dr.w, g_dr.h, g_dcfg.out, g_dcfg.rows, g_dcfg.cols, g_dr.finished ? 1 : 0);
+    for (auto &t : g_dr.tiles)
+        fprintf(f, "tile\tdrone_%03d_%03d.bmp\t%.1f\t%.1f\n", t.r, t.c, t.px, t.py);
+    fclose(f);
+}
+
+void dr_stop(reshade::api::effect_runtime *runtime, const char *nl, const char *en)
+{
+    if (g_dr.st == DR_IDLE)
+        return;
+    dr_release();
+    if (runtime && g_dr.fx_set)
+        runtime->set_effects_state(g_dr.fx_was);
+    g_dr.fx_set = false;
+    g_dr.st = DR_IDLE;
+    dr_write_index();
+    char b[200];
+    snprintf(b, sizeof(b), "%s: %d %s", tr(nl, en), g_dr.done, tr("foto's (map modlab-satmap, dronemap.txt)", "photos (folder modlab-satmap, dronemap.txt)"));
+    g_dr_msg = b;
+}
+
+void dr_start(reshade::api::effect_runtime *runtime)
+{
+    if (g_dr.st != DR_IDLE || g_sat.state != SAT_IDLE)
+        return;
+    g_dr = DroneJob();
+    g_dr.run = (unsigned long)time(nullptr);
+    g_dr.st = DR_SETTLE;
+    CreateDirectoryW(sat_dir().c_str(), nullptr);
+    g_dr_msg = tr("opname loopt: F2 stopt", "recording: F2 stops");
+    g_open = false;
+    if (runtime)
+    {
+        runtime->open_overlay(false, reshade::api::input_source::keyboard);
+        g_dr.fx_was = runtime->get_effects_state();
+        runtime->set_effects_state(false);
+        g_dr.fx_set = true;
+    }
+}
+
+// Volgen: nieuw grijsbeeld vergelijken met het vorige en de verschuiving optellen.
+void dr_track(const std::vector<unsigned char> &px, uint32_t w, uint32_t h)
+{
+    std::vector<uint8_t> g;
+    grey_small(px.data(), w, h, g);
+    int dx = 0, dy = 0;
+    if (!g_dr.prev.empty() && track_shift(g_dr.prev, g, dx, dy))
+    {
+        g_dr.tx += dx, g_dr.ty += dy, g_dr.sx += dx, g_dr.sy += dy;
+        g_dr.still_frames = (dx == 0 && dy == 0) ? g_dr.still_frames + g_dcfg.every : 0;
+    }
+    g_dr.prev.swap(g);
+    g_dr.w = w, g_dr.h = h;
+}
+
+void dr_next_after_capture(reshade::api::effect_runtime *runtime)
+{
+    if (g_dr.col + 1 < g_dcfg.cols)
+    {
+        g_dr.col++;
+        g_dr.st = DR_MOVE;
+        g_dr.sx = g_dr.sy = 0;
+        dr_press(g_dr.row % 2 ? 1 : 0);
+    }
+    else if (g_dr.row + 1 < g_dcfg.rows)
+    {
+        g_dr.st = DR_STEP;
+        g_dr.sx = g_dr.sy = 0;
+        dr_press(3);
+    }
+    else
+    {
+        g_dr.finished = true;
+        dr_stop(runtime, "Drone-opname klaar", "Drone recording done");
+    }
+}
+
+void dr_tick(reshade::api::effect_runtime *runtime)
+{
+    if (g_dr.st == DR_IDLE)
+        return;
+    g_dr.frame++;
+    bool want = g_dr.frame % std::max(1, g_dcfg.every) == 0;
+    if (g_dr.st == DR_SETTLE)
+    {
+        g_dr.held_frames++;
+        if (want || g_dr.held_frames >= g_dcfg.settle)
+        {
+            std::vector<unsigned char> px;
+            uint32_t w = 0, h = 0;
+            if (!g_dr_grab(runtime, px, w, h))
+                return dr_stop(runtime, "Opname gestopt: geen screenshot", "Recording stopped: no screenshot");
+            dr_track(px, w, h);
+            if (g_dr.held_frames >= g_dcfg.settle)
+            {
+                int c = g_dr.row % 2 ? g_dcfg.cols - 1 - g_dr.col : g_dr.col;
+                float scale = (float)w / DR_GW;
+                // de camera schoof tegengesteld aan de inhoud
+                g_dr.tiles.push_back({g_dr.row, c, -g_dr.tx * scale, -g_dr.ty * scale});
+                if (write_file(dr_tile_path(g_dr.row, c), encode_tile(px.data(), (int)w, (int)h, 1000, g_dcfg.out)))
+                    g_dr.done++;
+                dr_write_index();
+                g_dr.held_frames = 0;
+                dr_next_after_capture(runtime);
+            }
+        }
+        return;
+    }
+    // DR_MOVE / DR_STEP: toets ingedrukt houden en volgen
+    g_dr.held_frames++;
+    if (!want)
+        return;
+    std::vector<unsigned char> px;
+    uint32_t w = 0, h = 0;
+    if (!g_dr_grab(runtime, px, w, h))
+        return dr_stop(runtime, "Opname gestopt: geen screenshot", "Recording stopped: no screenshot");
+    dr_track(px, w, h);
+    // afstand in elke richting (de drone kan gedraaid hangen); de kortste beeldzijde als maat = altijd genoeg overlap
+    float moved = std::hypot(g_dr.sx, g_dr.sy);
+    float need = g_dcfg.advance / 1000.0f * DR_GH;
+    bool stuck = g_dr.still_frames >= g_dcfg.stuck || g_dr.held_frames > 1800;
+    if (moved >= need)
+    {
+        dr_release();
+        if (g_dr.st == DR_STEP)
+            g_dr.row++, g_dr.col = 0;
+        g_dr.st = DR_SETTLE;
+        g_dr.held_frames = 0;
+    }
+    else if (stuck)
+    {
+        dr_release();
+        if (g_dr.st == DR_MOVE && g_dr.row + 1 < g_dcfg.rows)
+        {
+            // rand van het bereik in deze rij: zijwaarts naar de volgende rij
+            g_dr.st = DR_STEP;
+            g_dr.sx = g_dr.sy = 0;
+            dr_press(3);
+        }
+        else
+        {
+            g_dr.finished = true;
+            dr_stop(runtime, "Rand van het bereik: opname gestopt", "Edge of range: recording stopped");
+        }
+    }
+}
+
+void dr_test_tick()
+{
+    if (g_dr_test_until && GetTickCount() >= g_dr_test_until)
+    {
+        g_dr_test_until = 0;
+        dr_release();
+    }
+}
+
+void drone_ui(reshade::api::effect_runtime *runtime)
+{
+    ImGui::SeparatorText(tr("Opnemen met de drone (zonder geheugen)", "Record with the drone (no memory)"));
+    ImGui::TextWrapped("%s", tr("Vlieg met de drone naar een vast startpunt (linksboven van het gebied), op de gewenste "
+                                "hoogte, recht naar beneden kijkend. Klik 'Opnemen met de drone': het menu vliegt zelf rijen "
+                                "(vooruit, opzij, achteruit) en neemt foto's met de gemeten verschuiving. F2 stopt.",
+                                "Fly the drone to a fixed start point (top left of the area), at the height you want, "
+                                "looking straight down. Click 'Record with the drone': the menu flies rows by itself "
+                                "(forward, sideways, back) and takes photos with the measured offset. F2 stops."));
+    DroneCfg &c = g_dcfg;
+    ImGui::RadioButton(tr("letters (plek van W A S D, AZERTY: Z Q S D)", "letters (W A S D position)"), &c.keys, 0);
+    ImGui::SameLine();
+    ImGui::RadioButton(tr("pijltjes", "arrows"), &c.keys, 1);
+    ImGui::SetNextItemWidth(120);
+    ImGui::InputInt(tr("rijen", "rows"), &c.rows);
+    ImGui::SetNextItemWidth(120);
+    ImGui::InputInt(tr("foto's per rij", "photos per row"), &c.cols);
+    ImGui::SetNextItemWidth(120);
+    ImGui::InputInt(tr("opschuiven (promille van het beeld)", "advance (per mille of the view)"), &c.advance, 50);
+    ImGui::SetNextItemWidth(120);
+    ImGui::InputInt(tr("wachten na loslaten (beelden)", "wait after release (frames)"), &c.settle, 5);
+    c.rows = std::max(1, std::min(200, c.rows));
+    c.cols = std::max(1, std::min(200, c.cols));
+    c.advance = std::max(200, std::min(900, c.advance));
+    c.settle = std::max(5, std::min(300, c.settle));
+    bool busy = g_dr.st != DR_IDLE || g_sat.state != SAT_IDLE;
+    ImGui::BeginDisabled(busy);
+    if (ImGui::Button(tr("Opnemen met de drone", "Record with the drone")))
+        dr_start(runtime);
+    ImGui::SameLine();
+    if (ImGui::Button(tr("Toets testen: 1 s vooruit", "Test keys: 1 s forward")))
+    {
+        g_open = false;
+        if (runtime)
+            runtime->open_overlay(false, reshade::api::input_source::keyboard);
+        dr_press(0);
+        g_dr_test_until = GetTickCount() + 1000;
+    }
+    ImGui::EndDisabled();
+    if (!g_dr_msg.empty())
+        ImGui::TextWrapped("%s", g_dr_msg.c_str());
+}
+
 // ------------------------------------------------------------------------------------------------ camera automatisch
 // Zonder vliegen: de drone hangt stil en kijkt naar beneden. Eerst de gewone eerste zoekopdracht plus een paar rondes
 // 'gelijk' (alles wat vanzelf beweegt valt weg). Daarna, elk beeld vanuit on_present: de helft van de kandidaten een
@@ -2757,6 +3113,7 @@ void tab_map(reshade::api::effect_runtime *runtime)
         ImGui::EndDisabled();
     if (!g_sat_msg.empty())
         ImGui::TextWrapped("%s", g_sat_msg.c_str());
+    drone_ui(runtime);
 }
 
 void draw_menu(reshade::api::effect_runtime *runtime)
@@ -2810,6 +3167,13 @@ LONG g_started = 0; // threads, geheugen en netwerk pas na de eerste keer openen
 
 void on_present(reshade::api::effect_runtime *runtime)
 {
+    dr_test_tick();
+    if (g_dr.st != DR_IDLE)
+    {
+        if (runtime->is_key_pressed(g_key))
+            return dr_stop(runtime, "Opname gestopt", "Recording stopped");
+        return dr_tick(runtime);
+    }
     if (g_sat.state != SAT_IDLE)
     {
         if (runtime->is_key_pressed(g_key))

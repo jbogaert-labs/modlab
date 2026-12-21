@@ -42,6 +42,12 @@ All notable changes to ModLab are listed here. Versions follow [Semantic Version
   moved/stood-still search on the drone itself (fly sideways, hover) and hands the candidates to the automatic
   screenshot test. With only the camera known, *Test around me* records around the drone and leaves the car where it
   is, so a map can be made even when no position address can be found.
+- **FH6 Menu: record with the drone, without touching memory.** *Record with the drone* in the Map tab flies the
+  drone by itself from a fixed start point: it holds the movement keys (by scancode, so the same physical keys on
+  QWERTY and AZERTY; arrows optional) in rows back and forth, tracks how far the view moved by comparing small
+  greyscale frames, and takes a photo each time it moved far enough. `dronemap.txt` stores the measured pixel offset
+  of every photo for stitching. When the view stops moving (edge of drone range) it turns to the next row or stops.
+  *Test keys* holds forward for one second.
 - **FH6 Menu: the camera is kept per game version.** *Use as camera* now starts the pointer scan, so the camera address
   is saved with the other addresses and works again after a restart.
 

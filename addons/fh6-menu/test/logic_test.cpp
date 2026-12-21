@@ -224,5 +224,31 @@ int main(){
     sat_tick(nullptr); float now[3]; memcpy(now,(void*)cm,12); CHECK(now[1]==300.f && now[0]==555.5f-150.f);
     g_sat.state=SAT_IDLE; g_entries.clear();
   }
+  // drone-opname: nagebootste wereld (ruistextuur), toets ingedrukt = camera beweegt 3 px per beeld
+  {
+    static std::vector<uint8_t> W; static const int WW=1200, WH=1200; static float camx=300, camy=600; static int held=-1;
+    W.resize(WW*WH); unsigned r=12345; for (auto &v:W){ r=r*1103515245+12345; v=(uint8_t)(r>>16); }
+    // wat vervagen zodat het volgen een glad landschap ziet
+    for (int pass=0; pass<3; ++pass) for (int y=1;y<WH-1;++y) for (int x=1;x<WW-1;++x) W[y*WW+x]=(W[y*WW+x]*4+W[y*WW+x-1]+W[y*WW+x+1]+W[(y-1)*WW+x]+W[(y+1)*WW+x])/8;
+    g_key_send=[](uint16_t sc, bool, bool down){ if(!down){held=-1;return;} held = sc==0x11?0: sc==0x1F?1: sc==0x1E?2: sc==0x20?3:-1; };
+    g_dr_grab=[](reshade::api::effect_runtime*, std::vector<unsigned char>&px, uint32_t&w, uint32_t&h){
+      w=192; h=108; px.assign(w*h*4,255);
+      for (uint32_t y=0;y<h;++y) for (uint32_t x=0;x<w;++x){ int wx=(int)camx+x, wy=(int)camy+y; uint8_t v=(wx>=0&&wy>=0&&wx<WW&&wy<WH)?W[wy*WW+wx]:0; unsigned char*p=&px[(y*w+x)*4]; p[0]=p[1]=p[2]=v; }
+      return true; };
+    g_dcfg=DroneCfg(); g_dcfg.rows=2; g_dcfg.cols=3; g_dcfg.settle=6; g_dcfg.every=1;
+    dr_start(nullptr); CHECK(g_dr.st==DR_SETTLE);
+    for (int f=0; f<4000 && g_dr.st!=DR_IDLE; ++f){
+      dr_tick(nullptr);
+      if (held==0) camy-=3; else if (held==1) camy+=3; else if (held==2) camx-=3; else if (held==3) camx+=3;
+    }
+    printf("  %s\n", g_dr_msg.c_str());
+    CHECK(g_dr.st==DR_IDLE && g_dr.finished && g_dr.done==6 && g_dr.tiles.size()==6 && held==-1);
+    // gemeten posities kloppen met de echte: tegel 0 op (0,0), rij 0 gaat omhoog (y negatief), rij 1 is naar rechts
+    for (auto&t:g_dr.tiles) printf("  tegel r%d c%d: %.0f %.0f\n", t.r, t.c, t.px, t.py);
+    CHECK(g_dr.tiles[0].px==0 && g_dr.tiles[0].py==0);
+    CHECK(g_dr.tiles[2].py < -80 && fabsf(g_dr.tiles[2].px) < 10);
+    CHECK(g_dr.tiles[3].px > 40);
+    std::string ip; { std::wstring w=sat_dir()+L"\\dronemap.txt"; for(auto ch:w) ip+=(char)ch; } FILE*f=fopen(ip.c_str(),"r"); CHECK(f!=nullptr); if(f) fclose(f);
+  }
   printf("ALLES OK\n"); return 0;
 }
