@@ -4,6 +4,10 @@ All notable changes to ModLab are listed here. Versions follow [Semantic Version
 
 ## [Unreleased]
 
+### Fixed
+- **FH6 Menu: false colours in map photos.** The 10-bit back buffer is now detected by comparing how smooth
+  neighbouring pixels are in both readings instead of by the alpha channel, which FH6 fills with arbitrary values.
+
 ### Added
 - **FH6 Menu: record your own satellite map** *(experimental, not yet tested in the game)*. Two new tabs:
   - **Camera** finds the free camera of Drone mode in memory: a first search takes every float triple within 250 m of
@@ -48,6 +52,9 @@ All notable changes to ModLab are listed here. Versions follow [Semantic Version
   greyscale frames, and takes a photo each time it moved far enough. `dronemap.txt` stores the measured pixel offset
   of every photo for stitching. When the view stops moving (edge of drone range) it turns to the next row or stops.
   *Test keys* holds forward for one second. After each move it taps space to stabilise the drone (can be switched off).
+  *Find ascend key* tries the usual keys one by one and detects the one that makes the view zoom out; the recording
+  then climbs first for a set number of frames. The FH6 key hints are hidden with Backspace during the recording.
+  Tracking now searches coarse-to-fine, so faster drone moves are followed.
 - **FH6 Menu: the camera is kept per game version.** *Use as camera* now starts the pointer scan, so the camera address
   is saved with the other addresses and works again after a restart.
 

@@ -40,6 +40,7 @@ BOOL WinHttpSendRequest(HINTERNET,LPCWSTR,DWORD,LPVOID,DWORD,DWORD,ULONG_PTR){re
 BOOL WinHttpReceiveResponse(HINTERNET,LPVOID){return 0;} BOOL WinHttpReadData(HINTERNET,LPVOID,DWORD,LPDWORD){return 0;} BOOL WinHttpCloseHandle(HINTERNET){return 0;}
 
 #include "../modlab_fh6_menu.cpp"
+std::vector<uint8_t> *g_test_world;
 
 #define CHECK(c) do{ if(!(c)){ printf("FOUT: %s (regel %d)\n", #c, __LINE__); return 1;} else printf("ok: %s\n", #c);}while(0)
 int main(){
@@ -226,7 +227,7 @@ int main(){
   }
   // drone-opname: nagebootste wereld (ruistextuur), toets ingedrukt = camera beweegt 3 px per beeld
   {
-    static std::vector<uint8_t> W; static const int WW=1200, WH=1200; static float camx=300, camy=600; static int held=-1;
+    static std::vector<uint8_t> W; g_test_world=&W; static const int WW=1200, WH=1200; static float camx=300, camy=600; static int held=-1;
     W.resize(WW*WH); unsigned r=12345; for (auto &v:W){ r=r*1103515245+12345; v=(uint8_t)(r>>16); }
     // wat vervagen zodat het volgen een glad landschap ziet
     for (int pass=0; pass<3; ++pass) for (int y=1;y<WH-1;++y) for (int x=1;x<WW-1;++x) W[y*WW+x]=(W[y*WW+x]*4+W[y*WW+x-1]+W[y*WW+x+1]+W[(y-1)*WW+x]+W[(y+1)*WW+x])/8;
@@ -249,6 +250,22 @@ int main(){
     CHECK(g_dr.tiles[2].py < -80 && fabsf(g_dr.tiles[2].px) < 10);
     CHECK(g_dr.tiles[3].px > 40);
     std::string ip; { std::wstring w=sat_dir()+L"\\dronemap.txt"; for(auto ch:w) ip+=(char)ch; } FILE*f=fopen(ip.c_str(),"r"); CHECK(f!=nullptr); if(f) fclose(f);
+  }
+  // stijgtoets zoeken: toets R (0x13) laat de camera stijgen = beeld zoomt uit
+  {
+    static float alt=1.0f; static int hk=-1;
+    g_key_send=[](uint16_t sc, bool, bool down){ if(sc==0x39||sc==0x0E) return; hk = down ? sc : -1; };
+    g_dr_grab=[](reshade::api::effect_runtime*, std::vector<unsigned char>&px, uint32_t&w, uint32_t&h){
+      extern std::vector<uint8_t> *g_test_world;
+      w=192; h=108; px.assign(w*h*4,255);
+      for (uint32_t y=0;y<h;++y) for (uint32_t x=0;x<w;++x){
+        int wx=600+(int)(((int)x-96)*alt), wy=600+(int)(((int)y-54)*alt);
+        uint8_t v=(*g_test_world)[wy*1200+wx]; unsigned char*p=&px[(y*w+x)*4]; p[0]=p[1]=p[2]=v; }
+      return true; };
+    g_dcfg=DroneCfg(); dr_findup_start(nullptr); CHECK(g_dr.st==DR_FINDUP);
+    for (int f=0; f<2000 && g_dr.st!=DR_IDLE; ++f){ dr_tick(nullptr); if (hk==0x13) alt*=1.02f; }
+    printf("  %s\n", g_dr_msg.c_str());
+    CHECK(g_dcfg.up_sc==0x13 && hk==-1);
   }
   printf("ALLES OK\n"); return 0;
 }

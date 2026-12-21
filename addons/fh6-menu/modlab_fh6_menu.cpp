@@ -2228,13 +2228,25 @@ std::wstring sat_tile_path(int r, int c)
     return sat_dir() + b;
 }
 
-// 10-bits backbuffer (R10G10B10A2) herkennen en omzetten, zoals in het GTA-menu.
+// 10-bits backbuffer (R10G10B10A2) herkennen. Niet op het alfakanaal (FH6 schrijft daar willekeurige waarden in een
+// gewone RGBA8-buffer, wat valse kleuren gaf), maar op gladheid: in de verkeerde lezing liggen de bits van een kanaal
+// over twee bytes verspreid en verschillen buurpixels veel meer dan in de juiste.
 bool looks_rgb10(const unsigned char *px, size_t pixels)
 {
-    size_t step = std::max<size_t>(1, pixels / 4096), n = 0, opaque = 0;
-    for (size_t i = 0; i < pixels; i += step, ++n)
-        opaque += px[i * 4 + 3] == 255;
-    return n && opaque * 100 < n * 95;
+    if (pixels < 2)
+        return false;
+    size_t step = std::max<size_t>(1, pixels / 4096), n = 0;
+    double d8 = 0, d10 = 0;
+    for (size_t i = 0; i + 1 < pixels; i += step, ++n)
+    {
+        const unsigned char *a = px + i * 4, *b = a + 4;
+        uint32_t va = a[0] | (a[1] << 8) | (a[2] << 16) | ((uint32_t)a[3] << 24);
+        uint32_t vb = b[0] | (b[1] << 8) | (b[2] << 16) | ((uint32_t)b[3] << 24);
+        d8 += abs((int)a[0] - (int)b[0]) + abs((int)a[1] - (int)b[1]) + abs((int)a[2] - (int)b[2]);
+        for (int k = 0; k < 3; ++k)
+            d10 += abs((int)((va >> (10 * k)) & 1023) - (int)((vb >> (10 * k)) & 1023)) / 4.0;
+    }
+    return n && d8 > 2.0 * d10 + 3.0 * n;
 }
 void rgb10_to_rgba8(unsigned char *px, size_t pixels)
 {
@@ -2467,9 +2479,13 @@ struct DroneCfg
     int stuck = 240;       // beelden zonder verschuiving = rand
     int out = 1024;        // breedte van een foto
     bool stabilize = true; // na het loslaten even spatie: drone uit turbo en stabiliseren
+    bool hide_hud = true;  // bij start en einde Backspace (interface verbergen/weergeven)
+    uint16_t up_sc = 0;    // stijgtoets (gevonden met 'Stijgtoets zoeken')
+    bool up_ext = false;
+    int climb = 90;        // beelden stijgen voor de opname
 };
 DroneCfg g_dcfg;
-enum DrState { DR_IDLE = 0, DR_SETTLE, DR_MOVE, DR_STEP };
+enum DrState { DR_IDLE = 0, DR_SETTLE, DR_MOVE, DR_STEP, DR_CLIMB, DR_FINDUP };
 struct DroneTile
 {
     int r, c;
@@ -2482,7 +2498,10 @@ struct DroneJob
     std::vector<uint8_t> prev;
     uint16_t held = 0;
     bool held_ext = false, fx_was = true, fx_set = false, finished = false;
-    int tap_frames = 0; // spatie nog zoveel beelden ingedrukt
+    int tap_frames = 0; // tiktoets nog zoveel beelden ingedrukt
+    uint16_t tap_sc = 0;
+    int cand = 0, phase = 0, wait = 0; // stijgtoets zoeken
+    std::vector<uint8_t> base;
     uint32_t w = 0, h = 0;
     unsigned long run = 0;
     std::vector<DroneTile> tiles;
@@ -2532,19 +2551,47 @@ void dr_release()
     g_dr.held = 0;
 }
 
-// Na een beweging: spatie kort indrukken (stabiliseren), in on_present na 3 beelden weer los.
+// Toets kort indrukken (spatie = stabiliseren, Backspace = interface); in dr_tick na 3 beelden weer los.
+void dr_tap(uint16_t sc)
+{
+    if (g_dr.tap_frames > 0)
+        g_key_send(g_dr.tap_sc, false, false);
+    g_key_send(sc, false, true);
+    g_dr.tap_sc = sc;
+    g_dr.tap_frames = 3;
+}
+
 void dr_stabilize()
 {
-    if (!g_dcfg.stabilize)
-        return;
-    g_key_send(0x39, false, true);
-    g_dr.tap_frames = 3;
+    if (g_dcfg.stabilize)
+        dr_tap(0x39);
 }
 
 void dr_tap_tick()
 {
     if (g_dr.tap_frames > 0 && --g_dr.tap_frames == 0)
-        g_key_send(0x39, false, false);
+        g_key_send(g_dr.tap_sc, false, false);
+}
+
+// Kandidaten voor de stijgtoets (scancodes = plek op het toetsenbord; naam volgens QWERTY, AZERTY tussen haakjes).
+struct KeyCand
+{
+    const char *name;
+    uint16_t sc;
+    bool ext;
+};
+const KeyCand UP_CANDS[] = {{"E", 0x12, false},     {"Q (AZERTY: A)", 0x10, false}, {"R", 0x13, false},
+                            {"F", 0x21, false},     {"C", 0x2E, false},             {"Z (AZERTY: W)", 0x2C, false},
+                            {"X", 0x2D, false},     {"Shift", 0x2A, false},         {"Ctrl", 0x1D, false},
+                            {"PageUp", 0x49, true}, {"PageDown", 0x51, true},       {"T", 0x14, false},
+                            {"G", 0x22, false},     {"Home", 0x47, true},           {"End", 0x4F, true}};
+const int UP_N = (int)(sizeof(UP_CANDS) / sizeof(UP_CANDS[0]));
+const char *up_key_name()
+{
+    for (auto &k : UP_CANDS)
+        if (k.sc == g_dcfg.up_sc && k.ext == g_dcfg.up_ext)
+            return k.name;
+    return "?";
 }
 
 bool grab_rgba_real(reshade::api::effect_runtime *runtime, std::vector<unsigned char> &px, uint32_t &w, uint32_t &h)
@@ -2582,24 +2629,25 @@ void grey_small(const unsigned char *px, uint32_t w, uint32_t h, std::vector<uin
         }
 }
 
-// Verschuiving (dx, dy) van de inhoud van a naar b: b(x, y) ~ a(x - dx, y - dy). Volledige zoektocht in +-DR_R.
-bool track_shift(const std::vector<uint8_t> &a, const std::vector<uint8_t> &b, int &dx, int &dy, float *score = nullptr)
+// Verschuiving (dx, dy) van de inhoud van a naar b binnen een rechthoek: b(x, y) ~ a(x - dx, y - dy). Zoekt in
+// +-r rond (cx, cy), met stap 'st' tussen de vergeleken pixels. Beelden zijn gw x gh.
+bool track_rect(const std::vector<uint8_t> &a, const std::vector<uint8_t> &b, int gw, int gh, int rx0, int rx1, int ry0,
+                int ry1, int cx, int cy, int r, int st, int &dx, int &dy, float *score)
 {
-    if (a.size() != (size_t)DR_GW * DR_GH || b.size() != a.size())
-        return false;
     double best = 1e18;
-    int bx = 0, by = 0;
-    for (int sy = -DR_R; sy <= DR_R; ++sy)
-        for (int sx = -DR_R; sx <= DR_R; ++sx)
+    int bx = cx, by = cy;
+    for (int sy = cy - r; sy <= cy + r; ++sy)
+        for (int sx = cx - r; sx <= cx + r; ++sx)
         {
-            int x0 = std::max(0, sx), x1 = std::min(DR_GW, DR_GW + sx), y0 = std::max(0, sy), y1 = std::min(DR_GH, DR_GH + sy);
-            long s = 0, n = 0;
-            for (int y = y0; y < y1; y += 2)
-                for (int x = x0; x < x1; x += 2)
-                    s += abs((int)b[y * DR_GW + x] - (int)a[(y - sy) * DR_GW + (x - sx)]), n++;
-            if (n < 200)
+            int x0 = std::max(rx0, rx0 + sx), x1 = std::min(rx1, rx1 + sx), y0 = std::max(ry0, ry0 + sy), y1 = std::min(ry1, ry1 + sy);
+            x0 = std::max(x0, sx), y0 = std::max(y0, sy), x1 = std::min(x1, gw + sx), y1 = std::min(y1, gh + sy);
+            long sum = 0, n = 0;
+            for (int y = y0; y < y1; y += st)
+                for (int x = x0; x < x1; x += st)
+                    sum += abs((int)b[y * gw + x] - (int)a[(y - sy) * gw + (x - sx)]), n++;
+            if (n < 60)
                 continue;
-            double m = (double)s / n + 0.002 * (sx * sx + sy * sy); // kleine voorkeur voor geen verschuiving
+            double m = (double)sum / n + 0.002 * (sx * sx + sy * sy); // kleine voorkeur voor geen verschuiving
             if (m < best)
                 best = m, bx = sx, by = sy;
         }
@@ -2607,6 +2655,39 @@ bool track_shift(const std::vector<uint8_t> &a, const std::vector<uint8_t> &b, i
     if (score)
         *score = (float)best;
     return best < 1e17;
+}
+
+void half_size(const std::vector<uint8_t> &a, std::vector<uint8_t> &o)
+{
+    o.assign((DR_GW / 2) * (DR_GH / 2), 0);
+    for (int y = 0; y < DR_GH / 2; ++y)
+        for (int x = 0; x < DR_GW / 2; ++x)
+            o[y * (DR_GW / 2) + x] = (uint8_t)((a[(2 * y) * DR_GW + 2 * x] + a[(2 * y) * DR_GW + 2 * x + 1] +
+                                                a[(2 * y + 1) * DR_GW + 2 * x] + a[(2 * y + 1) * DR_GW + 2 * x + 1]) / 4);
+}
+
+// Hele beeld, grof-naar-fijn: eerst op halve grootte +-DR_R (= +-2*DR_R volle pixels), dan +-2 op volle grootte.
+bool track_shift(const std::vector<uint8_t> &a, const std::vector<uint8_t> &b, int &dx, int &dy, float *score = nullptr)
+{
+    if (a.size() != (size_t)DR_GW * DR_GH || b.size() != a.size())
+        return false;
+    std::vector<uint8_t> ha, hb;
+    half_size(a, ha);
+    half_size(b, hb);
+    int cx = 0, cy = 0;
+    if (!track_rect(ha, hb, DR_GW / 2, DR_GH / 2, 0, DR_GW / 2, 0, DR_GH / 2, 0, 0, DR_R, 1, cx, cy, nullptr))
+        return false;
+    return track_rect(a, b, DR_GW, DR_GH, 0, DR_GW, 0, DR_GH, cx * 2, cy * 2, 2, 2, dx, dy, score);
+}
+
+// Zoom tussen a en b: verschuiving links min verschuiving rechts. Positief = inhoud trekt samen = camera stijgt.
+int zoom_sign(const std::vector<uint8_t> &a, const std::vector<uint8_t> &b)
+{
+    int lx, ly, rx, ry;
+    if (!track_rect(a, b, DR_GW, DR_GH, 4, DR_GW / 3, 4, DR_GH - 4, 0, 0, 14, 1, lx, ly, nullptr) ||
+        !track_rect(a, b, DR_GW, DR_GH, DR_GW * 2 / 3, DR_GW - 4, 4, DR_GH - 4, 0, 0, 14, 1, rx, ry, nullptr))
+        return 0;
+    return lx - rx;
 }
 
 std::wstring dr_tile_path(int r, int c)
@@ -2636,10 +2717,21 @@ void dr_stop(reshade::api::effect_runtime *runtime, const char *nl, const char *
         return;
     dr_release();
     if (g_dr.tap_frames > 0)
-        g_key_send(0x39, false, false), g_dr.tap_frames = 0;
+        g_key_send(g_dr.tap_sc, false, false), g_dr.tap_frames = 0;
+    if (g_dcfg.hide_hud && g_dr.st != DR_FINDUP)
+    {
+        g_key_send(0x0E, false, true); // interface weer tonen (op de volgende toets-los volgt meteen)
+        g_key_send(0x0E, false, false);
+    }
     if (runtime && g_dr.fx_set)
         runtime->set_effects_state(g_dr.fx_was);
     g_dr.fx_set = false;
+    if (g_dr.st == DR_FINDUP)
+    {
+        g_dr.st = DR_IDLE;
+        g_dr_msg = tr(nl, en);
+        return;
+    }
     g_dr.st = DR_IDLE;
     dr_write_index();
     char b[200];
@@ -2654,6 +2746,14 @@ void dr_start(reshade::api::effect_runtime *runtime)
     g_dr = DroneJob();
     g_dr.run = (unsigned long)time(nullptr);
     g_dr.st = DR_SETTLE;
+    if (g_dcfg.up_sc && g_dcfg.climb > 0)
+    {
+        g_dr.st = DR_CLIMB;
+        g_key_send(g_dcfg.up_sc, g_dcfg.up_ext, true);
+        g_dr.held = g_dcfg.up_sc, g_dr.held_ext = g_dcfg.up_ext;
+    }
+    if (g_dcfg.hide_hud)
+        dr_tap(0x0E);
     CreateDirectoryW(sat_dir().c_str(), nullptr);
     g_dr_msg = tr("opname loopt: F2 stopt", "recording: F2 stops");
     g_open = false;
@@ -2703,12 +2803,81 @@ void dr_next_after_capture(reshade::api::effect_runtime *runtime)
     }
 }
 
+// Stijgtoets zoeken: per kandidaat 15 beelden wachten, beeld A, 12 beelden de toets indrukken, beeld B, los, spatie.
+// Trekt de inhoud samen (zoom uit), dan is het de stijgtoets.
+void dr_findup_tick(reshade::api::effect_runtime *runtime)
+{
+    std::vector<unsigned char> px;
+    uint32_t w = 0, h = 0;
+    std::vector<uint8_t> g;
+    g_dr.wait++;
+    if (g_dr.phase == 0 && g_dr.wait >= 15)
+    {
+        if (g_dr.cand >= UP_N)
+            return dr_stop(runtime, "Geen stijgtoets gevonden: wijs in FH6 een toets toe aan drone omhoog",
+                           "No ascend key found: bind a key to drone up in FH6");
+        if (!g_dr_grab(runtime, px, w, h))
+            return dr_stop(runtime, "Gestopt: geen screenshot", "Stopped: no screenshot");
+        grey_small(px.data(), w, h, g_dr.base);
+        const KeyCand &k = UP_CANDS[g_dr.cand];
+        g_key_send(k.sc, k.ext, true);
+        g_dr.held = k.sc, g_dr.held_ext = k.ext;
+        g_dr.phase = 1, g_dr.wait = 0;
+    }
+    else if (g_dr.phase == 1 && g_dr.wait >= 12)
+    {
+        bool ok = g_dr_grab(runtime, px, w, h);
+        dr_release();
+        dr_stabilize();
+        if (!ok)
+            return dr_stop(runtime, "Gestopt: geen screenshot", "Stopped: no screenshot");
+        grey_small(px.data(), w, h, g);
+        int z = zoom_sign(g_dr.base, g);
+        if (z >= 2)
+        {
+            const KeyCand &k = UP_CANDS[g_dr.cand];
+            g_dcfg.up_sc = k.sc, g_dcfg.up_ext = k.ext;
+            char b[160];
+            snprintf(b, sizeof(b), "%s: %s", tr("Stijgtoets gevonden", "Ascend key found"), k.name);
+            dr_stop(runtime, b, b); // tijdens het zoeken: geen index, alleen de melding
+            return;
+        }
+        g_dr.cand++, g_dr.phase = 0, g_dr.wait = 0;
+    }
+}
+
+void dr_findup_start(reshade::api::effect_runtime *runtime)
+{
+    if (g_dr.st != DR_IDLE || g_sat.state != SAT_IDLE)
+        return;
+    g_dr = DroneJob();
+    g_dr.st = DR_FINDUP;
+    g_dr_msg = tr("stijgtoets zoeken: niets aanraken (F2 stopt)", "looking for the ascend key: hands off (F2 stops)");
+    g_open = false;
+    if (runtime)
+        runtime->open_overlay(false, reshade::api::input_source::keyboard);
+}
+
 void dr_tick(reshade::api::effect_runtime *runtime)
 {
     if (g_dr.st == DR_IDLE)
         return;
     dr_tap_tick();
     g_dr.frame++;
+    if (g_dr.st == DR_CLIMB)
+    {
+        if (g_dr.frame >= g_dcfg.climb)
+        {
+            dr_release();
+            dr_stabilize();
+            g_dr.st = DR_SETTLE;
+            g_dr.held_frames = -g_dcfg.settle; // extra wachten na het stijgen
+            g_dr.prev.clear();
+        }
+        return;
+    }
+    if (g_dr.st == DR_FINDUP)
+        return dr_findup_tick(runtime);
     bool want = g_dr.frame % std::max(1, g_dcfg.every) == 0;
     if (g_dr.st == DR_SETTLE)
     {
@@ -2798,6 +2967,16 @@ void drone_ui(reshade::api::effect_runtime *runtime)
     ImGui::SameLine();
     ImGui::RadioButton(tr("pijltjes", "arrows"), &c.keys, 1);
     ImGui::Checkbox(tr("na elke beweging spatie (stabiliseren)", "space after each move (stabilise)"), &c.stabilize);
+    ImGui::Checkbox(tr("toetshints van FH6 verbergen (Backspace)", "hide FH6 key hints (Backspace)"), &c.hide_hud);
+    ImGui::Text("%s: %s", tr("Stijgtoets", "Ascend key"), c.up_sc ? up_key_name() : tr("nog niet gevonden", "not found yet"));
+    ImGui::SameLine();
+    ImGui::BeginDisabled(g_dr.st != DR_IDLE);
+    if (ImGui::SmallButton(tr("Stijgtoets zoeken", "Find ascend key")))
+        dr_findup_start(runtime);
+    ImGui::EndDisabled();
+    ImGui::SetNextItemWidth(120);
+    ImGui::InputInt(tr("eerst stijgen (beelden, 30 = ~1 s)", "climb first (frames, 30 = ~1 s)"), &c.climb, 30);
+    c.climb = std::max(0, std::min(1800, c.climb));
     ImGui::SetNextItemWidth(120);
     ImGui::InputInt(tr("rijen", "rows"), &c.rows);
     ImGui::SetNextItemWidth(120);
