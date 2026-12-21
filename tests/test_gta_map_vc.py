@@ -186,6 +186,9 @@ class Router:
     def post(self, p, **k):
         return lambda f: self.routes.setdefault(("POST", p), f)
 
+    def delete(self, p, **k):
+        return lambda f: self.routes.setdefault(("DELETE", p), f)
+
 
 class Upload:
     def __init__(self, name, data):
