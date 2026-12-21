@@ -39,6 +39,14 @@ function Stop-Install([string]$nl, [string]$en) {
     exit 1
 }
 
+# any error that is not caught below: say so and keep the window open (the elevated window would close otherwise)
+trap {
+    Write-Host ''
+    Say "Gestopt door een onverwachte fout: $($_.Exception.Message)" "Stopped by an unexpected error: $($_.Exception.Message)" 'Red'
+    if (-not $NoPause) { Read-Host (T 'Druk op Enter om te sluiten' 'Press Enter to close') | Out-Null }
+    exit 1
+}
+
 # pinned downloads
 $PyVersion = '3.13.17'
 $PyUrl = "https://api.nuget.org/v3-flatcontainer/python/$PyVersion/python.$PyVersion.nupkg"
@@ -100,6 +108,8 @@ $Models = Join-Path $Root 'models'
 $Tmp = Join-Path $Root 'tmp'
 $Logs = Join-Path $Root 'logs'
 New-Item -ItemType Directory -Force -Path $Root, $AppDir, $Models, $Tmp, $Logs | Out-Null
+# Repair installs from older versions whose files ended up unreadable (rights are set again below)
+& icacls.exe "$Root" /reset /T /C /Q | Out-Null
 $task = Get-ScheduledTask -TaskName 'ModLab AI worker' -ErrorAction SilentlyContinue
 if ($task) {   # update: stop the guard and the worker first
     Stop-ScheduledTask -TaskName 'ModLab AI worker' -ErrorAction SilentlyContinue
@@ -193,9 +203,12 @@ if ($AsSystem) {
     Write-Warning 'The AI worker will run as SYSTEM: its image, audio and model parsers then have full control of this PC. Use this only temporarily; the default (LOCAL SERVICE) is safer.'
 }
 $Acct = if ($AsSystem) { '*S-1-5-18' } else { '*S-1-5-19' }
-& icacls.exe "$Root" /inheritance:r /grant:r '*S-1-5-18:(OI)(CI)F' '*S-1-5-32-544:(OI)(CI)F' "$($Acct):(OI)(CI)RX" '*S-1-5-32-545:(OI)(CI)RX' /T /Q | Out-Null
+& icacls.exe "$Root" /inheritance:r /grant:r '*S-1-5-18:(OI)(CI)F' '*S-1-5-32-544:(OI)(CI)F' "$($Acct):(OI)(CI)RX" '*S-1-5-32-545:(OI)(CI)RX' /Q | Out-Null
+# Children only inherit from the root. Never combine (OI)(CI) grants with /T: on files that
+# leaves ACEs that do not apply to the file itself, so nobody can read it any more.
+& icacls.exe "$Root\*" /reset /T /C /Q | Out-Null
 & icacls.exe "$cfgFile" /inheritance:r /grant:r '*S-1-5-18:F' '*S-1-5-32-544:F' "$($Acct):R" /Q | Out-Null
-foreach ($d in @($Tmp, $Logs)) { & icacls.exe "$d" /grant "$($Acct):(OI)(CI)M" /T /Q | Out-Null }
+foreach ($d in @($Tmp, $Logs)) { & icacls.exe "$d" /grant "$($Acct):(OI)(CI)M" /Q | Out-Null }
 $AgentUser = [string]$Settings.user
 if ($AgentUser) {
     try {
@@ -219,7 +232,7 @@ $guard = Join-Path $Root 'modlab-aiworker.ps1'
 $action = New-ScheduledTaskAction -Execute $Ps -Argument "-NoProfile -NonInteractive -ExecutionPolicy Bypass -WindowStyle Hidden -File `"$guard`"" -WorkingDirectory $Root
 $trigger = New-ScheduledTaskTrigger -AtStartup
 $principal = if ($AsSystem) { New-ScheduledTaskPrincipal -UserId 'S-1-5-18' -LogonType ServiceAccount -RunLevel Limited }
-             else { New-ScheduledTaskPrincipal -UserId 'NT AUTHORITY\LOCAL SERVICE' -LogonType ServiceAccount -RunLevel Limited }
+             else { New-ScheduledTaskPrincipal -UserId 'S-1-5-19' -LogonType ServiceAccount -RunLevel Limited }  # LOCAL SERVICE by SID: the name differs per Windows language
 $set = New-ScheduledTaskSettingsSet -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -ExecutionTimeLimit ([TimeSpan]::Zero) `
     -RestartCount 999 -RestartInterval (New-TimeSpan -Minutes 1) -MultipleInstances IgnoreNew -StartWhenAvailable
 Register-ScheduledTask -TaskName 'ModLab AI worker' -Action $action -Trigger $trigger -Principal $principal -Settings $set `

@@ -131,6 +131,7 @@ def granule_table(sources, q_min=0.5, loop_srcs=()):
     if isinstance(sources, tuple):
         sources = [sources]
     xs, S, E, RPM, RS, Q, U, SRC, OK, SH = [], [], [], [], [], [], [], [], [], []
+    FL, HF, DOM = [], [], []
     base = 0
     for si, (x, offs) in enumerate(sources):
         offs = np.asarray(offs, dtype=np.int64)
@@ -177,12 +178,113 @@ def granule_table(sources, q_min=0.5, loop_srcs=()):
         SH.append(sh)
         S.append(offs[:-1] + base); E.append(ends + base); RPM.append(rpm); RS.append(rs)
         Q.append(q); U.append(use); SRC.append(np.full(n, si)); OK.append(okp)
+        feats = np.array([cycle_features(xn, int(offs[i]), int(ends[i]), float(rpm[i])) for i in range(n)])
+        FL.append(feats[:, 0]); HF.append(feats[:, 1]); DOM.append(feats[:, 2])
         xs.append(np.asarray(x, float)); base += len(x)
     if not S:
         raise GranularError('te weinig granules in de bron (minstens 3 nodig): klopt het toerentalbereik en het aantal cilinders?')
     t = {'x': np.concatenate(xs), 's': np.concatenate(S), 'e': np.concatenate(E), 'rpm': np.concatenate(RPM),
-         'rpm_s': np.concatenate(RS), 'q': np.concatenate(Q), 'use': np.concatenate(U), 'src': np.concatenate(SRC), 'okp': np.concatenate(OK), 'sh': np.concatenate(SH)}
+         'rpm_s': np.concatenate(RS), 'q': np.concatenate(Q), 'use': np.concatenate(U), 'src': np.concatenate(SRC), 'okp': np.concatenate(OK), 'sh': np.concatenate(SH),
+         'flat': np.concatenate(FL), 'hf_db': np.concatenate(HF), 'dom_hz': np.concatenate(DOM)}
     return t
+
+
+# ----------------------------------------------------------------------------- controles per granule
+# Gemeten in een in-game opname (december 2026): bovenin elke versnelling ging de spectrale vlakheid van ~0,05 naar
+# 0,15-0,23 en het hoog (>3 kHz) van -23 naar -13 dB: wind en rijgeruis die met de granules meekwamen.
+NOISE_FLAT = 0.12        # vlakheid boven deze waarde telt als ruisig ...
+NOISE_FLAT_X = 2.0       # ... als ze ook minstens zoveel keer de mediaan van de eigen bron is
+NOISE_HF_DB = 7.0        # of het hoog ligt zoveel dB boven de mediaan van de eigen bron
+NOISE_HF_HZ = 3000.0
+OCTAVE_LOG2 = 0.75       # grondtoon meer dan ~1,7x naast die van de omgeving = octaafsprong
+OCTAVE_WIN = 31          # granules in het venster voor de grondtoon van de omgeving (per bron, in tijdsvolgorde)
+
+
+def cycle_features(x, s, e, rpm, f_lo=50.0, f_hi=12000.0, f_noise=NOISE_HF_HZ):
+    """(spectrale vlakheid, hoog-aandeel in dB, grondtoon in Hz) van één motorcyclus x[s:e].
+
+    Over precies één cyclus valt elke rfft-bin op een orde (orde 1 = rpm/120 Hz): een motor geeft pieken op de
+    ontstekingsordes (vlakheid laag), ruis verdeelt zich over alle ordes (vlakheid hoog). De grondtoon is de
+    toonhoogte van het laag: het vermogensgewogen log-gemiddelde van de frequenties onder 1 kHz. Een losse piek die
+    van orde wisselt (de 4e of 8e orde is net iets sterker) verschuift dat maar weinig; een cyclus waarvan de hele
+    inhoud een octaaf hoger klinkt verdubbelt het."""
+    seg = np.asarray(x[s:e], float)
+    if len(seg) < 16 or rpm <= 0:
+        return 0.0, -120.0, 0.0
+    seg = seg - seg.mean()
+    P = np.abs(np.fft.rfft(seg)) ** 2
+    f = np.arange(len(P)) * rpm / 120.0
+    band = (f >= f_lo) & (f <= f_hi)
+    if band.sum() < 4 or P[band].sum() <= 0:
+        return 0.0, -120.0, 0.0
+    pb = P[band] + 1e-20
+    flat = float(np.exp(np.mean(np.log(pb))) / np.mean(pb))
+    hf = float(10 * np.log10((P[f >= f_noise].sum() + 1e-20) / (P[band].sum() + 1e-20)))
+    low = band & (f <= 1000.0)
+    dom = float(np.exp(np.sum(P[low] * np.log(f[low])) / np.sum(P[low]))) if low.any() and P[low].sum() > 0 else 0.0
+    return flat, hf, dom
+
+
+def noisy_granules(t, flat_min=NOISE_FLAT, flat_x=NOISE_FLAT_X, hf_db=NOISE_HF_DB):
+    """Bruikbare granules waar wind of rijgeruis in zit: vlakheid of hoog duidelijk boven het gewone niveau van
+    dezelfde bron (een heldere motor is dus niet 'ruisig', een plotse stijging wel). Geeft een bool-masker."""
+    out = np.zeros(len(t['use']), bool)
+    if 'flat' not in t:
+        return out
+    for sid in np.unique(t['src']):
+        m = t['use'] & (t['src'] == sid)
+        if m.sum() < 8:
+            continue
+        mf, mh = float(np.median(t['flat'][m])), float(np.median(t['hf_db'][m]))
+        out[m] = (t['flat'][m] > max(flat_min, flat_x * mf)) | (t['hf_db'][m] > mh + hf_db)
+    return out
+
+
+def octave_jumps(t, mask=None, limit=OCTAVE_LOG2, win=OCTAVE_WIN):
+    """Bruikbare granules waarvan de grondtoon een octaaf naast die van hun omgeving ligt (Dec in een in-game opname:
+    heen en weer tussen ~150 en ~350 Hz). Per bron in tijdsvolgorde, tegen de mediaan van het venster eromheen; het
+    toerental van de granule zelf telt mee (een verkeerd geknipte cyclus van een halve of dubbele lengte)."""
+    out = np.zeros(len(t['use']), bool)
+    if 'dom_hz' not in t:
+        return out
+    base = t['use'] if mask is None else (t['use'] & mask)
+    for sid in np.unique(t['src']):
+        m = np.flatnonzero(base & (t['src'] == sid))
+        if len(m) < 8:
+            continue
+        m = m[np.argsort(t['s'][m])]
+        w = min(win, len(m) if len(m) % 2 else len(m) - 1)
+        for key in ('dom_hz', 'rpm'):
+            v = np.log2(np.maximum(t[key][m], 1e-6))
+            med = median_filter(v, size=max(3, w), mode='nearest')
+            out[m] |= np.abs(v - med) > limit
+    return out
+
+
+def covered(t, idx, pool, tol=0.02, need=2):
+    """Welke granules uit idx hebben minstens `need` granules uit `pool` (bool-masker) binnen ±tol van hun toerental,
+    uit een ANDERE bron. Geeft een bool-array zo lang als idx."""
+    idx = np.asarray(idx, int)
+    pi = np.flatnonzero(pool)
+    if len(idx) == 0 or len(pi) == 0:
+        return np.zeros(len(idx), bool)
+    pr, ps = t['rpm_s'][pi], t['src'][pi]
+    out = np.zeros(len(idx), bool)
+    for k, g in enumerate(idx):
+        near = (np.abs(pr / t['rpm_s'][g] - 1) <= tol) & (ps != t['src'][g])
+        out[k] = int(near.sum()) >= need
+    return out
+
+
+def hf_db(y, f_hz=1000.0, sr=SR):
+    """Aandeel van de energie boven f_hz, in dB (0 = alles erboven, -40 = bijna niets)."""
+    y = np.asarray(y, float)
+    if len(y) < 64:
+        return -120.0
+    P = np.abs(np.fft.rfft((y - y.mean()) * np.hanning(len(y)))) ** 2
+    f = np.fft.rfftfreq(len(y), 1 / sr)
+    tot = P[f >= 20].sum() + 1e-20
+    return float(10 * np.log10((P[f >= f_hz].sum() + 1e-20) / tot))
 
 
 def usable_range(t, max_gap=0.06):
@@ -299,22 +401,27 @@ class CycleModel:
         return resample(c, int(length))
 
 
-def rebuild_sweep(t, rpm_lo=None, rpm_hi=None, step=0.0025, seed=0, fill=True, tol=0.006, log=None):
+def rebuild_sweep(t, rpm_lo=None, rpm_hi=None, step=0.0025, seed=0, fill=True, tol=0.006, log=None, exact=False):
     """Nieuwe, strikt oplopende sweep uit de bruikbare granules (gesorteerd op toerental).
 
     Elke echte cyclus wordt hoogstens één keer gebruikt, op het doel-toerental het dichtst bij zijn eigen toerental
     (binnen tol). Doelen waar geen eigen cyclus meer voor over is: met fill een NIEUWE cyclus uit CycleModel (zelfde
     klank en variatie als de echte cycli eromheen), anders zoals vroeger een nabije echte cyclus nog eens.
     Waarom: bij traag optrekken blijft de game lang rond dezelfde granules; staat daar steeds dezelfde handvol
-    cycli, dan hoor je een mechanisch, herhalend patroon. Geeft (y, dat, doelen) en zet t['sweep_info']."""
+    cycli, dan hoor je een mechanisch, herhalend patroon. Geeft (y, dat, doelen) en zet t['sweep_info'].
+    exact=True: precies rpm_lo..rpm_hi, ook waar geen bruikbare granule meer is (weggelaten ruisige stukken zonder
+    andere bron): daar komen dan alleen nieuwe cycli uit het klankmodel (virtueel aanvullen)."""
     rng = np.random.default_rng(seed)
     idx = np.flatnonzero(t['use'])
     rs = t['rpm_s'][idx]
     order = np.argsort(rs, kind='stable')
     idx, rs = idx[order], rs[order]
-    lo, hi = usable_range(t)
-    lo = max(lo, rpm_lo or lo)
-    hi = min(hi, rpm_hi or hi)
+    if exact and rpm_lo and rpm_hi and fill and len(idx) >= 4:
+        lo, hi = float(rpm_lo), float(rpm_hi)
+    else:
+        lo, hi = usable_range(t)
+        lo = max(lo, rpm_lo or lo)
+        hi = min(hi, rpm_hi or hi)
     n = int(np.clip(np.log(hi / lo) / np.log(1 + step), 64, 1200))
     targets = lo * (hi / lo) ** (np.arange(n) / max(1, n - 1))
     # strikt oplopend in hele samples: bij een fijne stap geven twee doelen hoog in het bereik soms dezelfde lengte

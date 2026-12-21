@@ -36,7 +36,7 @@ OPS = []
 
 DIR_NAME = "modlab-satmap"
 TILE_RE = re.compile(r"tile_(\d{3})_(\d{3})\.bmp$", re.I)
-MAX_TILE = 16 << 20
+MAX_TILE = 32 << 20          # 4K-stand: 2160 x 2160 x 3 = 14 MB per vak
 MAX_SIDE = 8192          # grootste kant van de samengestelde kaart
 PREVIEW = 1024
 MIN_PAIRS = 3
@@ -551,7 +551,8 @@ def register(app, C):
         T.game_key(k)
         if not getattr(C, "gta_menu", None):
             raise HTTPException(503, "modmenu-plugin niet geladen")
-        s = C.gta_menu.set_satmap_quality(k, str(body.get("quality") or ""))
+        res = body.get("res")
+        s = C.gta_menu.set_satmap_quality(k, str(body.get("quality") or ""), None if res is None else str(res))
         refreshed = False
         try:
             refreshed = C.gta_menu.refresh(k)   # het menu leest het raster uit modlab-gta-menu.txt

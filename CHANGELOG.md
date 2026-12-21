@@ -62,10 +62,42 @@ updating: proxy mode (`MODLAB_AUTH=off`) and the AI worker now refuse to start o
   Andreas: colour textures only, no normal maps, masks or signs with text. Packs are listed per game, San Andreas
   first.
 
+- **GTA satellite map: Full HD and 4K recording.** A new *Resolution per tile* choice next to the quality keeps the
+  whole square of the screen's short side for every tile (1080 or 2160 px) instead of 512 px, so a map has up to about
+  3.5 times the detail. The camera comes down a little so every tile still shows the same ground. A tile is never
+  enlarged beyond the screen. 4K tiles are about 14 MB each (about 6 GB for Vice City). Install the mod menu again from
+  ModLab (GTA -> Mod menu) to update the add-on.
+- **ModLab satellite maps: sharp maps in tiles.** When ModLab has a map as n x n pictures
+  (`assets/gta-maps/<game>/<row>_<col>.jpg`), each picture goes on its own land model with its own 8192 px texture,
+  so a map can be far sharper than one texture allows. The textures clamp at their edges, all tiles share the depth
+  of the land, and the sea plane keeps the whole map as a background.
+- **ModLab satellite maps: Sharp map (AI).** A new option under GTA Map › *ModLab satellite map* lets the AI worker
+  upscale the map picture (PBRify model) and lays the result over the map in 3 x 3 tiles of 8192 px (San Andreas
+  4 x 4), each on its own land model with its own texture. The radar and the pause menu map become 3 to 4 times
+  sharper. It takes about 40 minutes per game on an NVIDIA card, can be stopped and resumed, and waits when the
+  worker is away; the tiles take 70 to 150 MB on the server and the map pak becomes 450 to 770 MB. Tested in all three
+  games. Untick *use the sharp map* to install the single picture as before. *Download ready-made* fetches the tested tiles (66 to 153 MB,
+  release `gta-sharp-maps-1`, checked by sha256) instead of making them. The tiles can also be taken from a zip
+  (upload, a download link to your own storage, or another ModLab's export), so they only have to be made once.
+
 ### Changed
 - **GTA HD textures: San Andreas HD 3 is split into four packs** of about one night of AI work each, by theme:
   buildings, walls/roofs/roads, street props/vehicles/nature and interiors (`sa-hd-3-1` to `sa-hd-3-4`, paks 962 to
   965). Each part can be made and installed on its own.
+
+### Fixed
+- **FH6 Menu: the game closed itself right after start.** With the add-on loaded, Forza Horizon 6 exited within a second,
+  without a crash dump. The add-on now does nothing at load time except register its ReShade events: its threads,
+  memory reads and telemetry requests start the first time you open the menu, when the game is already running.
+- Game PC installers: files no longer end up unreadable (even for administrators) after setting rights; existing installs are repaired on reinstall.
+- **Game PC AI worker installer on a non-English Windows.** The scheduled task's account (LOCAL SERVICE) is now given
+  by its SID instead of its English name, which does not exist on, for example, a Dutch or French Windows; there the
+  installer stopped after placing the worker and the task was never created. Unexpected errors now keep the window
+  open with the message instead of closing it.
+- **GTA HD textures:** the job line now says *finished* once the last job is done, instead of looking as if it is
+  still creating.
+
+@
 
 ## [1.22.0] - 2026-12-20
 

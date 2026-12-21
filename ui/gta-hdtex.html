@@ -43,7 +43,7 @@ I18N.add({
  confirmInst:{nl:'{n} textures in één pak zetten in ~mods ({pak}), met back-up. Doorgaan?',en:'Put {n} textures in one pak in ~mods ({pak}), with backup. Continue?'},
  confirmDel:{nl:'De HD-textures uit de game halen (met back-up)?',en:'Remove the HD textures from the game (with backup)?'},
  jobT:{nl:'Taak',en:'Job'},stop:{nl:'Stoppen',en:'Stop'},idle:{nl:'geen taak bezig',en:'no job running'},
- jobRun:{nl:'{k}: {d} van {t}',en:'{k}: {d} of {t}'},jobErr:{nl:'fouten: {e}',en:'errors: {e}'},
+ jobRun:{nl:'{k}: {d} van {t}',en:'{k}: {d} of {t}'},jobEnd:{nl:'klaar',en:'finished'},jobErr:{nl:'fouten: {e}',en:'errors: {e}'},
  k_local:{nl:'maken',en:'creating'},k_download:{nl:'downloaden',en:'downloading'},k_import:{nl:'importeren',en:'importing'},k_install:{nl:'installeren',en:'installing'},
  preview:{nl:'Voorbeelden',en:'Previews'},saved:{nl:'Opgeslagen.',en:'Saved.'},
 });
@@ -71,7 +71,7 @@ function render(){$('packs').innerHTML=S.packs.map(p=>{const m=MODS[p.id]||{};co
 async function previews(el,pid){const l=await api(`/api/gta/hdtex/${pid}/list`);const r=l.textures.filter(x=>x.ready).slice(0,24);
  el.querySelector('.grid').innerHTML=r.map(x=>`<figure><img loading="lazy" src="/api/gta/hdtex/${pid}/preview.png?max=256&path=${encodeURIComponent(x.path)}"><figcaption>${esc(x.path.split('/').pop())}</figcaption></figure>`).join('')}
 function job(j){if(!j||!j.kind){$('jobtxt').textContent=T('idle');return}const pct=j.total?Math.round(100*j.done/j.total):0;$('bar').style.width=pct+'%';
- let t=T('jobRun',{k:T('k_'+j.kind),d:j.done,t:j.total});if(j.errors)t+=' · '+T('jobErr',{e:j.errors});if(j.note)t+=' · '+I18N.err(j.note);if(j.waiting)t+=' ('+I18N.err(j.waiting.reason)+')';$('jobtxt').textContent=t;
+ let t=T('jobRun',{k:T('k_'+j.kind),d:j.done,t:j.total});if(j.errors)t+=' · '+T('jobErr',{e:j.errors});if(j.note)t+=' · '+I18N.err(j.note);if(j.waiting)t+=' ('+I18N.err(j.waiting.reason)+')';if(!j.running)t+=' · '+T('jobEnd');$('jobtxt').textContent=t;
  if(j.error)msg(j.error,'bad');if(j.running)setTimeout(async()=>{try{const n=await api('/api/gta/hdtex/job');job(n);if(!n.running)load()}catch(e){msg(e.message,'bad')}},1500)}
 $('packs').addEventListener('click',async ev=>{const b=ev.target.closest('button[data-a]');if(!b)return;const box=b.closest('[data-p]'),pid=box.dataset.p,p=S.packs.find(x=>x.id===pid);const P='/api/gta/hdtex/'+pid;
  try{switch(b.dataset.a){

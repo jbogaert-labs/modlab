@@ -17,7 +17,8 @@ Opties (zoals vanavond met de hand bij de Supra en de Porsche):
                   stuk als die bereikbaar is, anders regels). Hoog koud stationair krijgt COLD_IDLE_RPM, zodat de game
                   het op de oorspronkelijke toonhoogte afspeelt.
   - idle_gain   — idle-versterking (standaard x4 = +6 dB t.o.v. x2).
-  - dec_boost   — Dec (gas los) +6 dB; spectacle — plofjes/crackles bij gas los op de uitlaat (standaard aan bij
+  - dec_boost   — Dec (gas los) 4 dB onder Acc i.p.v. 5 (de bouw houdt gas los altijd minstens 4 dB onder gas,
+                  in-game opname dec. 2026: +6 dB maakte gas los even luid als gas); spectacle — plofjes/crackles bij gas los op de uitlaat (standaard aan bij
                   een wens als "rauw"/"spektakel"); AI kiest dan het Dec-stuk met het meeste karakter.
   - ai_clean    — bestaande AI-bewerking van ModLab (/api/ai/audio/clean: stemmen en ruis eruit via de AI-worker)
                   op alle knipsels vóór het bouwen; niet bereikbaar -> zonder bewerking verder.
@@ -79,7 +80,8 @@ LEVELS = ["Stock", "Street", "Sport"]
 COLD_MIN_DUR = 8        # cold start-video's zijn vaak kort
 COLD_HIGH = 1100        # idle boven dit toerental = hoog koud stationair
 COLD_IDLE_RPM = 850     # ... dat als stationair van ~850 rpm wordt ingesteld (oorspronkelijke toonhoogte in de game)
-DEC_BOOST_DB = 6.0
+DEC_BOOST_DB = 1.0       # 'Dec luider': gas los -4 dB onder gas i.p.v. -5 (was +6: dan klonk gas los even luid als gas)
+IDLE_HF_MIN = -30.0      # idle: minstens zoveel energie boven 1 kHz (dB); doffer alleen als er niets beters is
 HIGH_GAP = 400          # een aanvulstuk eindigt minstens zoveel rpm hoger dan het hoogste Acc-stuk
 HIGH_MIN_SPAN = 2000    # ... en is een lange trek (rpm-bereik)
 HIGH_MAX = 2            # maximaal zoveel aanvulstukken
@@ -88,6 +90,7 @@ DEC_GAP = 400           # een Dec-aanvulstuk reikt minstens zoveel rpm verder (b
 DEC_HIGH_MARGIN = 1000  # Dec moet tot zo dicht bij het doel reiken ...
 DEC_MIN_SPAN = 2000     # ... en minstens zoveel rpm dekken, anders aanvullen
 DEC_MAX = 2
+DEC_TOP_X = 1.15        # Dec-aanvulstuk dat verder dan 15 % boven het doeltoerental reikt = herkenningsfout
 IDLE_GAIN = 4.0
 # Ronde 9 (1.14): ruis en spraak per toerentalbereik (Hellcat: onboard boven ~5000 rpm ruisig, spraak in de idle)
 NOISE_TRIM_RPM = 300    # ruisige rand van een Acc/Dec-stuk wegknippen als die minstens zoveel rpm beslaat
@@ -899,10 +902,12 @@ def dec_needs_fill(cs, target):
             or dec_cycles(cs) < DEC_MIN_CYCLES)
 
 
-def dec_fill_pick(cands, have, n=DEC_MAX):
+def dec_fill_pick(cands, have, n=DEC_MAX, top=None):
     """Dec-aanvulstukken: genoeg bruikbare cycli en minstens DEC_GAP rpm verder dan wat Dec al dekt (boven of onder);
     het stuk dat het meeste bereik toevoegt eerst. Ronde 9 (1.14): zolang gas los samen minder dan DEC_MIN_CYCLES
-    bruikbare cycli heeft, telt ook een stuk dat alleen cycli toevoegt (meeste cycli eerst)."""
+    bruikbare cycli heeft, telt ook een stuk dat alleen cycli toevoegt (meeste cycli eerst).
+    top: hoogste mogelijke toerental (MaxRPM/begrenzer); een stuk dat ver daarboven zou reiken is een octaaf- of
+    schaalfout van de herkenning (911 GT3 RS '18: '4714-18824 rpm') en telt niet."""
     lo, hi = dec_cover(have)
     out, cur, cyc = [], [lo, hi], dec_cycles(have)
     for _ in range(n):
@@ -911,7 +916,7 @@ def dec_fill_pick(cands, have, n=DEC_MAX):
             if (c.get("usable") or 0) < MIN_USABLE or any(overlaps(c, o) for o in have + out):
                 continue
             clo, chi = usable_span(c)
-            if not clo or not chi:
+            if not clo or not chi or (top and chi > top * DEC_TOP_X):
                 continue
             add = max(0.0, chi - (cur[1] or 0)) + max(0.0, (cur[0] or chi) - clo)
             wider = cur[1] is None or chi >= cur[1] + DEC_GAP or clo <= (cur[0] or 0) - DEC_GAP
@@ -1007,7 +1012,85 @@ def parse_build_log(log):
         out[f"{m.group(1)} {m.group(2)}"] = {"n": int(m.group(3)), "of": int(m.group(4)),
                                              "lo": int(m.group(5)), "hi": int(m.group(6))}
     odd = re.findall(r"\[(\w+)\] ! (\d+) loop\(s\) nog afwijkend", log or "")
-    return {"granules": out, "odd": {p: int(n) for p, n in odd}}
+    return {"granules": out, "odd": {p: int(n) for p, n in odd}, "checks": parse_checks(log)}
+
+
+def choose_reference(parts, banks, code, imp):
+    """Referentiebank voor de uitlaat: eerst een leesbare bank in mediapc, liefst die van Stock. Een bank zonder eigen
+    Acc/Dec-loops (RST-racebank met alleen sweeps, zoals G_F6NM_European_Race_4_Exh bij de 911 GT3 '21) kan geen
+    referentie zijn: dan de volgende, en als laatste de Stock-bank (zonodig alleen de XML).
+    imp(body) doet de import (zoals /api/workbench/import-car). Geeft (import-resultaat, naam, tree, overgeslagen)."""
+    exh = [p for p in parts if "Exhaust" in (p.get("channels") or [])]
+    pref = sorted(exh, key=lambda p: (0 if "mediapc" in (p.get("zip") or {}) else 1,
+                                      0 if "Stock" in (p.get("levels") or []) else 1))
+    tries = [(p["name"], "mediapc" if "mediapc" in (p.get("zip") or {}) else None) for p in pref]
+    if banks.get("Exhaust_Stock") and (banks["Exhaust_Stock"], None) not in tries:
+        tries.append((banks["Exhaust_Stock"], None))
+    skipped, got, ref_name, ref_tree = [], None, None, None
+    for ref_name, ref_tree in (tries or [(banks.get("Exhaust_Stock"), None)]):
+        got = imp({"code": code, "engine": ref_name, "tree": ref_tree})
+        bk = got.get("bank") or {}
+        if got.get("xml_only") or ("acc" not in bk and "dec" not in bk) or (bk.get("acc", 0) >= 2 and bk.get("dec", 0) >= 2):
+            break
+        skipped.append(f"{ref_name} ({bk.get('acc', 0)} Acc-/{bk.get('dec', 0)} Dec-loops)")
+    return got, ref_name, ref_tree, skipped
+
+
+def parse_checks(log):
+    """Controles van de bouw (in-game opname dec. 2026) uit de buildlog, per onderdeel: ruis per granule, octaafsprongen
+    in gas los, Dec-niveau t.o.v. gas en het hoog/de lengte van de idle."""
+    out = {}
+    for m in re.finditer(r"\[(\w+) (Acc|Dec)\] ruiscontrole: (\d+) ruisige granules \((\d+)-(\d+) rpm[^)]*\): (\d+) weggelaten "
+                         r"\(andere bron dekt\), (\d+) virtueel aangevuld, (\d+) gebleven", log or ""):
+        out.setdefault(m.group(1), {})[f"noise_{m.group(2)}"] = {
+            "noisy": int(m.group(3)), "rpm": [int(m.group(4)), int(m.group(5))], "dropped": int(m.group(6)),
+            "virtual": int(m.group(7)), "kept": int(m.group(8))}
+    for m in re.finditer(r"\[(\w+) Dec\] octaafcontrole: (\d+) granules met een octaafsprong in de grondtoon, (\d+) weggelaten",
+                         log or ""):
+        out.setdefault(m.group(1), {})["octave_Dec"] = {"jumps": int(m.group(2)), "dropped": int(m.group(3))}
+    for m in re.finditer(r"\[(\w+)\] niveau: .*?Dec ([+-]\d+(?:\.\d+)?) dB t\.o\.v\. Acc", log or ""):
+        out.setdefault(m.group(1), {})["dec_db"] = float(m.group(2))
+    for m in re.finditer(r"\[(\w+)\] Dec luider ([+-]\d+(?:\.\d+)?) dB begrensd tot ([+-]\d+(?:\.\d+)?) dB", log or ""):
+        out.setdefault(m.group(1), {})["dec_capped"] = [float(m.group(2)), float(m.group(3))]
+    for m in re.finditer(r"\[(\w+) Idle\] hoog boven 1 kHz (-?\d+(?:\.\d+)?) dB \(minimum (-?\d+(?:\.\d+)?)\)"
+                         r"(?:: aangevuld .*?-> (-?\d+(?:\.\d+)?) dB|, lus (\d+(?:\.\d+)?) s)", log or ""):
+        d = out.setdefault(m.group(1), {})
+        d["idle_hf"] = {"db": float(m.group(2)), "min": float(m.group(3)),
+                        "after": float(m.group(4)) if m.group(4) else None}
+        if m.group(5):
+            d["idle_loop_s"] = float(m.group(5))
+    return out
+
+
+def checks_text(ch, en=False):
+    """Korte zin over de controles van de bouw (hoofdonderdeel Exh), NL of EN."""
+    c = (ch or {}).get("Exh") or {}
+    if not c:
+        return ""
+    bits = []
+    for role in ("Acc", "Dec"):
+        n = c.get(f"noise_{role}")
+        if n and n["noisy"]:
+            bits.append((f"{role}: {n['noisy']} noisy grains ({n['rpm'][0]}-{n['rpm'][1]} rpm), {n['dropped']} left out, "
+                         f"{n['virtual']} filled virtually" + (f", {n['kept']} kept" if n["kept"] else "")) if en else
+                        (f"{role}: {n['noisy']} ruisige granules ({n['rpm'][0]}-{n['rpm'][1]} rpm), {n['dropped']} weggelaten, "
+                         f"{n['virtual']} virtueel aangevuld" + (f", {n['kept']} gebleven" if n["kept"] else "")))
+    o = c.get("octave_Dec")
+    if o and o["jumps"]:
+        bits.append(f"lift-off: {o['dropped']} of {o['jumps']} octave jumps removed" if en else
+                    f"gas los: {o['dropped']} van {o['jumps']} octaafsprongen weggelaten")
+    if c.get("dec_db") is not None:
+        d = c["dec_db"] + (c["dec_capped"][1] if c.get("dec_capped") else 0.0)
+        bits.append(f"lift-off {d:+.1f} dB vs throttle before crackles" if en else
+                    f"gas los {d:+.1f} dB t.o.v. gas vóór de crackles")
+    h = c.get("idle_hf")
+    if h:
+        bits.append((f"idle treble {h['db']:.0f} dB" + (f" -> {h['after']:.0f} dB (overtones added)" if h.get("after") is not None else "")) if en
+                    else (f"idle hoog {h['db']:.0f} dB" + (f" -> {h['after']:.0f} dB (boventonen aangevuld)" if h.get("after") is not None else "")))
+    if not bits:
+        return ""
+    return ("Checks: " if en else "Controles: ") + "; ".join(bits) + ". "
+
 
 
 def wants_spectacle(wish):
@@ -1151,6 +1234,7 @@ def template_summary(f):
                                                        f"{n['kept'][0]}-{n['kept'][1]} rpm" for n in nc) + ". "
              if (nc := f.get("noise_cut") or []) else "")
           + (rng.get("nl", "") + " " if (rng := f.get("range") or {}) else "")
+          + checks_text(f.get("checks"))
           + (lv.get("nl", "") + " " if (lv := f.get("levels") or {}) else "")
           + "Installeren: FH6 Audio → Installeren (met back-up, game dicht).")
     en = (f"Built for {f['car']} from '{f['acc_title']}'. "
@@ -1162,6 +1246,7 @@ def template_summary(f):
           + ("Noisy parts left out: " + "; ".join(f"{n['role']} '{(n.get('title') or '')[:50]}' only "
                                                   f"{n['kept'][0]}-{n['kept'][1]} rpm" for n in nc) + ". " if nc else "")
           + (rng.get("en", "") + " " if rng else "")
+          + checks_text(f.get("checks"), en=True)
           + (lv.get("en", "") + " " if lv else "")
           + "Install: FH6 Audio → Install (with backup, game closed).")
     return with_warnings({"nl": nl, "en": en}, f.get("warnings"))
@@ -1817,11 +1902,11 @@ def register(app, C):
                 pool = [c for p_ in list(fetched) for c in fill_from(p_, "Dec")]   # al opgehaalde aanvulvideo's eerst
 
                 def dec_ok(cs):   # 1.14: zoeken tot gas los genoeg dekt en genoeg cycli heeft (of de termen op zijn)
-                    return not dec_needs_fill(dec_all + dec_fill_pick(cs, dec_all), goal)
+                    return not dec_needs_fill(dec_all + dec_fill_pick(cs, dec_all, top=goal), goal)
                 if not dec_ok(pool):
                     pool += fill_cands([f"{sname} downshift", f"{sname} lift off overrun", f"{sname} revving"], "Dec",
                                        "gas los", "lift-off", lambda cs: dec_ok(pool + cs))
-                dfill = dec_fill_pick(pool, dec_all)
+                dfill = dec_fill_pick(pool, dec_all, top=goal)
                 chosen["Dec"]["extra"] += dfill
                 keep_raw(dfill, "gas los aanvullen")
                 n_lo, n_hi = dec_cover(dec_all + dfill)
@@ -1884,7 +1969,7 @@ def register(app, C):
             order = first_try + ([first] if first else []) + [c for c in idle_cands if c is not first]
             order = order[:4 + len(first_try)]
             bank_min = (j["car"].get("bank_rpm") or [None])[0]
-            got_idle, talky = None, None
+            got_idle, talky, dull = None, None, None
             for c in order:
                 try:
                     body_ = {"path": c["path"], "start": c["start"], "end": c["end"], "cyl": cyl, "engine": engine_type}
@@ -1898,8 +1983,16 @@ def register(app, C):
                     if talky is None or float(b.get("talk") or 0) < float(talky[1].get("talk") or 0):
                         talky = (c, b)
                     continue
+                # in-game opname dec. 2026: idle met bijna niets boven 300 Hz klonk als gebrom; doffe loop alleen
+                # als er geen andere komt (de bouw vult het hoog dan aan uit het klankmodel)
+                if b.get("hf_db") is not None and float(b["hf_db"]) < IDLE_HF_MIN:
+                    if dull is None or float(b["hf_db"]) > float(dull[1]["hf_db"]):
+                        dull = (c, b)
+                    continue
                 got_idle = (c, b)
                 break
+            if got_idle is None and dull is not None:
+                got_idle = dull
             if got_idle is None and talky is not None:
                 got_idle = talky
             if got_idle:
@@ -1909,10 +2002,16 @@ def register(app, C):
                 rpm, fac = idle_octave_fix(measured, bank_min, engine_type)
                 rpm = int(rpm)
                 talk_ = round(float(b.get("talk") or 0), 2)
+                if b.get("hf_db") is not None and float(b["hf_db"]) < IDLE_HF_MIN:
+                    warn(f"idle: weinig hoog ({round(float(b['hf_db']), 1)} dB boven 1 kHz, minimum {IDLE_HF_MIN:g}); de bouw "
+                         "vult de boventonen aan uit de eigen cycli",
+                         f"idle: little treble ({round(float(b['hf_db']), 1)} dB above 1 kHz, minimum {IDLE_HF_MIN:g}); the "
+                         "build adds overtones from its own cycles")
                 idle = {"path": c["path"], "start": b["start"], "end": b["end"], "measured_rpm": measured,
                         "rpm": j["opts"]["idle_rpm"] or (COLD_IDLE_RPM if rpm > COLD_HIGH else rpm),
                         "title": c.get("title"), "cold": bool(c.get("cold")),
                         "after_start": bool(c.get("after_start") and b.get("after_start")), "talk": talk_,
+                        "hf_db": b.get("hf_db"),
                         "octave_fix": ({"measured": measured, "rpm": rpm, "factor": fac, "bank_min": bank_min}
                                        if fac != 1 else None)}
                 j["choices"]["Idle"] = ("stuk direct na de startpiek (koude start)" if c.get("after_start")
@@ -2017,15 +2116,14 @@ def register(app, C):
 
             # 5. basis ------------------------------------------------------
             imp = fn("/api/workbench/import-car")
-            parts = car.get("parts") or []
-            exh = [p for p in parts if "Exhaust" in (p.get("channels") or [])]
-            pref = sorted(exh, key=lambda p: (0 if "mediapc" in (p.get("zip") or {}) else 1,
-                                              0 if "Stock" in (p.get("levels") or []) else 1))
-            ref_name = pref[0]["name"] if pref else banks.get("Exhaust_Stock")
-            ref_tree = "mediapc" if pref and "mediapc" in (pref[0].get("zip") or {}) else None
-            got = run_async(imp({"code": code, "engine": ref_name, "tree": ref_tree}))
+            got, ref_name, ref_tree, skipped = choose_reference(car.get("parts") or [], banks, code,
+                                                                lambda b_: run_async(imp(b_)))
+            if skipped:
+                step("basis", "referentie overgeslagen (te weinig loops, alleen sweeps): " + ", ".join(skipped),
+                     "reference skipped (too few loops, sweeps only): " + ", ".join(skipped))
             ref_id = got["bank"]["id"]
-            j["base"] = {"Exh": ref_name, "xml_only": got.get("xml_only"), "note": got.get("note")}
+            j["base"] = {"Exh": ref_name, "xml_only": got.get("xml_only"), "note": got.get("note"),
+                         "skipped": skipped or None}
             for ch, part in (("Engine", "Eng"), ("Intake", "Int")):
                 bn = banks.get(f"{ch}_Stock")
                 if bn:
@@ -2089,6 +2187,7 @@ def register(app, C):
             # 7. controle ---------------------------------------------------
             pl = parse_build_log(row.get("log") or "")
             j["quality"] = pl
+            j["checks"] = pl.get("checks") or {}
             dry = fn("/api/game/install")({"job_id": bid, "dry_run": True})
             j["install_plan"] = {k: dry.get(k) for k in ("files", "effect", "manifest_note", "source")
                                  if k in dry} or {"raw": str(dry)[:1500]}
@@ -2107,8 +2206,12 @@ def register(app, C):
                      "choices": j["choices"], "options": j["opts"], "ai_clean": j.get("cleaned"),
                      "high_fill": j.get("high_fill"), "dec_fill": j.get("dec_fill"), "from_build": j.get("from_build"),
                      "noise_cut": j.get("noise_cut"), "range": j.get("range"), "levels": j.get("levels"),
-                     "warnings": j["warnings"]}
-            j["summary"] = with_warnings(try_ai("uitleg", ai_summary, facts) or template_summary(facts), j["warnings"])
+                     "checks": j["checks"], "warnings": j["warnings"]}
+            summ = try_ai("uitleg", ai_summary, facts)
+            if summ:   # de controles van de bouw staan er altijd in, ook als de AI de samenvatting schreef
+                summ = {k: (v + " " + checks_text(j["checks"], en=(k == "en"))).strip() if checks_text(j["checks"]) else v
+                        for k, v in summ.items()}
+            j["summary"] = with_warnings(summ or template_summary(facts), j["warnings"])
             step("uitleg", "klaar: installeren kan in FH6 Audio → Installeren", "done: install in FH6 Audio → Install",
                  done=True)
             j["state"] = "done"

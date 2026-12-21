@@ -146,7 +146,15 @@ check("AI worker installer: pinned Python and model, sha256 checked, signature c
 check("AI worker installer: firewall only from ModLab, key required, no PATH changes",
       "remoteip=$AllowFrom" in ai and "aiworker_token" in ai and "PrependPath" not in ai and "setx" not in ai.lower())
 check("AI worker installer: worker runs as LOCAL SERVICE by default, never in the game folder",
-      "NT AUTHORITY\\LOCAL SERVICE" in ai and "Games" not in ai and "SteamLibrary" not in ai)
+      "-UserId 'S-1-5-19'" in ai and "LOCAL SERVICE'" not in ai.replace("# LOCAL SERVICE", "")
+      and "Games" not in ai and "SteamLibrary" not in ai)
+check("AI worker installer: accounts by SID only (works on any Windows language)",
+      "NT AUTHORITY" not in ai and "trap {" in ai)
+bad_acl = [l for t in (inst, ai) for l in t.splitlines()
+           if "icacls" in l and "(OI)(CI)" in l and " /T" in l]
+check("installers: inheritable grants never combined with /T (files stay readable)", not bad_acl, bad_acl)
+check("installers: repair and reset child rights to inherit",
+      all('/reset /T /C /Q' in t for t in (inst, ai)))
 guard = (ADDON / "modlab-aiworker.ps1").read_text()
 check("AI worker guard: modes off/idle/always and an hour window",
       all(x in guard for x in ("'off'", "'idle'", "'always'", "Test-Hours", "Stop-Process")))

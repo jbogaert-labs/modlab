@@ -93,7 +93,18 @@ DEFAULTS = {
     'tilt_extra': None,       # stap 7 (sim.py): extra klankhelling dB/oct bovenop de correctie, per 'Acc'/'Dec'/'Idle'
     'slope_extra': 0.0,       # stap 7 (sim.py): extra niveau-helling dB per 1000 rpm bovenop het doel
     'align': True,            # granules op dezelfde krukashoek laten beginnen, naad op het stilste punt (align_table)
+    # controles uit een in-game opname (december 2026)
+    'noise_check': True,      # ruisige granules (wind, rijgeruis) weg als een andere bron dat toerental dekt, anders
+                              # virtueel aanvullen uit het klankmodel van de schone cycli
+    'noise_virtual_max': 0.15,  # virtueel alleen als er een schone cyclus binnen 15 % toerental ligt
+    'octave_check': True,     # Dec: granules met een octaafsprong in de grondtoon weg
+    'dec_rel_db': -5.0,       # Dec-basis hoogstens zoveel dB onder Acc (RST Exh -3,3 was in de game te luid); een
+                              # kanaal dat al zachter is (Eng -7,3) blijft zo. Spektakel komt daarna bovenop.
+    'idle_hf_min': -30.0,     # idle: minstens zoveel energie boven 1 kHz (dB t.o.v. alles), anders aanvullen
+    'idle_hf_target': -24.0,  # ... tot ongeveer dit niveau, met boventonen van de eigen cycli
 }
+DEC_MAX_REL_DB = -4.0     # Dec blijft minstens 4 dB onder Acc, ook met 'Dec luider' (gain_db) erbij
+IDLE_MIN_S = 2.0          # idle-loop minstens zo lang (een korte lus is in de game hoorbaar als herhaling)
 
 
 def _extra_tilt(o, key):
@@ -108,7 +119,86 @@ def _extra_tilt(o, key):
 # Spelonafhankelijk deel (granule-tabel, uitlijning, klankmodel, sweep, loops) staat in audiocore/granular.py.
 from granular import *  # noqa: E402,F401,F403
 from granular import (_shape, _cycle_spectra, _lag_excess, _walk_persistent, _walk_sweeps,  # noqa: E402,F401
-                      GranularError, AS, FS)
+                      GranularError, AS, FS, noisy_granules, octave_jumps, covered, hf_db)
+
+
+def screen_granules(t, tm, key, o, log=print, tag=''):
+    """Controles per granule vóór de sweep en de loops. Zet in tm (en t) 'use' uit voor:
+      * ruisige granules (vlakheid of hoog >3 kHz duidelijk boven de rest van de bron) als een andere bron dat
+        toerental schoon dekt; zonder andere bron worden ze virtueel aangevuld (nieuwe cycli uit het klankmodel van
+        de schone cycli) als er een schone cyclus in de buurt ligt, anders blijven ze (met melding);
+      * Dec: granules waarvan de grondtoon een octaaf naast die van de omgeving ligt, als er genoeg andere zijn.
+    Geeft (rapport, toerentallen die virtueel aangevuld worden)."""
+    out, virt_r = {}, np.array([])
+    if o.get('noise_check', True):
+        nz = noisy_granules(tm) & tm['use']
+        if nz.any():
+            ni = np.flatnonzero(nz)
+            clean = tm['use'] & ~nz
+            cov = covered(tm, ni, clean, tol=0.02, need=2)
+            cr = np.log(tm['rpm_s'][clean]) if clean.any() else np.array([])
+            near = np.array([bool(len(cr)) and float(np.min(np.abs(cr - math.log(tm['rpm_s'][g])))) <= math.log(1 + o['noise_virtual_max'])
+                             for g in ni])
+            drop, virt, keep = ni[cov], ni[~cov & near], ni[~cov & ~near]
+            for g in np.concatenate([drop, virt]).astype(int):
+                tm['use'][g] = False
+                t['use'][g] = False
+            rr = tm['rpm_s'][ni]
+            out['ruis'] = {'ruisig': int(len(ni)), 'weggelaten': int(len(drop)), 'virtueel': int(len(virt)),
+                           'gebleven': int(len(keep)), 'bereik': [round(float(rr.min())), round(float(rr.max()))],
+                           'vlakheid_mediaan': round(float(np.median(tm['flat'][ni])), 3),
+                           'hoog_db_mediaan': round(float(np.median(tm['hf_db'][ni])), 1)}
+            virt_r = tm['rpm_s'][virt]
+            log(f'  [{tag} {key}] ruiscontrole: {len(ni)} ruisige granules ({rr.min():.0f}-{rr.max():.0f} rpm, vlakheid '
+                f'{out["ruis"]["vlakheid_mediaan"]}, hoog {out["ruis"]["hoog_db_mediaan"]} dB): {len(drop)} weggelaten (andere bron '
+                f'dekt), {len(virt)} virtueel aangevuld, {len(keep)} gebleven')
+            if len(keep):
+                log(f'     ! {key}: {len(keep)} ruisige granules gebleven (geen schone bron in de buurt): een opname zonder '
+                    f'wind voor {round(float(tm["rpm_s"][keep].min()))}-{round(float(tm["rpm_s"][keep].max()))} rpm helpt')
+        else:
+            out['ruis'] = {'ruisig': 0}
+    if key == 'Dec' and o.get('octave_check', True):
+        oj = octave_jumps(tm) & tm['use']
+        if oj.any():
+            oi = np.flatnonzero(oj)
+            rest = tm['use'] & ~oj
+            # weg als er binnen 6 % nog een gewone cyclus is: de sweep vult het gat met een nieuwe cyclus uit het
+            # klankmodel (zelfde klank als de buren) in plaats van de octaafsprong te laten horen
+            ok = np.array([bool(np.any(rest & (np.abs(tm['rpm_s'] / tm['rpm_s'][g] - 1) <= 0.06))) for g in oi])
+            for g in oi[ok]:
+                tm['use'][g] = False
+                t['use'][g] = False
+            out['octaaf'] = {'sprongen': int(len(oi)), 'weggelaten': int(ok.sum())}
+            log(f'  [{tag} {key}] octaafcontrole: {len(oi)} granules met een octaafsprong in de grondtoon, '
+                f'{int(ok.sum())} weggelaten')
+        else:
+            out['octaaf'] = {'sprongen': 0, 'weggelaten': 0}
+    return out, virt_r
+
+
+def enrich_idle(y, target_db=-24.0, f_split=600.0):
+    """Doffe idle (bijna niets boven 1 kHz, in-game opname dec. 2026: ~27 Hz en hoog -40 dB) aanvullen met boventonen
+    van zijn EIGEN cycli: harmonische vervorming (oneven via een zachte begrenzer, even via gelijkrichten) van de loop
+    zelf, daarvan alleen het deel boven f_split erbij, zoveel dat het hoog ongeveer target_db wordt. Zo volgen de
+    boventonen elke ontsteking (geen losse ruis, geen andere motor) en blijft het laag van de opname zoals het was.
+    Alles is puntsgewijs of circulair gefilterd: de naad van de loop blijft heel. Geeft (y, hoog voor, hoog na)."""
+    before = hf_db(y)
+    p = float(np.max(np.abs(y))) or 1.0
+    u = y / p
+    e = np.tanh(3.0 * u) - 3.0 * u / (1 + 3.0 * np.abs(u)) + 0.5 * (np.abs(u) - np.mean(np.abs(u)))
+    eh = _fft_gain(e - np.mean(e), lambda f: 1.0 / np.sqrt(1 + (f_split / np.maximum(f, 1e-3)) ** 8))
+    if np.max(np.abs(eh)) <= 0:
+        return y, before, before
+    eh = eh * (np.sqrt(np.mean(y ** 2)) / (np.sqrt(np.mean(eh ** 2)) + 1e-12))
+    lo, hi = 0.0, 64.0
+    for _ in range(30):
+        g = (lo + hi) / 2
+        if hf_db(y + g * eh) < target_db:
+            lo = g
+        else:
+            hi = g
+    out = y + lo * eh
+    return out, before, hf_db(out)
 
 
 # ----------------------------------------------------------------------------- klank
@@ -234,17 +324,28 @@ def finish(ch, groups, idle=None, cyl=8, opts=None, log=print):
             if lo2 < lo - 1 or hi2 > hi + 1:
                 log(f'     {key}-sweep verlengd met de extra {key}-stukken: {lo:.0f}-{hi:.0f} -> {lo2:.0f}-{hi2:.0f} rpm')
             lo, hi = lo2, hi2
-        sweep, dat, trs = rebuild_sweep(tm, lo, hi, step=o['sweep_step'], seed=gi, fill=o.get('sweep_fill', True))
+        chk, virt_r = screen_granules(t, tm, key, o, log=log, tag=ch)
+        sweep, dat, trs = rebuild_sweep(tm, lo, hi, step=o['sweep_step'], seed=gi, fill=o.get('sweep_fill', True),
+                                        exact=bool(len(virt_r)))
         si = tm.get('sweep_info') or {}
         if si.get('nieuw'):
             log(f'     {key}-sweep: {si["echt"]} echte cycli, {si["nieuw"]} nieuwe uit het gemeten klankmodel '
                 f'(de opname had daar te weinig verschillende cycli)')
-        lo, hi = usable_range(tm)
+        lo, hi = (float(trs[0]), float(trs[-1])) if len(virt_r) else usable_range(tm)
         loops, borrowed, filled = [], [], []
         fill_model = (CycleModel(tm, np.flatnonzero(tm['use']), seed=gi)
                       if o.get('sweep_fill', True) and tm['use'].sum() >= 4 else None)
         for li, (rpm, cyc) in enumerate(groups[key]['loops']):
             seq, got, _ = pick_loop_granules(tm, rpm, cyc, o['loop_tol'], seed=1000 * gi + li)
+            if fill_model is not None and len(virt_r) and np.any(np.abs(virt_r / rpm - 1) <= o['loop_tol']) \
+                    and not np.any(tm['use'] & (np.abs(tm['rpm_s'] / rpm - 1) <= o['loop_tol'])):
+                # ruisig toerental zonder andere bron: de hele loop uit het klankmodel (virtueel)
+                tl, seq = loop_fill(t, [], rpm, cyc, fill_model, seed=1000 * gi + li)
+                n = max(128, int(round(cyc * K / rpm / 128)) * 128)
+                y = even_cycles(build_loop(tl, seq, n, cyc), cyc, o['cycle_even'])
+                loops.append([rpm, cyc, y, cyc, float(rpm)])
+                filled.append(rpm)
+                continue
             if len(set(seq)) < min(cyc, 12):
                 # te weinig eigen materiaal: aanvullen met de andere groep (beter dan hoorbaar herhalen)
                 seq2, got2, _ = pick_loop_granules(t, rpm, cyc, o['loop_tol'], seed=1000 * gi + li)
@@ -265,7 +366,7 @@ def finish(ch, groups, idle=None, cyl=8, opts=None, log=print):
             log(f'     {key}-loop(s) {filled} aangevuld met nieuwe cycli uit het klankmodel (elke cyclus anders)')
         t = tm
         res[key] = {'sweep': sweep, 'dat': dat, 'rpms': trs, 'loops': loops}
-        rep[key] = {'granules_bron': int(mine.sum()), 'bruikbaar': int(t['use'].sum()),
+        rep[key] = {**chk, 'granules_bron': int(mine.sum()), 'bruikbaar': int(t['use'].sum()),
                     'bruikbaar_pct': round(100 * float(t['use'].sum()) / max(1, int(mine.sum())), 1), 'bereik': [round(lo), round(hi)],
                     'sweep_granules': int(len(dat) - 1), 'sweep_rpm': [round(trs[0]), round(trs[-1])]}
         order_note = (' (opgeslagen van laag naar hoog, zoals in RST ook voor Dec: de game kiest de granules op '
@@ -350,6 +451,16 @@ def finish(ch, groups, idle=None, cyl=8, opts=None, log=print):
         corr += _extra_tilt(o, 'Idle')
         idle_y = _fft_gain(y0, tone_fn(hp, corr, order=o['hp_order']))
         rep['idle_klank'] = {'hoogdoorlaat_hz': round(hp), 'helling_voor': round(cur, 2), 'helling_correctie': round(corr, 2)}
+        h0 = hf_db(idle_y)
+        rep['idle_hoog'] = {'voor_db': round(h0, 1), 'na_db': round(h0, 1), 'min_db': o['idle_hf_min'], 'aangevuld': False,
+                            'lus_s': round(len(idle_y) / SR, 2)}
+        if h0 < o['idle_hf_min']:
+            idle_y, b_, a_ = enrich_idle(idle_y, target_db=o['idle_hf_target'])
+            rep['idle_hoog'].update({'na_db': round(a_, 1), 'aangevuld': True})
+            log(f'  [{ch} Idle] hoog boven 1 kHz {b_:.1f} dB (minimum {o["idle_hf_min"]:g}): aangevuld met boventonen '
+                f'van de eigen cycli -> {a_:.1f} dB')
+        else:
+            log(f'  [{ch} Idle] hoog boven 1 kHz {h0:.1f} dB (minimum {o["idle_hf_min"]:g}), lus {len(idle_y) / SR:.2f} s')
 
     # --- niveau: één doelcurve (dB per 1000 rpm), Dec en idle relatief
     acc = res['Acc']['loops']
@@ -375,12 +486,16 @@ def finish(ch, groups, idle=None, cyl=8, opts=None, log=print):
     top = max(xs) if xs else 6
     base = o['target_lufs'] - slope_c * top
     t_acc = lambda r: base + slope_c * r / 1000
-    t_dec = lambda r: t_acc(r) + prof['dec_db']
+    dec_db = float(prof['dec_db'])
+    if o.get('dec_rel_db') not in (None, ''):
+        dec_db = min(dec_db, float(o['dec_rel_db']))
+    t_dec = lambda r: t_acc(r) + dec_db
     rep['niveau'] = {'bron_helling_db_krpm': round(slope, 2), 'doel_helling_db_krpm': round(slope_c, 2),
-                     'doel_lufs_max': o['target_lufs'], 'dec_t.o.v._acc_db': prof['dec_db']}
+                     'doel_lufs_max': o['target_lufs'], 'dec_t.o.v._acc_db': round(dec_db, 2),
+                     'dec_rst_db': prof['dec_db']}
     why = 'bron, binnen RST-bereik' if abs(slope_c - slope) < 1e-9 else f'RST {s_lo:+.1f}..{s_hi:+.1f}'
     log(f'  [{ch}] niveau: bron {slope:+.2f} dB/krpm -> doel {slope_c:+.2f} dB/krpm ({why}), luidste Acc '
-        f'{o["target_lufs"]} LUFS, Dec {prof["dec_db"]:+.1f} dB')
+        f'{o["target_lufs"]} LUFS, Dec {dec_db:+.1f} dB t.o.v. Acc (basis, vóór spektakel)')
     for key, tf in (('Acc', t_acc), ('Dec', t_dec)):
         r = res[key]
         for l in r['loops']:
