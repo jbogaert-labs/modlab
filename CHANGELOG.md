@@ -47,7 +47,7 @@ All notable changes to ModLab are listed here. Versions follow [Semantic Version
   QWERTY and AZERTY; arrows optional) in rows back and forth, tracks how far the view moved by comparing small
   greyscale frames, and takes a photo each time it moved far enough. `dronemap.txt` stores the measured pixel offset
   of every photo for stitching. When the view stops moving (edge of drone range) it turns to the next row or stops.
-  *Test keys* holds forward for one second.
+  *Test keys* holds forward for one second. After each move it taps space to stabilise the drone (can be switched off).
 - **FH6 Menu: the camera is kept per game version.** *Use as camera* now starts the pointer scan, so the camera address
   is saved with the other addresses and works again after a restart.
 

@@ -2466,6 +2466,7 @@ struct DroneCfg
     int every = 2;         // elke zoveel beelden volgen
     int stuck = 240;       // beelden zonder verschuiving = rand
     int out = 1024;        // breedte van een foto
+    bool stabilize = true; // na het loslaten even spatie: drone uit turbo en stabiliseren
 };
 DroneCfg g_dcfg;
 enum DrState { DR_IDLE = 0, DR_SETTLE, DR_MOVE, DR_STEP };
@@ -2481,6 +2482,7 @@ struct DroneJob
     std::vector<uint8_t> prev;
     uint16_t held = 0;
     bool held_ext = false, fx_was = true, fx_set = false, finished = false;
+    int tap_frames = 0; // spatie nog zoveel beelden ingedrukt
     uint32_t w = 0, h = 0;
     unsigned long run = 0;
     std::vector<DroneTile> tiles;
@@ -2528,6 +2530,21 @@ void dr_release()
     if (g_dr.held)
         g_key_send(g_dr.held, g_dr.held_ext, false);
     g_dr.held = 0;
+}
+
+// Na een beweging: spatie kort indrukken (stabiliseren), in on_present na 3 beelden weer los.
+void dr_stabilize()
+{
+    if (!g_dcfg.stabilize)
+        return;
+    g_key_send(0x39, false, true);
+    g_dr.tap_frames = 3;
+}
+
+void dr_tap_tick()
+{
+    if (g_dr.tap_frames > 0 && --g_dr.tap_frames == 0)
+        g_key_send(0x39, false, false);
 }
 
 bool grab_rgba_real(reshade::api::effect_runtime *runtime, std::vector<unsigned char> &px, uint32_t &w, uint32_t &h)
@@ -2618,6 +2635,8 @@ void dr_stop(reshade::api::effect_runtime *runtime, const char *nl, const char *
     if (g_dr.st == DR_IDLE)
         return;
     dr_release();
+    if (g_dr.tap_frames > 0)
+        g_key_send(0x39, false, false), g_dr.tap_frames = 0;
     if (runtime && g_dr.fx_set)
         runtime->set_effects_state(g_dr.fx_was);
     g_dr.fx_set = false;
@@ -2688,6 +2707,7 @@ void dr_tick(reshade::api::effect_runtime *runtime)
 {
     if (g_dr.st == DR_IDLE)
         return;
+    dr_tap_tick();
     g_dr.frame++;
     bool want = g_dr.frame % std::max(1, g_dcfg.every) == 0;
     if (g_dr.st == DR_SETTLE)
@@ -2731,6 +2751,7 @@ void dr_tick(reshade::api::effect_runtime *runtime)
     if (moved >= need)
     {
         dr_release();
+        dr_stabilize();
         if (g_dr.st == DR_STEP)
             g_dr.row++, g_dr.col = 0;
         g_dr.st = DR_SETTLE;
@@ -2776,6 +2797,7 @@ void drone_ui(reshade::api::effect_runtime *runtime)
     ImGui::RadioButton(tr("letters (plek van W A S D, AZERTY: Z Q S D)", "letters (W A S D position)"), &c.keys, 0);
     ImGui::SameLine();
     ImGui::RadioButton(tr("pijltjes", "arrows"), &c.keys, 1);
+    ImGui::Checkbox(tr("na elke beweging spatie (stabiliseren)", "space after each move (stabilise)"), &c.stabilize);
     ImGui::SetNextItemWidth(120);
     ImGui::InputInt(tr("rijen", "rows"), &c.rows);
     ImGui::SetNextItemWidth(120);

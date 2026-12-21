@@ -230,7 +230,7 @@ int main(){
     W.resize(WW*WH); unsigned r=12345; for (auto &v:W){ r=r*1103515245+12345; v=(uint8_t)(r>>16); }
     // wat vervagen zodat het volgen een glad landschap ziet
     for (int pass=0; pass<3; ++pass) for (int y=1;y<WH-1;++y) for (int x=1;x<WW-1;++x) W[y*WW+x]=(W[y*WW+x]*4+W[y*WW+x-1]+W[y*WW+x+1]+W[(y-1)*WW+x]+W[(y+1)*WW+x])/8;
-    g_key_send=[](uint16_t sc, bool, bool down){ if(!down){held=-1;return;} held = sc==0x11?0: sc==0x1F?1: sc==0x1E?2: sc==0x20?3:-1; };
+    g_key_send=[](uint16_t sc, bool, bool down){ if(sc==0x39) return; if(!down){held=-1;return;} held = sc==0x11?0: sc==0x1F?1: sc==0x1E?2: sc==0x20?3:-1; };
     g_dr_grab=[](reshade::api::effect_runtime*, std::vector<unsigned char>&px, uint32_t&w, uint32_t&h){
       w=192; h=108; px.assign(w*h*4,255);
       for (uint32_t y=0;y<h;++y) for (uint32_t x=0;x<w;++x){ int wx=(int)camx+x, wy=(int)camy+y; uint8_t v=(wx>=0&&wy>=0&&wx<WW&&wy<WH)?W[wy*WW+wx]:0; unsigned char*p=&px[(y*w+x)*4]; p[0]=p[1]=p[2]=v; }
