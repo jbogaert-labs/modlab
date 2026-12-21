@@ -4,6 +4,8 @@
 #   gh run download --repo jbogaert-labs/modlab -n modlab-fh6-menu -D vendor/fh6-menu
 #   gh run download --repo jbogaert-labs/modlab -n modlab-gta-menu -D vendor/gta-menu
 #   gh run download --repo jbogaert-labs/modlab -n modlab-gta-audio -D vendor/gta-audio
+# then update vendor/SHA256SUMS (cd vendor && sha256sum */*.addon64 */*.dll > SHA256SUMS); the job summary
+# shows the checksum of each build, and tests/test_vendor_sums.py fails when a binary and the list differ.
 name: Add-ons
 
 on:
@@ -29,6 +31,10 @@ jobs:
         run: addons/fh6-menu/test.sh
       - name: Build
         run: addons/fh6-menu/build.sh
+      - name: Checksum (compare with vendor/SHA256SUMS before committing the binary)
+        run: |
+          sum=$(sha256sum addons/fh6-menu/modlab_fh6_menu.addon64 | cut -d' ' -f1)
+          echo "fh6-menu/modlab_fh6_menu.addon64: $sum" | tee -a "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: modlab-fh6-menu
@@ -47,6 +53,10 @@ jobs:
         run: addons/gta-menu/test.sh
       - name: Build
         run: addons/gta-menu/build.sh
+      - name: Checksum (compare with vendor/SHA256SUMS before committing the binary)
+        run: |
+          sum=$(sha256sum addons/gta-menu/modlab_gta_menu.addon64 | cut -d' ' -f1)
+          echo "gta-menu/modlab_gta_menu.addon64: $sum" | tee -a "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: modlab-gta-menu
@@ -65,6 +75,10 @@ jobs:
         run: addons/gta-audio/test.sh
       - name: Build
         run: addons/gta-audio/build.sh
+      - name: Checksum (compare with vendor/SHA256SUMS before committing the binary)
+        run: |
+          sum=$(sha256sum addons/gta-audio/modlab_gta_audio.dll | cut -d' ' -f1)
+          echo "gta-audio/modlab_gta_audio.dll: $sum" | tee -a "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: modlab-gta-audio

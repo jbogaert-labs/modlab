@@ -4146,4 +4146,7 @@ I18N.phrases({
 "{}{} niet gevonden in de paks van de game": "{}{} not found in the game's paks",
 "geen kaartbeeld van ModLab voor deze game": "no ModLab map picture for this game",
 "onbekende opbouw van het materiaal": "unknown material layout",
+"alleen dumpbestanden van een game worden verstuurd": "only crash dumps of a game are sent",
+"download van {} heeft niet de verwachte grootte": "the download of {} does not have the expected size",
+"back-up {} noemt bestanden buiten de gamemappen ({}); niet teruggezet": "backup {} names files outside the game folders ({}); not restored",
 });

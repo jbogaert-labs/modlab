@@ -46,6 +46,7 @@ ITEMS = {
         "url": "https://github.com/ThirteenAG/Ultimate-ASI-Loader/releases/download/v10.1.3/"
                "Ultimate-ASI-Loader-NoPDB_x64.zip",
         "file": "Ultimate-ASI-Loader-NoPDB_x64.zip", "size": 958880, "license": "MIT",
+        "sha256": "97b80af427e39ddcebeafdbc476493ffd64b07217be74d165eb85cb524ba11f1",
         "member": "dinput8.dll", "target": "version.dll",
     },
     "cleo": {
@@ -212,6 +213,8 @@ def register(app, C):
         blob = C.gta_prereq_fetch(it["url"])
         if it.get("sha256") and hashlib.sha256(blob).hexdigest() != it["sha256"]:
             raise HTTPException(502, f"download van {it['name']} wijkt af van de verwachte controlesom")
+        if not it.get("sha256") and it.get("size") and len(blob) != it["size"]:   # zonder controlesom: grootte vast
+            raise HTTPException(502, f"download van {it['name']} heeft niet de verwachte grootte")
         dll = extract_member(blob, it["member"])
         if it.get("files"):
             extract_files(blob, it["files"])
