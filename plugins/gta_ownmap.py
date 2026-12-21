@@ -635,3 +635,54 @@ def sharpen(k: str, root: Path, upscale, progress=None, stop=None) -> bool:
         f.unlink()
     bd.rmdir()
     return True
+
+
+MAX_TILE_JPG = 64 << 20      # one tile of a sharp-map zip
+
+
+def take_sharp_zip(k: str, root: Path, zpath: Path) -> int:
+    """Tiles from a sharp-map zip (<row>_<col>.jpg, n x n for this game, each SIDE px) into root/<game>/.
+    Other names are ignored; nothing is kept unless the whole set is complete and readable. -> number of tiles."""
+    import io
+    import shutil
+    import zipfile
+    from PIL import Image
+    if k not in GAMES:
+        raise OwnMapError("onbekende game")
+    n = GAMES[k]["tiles"]
+    want = {f"{r}_{c}.jpg" for r in range(n) for c in range(n)}
+    try:
+        z = zipfile.ZipFile(zpath)
+    except zipfile.BadZipFile:
+        raise OwnMapError("geen geldige zip")
+    with z:
+        found = {}
+        for info in z.infolist():
+            name = info.filename.replace("\\", "/").rsplit("/", 1)[-1]
+            if name in want and not info.is_dir():
+                if info.file_size > MAX_TILE_JPG:
+                    raise OwnMapError(f"{name} is te groot")
+                found[name] = info
+        missing = sorted(want - set(found))
+        if missing:
+            raise OwnMapError(f"zip mist {len(missing)} vlakken voor {n} x {n} (bv. {missing[0]})")
+        tmp = root / (k + ".part")
+        shutil.rmtree(tmp, ignore_errors=True)
+        tmp.mkdir(parents=True)
+        try:
+            for name, info in found.items():
+                data = z.read(info)
+                try:
+                    with Image.open(io.BytesIO(data)) as im:
+                        ok = im.format == "JPEG" and im.size == (SIDE, SIDE)
+                except OSError:
+                    ok = False
+                if not ok:
+                    raise OwnMapError(f"{name} is geen JPEG van {SIDE} x {SIDE} px")
+                (tmp / name).write_bytes(data)
+        except BaseException:
+            shutil.rmtree(tmp, ignore_errors=True)
+            raise
+    shutil.rmtree(root / k, ignore_errors=True)
+    tmp.replace(root / k)
+    return len(found)

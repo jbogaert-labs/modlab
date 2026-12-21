@@ -234,6 +234,34 @@ with tempfile.TemporaryDirectory() as tmp:
         small = np.asarray(Image.fromarray(full.astype(np.uint8)).resize((64, 64), Image.BOX), np.float32)
         err = float(np.abs(small - src).mean())
         check(err < 6, f"sharpen: the tiles together are the picture, no shift or seam (mean error {err:.1f})")
+        # zip of tiles (download from own storage, upload, export)
+        import zipfile  # noqa: E402
+        zp = tmp / "tiles.zip"
+        with zipfile.ZipFile(zp, "w") as z:
+            for r in range(3):
+                for c in range(3):
+                    z.write(grid[r][c], f"gta-sharp-map-vc/{r}_{c}.jpg")
+            z.writestr("readme.txt", "x")
+        other = tmp / "other"
+        check(O.take_sharp_zip("vc", other, zp) == 9 and O.sharp_state("vc", other)["ready"], "zip: 9 tiles taken, folder in the zip ignored")
+        check(not (other / "vc" / "readme.txt").exists(), "zip: other names are ignored")
+        bad = tmp / "bad.zip"
+        with zipfile.ZipFile(bad, "w") as z:
+            for r in range(3):
+                for c in range(3):
+                    z.writestr(f"{r}_{c}.jpg", b"not a picture")
+        try:
+            O.take_sharp_zip("vc", other, bad)
+            check(False, "zip: a broken tile is refused")
+        except O.OwnMapError:
+            check(O.sharp_state("vc", other)["ready"], "zip: a broken zip is refused and the tiles already there stay")
+        with zipfile.ZipFile(bad, "w") as z:
+            z.write(grid[0][0], "0_0.jpg")
+        try:
+            O.take_sharp_zip("vc", other, bad)
+            check(False, "zip: an incomplete set is refused")
+        except O.OwnMapError as e:
+            check("mist 8" in str(e), f"zip: an incomplete set is refused ({e})")
     finally:
         O.SIDE, O.BLOCK, O.PAD, O.ASSETS, O.TILE_ROOT = keep
 

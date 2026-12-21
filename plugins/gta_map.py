@@ -34,7 +34,7 @@ from pathlib import Path
 
 import numpy as np
 from fastapi import File, HTTPException, UploadFile
-from fastapi.responses import Response
+from fastapi.responses import FileResponse, Response
 
 from plugins import fh6_gamefiles as G
 from plugins import gta_map_gta3
@@ -54,7 +54,8 @@ OPS = []
 PAK_NAME = "970-ModLab-Map_P.pak"
 MAX_UPLOAD = 2 << 30
 SHARP_MODEL = "4x-PBRify_UpscalerV4.pth"   # scherpe kaart: dit AI-model gaf de beste kaarten (als de worker het heeft)
-SHARP_WAIT_MAX_S = 6 * 3600                 # zo lang wachten als de AI-worker weg is
+SHARP_WAIT_MAX_S = 6 * 3600
+SHARP_MAX_ZIP = 2 << 30                     # zip met de vlakken van een scherpe kaart                 # zo lang wachten als de AI-worker weg is
 MAX_FILE = 1 << 30            # grootste bestand in de drager dat ModLab inleest
 MAX_SIDE = 8192               # grootste kaart-texture (8192 x 8192)
 MAX_FILES = 2000              # een kaart-pak heeft een handvol bestanden; dit houdt een verkeerde upload tegen
@@ -1104,7 +1105,8 @@ def register(app, C):
         st = OWN.sharp_state(k, OWN.TILE_ROOT)
         mine = sharp_job.get("game") == k
         st.update(running=bool(sharp_job.get("running") and mine), note=sharp_job.get("note", "") if mine else "",
-                  error=sharp_job.get("error") if mine else None, model=SHARP_MODEL)
+                  error=sharp_job.get("error") if mine else None, model=SHARP_MODEL,
+                  url=state(k).get("sharp_url", ""))
         return st
 
     def sharp_upscale(img):
@@ -1200,6 +1202,107 @@ def register(app, C):
         if sharp_job.get("running") and sharp_job.get("game") == k:
             sharp_job["stop"] = True
         return sharp_info(k)
+
+    def sharp_take(k, tmp, label):
+        """Een zip met vlakken overnemen (op de achtergrond, met dezelfde status als het maken)."""
+        def run():
+            try:
+                sharp_job["note"] = label
+                n = OWN.take_sharp_zip(k, OWN.TILE_ROOT, tmp)
+                sharp_job["note"] = f"klaar: {n} vlakken"
+            except (OWN.OwnMapError, OSError) as e:
+                sharp_job["error"] = str(e)
+            except HTTPException as e:
+                sharp_job["error"] = e.detail
+            finally:
+                tmp.unlink(missing_ok=True)
+                sharp_job["running"] = False
+        sharp_job.clear()
+        sharp_job.update(running=True, game=k, note=label, error=None)
+        threading.Thread(target=run, daemon=True).start()
+        return sharp_info(k)
+
+    def sharp_free(k):
+        T.game_key(k)
+        if not OWN.available(k):
+            raise HTTPException(404, "geen kaart van ModLab voor deze game")
+        if sharp_job.get("running"):
+            raise HTTPException(409, "er wordt al een scherpe kaart gemaakt")
+        OWN.TILE_ROOT.mkdir(parents=True, exist_ok=True)
+
+    @app.post("/api/gta/map/{k}/own/sharp/import")
+    async def sharp_import(k: str, file: UploadFile = File(...)):
+        """Vlakken uit een zip (zoals de export) overnemen, bv. van een andere ModLab of eigen opslag."""
+        sharp_free(k)
+        tmp = OWN.TILE_ROOT / f"{k}-upload.zip"
+        n = 0
+        with open(tmp, "wb") as out:
+            while b := await file.read(1 << 20):
+                n += len(b)
+                if n > SHARP_MAX_ZIP:
+                    out.close()
+                    tmp.unlink(missing_ok=True)
+                    raise HTTPException(400, "zip is groter dan 2 GB")
+                out.write(b)
+        return sharp_take(k, tmp, "uitpakken")
+
+    @app.post("/api/gta/map/{k}/own/sharp/download")
+    def sharp_download(k: str, body: dict):
+        """Vlakken downloaden van een eigen link (alleen publieke adressen, ook na een doorverwijzing)."""
+        sharp_free(k)
+        url = str(body.get("url") or "").strip()
+        if not re.match(r"https?://", url):
+            raise HTTPException(400, "downloadlink moet met http:// of https:// beginnen")
+        s = state(k)
+        s["sharp_url"] = url
+        save_json(gdir(k) / "state.json", s)
+        tmp = OWN.TILE_ROOT / f"{k}-download.zip"
+
+        def run():
+            import requests
+            from plugins.netsafe import public_get
+            try:
+                with public_get(url, timeout=60) as r:
+                    if r.status_code != 200:
+                        raise HTTPException(502, f"download gaf {r.status_code}")
+                    n = 0
+                    with open(tmp, "wb") as out:
+                        for b in r.iter_content(1 << 20):
+                            n += len(b)
+                            if n > SHARP_MAX_ZIP:
+                                raise HTTPException(400, "zip is groter dan 2 GB")
+                            out.write(b)
+                            sharp_job["note"] = f"downloaden: {n >> 20} MB"
+                n = OWN.take_sharp_zip(k, OWN.TILE_ROOT, tmp)
+                sharp_job["note"] = f"klaar: {n} vlakken"
+            except requests.RequestException as e:
+                sharp_job["error"] = f"download mislukt: {type(e).__name__}"
+            except HTTPException as e:
+                sharp_job["error"] = e.detail
+            except (OWN.OwnMapError, OSError, ValueError) as e:
+                sharp_job["error"] = str(e)
+            finally:
+                tmp.unlink(missing_ok=True)
+                sharp_job["running"] = False
+        sharp_job.clear()
+        sharp_job.update(running=True, game=k, note="downloaden", error=None)
+        threading.Thread(target=run, daemon=True).start()
+        return sharp_info(k)
+
+    @app.get("/api/gta/map/{k}/own/sharp/export")
+    def sharp_export(k: str):
+        """Zip van de vlakken, om op een eigen plek te bewaren of in een andere ModLab te zetten."""
+        import zipfile
+        T.game_key(k)
+        grid = OWN.tile_paths(k)
+        if not grid or sharp_job.get("running"):
+            raise HTTPException(409, "nog geen scherpe kaart om te exporteren")
+        out = OWN.TILE_ROOT / f"modlab-gta-sharp-map-{k}.zip"
+        with zipfile.ZipFile(out, "w", zipfile.ZIP_STORED) as z:
+            for row in grid:
+                for p in row:
+                    z.write(p, p.name)
+        return FileResponse(out, filename=out.name, media_type="application/zip")
 
     @app.delete("/api/gta/map/{k}/own/sharp")
     def sharp_delete(k: str):

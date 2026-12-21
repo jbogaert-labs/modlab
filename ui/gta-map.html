@@ -38,6 +38,7 @@ progress{width:260px}.scroll{max-height:340px;overflow:auto}
  <figure id="ownFig" hidden><img id="ownImg" alt="" style="max-width:100%;max-height:520px"></figure>
  <div class="row" id="shRow" hidden><b data-i18n="shT"></b><span id="shSt" class="muted"></span><button id="shGo" data-i18n="shGo"></button><button id="shStop" data-i18n="shStop" hidden></button><button id="shDel" data-i18n="shDel" hidden></button></div>
  <p class="muted" id="shD" data-i18n="shD" hidden></p>
+ <div class="row" id="shRow2" hidden><span data-i18n="shOr"></span><input id="shUrl" type="url" size="44" data-i18n-ph="shUrlPh"><button id="shDl" data-i18n="shDl"></button><label class="btn"><span data-i18n="shUp"></span><input type="file" id="shFile" accept=".zip" hidden></label><a id="shExp" data-i18n="shExp" hidden></a></div>
  <div class="row"><label class="inl" id="shUseL" hidden><input type="checkbox" id="shUse" checked> <span data-i18n="shUse"></span></label><button class="pri" id="ownGo" data-i18n="ownGo"></button><span id="ownMsg" class="muted"></span></div>
 </div>
 
@@ -131,6 +132,8 @@ I18N.add({
  shBusy:{nl:'bezig: {d} van {t} blokken',en:'working: {d} of {t} blocks'},shWait:{nl:'wacht op de AI-worker',en:'waiting for the AI worker'},
  shDelQ:{nl:'De scherpe kaart van de server verwijderen? De game zelf blijft zoals hij is.',en:'Delete the sharp map from the server? The game itself stays as it is.'},
  shSharp:{nl:'scherpe kaart in vlakken',en:'sharp tiled map'},
+ shOr:{nl:'Of de vlakken overnemen:',en:'Or take the tiles:'},shUrlPh:{nl:'downloadlink naar een zip (eigen opslag)',en:'download link to a zip (your own storage)'},
+ shDl:{nl:'Downloaden',en:'Download'},shUp:{nl:'Zip uploaden',en:'Upload zip'},shExp:{nl:'Exporteren als zip',en:'Export as zip'},
  'p_liberty-city':{nl:'Liberty City (satelliet, koele stad)',en:'Liberty City (satellite, cool city)'},
  'p_liberty-city-kleur':{nl:'Liberty City (zonder luchtfoto-textuur)',en:'Liberty City (without aerial texture)'},
  gta3Tip:{nl:'<b>GTA III</b>: de stijl <b>Liberty City</b> is voor deze game gemaakt: donker grijsblauw water, grijze daken in bouwblokken met schaduw, havens met loodsen en containers, parken, beton voor de luchthaven, wegen als asfalt. De gewone satellietstijlen (gemaakt voor groen land) blijven kiesbaar. Experimenteel, nog niet in de game getest.',
@@ -353,13 +356,17 @@ async function ownLoad(){let o;try{o=await api(B()+'/own')}catch(e){$('ownMsg').
  shShow(o.sharp);
  $('ownMsg').innerHTML=!o.available?esc(T('ownNone')):o.installed&&o.mod&&o.mod.installed?`<span class="ok">${esc(T('ownOn'))}</span>`:(o.error?`<span class="bad">${esc(tr(o.error))}</span>`:'')}
 let SHT=null;
-function shShow(s){const on=!!s;['shRow','shD'].forEach(i=>$(i).hidden=!on);clearTimeout(SHT);if(!on){$('shUseL').hidden=true;return}
+function shShow(s){const on=!!s;['shRow','shD','shRow2'].forEach(i=>$(i).hidden=!on);clearTimeout(SHT);if(!on){$('shUseL').hidden=true;return}
  $('shUseL').hidden=!s.ready;$('shGo').hidden=s.ready||s.running;$('shStop').hidden=!s.running;$('shDel').hidden=s.running||!(s.ready||s.done);
- $('shGo').textContent=T(s.done?'shGoOn':'shGo');
- let t=s.ready?T('shReady',{n:s.tiles,s:sz(s.bytes)}):s.running?(s.note==='wacht op de AI-worker'?T('shWait'):T('shBusy',{d:s.done,t:s.total})):s.done?T('shPart',{d:s.done,t:s.total}):T('shNone');
+ $('shGo').textContent=T(s.done?'shGoOn':'shGo');$('shExp').hidden=!s.ready;$('shExp').href=B()+'/own/sharp/export';
+ if(s.url&&!$('shUrl').value)$('shUrl').value=s.url;$('shDl').disabled=$('shFile').disabled=s.running;
+ let t=s.ready&&!s.running?T('shReady',{n:s.tiles,s:sz(s.bytes)}):s.running?(s.note==='wacht op de AI-worker'?T('shWait'):/^(downloaden|uitpakken)/.test(s.note)?tr(s.note):T('shBusy',{d:s.done,t:s.total})):s.done?T('shPart',{d:s.done,t:s.total}):T('shNone');
  $('shSt').innerHTML=esc(t)+(s.error?` <span class="bad">${esc(tr(s.error))}</span>`:'');
  if(s.running)SHT=setTimeout(async()=>{try{shShow(await api(B()+'/own/sharp'))}catch(e){}},5000)}
 $('shGo').onclick=async()=>{try{shShow(await post(B()+'/own/sharp',{}))}catch(e){$('shSt').innerHTML=`<span class="bad">${esc(e.message)}</span>`}};
+$('shDl').onclick=async()=>{try{shShow(await post(B()+'/own/sharp/download',{url:$('shUrl').value.trim()}))}catch(e){$('shSt').innerHTML=`<span class="bad">${esc(e.message)}</span>`}};
+$('shFile').onchange=async()=>{const f=$('shFile').files[0];if(!f)return;const fd=new FormData();fd.append('file',f);$('shSt').textContent=T('busy');
+ try{shShow(await api(B()+'/own/sharp/import',{method:'POST',body:fd}))}catch(e){$('shSt').innerHTML=`<span class="bad">${esc(e.message)}</span>`}finally{$('shFile').value=''}};
 $('shStop').onclick=async()=>{try{shShow(await post(B()+'/own/sharp/stop',{}))}catch(e){}};
 $('shDel').onclick=async()=>{if(!confirm(T('shDelQ')))return;try{shShow(await api(B()+'/own/sharp',{method:'DELETE'}))}catch(e){}};
 $('ownGo').onclick=async()=>{const name=$('game').selectedOptions[0].textContent;const sharp=!$('shUseL').hidden&&$('shUse').checked;
