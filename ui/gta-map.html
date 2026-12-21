@@ -36,7 +36,9 @@ progress{width:260px}.scroll{max-height:340px;overflow:auto}
  <h2 data-i18n="ownT"></h2>
  <p class="muted" data-i18n-html="ownD"></p>
  <figure id="ownFig" hidden><img id="ownImg" alt="" style="max-width:100%;max-height:520px"></figure>
- <div class="row"><button class="pri" id="ownGo" data-i18n="ownGo"></button><span id="ownMsg" class="muted"></span></div>
+ <div class="row" id="shRow" hidden><b data-i18n="shT"></b><span id="shSt" class="muted"></span><button id="shGo" data-i18n="shGo"></button><button id="shStop" data-i18n="shStop" hidden></button><button id="shDel" data-i18n="shDel" hidden></button></div>
+ <p class="muted" id="shD" data-i18n="shD" hidden></p>
+ <div class="row"><label class="inl" id="shUseL" hidden><input type="checkbox" id="shUse" checked> <span data-i18n="shUse"></span></label><button class="pri" id="ownGo" data-i18n="ownGo"></button><span id="ownMsg" class="muted"></span></div>
 </div>
 
 <div class="section" id="satSec">
@@ -121,6 +123,14 @@ I18N.add({
  ownSrc:{nl:'satellietkaart van ModLab',en:'ModLab satellite map'},ownOn:{nl:'staat in de game',en:'installed in the game'},
  ownConfirm:{nl:'De satellietkaart van ModLab installeren als {p} in {g}? Er komt eerst een back-up.',en:'Install the ModLab satellite map as {p} in {g}? A backup is made first.'},
  ownDone:{nl:'Geïnstalleerd (back-up {b}). Start de game opnieuw.',en:'Installed (backup {b}). Restart the game.'},
+ shT:{nl:'Scherpe kaart (AI)',en:'Sharp map (AI)'},
+ shD:{nl:'De AI-worker maakt het kaartbeeld 3 tot 4 keer scherper (model PBRify) en ModLab legt het in 3 x 3 vlakken (San Andreas 4 x 4) over de kaart. Duurt ongeveer 40 minuten op een NVIDIA-kaart en kan gestopt en hervat worden. Kost 70 tot 150 MB op de server; de kaart-pak wordt 450 tot 770 MB.',en:'The AI worker makes the map picture 3 to 4 times sharper (PBRify model) and ModLab lays it over the map in 3 x 3 tiles (San Andreas 4 x 4). Takes about 40 minutes on an NVIDIA card and can be stopped and resumed. Takes 70 to 150 MB on the server; the map pak becomes 450 to 770 MB.'},
+ shGo:{nl:'Maken',en:'Make'},shGoOn:{nl:'Verder maken',en:'Continue'},shStop:{nl:'Stoppen',en:'Stop'},shDel:{nl:'Verwijderen',en:'Delete'},
+ shUse:{nl:'scherpe kaart gebruiken',en:'use the sharp map'},shReady:{nl:'klaar: {n} x {n} vlakken, {s}',en:'ready: {n} x {n} tiles, {s}'},
+ shNone:{nl:'nog niet gemaakt',en:'not made yet'},shPart:{nl:'{d} van {t} blokken',en:'{d} of {t} blocks'},
+ shBusy:{nl:'bezig: {d} van {t} blokken',en:'working: {d} of {t} blocks'},shWait:{nl:'wacht op de AI-worker',en:'waiting for the AI worker'},
+ shDelQ:{nl:'De scherpe kaart van de server verwijderen? De game zelf blijft zoals hij is.',en:'Delete the sharp map from the server? The game itself stays as it is.'},
+ shSharp:{nl:'scherpe kaart in vlakken',en:'sharp tiled map'},
  'p_liberty-city':{nl:'Liberty City (satelliet, koele stad)',en:'Liberty City (satellite, cool city)'},
  'p_liberty-city-kleur':{nl:'Liberty City (zonder luchtfoto-textuur)',en:'Liberty City (without aerial texture)'},
  gta3Tip:{nl:'<b>GTA III</b>: de stijl <b>Liberty City</b> is voor deze game gemaakt: donker grijsblauw water, grijze daken in bouwblokken met schaduw, havens met loodsen en containers, parken, beton voor de luchthaven, wegen als asfalt. De gewone satellietstijlen (gemaakt voor groen land) blijven kiesbaar. Experimenteel, nog niet in de game getest.',
@@ -340,12 +350,23 @@ $('langsw').innerHTML=I18N.switcher();I18N.apply();I18N.onchange(()=>{$('jobmsg'
 // ---------------- satellietkaart van ModLab
 async function ownLoad(){let o;try{o=await api(B()+'/own')}catch(e){$('ownMsg').innerHTML=`<span class="bad">${esc(e.message)}</span>`;return}
  $('ownFig').hidden=!o.available;$('ownGo').disabled=!o.available;if(o.available)$('ownImg').src=B()+'/own.jpg';
+ shShow(o.sharp);
  $('ownMsg').innerHTML=!o.available?esc(T('ownNone')):o.installed&&o.mod&&o.mod.installed?`<span class="ok">${esc(T('ownOn'))}</span>`:(o.error?`<span class="bad">${esc(tr(o.error))}</span>`:'')}
-$('ownGo').onclick=async()=>{const name=$('game').selectedOptions[0].textContent;
- try{const p=await post(B()+'/own/install',{});let q=T('ownConfirm',{p:p.pak,g:name});
+let SHT=null;
+function shShow(s){const on=!!s;['shRow','shD'].forEach(i=>$(i).hidden=!on);clearTimeout(SHT);if(!on){$('shUseL').hidden=true;return}
+ $('shUseL').hidden=!s.ready;$('shGo').hidden=s.ready||s.running;$('shStop').hidden=!s.running;$('shDel').hidden=s.running||!(s.ready||s.done);
+ $('shGo').textContent=T(s.done?'shGoOn':'shGo');
+ let t=s.ready?T('shReady',{n:s.tiles,s:sz(s.bytes)}):s.running?(s.note==='wacht op de AI-worker'?T('shWait'):T('shBusy',{d:s.done,t:s.total})):s.done?T('shPart',{d:s.done,t:s.total}):T('shNone');
+ $('shSt').innerHTML=esc(t)+(s.error?` <span class="bad">${esc(tr(s.error))}</span>`:'');
+ if(s.running)SHT=setTimeout(async()=>{try{shShow(await api(B()+'/own/sharp'))}catch(e){}},5000)}
+$('shGo').onclick=async()=>{try{shShow(await post(B()+'/own/sharp',{}))}catch(e){$('shSt').innerHTML=`<span class="bad">${esc(e.message)}</span>`}};
+$('shStop').onclick=async()=>{try{shShow(await post(B()+'/own/sharp/stop',{}))}catch(e){}};
+$('shDel').onclick=async()=>{if(!confirm(T('shDelQ')))return;try{shShow(await api(B()+'/own/sharp',{method:'DELETE'}))}catch(e){}};
+$('ownGo').onclick=async()=>{const name=$('game').selectedOptions[0].textContent;const sharp=!$('shUseL').hidden&&$('shUse').checked;
+ try{const p=await post(B()+'/own/install',{sharp});let q=T('ownConfirm',{p:p.pak,g:name});if(p.sharp)q+='\n('+T('shSharp')+')';
   if(p.conflicts.length)q+='\n\n'+T('cOff')+'\n'+p.conflicts.map(x=>'- '+x.file).join('\n');if(p.running)q+='\n\n'+T('running');
   if(!confirm(q))return;$('ownGo').disabled=true;$('ownMsg').textContent=T('busy');
-  const r=await post(B()+'/own/install',{dry_run:false});$('ownMsg').innerHTML=`<span class="ok">${esc(T('ownDone',{b:r.backup}))}</span>`;load()}
+  const r=await post(B()+'/own/install',{dry_run:false,sharp});$('ownMsg').innerHTML=`<span class="ok">${esc(T('ownDone',{b:r.backup}))}</span>`;load()}
  catch(e){$('ownMsg').innerHTML=`<span class="bad">${esc(e.message)}</span>`}finally{$('ownGo').disabled=false}};
 // ---------------- satellietkaart uit de game
 const SB=()=>'/api/gta/satmap/'+G();let SAT=null,satPolling=false;

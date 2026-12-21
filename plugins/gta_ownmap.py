@@ -26,18 +26,20 @@ from plugins import ue4de, ue4pkg
 from plugins import ue4tex as X
 
 ASSETS = Path(__file__).resolve().parent.parent / "assets" / "gta-maps"
+TILE_ROOT: Path | None = None    # set by the GTA map plugin: data/gta/map/sharp/<game>/ (made with the AI worker)
 SIDE = 8192
 TEXTURE = "T_ModLabMap_BC"
 LAND_MI = "MI_Grey_01"
 TILE_DEPTH = 0.9        # 'Pixel Depth' of MI_Grey_01 (the land in the game), the same for every tile
 PAK_NAME = "970-ModLab-Map_P.pak"
 
+# the sharp map: n x n tiles of SIDE px from the map picture upscaled with the AI worker (see sharpen)
 GAMES = {
-    "gta3": {"folder": "GTA3", "sea": "SM_Radar_Ocean", "sea_mi": "MI_Radar_Ocean", "land": "SM_Radar_",
+    "gta3": {"tiles": 3, "folder": "GTA3", "sea": "SM_Radar_Ocean", "sea_mi": "MI_Radar_Ocean", "land": "SM_Radar_",
              "host": "SM_Radar_3_3", "grow": 1.4, "sea_scale": 2.0},
-    "vc": {"folder": "ViceCity", "sea": "SM_VC_Water", "sea_mi": "MI_Blue1", "land": "SM_VC_Map_",
+    "vc": {"tiles": 3, "folder": "ViceCity", "sea": "SM_VC_Water", "sea_mi": "MI_Blue1", "land": "SM_VC_Map_",
            "host": "SM_VC_Map_4_4", "grow": 1.0, "sea_scale": 1.0},
-    "sa": {"folder": "SanAndreas", "sea": "SM_Water_Plane", "sea_mi": "MI_Blue1", "land": "SM_",
+    "sa": {"tiles": 4, "folder": "SanAndreas", "sea": "SM_Water_Plane", "sea_mi": "MI_Blue1", "land": "SM_",
            "host": "SM_LS_1A", "grow": 1.25, "sea_scale": 2.0},
 }
 # a small cooked DXT1 texture with all mips in the .uexp; its header is reused for the picture (first one that fits)
@@ -57,11 +59,19 @@ def available(k: str) -> bool:
     return k in GAMES and picture_path(k).is_file()
 
 
+def tile_dir(k: str) -> Path | None:
+    """Where the sharp tiles of a game are: made by ModLab (TILE_ROOT), else shipped in assets/gta-maps/<game>/."""
+    for root in (TILE_ROOT, ASSETS):
+        if root is not None and (root / k / "0_0.jpg").is_file():
+            return root / k
+    return None
+
+
 def tile_paths(k: str) -> list[list[Path]] | None:
-    """Sharp version of the map as n x n pictures assets/gta-maps/<game>/<row>_<col>.jpg (row 0 = north), each on its
-    own land model with its own texture of SIDE px; None when there are none (then only the single picture is used)."""
-    d = ASSETS / k
-    if k not in GAMES or not d.is_dir():
+    """Sharp version of the map as n x n pictures <tile_dir>/<row>_<col>.jpg (row 0 = north), each on its own land
+    model with its own texture of SIDE px; None when there are none (then only the single picture is used)."""
+    d = tile_dir(k) if k in GAMES else None
+    if d is None:
         return None
     n = 0
     while (d / f"{n}_0.jpg").is_file():
@@ -487,6 +497,8 @@ def _tiles(k, grid, sea, frame, land, entries, get, template, out) -> set:
             continue
         if "/Game/Common/Materials/MI_Radar_Base" in pk.names:
             plain.append(mi)
+    if len(plain) < n * n and LAND_MI in {e.rsplit("/", 1)[1][:-7] for e in entries}:
+        plain = sorted(plain + [LAND_MI])   # San Andreas (4 x 4) needs the land colour itself as a tile too
     mis = plain
     hosts = list(land)
     if len(mis) < n * n or len(hosts) < n * n:
@@ -535,3 +547,91 @@ def preview(k: str, size: int = 1024) -> bytes:
     b = io.BytesIO()
     im.save(b, "JPEG", quality=85)
     return b.getvalue()
+
+
+# ---------------------------------------------------------------------------------------------- sharpen with AI
+BLOCK = 896          # source px per AI block (the worker takes up to 2048 px; 896 + 2 x PAD keeps it quick)
+PAD = 64             # extra context around a block, cut off again: no seams between blocks
+AI_SCALE = 4
+
+
+def sharp_blocks(k: str) -> list[tuple[int, int]]:
+    """(x, y) of the source blocks of the map picture, row by row."""
+    return [(x, y) for y in range(0, SIDE, BLOCK) for x in range(0, SIDE, BLOCK)]
+
+
+def sharp_state(k: str, root: Path) -> dict:
+    """How far the sharp map of a game is: blocks done, tiles ready."""
+    n = GAMES[k]["tiles"]
+    d = root / k
+    blocks = sharp_blocks(k)
+    tiles = [d / f"{r}_{c}.jpg" for r in range(n) for c in range(n)]
+    ready = all(t.is_file() for t in tiles)
+    done = len(blocks) if ready else sum((d / "blocks" / f"{x}_{y}.jpg").is_file() for x, y in blocks)
+    return {"tiles": n, "side": n * SIDE, "ready": ready, "done": done, "total": len(blocks),
+            "bytes": sum(t.stat().st_size for t in tiles if t.is_file()) if ready else 0}
+
+
+def sharpen(k: str, root: Path, upscale, progress=None, stop=None) -> bool:
+    """Make the sharp map: the map picture (SIDE px) in blocks through the AI (upscale(PIL RGB) -> PIL RGB of
+    AI_SCALE x), each block scaled to the final size n x SIDE and kept as a JPEG (so a stopped run goes on where it
+    was), then cut into n x n tiles of SIDE px. Only one block or one tile is in memory. -> True when ready."""
+    from PIL import Image
+    if Image.MAX_IMAGE_PIXELS is not None:
+        Image.MAX_IMAGE_PIXELS = max(Image.MAX_IMAGE_PIXELS, SIDE * SIDE * 2)
+    if not available(k):
+        raise OwnMapError("geen kaart van ModLab voor deze game")
+    n = GAMES[k]["tiles"]
+    d = root / k
+    bd = d / "blocks"
+    bd.mkdir(parents=True, exist_ok=True)
+    blocks = sharp_blocks(k)
+    src = None
+    for i, (x, y) in enumerate(blocks):
+        out = bd / f"{x}_{y}.jpg"
+        if out.is_file():
+            continue
+        if stop and stop():
+            return False
+        if src is None:
+            src = Image.open(picture_path(k)).convert("RGB")
+            if src.size != (SIDE, SIDE):
+                src = src.resize((SIDE, SIDE), Image.LANCZOS)
+        a, b = max(0, x - PAD), max(0, y - PAD)
+        c, e = min(SIDE, x + BLOCK + PAD), min(SIDE, y + BLOCK + PAD)
+        big = upscale(src.crop((a, b, c, e)))
+        if big is None:
+            return False
+        want = ((c - a) * AI_SCALE, (e - b) * AI_SCALE)
+        if big.size != want:
+            big = big.resize(want, Image.LANCZOS)
+        w, h = min(BLOCK, SIDE - x), min(BLOCK, SIDE - y)
+        big = big.crop(((x - a) * AI_SCALE, (y - b) * AI_SCALE, (x - a + w) * AI_SCALE, (y - b + h) * AI_SCALE))
+        if n != AI_SCALE:
+            big = big.resize((w * n, h * n), Image.LANCZOS)
+        tmp = out.with_suffix(".part")
+        big.convert("RGB").save(tmp, "JPEG", quality=95)
+        tmp.replace(out)
+        if progress:
+            progress(i + 1, len(blocks))
+    src = None
+    for r in range(n):
+        for c in range(n):
+            if stop and stop():
+                return False
+            tile = Image.new("RGB", (SIDE, SIDE))
+            tx, ty = c * SIDE, r * SIDE            # this tile in final pixels
+            for x, y in blocks:
+                fx, fy = x * n, y * n
+                w, h = min(BLOCK, SIDE - x) * n, min(BLOCK, SIDE - y) * n
+                if fx + w <= tx or fx >= tx + SIDE or fy + h <= ty or fy >= ty + SIDE:
+                    continue
+                with Image.open(bd / f"{x}_{y}.jpg") as im:
+                    tile.paste(im.convert("RGB"), (fx - tx, fy - ty))
+            tmp = d / f"{r}_{c}.jpg.part"
+            tile.save(tmp, "JPEG", quality=90)
+            tmp.replace(d / f"{r}_{c}.jpg")
+    for f in bd.glob("*.jpg"):
+        f.unlink()
+    bd.rmdir()
+    return True

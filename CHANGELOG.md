@@ -10,10 +10,12 @@ All notable changes to ModLab are listed here. Versions follow [Semantic Version
   3.5 times the detail. The camera comes down a little so every tile still shows the same ground. A tile is never
   enlarged beyond the screen. 4K tiles are about 14 MB each (about 6 GB for Vice City). Install the mod menu again from
   ModLab (GTA -> Mod menu) to update the add-on.
-- **ModLab satellite maps: sharp maps in tiles.** When ModLab has a map as n x n pictures
-  (`assets/gta-maps/<game>/<row>_<col>.jpg`), each picture goes on its own land model with its own 8192 px texture,
-  so a map can be far sharper than one texture allows. The textures clamp at their edges, all tiles share the depth
-  of the land, and the sea plane keeps the whole map as a background.
+- **ModLab satellite maps: Sharp map (AI).** A new option under GTA Map › *ModLab satellite map* lets the AI worker
+  upscale the map picture (PBRify model) and lays the result over the map in 3 x 3 tiles of 8192 px (San Andreas
+  4 x 4), each on its own land model with its own texture. The radar and the pause menu map become 3 to 4 times
+  sharper. It takes about 40 minutes per game on an NVIDIA card, can be stopped and resumed, and waits when the
+  worker is away; the tiles take 70 to 150 MB on the server and the map pak becomes 450 to 770 MB. Tested in all three
+  games. Untick *use the sharp map* to install the single picture as before.
 
 ## [1.23.0] - 2026-12-21
 

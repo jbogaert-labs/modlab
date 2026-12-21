@@ -53,6 +53,8 @@ OPS = []
 
 PAK_NAME = "970-ModLab-Map_P.pak"
 MAX_UPLOAD = 2 << 30
+SHARP_MODEL = "4x-PBRify_UpscalerV4.pth"   # scherpe kaart: dit AI-model gaf de beste kaarten (als de worker het heeft)
+SHARP_WAIT_MAX_S = 6 * 3600                 # zo lang wachten als de AI-worker weg is
 MAX_FILE = 1 << 30            # grootste bestand in de drager dat ModLab inleest
 MAX_SIDE = 8192               # grootste kaart-texture (8192 x 8192)
 MAX_FILES = 2000              # een kaart-pak heeft een handvol bestanden; dit houdt een verkeerde upload tegen
@@ -412,6 +414,8 @@ def register(app, C):
     lock = threading.Lock()
     job = {"running": False}
     libs = {}
+    OWN.TILE_ROOT = root / "sharp"
+    sharp_job = {"running": False}
 
     def api():
         if not getattr(C, "gta", None):
@@ -1081,8 +1085,10 @@ def register(app, C):
     def own_status(k: str):
         """Kaart van ModLab voor deze game: is er een kaartbeeld, en staat hij al in de game."""
         T.game_key(k)
+        inst = state(k).get("installed") or {}
         out = {"key": k, "available": OWN.available(k), "pak": PAK_NAME, "mod": None, "running": None, "error": None,
-               "installed": (state(k).get("installed") or {}).get("source") == "modlab"}
+               "installed": inst.get("source") == "modlab", "installed_sharp": bool(inst.get("sharp")),
+               "sharp": sharp_info(k) if OWN.available(k) else None}
         try:
             a = api()
             f = a.fs()
@@ -1093,6 +1099,117 @@ def register(app, C):
             out["error"] = e.detail
         return out
 
+    # ------------------------------------------------------------------ scherpe kaart (AI, in vlakken)
+    def sharp_info(k):
+        st = OWN.sharp_state(k, OWN.TILE_ROOT)
+        mine = sharp_job.get("game") == k
+        st.update(running=bool(sharp_job.get("running") and mine), note=sharp_job.get("note", "") if mine else "",
+                  error=sharp_job.get("error") if mine else None, model=SHARP_MODEL)
+        return st
+
+    def sharp_upscale(img):
+        """Een blok via de AI-worker (x4). Is de worker even weg (game gestart, buiten zijn uren), dan wachten en
+        opnieuw proberen; None als de taak gestopt werd."""
+        import io
+        import requests
+        from PIL import Image
+        from plugins.ai_core import worker_headers
+        buf = io.BytesIO()
+        img.save(buf, "PNG")
+        since = None
+        while True:
+            url = (C.ai.worker_url() if getattr(C, "ai", None) else "").rstrip("/")
+            err = "AI-worker is niet ingesteld"
+            if url:
+                try:
+                    with C.ai.gpu_gate("textures"):
+                        r = requests.post(url + "/upscale", files={"image": ("in.png", buf.getvalue(), "image/png")},
+                                          data={"scale": str(OWN.AI_SCALE)}, timeout=900, headers=worker_headers())
+                    if r.status_code == 200:
+                        sharp_job["note"] = ""
+                        return Image.open(io.BytesIO(r.content)).convert("RGB")
+                    err = f"AI-worker gaf {r.status_code}: {r.text[:160]}"
+                    if r.status_code not in (502, 503, 504):
+                        raise HTTPException(502, err)
+                except requests.RequestException as e:
+                    err = f"AI-worker niet bereikbaar: {type(e).__name__}"
+            since = since or time.time()
+            if time.time() - since > SHARP_WAIT_MAX_S:
+                raise HTTPException(503, err)
+            sharp_job["note"] = "wacht op de AI-worker"
+            end = time.time() + 60
+            while time.time() < end:
+                if sharp_job.get("stop"):
+                    return None
+                time.sleep(1)
+
+    def sharp_model(name):
+        """Model van de worker zetten (als hij het heeft); -> het vorige model, of None."""
+        import requests
+        from plugins.ai_core import worker_headers
+        url = (C.ai.worker_url() if getattr(C, "ai", None) else "").rstrip("/")
+        try:
+            r = requests.get(url + "/models", headers=worker_headers(), timeout=20)
+            info = r.json() if r.ok else {}
+            names = [m if isinstance(m, str) else m.get("name") for m in info.get("models", [])]
+            if name in names and info.get("current") != name:
+                requests.post(url + "/model", json={"name": name}, headers=worker_headers(), timeout=120)
+                return info.get("current")
+        except (requests.RequestException, ValueError, AttributeError):
+            pass
+        return None
+
+    def sharp_run(k):
+        prev = None
+        try:
+            prev = sharp_model(SHARP_MODEL)
+            ok = OWN.sharpen(k, OWN.TILE_ROOT, sharp_upscale, stop=lambda: sharp_job.get("stop"))
+            sharp_job["note"] = "klaar" if ok else "gestopt"
+        except (HTTPException, OWN.OwnMapError, OSError) as e:
+            sharp_job["error"] = getattr(e, "detail", None) or str(e)
+        finally:
+            if prev:
+                sharp_model(prev)
+            sharp_job["running"] = False
+
+    @app.get("/api/gta/map/{k}/own/sharp")
+    def sharp_status(k: str):
+        T.game_key(k)
+        if not OWN.available(k):
+            raise HTTPException(404, "geen kaart van ModLab voor deze game")
+        return sharp_info(k)
+
+    @app.post("/api/gta/map/{k}/own/sharp")
+    def sharp_start(k: str):
+        """De scherpe kaart maken met de AI-worker (hervatbaar; de blokken die klaar zijn, blijven)."""
+        T.game_key(k)
+        if not OWN.available(k):
+            raise HTTPException(404, "geen kaart van ModLab voor deze game")
+        if sharp_job.get("running"):
+            raise HTTPException(409, "er wordt al een scherpe kaart gemaakt")
+        if not (getattr(C, "ai", None) and C.ai.worker_url()):
+            raise HTTPException(400, "AI-opschaling is niet ingesteld: zet de AI-worker aan op de AI-pagina")
+        sharp_job.clear()
+        sharp_job.update(running=True, game=k, note="", error=None)
+        threading.Thread(target=sharp_run, args=(k,), daemon=True).start()
+        return sharp_info(k)
+
+    @app.post("/api/gta/map/{k}/own/sharp/stop")
+    def sharp_stop(k: str):
+        T.game_key(k)
+        if sharp_job.get("running") and sharp_job.get("game") == k:
+            sharp_job["stop"] = True
+        return sharp_info(k)
+
+    @app.delete("/api/gta/map/{k}/own/sharp")
+    def sharp_delete(k: str):
+        """De scherpe kaart van de server weghalen (de game zelf blijft zoals hij is)."""
+        T.game_key(k)
+        if sharp_job.get("running") and sharp_job.get("game") == k:
+            raise HTTPException(409, "de scherpe kaart wordt nog gemaakt")
+        shutil.rmtree(OWN.TILE_ROOT / k, ignore_errors=True)
+        return sharp_info(k)
+
     @app.get("/api/gta/map/{k}/own.jpg")
     def own_preview(k: str):
         T.game_key(k)
@@ -1100,7 +1217,7 @@ def register(app, C):
             raise HTTPException(404, "geen kaart van ModLab voor deze game")
         return Response(OWN.preview(k), media_type="image/jpeg", headers={"Cache-Control": "max-age=3600"})
 
-    def own_build(k, g, f, tmp):
+    def own_build(k, g, f, tmp, sharp=True):
         """Kaart-pak uit het kaartbeeld van ModLab en de eigen paks van de game (zie plugins/gta_ownmap.py)."""
         pdir = f.find(G.join(g["path"], T.PAKS))
         paks = sorted(((e.name, e.size) for e in (f.listdir(pdir) if pdir else [])
@@ -1119,7 +1236,7 @@ def register(app, C):
                 for e in p.entries.values():
                     where[e.path] = p              # een latere pak (hoger nummer) wint, zoals in de game
             try:
-                files = OWN.build(k, lambda path: where[path].read(path, limit=MAX_FILE), list(where))
+                files = OWN.build(k, lambda path: where[path].read(path, limit=MAX_FILE), list(where), tiles=sharp)
             except (OWN.OwnMapError, X.TexError, ue4pak.PakError) as e:
                 raise HTTPException(409, f"kaart van ModLab niet te maken: {e}")
         finally:
@@ -1131,7 +1248,8 @@ def register(app, C):
     @app.post("/api/gta/map/{k}/own/install")
     def own_install(k: str, body: dict):
         """De satellietkaart van ModLab installeren als 970-ModLab-Map_P.pak (met back-up). dry_run (standaard true)
-        = het plan; disable_conflicts (standaard true): andere kaart-paks die dezelfde modellen vervangen uitzetten."""
+        = het plan; disable_conflicts (standaard true): andere kaart-paks die dezelfde modellen vervangen uitzetten;
+        sharp (standaard true): de scherpe kaart in vlakken als die gemaakt is."""
         T.game_key(k)
         busy(k)
         if not OWN.available(k):
@@ -1147,7 +1265,8 @@ def register(app, C):
                  if x["file"].lower() not in mine]
         off = bool(body.get("disable_conflicts", True))
         low = {n.lower() for n, _ in files}
-        plan = {"pak": PAK_NAME, "conflicts": clash, "disable": [x["file"] for x in clash] if off else [], "mod": ms,
+        sharp = bool(body.get("sharp", True)) and OWN.tile_paths(k) is not None
+        plan = {"pak": PAK_NAME, "sharp": sharp, "conflicts": clash, "disable": [x["file"] for x in clash] if off else [], "mod": ms,
                 "running": a.running(f, g)}
         if body.get("dry_run", True):
             return {"dry_run": True, **plan}
@@ -1161,7 +1280,7 @@ def register(app, C):
         with lock:
             a.refuse_if_running(f, g)
             try:
-                n, written = own_build(k, g, f, tmp)
+                n, written = own_build(k, g, f, tmp, sharp)
                 man = a.backup([G.join(rel_mods, PAK_NAME), G.join(rel_mods, PAK_NAME + ".off")],
                                f"{g['name']}: satellietkaart van ModLab installeren")
                 G.copy(_LocalFile(tmp), "", f, G.join(mods, PAK_NAME))
@@ -1177,7 +1296,7 @@ def register(app, C):
                 disabled.append(name)
             s = state(k)
             prev = (s.get("installed") or {}).get("disabled", [])
-            s["installed"] = {"at": time.time(), "source": "modlab", "backup": man["id"], "bytes": n,
+            s["installed"] = {"at": time.time(), "source": "modlab", "sharp": sharp, "backup": man["id"], "bytes": n,
                               "files": len(written), "disabled": sorted(set(prev) | set(disabled))}
             save_json(gdir(k) / "state.json", s)
         return {"dry_run": False, **plan, "backup": man["id"], "bytes": n, "files": len(written), "disabled": disabled}
