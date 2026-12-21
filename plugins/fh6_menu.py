@@ -45,6 +45,8 @@ OPS = []
 
 ROOT = Path(__file__).resolve().parent.parent
 ADDON = ROOT / "vendor" / "fh6-menu" / "modlab_fh6_menu.addon64"
+VIGEM_SYS = "Windows/System32/drivers/ViGEmBus.sys"
+VIGEM_URL = "https://github.com/nefarius/ViGEmBus/releases/download/v1.22.0/ViGEmBus_1.22.0_x64_x86_arm64.exe"
 ADDON_NAME = "modlab_fh6_menu.addon64"
 DATA_NAME = "modlab-fh6-menu.txt"
 FOUND_NAME = "modlab-fh6-menu-found.txt"
@@ -232,17 +234,31 @@ def register(app, C):
         f = game()
         return rec_call("analyze_request", f, target_dir(f), body, RECS)
 
+    def vigembus():
+        """ViGEmBus-driver op de game-pc (virtuele controller waarmee het menu de drone laat stijgen).
+        True/False, of None als de share niet de systeemschijf is of niet leesbaar."""
+        share = getattr(C, "share_fs", None)
+        if not share:
+            return None
+        try:
+            f = share()
+            if not f.find("Windows/System32/drivers"):
+                return None
+            return bool(f.find(VIGEM_SYS))
+        except Exception:
+            return None
+
     @app.get("/api/fh6/menu/status")
     def status(request: Request):
         c = cfg()
         out = {"config": c, "default_url": default_url(request), "keys": list(KEYS), "version": VERSION,
-               "addon": ADDON.is_file(), "warning": WARNING, "game": None, "found": None, "error": None}
+               "addon": ADDON.is_file(), "vigem_url": VIGEM_URL, "warning": WARNING, "game": None, "found": None, "error": None}
         if ADDON.is_file():
             out["addon_sha256"] = hashlib.sha256(ADDON.read_bytes()).hexdigest()
         try:
             f = game()
             st = state(f)
-            out["game"] = {**st, "running": G.game_running(f)}
+            out["game"] = {**st, "running": G.game_running(f), "vigembus": vigembus()}
             found, src = read_found(f, st)
             out["found"] = found and {**found, "source": src}
         except HTTPException as e:

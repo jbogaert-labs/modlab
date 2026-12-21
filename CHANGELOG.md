@@ -86,6 +86,8 @@ All notable changes to ModLab are listed here. Versions follow [Semantic Version
   to the bus directly (same protocol as ViGEmClient, MIT), loads `setupapi.dll` only on first use and keeps the
   controller plugged in until the game exits. Without the driver the recording stops with a clear message, and
   *Find ascend key* skips it.
+- **FH6 Menu page: ViGEmBus check.** The page shows whether the ViGEmBus driver is present on the game PC (read through
+  the share) and links the official installer when it is missing.
 - **FH6 Menu: the camera is kept per game version.** *Use as camera* now starts the pointer scan, so the camera address
   is saved with the other addresses and works again after a restart.
 
