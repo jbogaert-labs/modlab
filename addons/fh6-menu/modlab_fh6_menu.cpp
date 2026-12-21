@@ -44,6 +44,7 @@
 #include <cstring>
 #include <ctime>
 #include <string>
+#include <unordered_map>
 #include <vector>
 
 extern "C" {
@@ -1625,6 +1626,51 @@ DWORD WINAPI nt_first_thread(LPVOID)
     return 0;
 }
 
+// Na 'bewogen': de auto en alles wat aan de auto vastzit (kopieën, wielen, camera, geluid) is over dezelfde afstand
+// in dezelfde richting verplaatst; ander verkeer niet. Houd alleen de grootste groep met dezelfde verplaatsing (vakjes
+// van 2 m, met de buren erbij), binnen 3 m van het gemiddelde van die groep.
+void nt_mode_filter(std::vector<NtCand> &keep, const std::vector<float> &disp)
+{
+    std::unordered_map<int64_t, uint32_t> bins;
+    auto key = [](int bx, int bz) { return ((int64_t)bx << 32) ^ (uint32_t)bz; };
+    for (size_t i = 0; i < keep.size(); ++i)
+        bins[key((int)floorf(disp[i * 2] / 2), (int)floorf(disp[i * 2 + 1] / 2))]++;
+    int64_t best = 0;
+    uint32_t best_n = 0;
+    int bbx = 0, bbz = 0;
+    for (auto &kv : bins)
+    {
+        int bx = (int)(kv.first >> 32), bz = (int)(uint32_t)kv.first;
+        uint32_t n = 0;
+        for (int dx = -1; dx <= 1; ++dx)
+            for (int dz = -1; dz <= 1; ++dz)
+            {
+                auto it = bins.find(key(bx + dx, bz + dz));
+                if (it != bins.end())
+                    n += it->second;
+            }
+        if (n > best_n)
+            best_n = n, best = kv.first, bbx = bx, bbz = bz;
+    }
+    (void)best;
+    if (best_n < 2)
+        return;
+    double sx = 0, sz = 0;
+    size_t cnt = 0;
+    for (size_t i = 0; i < keep.size(); ++i)
+    {
+        int bx = (int)floorf(disp[i * 2] / 2), bz = (int)floorf(disp[i * 2 + 1] / 2);
+        if (abs(bx - bbx) <= 1 && abs(bz - bbz) <= 1)
+            sx += disp[i * 2], sz += disp[i * 2 + 1], cnt++;
+    }
+    float mx = (float)(sx / cnt), mz = (float)(sz / cnt);
+    std::vector<NtCand> out;
+    for (size_t i = 0; i < keep.size(); ++i)
+        if (std::hypot(disp[i * 2] - mx, disp[i * 2 + 1] - mz) < 3.0f)
+            out.push_back(keep[i]);
+    keep.swap(out);
+}
+
 // mode 1 = bewogen (x/z 10 m tot 3 km veranderd), 0 = stilgestaan (niets veranderd)
 DWORD WINAPI nt_next_thread(LPVOID arg)
 {
@@ -1635,6 +1681,7 @@ DWORD WINAPI nt_next_thread(LPVOID arg)
         cand.swap(g_nt);
     }
     std::vector<NtCand> keep;
+    std::vector<float> disp; // verplaatsing (dx, dz) per bewogen kandidaat
     for (auto &c : cand)
     {
         float v[3];
@@ -1643,9 +1690,15 @@ DWORD WINAPI nt_next_thread(LPVOID arg)
         float d = std::hypot(v[0] - c.x, v[2] - c.z);
         bool ok = mode ? d > 10 && d < 3000 : fabsf(v[0] - c.x) < 0.02f && fabsf(v[2] - c.z) < 0.02f;
         if (ok)
+        {
             keep.push_back({c.a, v[0], v[2]});
+            if (mode)
+                disp.push_back(v[0] - c.x), disp.push_back(v[2] - c.z);
+        }
     }
     std::vector<NtCand>().swap(cand);
+    if (mode && keep.size() > NT_TEST)
+        nt_mode_filter(keep, disp);
     char b[200];
     {
         Guard g(g_nt_lock);

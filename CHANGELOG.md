@@ -17,7 +17,9 @@ All notable changes to ModLab are listed here. Versions follow [Semantic Version
 - **FH6 Menu: find the car position without telemetry.** Some game builds never send Data Out, so the automatic
   position search had nothing to compare against. *Position without telemetry* in the Finder tab takes every float
   triple that looks like a world position while you stand still, then you refine by driving and stopping (*Moved*) or
-  staying put (*Stood still*). With 64 or fewer left, *Test* holds half of them 15 m higher for 1.5 s and you answer
+  staying put (*Stood still*). *Moved* also keeps only the largest group that moved the same distance in the same
+  direction (the car and everything attached to it), so traffic and other movers drop out in one round. With 64 or
+  fewer left, *Test* holds half of them 15 m higher for 1.5 s and you answer
   whether the car went up; the last one is saved as the position and the pointer scan starts. The Camera and Map tabs
   use this position as well.
 - **FH6 Menu: find the drone camera automatically.** *Find automatically* in the Camera tab needs no flying: with the

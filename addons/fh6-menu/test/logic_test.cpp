@@ -152,6 +152,14 @@ int main(){
   nt_test_start(5000); nt_test_tick(5000+NT_TEST_MS); nt_answer(true);
   CHECK(g_nt.empty() && pos_addr()==second && g_cmd==C_PSCAN && g_s.target==second);
   g_cmd=C_NONE;
+  // groepsfilter: de auto + kopie verplaatsen samen, een andere auto (verkeer) anders
+  {
+    std::vector<NtCand> k; std::vector<float> d;
+    for (int i=0;i<5;++i){ k.push_back({(uintptr_t)(0x1000+i*16),0,0}); d.push_back(40.f+i*0.3f); d.push_back(-30.f); } // auto + kopieen
+    for (int i=0;i<3;++i){ k.push_back({(uintptr_t)(0x2000+i*16),0,0}); d.push_back(-200.f); d.push_back(15.f+i*50); } // verkeer
+    nt_mode_filter(k,d);
+    CHECK(k.size()==5 && k[0].a==0x1000);
+  }
   // camera automatisch: helften 30 m hoger zetten, beeld vergelijken (nagebootst: het beeld volgt de y van ca)
   {
     static float y0; static uintptr_t CA; CA=ca; float cv[3]; memcpy(cv,(void*)ca,12); y0=cv[1];
