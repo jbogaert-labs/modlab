@@ -199,7 +199,7 @@ I18N.add({
  changed:{nl:'sindsdien gewijzigd',en:'changed since'},
  newCap:{nl:'nieuw: {w}x{h} ({m})',en:'new: {w}x{h} ({m})'},
 });
-const $=i=>document.getElementById(i), t=(k,v)=>I18N.t(k,v), esc=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const $=i=>document.getElementById(i), t=(k,v)=>I18N.t(k,v), esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 let CARS=[],EXTRA=[],SRC=null,LIST=null,SEL=null,PLAN=null,UNPLAN=null,STATUS=null,PAGE=0,BPLAN=null;const PER=36;
 const REASON={xbox:['Xbox-formaat (getegeld)','Xbox format (tiled)'],header:['onbekende header','unknown header'],transcoding:['getranscodeerd','transcoded'],volume:['volume/array','volume/array'],format:['formaat niet schrijfbaar','format not writable'],layout:['onverwachte indeling','unexpected layout'],mips:['mip-tabel klopt niet','mip table mismatch']};
 const reason=r=>I18N.pick(...(REASON[r]||[r,r]));
