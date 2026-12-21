@@ -4,6 +4,17 @@ All notable changes to ModLab are listed here. Versions follow [Semantic Version
 
 ## [Unreleased]
 
+### Added
+- **FH6 Menu: record your own satellite map** *(experimental, not yet tested in the game)*. Two new tabs:
+  - **Camera** finds the free camera of Drone mode in memory: a first search takes every float triple within 250 m of
+    the car, then you refine by flying up (*Higher*), down (*Lower*) or hovering (*Same*). *Test +30 m* lifts a
+    candidate for two seconds so you can see which one moves the view; *Use as camera* keeps it for this session.
+  - **Map** records a grid of top-down screenshots: per tile the car is held above the camera (out of view, so the world
+    streams in around it), the camera is held over the tile, and after a settle time a screenshot without ReShade
+    effects is cropped, scaled and saved as `modlab-satmap\tile_<row>_<col>.bmp` next to the add-on, with
+    `satmap.txt` describing the grid. Tiles go in a snake order so neighbours are always close; *Continue* skips
+    tiles that already exist and the menu key stops a recording. *Test around me* records 3 x 3 tiles first.
+
 ## [1.23.0] - 2026-12-21
 
 This release fixes the findings of an independent security review of 1.22.0. Read **Upgrade notes** before

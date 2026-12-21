@@ -7,6 +7,7 @@
 #include <cstdlib>
 #include <cstdio>
 #include <unistd.h>
+#include <sys/stat.h>
 static std::vector<std::pair<uintptr_t,size_t>> R; // regio's (gesorteerd)
 static uintptr_t IMG; static int TYPE_IMG_IDX = 0;
 SIZE_T VirtualQuery(LPCVOID a, MEMORY_BASIC_INFORMATION* m, SIZE_T) {
@@ -31,6 +32,7 @@ void AcquireSRWLockExclusive(PSRWLOCK){} void ReleaseSRWLockExclusive(PSRWLOCK){
 static std::string n(const wchar_t*w){std::string s; for(;*w;++w) s+=(char)*w; return s;}
 BOOL MoveFileExW(LPCWSTR a,LPCWSTR b,DWORD){return rename(n(a).c_str(),n(b).c_str())==0;}
 FILE* _wfopen(const wchar_t*p,const wchar_t*m){return fopen(n(p).c_str(),n(m).c_str());}
+BOOL CreateDirectoryW(LPCWSTR p,void*){return mkdir(n(p).c_str(),0755)==0;}
 BOOL WinHttpCrackUrl(LPCWSTR,DWORD,DWORD,URL_COMPONENTS*){return 0;} HINTERNET WinHttpOpen(LPCWSTR,DWORD,LPCWSTR,LPCWSTR,DWORD){return 0;}
 BOOL WinHttpSetTimeouts(HINTERNET,int,int,int,int){return 0;} HINTERNET WinHttpConnect(HINTERNET,LPCWSTR,INTERNET_PORT,DWORD){return 0;}
 HINTERNET WinHttpOpenRequest(HINTERNET,LPCWSTR,LPCWSTR,LPCWSTR,LPCWSTR,LPCWSTR*,DWORD){return 0;}
@@ -97,5 +99,32 @@ int main(){
   // JSON
   std::string js="{\"status\":\"ok\",\"age_s\":0.1,\"car\":{\"ordinal\":3390,\"name\":\"Ford GT 2017\"},\"gear\":3,\"raw_rpm\":4321.5,\"raw_speed\":22.25,\"raw_x\":-1.5,\"raw_y\":2,\"raw_z\":3}";
   double x; CHECK(json_num(js,"raw_rpm",x) && x==4321.5); CHECK(json_str(js,"name")=="Ford GT 2017"); CHECK(json_num(js,"ordinal",x)&&x==3390);
+  // camera zoeken: drietallen vlak bij de auto, dan verfijnen op hoger/gelijk
+  { Entry e; e.name="Positie"; e.kind=K_POS; e.addr=target; g_entries.push_back(e); }
+  float car[3]; memcpy(car,(void*)target,12);
+  float cam1[3]={car[0]+5, car[1]+30, car[2]-8}, cam2[3]={car[0]-20, car[1]+3, car[2]+1}, far_[3]={car[0]+900, car[1], car[2]};
+  uintptr_t ca=(uintptr_t)B+0x800, cb=(uintptr_t)B+0x900; memcpy((void*)ca,cam1,12); memcpy((void*)cb,cam2,12); memcpy(B+0xA00,far_,12);
+  g_cam_busy=1; cam_first_thread(nullptr);
+  bool has_a=false, has_b=false, has_far=false;
+  for (auto&c:g_cam){ has_a|=c.a==ca; has_b|=c.a==cb; has_far|=c.a==(uintptr_t)B+0xA00; }
+  CHECK(has_a && has_b && !has_far && g_cam_busy==0);
+  size_t before=g_cam.size();
+  cam1[1]+=12; memcpy((void*)ca,cam1,12);           // de drone vliegt omhoog
+  g_cam_busy=1; cam_next_thread((LPVOID)(intptr_t)1);
+  CHECK(g_cam.size()==1 && g_cam[0].a==ca && before>1);
+  g_cam_busy=1; cam_next_thread((LPVOID)(intptr_t)0); // stilhangen: blijft
+  CHECK(g_cam.size()==1);
+  use_as_camera(ca);
+  CHECK(cam_addr()==ca && pos_addr()==target);
+  // kaart opnemen: raster en tegels
+  g_satcfg.step=100; g_satcfg.xmin=0; g_satcfg.xmax=200; g_satcfg.zmin=0; g_satcfg.zmax=100; g_satcfg.settle=0;
+  sat_start(nullptr,false,false);
+  CHECK(g_sat.state==SAT_MOVE && g_sat.cols==3 && g_sat.rows==2);
+  int rr,cc; g_sat.i=3; sat_rc(3,rr,cc); CHECK(rr==1 && cc==2); // slang: rij 1 loopt terug
+  g_sat.i=0; sat_tick(nullptr);                       // naar vak 0: auto en camera geschreven
+  float nowc[3]; memcpy(nowc,(void*)ca,12); CHECK(nowc[0]==0.f && nowc[2]==100.f);
+  float nowp[3]; memcpy(nowp,(void*)target,12); CHECK(nowp[1]==nowc[1]+40);
+  { std::vector<unsigned char> px(8*6*4,200); auto bmp=encode_tile(px.data(),8,6,1000,4); CHECK(bmp.size()==54+4*12 && bmp[0]=='B'); }
+  g_sat.state=SAT_IDLE;
   printf("ALLES OK\n"); return 0;
 }

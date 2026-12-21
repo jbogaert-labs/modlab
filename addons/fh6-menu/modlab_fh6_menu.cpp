@@ -42,6 +42,7 @@
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include <ctime>
 #include <string>
 #include <vector>
 
@@ -318,9 +319,10 @@ enum Kind
     K_SPEED,
     K_FLOAT,
     K_INT,
+    K_CAM, // 3 floats x, y, z van de camera (tabblad Camera)
     K_COUNT
 };
-const char *kind_id[K_COUNT] = {"pos", "rpm", "speed", "float", "int"};
+const char *kind_id[K_COUNT] = {"pos", "rpm", "speed", "float", "int", "cam"};
 
 struct Chain
 {
@@ -369,7 +371,7 @@ bool resolve(const Chain &c, uintptr_t &out)
 bool plausible(int kind, uintptr_t a, const Tele &t)
 {
     float v[3];
-    if (!rd(a, v, kind == K_POS ? 12 : 4))
+    if (!rd(a, v, kind == K_POS || kind == K_CAM ? 12 : 4))
         return false;
     if (!t.ok)
         return std::isfinite(v[0]);
@@ -977,7 +979,7 @@ DWORD WINAPI freeze_thread(LPVOID)
                 {
                     if (e.kind == K_INT)
                         wr(e.addr, &e.ival, 4);
-                    else if (e.kind != K_POS)
+                    else if (e.kind != K_POS && e.kind != K_CAM)
                         wr(e.addr, &e.fval, 4);
                 }
         }
@@ -1266,7 +1268,7 @@ void tab_values()
         if (!e.addr)
             ImGui::TextColored(ImVec4(1, 0.6f, 0.25f, 1), "%s", tr("niet gevonden in deze sessie (keten klopt niet meer?)",
                                                                    "not found this session (chain no longer valid?)"));
-        else if (e.kind == K_POS)
+        else if (e.kind == K_POS || e.kind == K_CAM)
         {
             float v[3] = {};
             rd(e.addr, v, 12);
@@ -1335,7 +1337,571 @@ void tab_info()
     }
 }
 
-void draw_menu(reshade::api::effect_runtime *)
+
+// ------------------------------------------------------------------------------------------------ camera zoeken
+// De camera (vrije camera van de Drone-modus) staat ergens in het geheugen als 3 floats x, y, z vlak bij de auto.
+// Eerste ronde: alle drietallen binnen CAM_RADIUS meter van de auto. Daarna verfijnt de speler: drone omhoog vliegen
+// -> 'hoger', omlaag -> 'lager', stilhangen -> 'gelijk'. Elke ronde houdt alleen de kandidaten die zo veranderden.
+// Testen: een kandidaat 2 s lang 30 m hoger zetten (elk beeld schrijven); springt het beeld, dan is het de camera.
+const float CAM_RADIUS = 250.0f;
+const size_t CAM_MAX = 2000000;
+struct CamCand
+{
+    uintptr_t a;
+    float v[3];
+};
+Lock g_cam_lock;
+std::vector<CamCand> g_cam;      // kandidaten met de waarde van de vorige ronde
+int g_cam_rounds = 0;
+std::string g_cam_msg;
+volatile LONG g_cam_busy = 0;
+uintptr_t g_cam_test = 0;        // kandidaat die nu getest wordt (elk beeld +30 m)
+float g_cam_test_v[3] = {};
+DWORD g_cam_test_until = 0;
+
+void cmsg(const std::string &m)
+{
+    Guard g(g_cam_lock);
+    g_cam_msg = m;
+}
+
+// Referentie: de positie van de auto (gevonden adres, anders de telemetrie).
+bool car_pos(float out[3])
+{
+    {
+        Guard g(g_data_lock);
+        Entry *e = find_entry(K_POS);
+        if (e && rd(e->addr, out, 12) && std::isfinite(out[0]))
+            return true;
+    }
+    Tele t = tele();
+    if (!t.ok)
+        return false;
+    out[0] = (float)t.x, out[1] = (float)t.y, out[2] = (float)t.z;
+    return true;
+}
+
+DWORD WINAPI cam_first_thread(LPVOID)
+{
+    float ref[3];
+    if (!car_pos(ref))
+    {
+        cmsg(tr("eerst de positie van de auto vinden (Zoeker)", "find the car position first (Finder)"));
+        InterlockedExchange(&g_cam_busy, 0);
+        return 0;
+    }
+    uintptr_t car = 0;
+    {
+        Guard g(g_data_lock);
+        Entry *e = find_entry(K_POS);
+        if (e)
+            car = e->addr;
+    }
+    std::vector<CamCand> out;
+    std::vector<uint8_t> buf(4 << 20);
+    bool full = false;
+    for (auto &r : regions())
+    {
+        for (size_t off = 0; off < r.size && !full; off += buf.size())
+        {
+            size_t n = std::min(buf.size(), r.size - off);
+            if (!rd(r.base + off, buf.data(), n))
+                continue;
+            for (size_t i = 0; i + 12 <= n; i += 4)
+            {
+                float v[3];
+                memcpy(v, buf.data() + i, 12);
+                float dx = v[0] - ref[0], dy = v[1] - ref[1], dz = v[2] - ref[2];
+                if (!(fabs(dx) < CAM_RADIUS && fabs(dy) < CAM_RADIUS && fabs(dz) < CAM_RADIUS))
+                    continue;
+                if (fabs(dx) + fabs(dy) + fabs(dz) < 0.05f) // de auto zelf (en kopieën ervan)
+                    continue;
+                uintptr_t a = r.base + off + i;
+                if (car && a >= car - 16 && a <= car + 16)
+                    continue;
+                out.push_back({a, {v[0], v[1], v[2]}});
+                if (out.size() >= CAM_MAX)
+                {
+                    full = true;
+                    break;
+                }
+            }
+        }
+        if (full)
+            break;
+    }
+    char b[200];
+    snprintf(b, sizeof(b), "%s: %zu%s", tr("camera-kandidaten", "camera candidates"), out.size(),
+             full ? tr(" (maximum bereikt)", " (limit reached)") : "");
+    {
+        Guard g(g_cam_lock);
+        g_cam.swap(out);
+        g_cam_rounds = 1;
+        g_cam_msg = b;
+    }
+    InterlockedExchange(&g_cam_busy, 0);
+    return 0;
+}
+
+// mode: 1 = hoger (y), -1 = lager, 0 = gelijk
+DWORD WINAPI cam_next_thread(LPVOID arg)
+{
+    int mode = (int)(intptr_t)arg;
+    std::vector<CamCand> cand;
+    {
+        Guard g(g_cam_lock);
+        cand = g_cam;
+    }
+    std::vector<CamCand> keep;
+    for (auto &c : cand)
+    {
+        float v[3];
+        if (!rd(c.a, v, 12) || !std::isfinite(v[0]) || !std::isfinite(v[1]) || !std::isfinite(v[2]))
+            continue;
+        float dy = v[1] - c.v[1];
+        float moved = fabs(v[0] - c.v[0]) + fabs(dy) + fabs(v[2] - c.v[2]);
+        bool ok = mode > 0 ? dy > 0.5f : mode < 0 ? dy < -0.5f : moved < 0.05f;
+        if (ok)
+            keep.push_back({c.a, {v[0], v[1], v[2]}});
+    }
+    char b[160];
+    {
+        Guard g(g_cam_lock);
+        g_cam.swap(keep);
+        g_cam_rounds++;
+        snprintf(b, sizeof(b), "%s %d: %zu %s", tr("ronde", "round"), g_cam_rounds, g_cam.size(), tr("kandidaten", "candidates"));
+        g_cam_msg = b;
+    }
+    InterlockedExchange(&g_cam_busy, 0);
+    return 0;
+}
+
+void cam_run(LPTHREAD_START_ROUTINE fn, int mode)
+{
+    if (InterlockedExchange(&g_cam_busy, 1) == 0)
+    {
+        cmsg(tr("bezig...", "working..."));
+        CreateThread(nullptr, 0, fn, (LPVOID)(intptr_t)mode, 0, nullptr);
+    }
+}
+
+void use_as_camera(uintptr_t a)
+{
+    {
+        Guard g(g_data_lock);
+        Entry *found = nullptr;
+        for (auto &e : g_entries)
+            if (e.kind == K_CAM)
+                found = &e;
+        if (!found)
+        {
+            g_entries.push_back(Entry());
+            found = &g_entries.back();
+            found->name = tr("Camera", "Camera");
+            found->kind = K_CAM;
+        }
+        found->addr = a;
+        found->chains.clear();
+    }
+    cmsg(tr("camera ingesteld (alleen deze sessie)", "camera set (this session only)"));
+}
+
+uintptr_t cam_addr()
+{
+    Guard g(g_data_lock);
+    for (auto &e : g_entries)
+        if (e.kind == K_CAM && e.addr)
+            return e.addr;
+    return 0;
+}
+
+uintptr_t pos_addr()
+{
+    Guard g(g_data_lock);
+    Entry *e = find_entry(K_POS);
+    return e ? e->addr : 0;
+}
+
+void tab_camera()
+{
+    ImGui::TextWrapped("%s", tr("Zo vind je de camera: ga in de Drone-modus (pauzemenu), kijk recht naar beneden en klik "
+                                "'Eerste zoekopdracht'. Vlieg dan omhoog en klik 'Hoger', vlieg omlaag en klik 'Lager', "
+                                "hang stil en klik 'Gelijk'. Herhaal tot er weinig kandidaten over zijn en test ze.",
+                                "How to find the camera: enter Drone mode (pause menu), look straight down and click "
+                                "'First search'. Then fly up and click 'Higher', fly down and click 'Lower', hover and "
+                                "click 'Same'. Repeat until few candidates are left and test them."));
+    bool busy = g_cam_busy != 0;
+    if (busy)
+        ImGui::BeginDisabled();
+    if (ImGui::Button(tr("Eerste zoekopdracht", "First search")))
+        cam_run(cam_first_thread, 0);
+    ImGui::SameLine();
+    if (ImGui::Button(tr("Hoger", "Higher")))
+        cam_run(cam_next_thread, 1);
+    ImGui::SameLine();
+    if (ImGui::Button(tr("Lager", "Lower")))
+        cam_run(cam_next_thread, -1);
+    ImGui::SameLine();
+    if (ImGui::Button(tr("Gelijk", "Same")))
+        cam_run(cam_next_thread, 0);
+    if (busy)
+        ImGui::EndDisabled();
+    std::vector<CamCand> show;
+    {
+        Guard g(g_cam_lock);
+        ImGui::TextDisabled("%s", g_cam_msg.c_str());
+        if (g_cam.size() <= 40)
+            show = g_cam;
+    }
+    uintptr_t cur = cam_addr();
+    if (cur)
+    {
+        float v[3] = {};
+        rd(cur, v, 12);
+        ImGui::Text("%s: %.1f  %.1f  %.1f", tr("Camera ingesteld", "Camera set"), v[0], v[1], v[2]);
+    }
+    for (size_t i = 0; i < show.size(); ++i)
+    {
+        ImGui::PushID((int)i);
+        float v[3] = {};
+        rd(show[i].a, v, 12);
+        if (ImGui::SmallButton(tr("Test +30 m", "Test +30 m")))
+        {
+            g_cam_test = show[i].a;
+            memcpy(g_cam_test_v, v, 12);
+            g_cam_test_v[1] += 30;
+            g_cam_test_until = GetTickCount() + 2000;
+        }
+        ImGui::SameLine();
+        if (ImGui::SmallButton(tr("Gebruik als camera", "Use as camera")))
+            use_as_camera(show[i].a);
+        ImGui::SameLine();
+        ImGui::Text("%016llX  %.1f  %.1f  %.1f", (unsigned long long)show[i].a, v[0], v[1], v[2]);
+        ImGui::PopID();
+    }
+}
+
+// ------------------------------------------------------------------------------------------------ kaart opnemen
+// Raster over de wereld (x = oost/west, z = noord/zuid volgens de game; y = hoogte). Per vak: auto en camera elk beeld
+// naar het vak zetten (auto boven de camera, dus niet in beeld; de wereld laadt rond de auto), wachten tot het detail
+// geladen is, screenshot zonder ReShade-effecten, midden uitsnijden en als tile_<rij>_<kolom>.bmp in modlab-satmap\
+// naast de add-on bewaren. satmap.txt beschrijft het raster. Volgorde als een slang: vakken liggen altijd naast elkaar.
+// F2 tijdens de opname = stoppen; 'Doorgaan' slaat bestaande tegels over.
+struct SatCfg
+{
+    float step = 150, height = 250, settle = 2500;
+    int crop = 600, out = 512;
+    float xmin = -1000, xmax = 1000, zmin = -1000, zmax = 1000;
+};
+SatCfg g_satcfg;
+enum SatState { SAT_IDLE = 0, SAT_MOVE, SAT_SETTLE, SAT_CAPTURE };
+struct SatJob
+{
+    int state = SAT_IDLE, rows = 0, cols = 0, i = 0, done = 0, skipped = 0, failed = 0;
+    float x0 = 0, z0 = 0, cam_y = 0, x = 0, z = 0;
+    bool resume = false, fx_was = true, fx_set = false;
+    uintptr_t pos = 0, cam = 0;
+    unsigned long run = 0;
+    DWORD t = 0;
+};
+SatJob g_sat;
+std::string g_sat_msg;
+
+std::wstring sat_dir() { return side_path(L"modlab-satmap"); }
+
+void sat_rc(int i, int &r, int &c)
+{
+    r = i / g_sat.cols;
+    c = i % g_sat.cols;
+    if (r % 2)
+        c = g_sat.cols - 1 - c;
+}
+std::wstring sat_tile_path(int r, int c)
+{
+    wchar_t b[64];
+    swprintf(b, 64, L"\\tile_%03d_%03d.bmp", r, c);
+    return sat_dir() + b;
+}
+
+// 10-bits backbuffer (R10G10B10A2) herkennen en omzetten, zoals in het GTA-menu.
+bool looks_rgb10(const unsigned char *px, size_t pixels)
+{
+    size_t step = std::max<size_t>(1, pixels / 4096), n = 0, opaque = 0;
+    for (size_t i = 0; i < pixels; i += step, ++n)
+        opaque += px[i * 4 + 3] == 255;
+    return n && opaque * 100 < n * 95;
+}
+void rgb10_to_rgba8(unsigned char *px, size_t pixels)
+{
+    for (size_t i = 0; i < pixels; ++i)
+    {
+        unsigned char *p = px + i * 4;
+        uint32_t v = (uint32_t)p[0] | ((uint32_t)p[1] << 8) | ((uint32_t)p[2] << 16) | ((uint32_t)p[3] << 24);
+        p[0] = (unsigned char)((v & 1023) >> 2);
+        p[1] = (unsigned char)(((v >> 10) & 1023) >> 2);
+        p[2] = (unsigned char)(((v >> 20) & 1023) >> 2);
+        p[3] = 255;
+    }
+}
+
+// Midden (crop promille van de korte kant) verkleinen naar n x n en als 24-bits BMP teruggeven.
+std::vector<unsigned char> encode_tile(const unsigned char *rgba, int w, int h, int crop, int n)
+{
+    int side = std::min(w, h) * crop / 1000;
+    if (side < n)
+    {
+        side = std::min(std::min(w, h), n);
+        n = std::max(4, side & ~3);
+    }
+    int x0 = (w - side) / 2, y0 = (h - side) / 2;
+    int row = n * 3, pad = (4 - row % 4) % 4, img = (row + pad) * n;
+    std::vector<unsigned char> out(54 + img, 0);
+    auto u32 = [&](int at, unsigned v) { out[at] = v & 255; out[at + 1] = (v >> 8) & 255; out[at + 2] = (v >> 16) & 255; out[at + 3] = v >> 24; };
+    out[0] = 'B'; out[1] = 'M';
+    u32(2, (unsigned)out.size()); u32(10, 54); u32(14, 40); u32(18, n); u32(22, n);
+    out[26] = 1; out[28] = 24; u32(34, img); u32(38, 2835); u32(42, 2835);
+    for (int oy = 0; oy < n; ++oy)
+    {
+        int sy0 = y0 + oy * side / n, sy1 = std::max(sy0 + 1, y0 + (oy + 1) * side / n);
+        unsigned char *dst = &out[54 + (size_t)(n - 1 - oy) * (row + pad)];
+        for (int ox = 0; ox < n; ++ox)
+        {
+            int sx0 = x0 + ox * side / n, sx1 = std::max(sx0 + 1, x0 + (ox + 1) * side / n);
+            unsigned r = 0, g = 0, b = 0, cnt = 0;
+            for (int y = sy0; y < sy1; ++y)
+                for (int x = sx0; x < sx1; ++x)
+                {
+                    const unsigned char *p = rgba + ((size_t)y * w + x) * 4;
+                    r += p[0]; g += p[1]; b += p[2]; ++cnt;
+                }
+            dst[ox * 3] = (unsigned char)(b / cnt);
+            dst[ox * 3 + 1] = (unsigned char)(g / cnt);
+            dst[ox * 3 + 2] = (unsigned char)(r / cnt);
+        }
+    }
+    return out;
+}
+
+bool write_file(const std::wstring &path, const std::vector<unsigned char> &data)
+{
+    std::wstring tmp = path + L".part";
+    FILE *f = _wfopen(tmp.c_str(), L"wb");
+    if (!f)
+        return false;
+    bool ok = fwrite(data.data(), 1, data.size(), f) == data.size();
+    fclose(f);
+    return ok && MoveFileExW(tmp.c_str(), path.c_str(), MOVEFILE_REPLACE_EXISTING);
+}
+
+bool file_exists(const std::wstring &path)
+{
+    FILE *f = _wfopen(path.c_str(), L"rb");
+    if (f)
+        fclose(f);
+    return f != nullptr;
+}
+
+void sat_write_index(bool finished)
+{
+    FILE *f = _wfopen((sat_dir() + L"\\satmap.txt").c_str(), L"wb");
+    if (!f)
+        return;
+    const SatCfg &c = g_satcfg;
+    fprintf(f, "# ModLab satellietkaart FH6: tegels tile_<rij>_<kolom>.bmp; rij 0 = grootste z, kolom 0 = kleinste x\n");
+    fprintf(f, "game\tfh6\nexe\t%s\nrun\t%lu\n", g_exe_id.c_str(), g_sat.run);
+    fprintf(f, "x0\t%.1f\nz0\t%.1f\nstep\t%.1f\nrows\t%d\ncols\t%d\ncam_y\t%.1f\ncrop\t%d\nout\t%d\n", g_sat.x0, g_sat.z0,
+            c.step, g_sat.rows, g_sat.cols, g_sat.cam_y, c.crop, c.out);
+    fprintf(f, "done\t%d\nskipped\t%d\nfailed\t%d\nfinished\t%d\n", g_sat.done, g_sat.skipped, g_sat.failed, finished ? 1 : 0);
+    fclose(f);
+}
+
+void sat_start(reshade::api::effect_runtime *runtime, bool resume, bool around)
+{
+    const SatCfg &c = g_satcfg;
+    uintptr_t pos = pos_addr(), cam = cam_addr();
+    float car[3];
+    if (!pos || !cam || !rd(pos, car, 12))
+    {
+        g_sat_msg = tr("eerst de positie (Zoeker) en de camera (tabblad Camera) vinden", "find the position (Finder) and the camera (Camera tab) first");
+        return;
+    }
+    float xmin = c.xmin, xmax = c.xmax, zmin = c.zmin, zmax = c.zmax;
+    if (around)
+    {
+        xmin = car[0] - c.step, xmax = car[0] + c.step;
+        zmin = car[2] - c.step, zmax = car[2] + c.step;
+    }
+    if (xmax <= xmin || zmax <= zmin || c.step < 10)
+    {
+        g_sat_msg = tr("gebied of stap klopt niet", "area or step is wrong");
+        return;
+    }
+    g_sat = SatJob();
+    g_sat.cols = (int)std::floor((xmax - xmin) / c.step + 0.001f) + 1;
+    g_sat.rows = (int)std::floor((zmax - zmin) / c.step + 0.001f) + 1;
+    g_sat.x0 = xmin;
+    g_sat.z0 = zmax;
+    g_sat.cam_y = car[1] + c.height;
+    g_sat.pos = pos;
+    g_sat.cam = cam;
+    g_sat.resume = resume;
+    g_sat.run = (unsigned long)time(nullptr);
+    CreateDirectoryW(sat_dir().c_str(), nullptr);
+    sat_write_index(false);
+    g_sat.state = SAT_MOVE;
+    g_open = false; // geen menu op de screenshots
+    if (runtime)
+    {
+        runtime->open_overlay(false, reshade::api::input_source::keyboard);
+        g_sat.fx_was = runtime->get_effects_state();
+        runtime->set_effects_state(false);
+        g_sat.fx_set = true;
+    }
+}
+
+void sat_stop(reshade::api::effect_runtime *runtime, const char *nl, const char *en)
+{
+    if (g_sat.state == SAT_IDLE)
+        return;
+    if (runtime && g_sat.fx_set)
+        runtime->set_effects_state(g_sat.fx_was);
+    g_sat.fx_set = false;
+    g_sat.state = SAT_IDLE;
+    sat_write_index(g_sat.i >= g_sat.rows * g_sat.cols);
+    char b[200];
+    snprintf(b, sizeof(b), "%s: %d/%d %s, %d %s, %d %s", tr(nl, en), g_sat.done + g_sat.skipped, g_sat.rows * g_sat.cols,
+             tr("vakken", "tiles"), g_sat.skipped, tr("overgeslagen", "skipped"), g_sat.failed, tr("mislukt", "failed"));
+    g_sat_msg = b;
+}
+
+// Elk beeld: auto en camera op hun plek houden, en de stappen van de opname afwerken.
+void sat_tick(reshade::api::effect_runtime *runtime)
+{
+    if (g_sat.state == SAT_IDLE)
+        return;
+    const SatCfg &c = g_satcfg;
+    int total = g_sat.rows * g_sat.cols;
+    DWORD now = GetTickCount();
+    if (g_sat.state == SAT_MOVE)
+    {
+        int r = 0, cc = 0;
+        for (;;)
+        {
+            if (g_sat.i >= total)
+                return sat_stop(runtime, "Satellietkaart klaar", "Satellite map done");
+            sat_rc(g_sat.i, r, cc);
+            if (!(g_sat.resume && file_exists(sat_tile_path(r, cc))))
+                break;
+            g_sat.skipped++;
+            g_sat.i++;
+        }
+        g_sat.x = g_sat.x0 + cc * c.step;
+        g_sat.z = g_sat.z0 - r * c.step;
+        g_sat.state = SAT_SETTLE;
+        g_sat.t = now;
+    }
+    float car[3] = {g_sat.x, g_sat.cam_y + 40, g_sat.z}, cam[3] = {g_sat.x, g_sat.cam_y, g_sat.z};
+    if (!wr(g_sat.pos, car, 12) || !wr(g_sat.cam, cam, 12))
+        return sat_stop(runtime, "Opname gestopt: adres werkt niet meer", "Recording stopped: address no longer works");
+    if (g_sat.state == SAT_SETTLE)
+    {
+        if (now - g_sat.t >= (DWORD)c.settle)
+            g_sat.state = SAT_CAPTURE;
+        return;
+    }
+    // SAT_CAPTURE
+    uint32_t w = 0, h = 0;
+    bool ok = false;
+    if (runtime)
+    {
+        runtime->get_screenshot_width_and_height(&w, &h);
+        if (w && h)
+        {
+            std::vector<unsigned char> px((size_t)w * h * 4);
+            int r = 0, cc = 0;
+            sat_rc(g_sat.i, r, cc);
+            if (runtime->capture_screenshot(px.data()))
+            {
+                if (looks_rgb10(px.data(), (size_t)w * h))
+                    rgb10_to_rgba8(px.data(), (size_t)w * h);
+                ok = write_file(sat_tile_path(r, cc), encode_tile(px.data(), (int)w, (int)h, c.crop, c.out));
+            }
+        }
+    }
+    if (ok)
+        g_sat.done++;
+    else
+        g_sat.failed++;
+    g_sat.i++;
+    if (g_sat.i % 25 == 0)
+        sat_write_index(false);
+    g_sat.state = SAT_MOVE;
+}
+
+void tab_map(reshade::api::effect_runtime *runtime)
+{
+    bool have_pos = pos_addr() != 0, have_cam = cam_addr() != 0;
+    ImGui::Text("%s: %s   %s: %s", tr("Positie", "Position"), have_pos ? tr("ja", "yes") : tr("nee", "no"),
+                tr("Camera", "Camera"), have_cam ? tr("ja", "yes") : tr("nee", "no"));
+    ImGui::TextWrapped("%s", tr("Zet de game op middag en helder weer (fotomodus), ga in de Drone-modus en kijk recht naar "
+                                "beneden. Begin met 'Proef rond mij' (3 x 3 vakken). F2 stopt de opname.",
+                                "Set the game to midday and clear weather (photo mode), enter Drone mode and look straight "
+                                "down. Start with 'Test around me' (3 x 3 tiles). F2 stops the recording."));
+    SatCfg &c = g_satcfg;
+    ImGui::SetNextItemWidth(120);
+    ImGui::InputFloat(tr("stap (m)", "step (m)"), &c.step, 10, 50, "%.0f");
+    ImGui::SetNextItemWidth(120);
+    ImGui::InputFloat(tr("camerahoogte boven de auto (m)", "camera height above the car (m)"), &c.height, 10, 50, "%.0f");
+    ImGui::SetNextItemWidth(120);
+    ImGui::InputFloat(tr("wachten per vak (ms)", "wait per tile (ms)"), &c.settle, 250, 1000, "%.0f");
+    ImGui::SetNextItemWidth(120);
+    ImGui::InputInt(tr("uitsnede (promille)", "crop (per mille)"), &c.crop, 50, 100);
+    ImGui::SetNextItemWidth(120);
+    ImGui::InputInt(tr("tegel (px)", "tile (px)"), &c.out, 64, 256);
+    c.crop = std::max(100, std::min(1000, c.crop));
+    c.out = std::max(64, std::min(2048, c.out));
+    c.settle = std::max(250.0f, c.settle);
+    ImGui::SeparatorText(tr("Gebied (wereldcoördinaten)", "Area (world coordinates)"));
+    ImGui::SetNextItemWidth(220);
+    ImGui::InputFloat2("x min / max", &c.xmin, "%.0f");
+    ImGui::SetNextItemWidth(220);
+    ImGui::InputFloat2("z min / max", &c.zmin, "%.0f");
+    float car[3];
+    if (have_pos && rd(pos_addr(), car, 12))
+    {
+        ImGui::TextDisabled("%s: x %.0f  z %.0f", tr("auto nu", "car now"), car[0], car[2]);
+        ImGui::SameLine();
+        if (ImGui::SmallButton(tr("als hoek 1", "as corner 1")))
+            c.xmin = car[0], c.zmin = car[2];
+        ImGui::SameLine();
+        if (ImGui::SmallButton(tr("als hoek 2", "as corner 2")))
+            c.xmax = car[0], c.zmax = car[2];
+        if (c.xmin > c.xmax)
+            std::swap(c.xmin, c.xmax);
+        if (c.zmin > c.zmax)
+            std::swap(c.zmin, c.zmax);
+    }
+    int cols = (int)std::floor((c.xmax - c.xmin) / std::max(10.0f, c.step)) + 1;
+    int rows = (int)std::floor((c.zmax - c.zmin) / std::max(10.0f, c.step)) + 1;
+    ImGui::TextDisabled("%d x %d = %d %s, ~%.0f min", cols, rows, cols * rows, tr("vakken", "tiles"),
+                        cols * rows * (c.settle + 300) / 60000.0);
+    if (!have_pos || !have_cam)
+        ImGui::BeginDisabled();
+    if (ImGui::Button(tr("Proef rond mij", "Test around me")))
+        sat_start(runtime, false, true);
+    ImGui::SameLine();
+    if (ImGui::Button(tr("Hele gebied opnemen", "Record the whole area")))
+        sat_start(runtime, false, false);
+    ImGui::SameLine();
+    if (ImGui::Button(tr("Doorgaan", "Continue")))
+        sat_start(runtime, true, false);
+    if (!have_pos || !have_cam)
+        ImGui::EndDisabled();
+    if (!g_sat_msg.empty())
+        ImGui::TextWrapped("%s", g_sat_msg.c_str());
+}
+
+void draw_menu(reshade::api::effect_runtime *runtime)
 {
     if (!g_open)
         return;
@@ -1373,6 +1939,8 @@ void draw_menu(reshade::api::effect_runtime *)
         if (ImGui::BeginTabItem("Teleport")) { tab_teleport(); ImGui::EndTabItem(); }
         if (ImGui::BeginTabItem(tr("Zoeker", "Finder"))) { tab_finder(); ImGui::EndTabItem(); }
         if (ImGui::BeginTabItem(tr("Waarden", "Values"))) { tab_values(); ImGui::EndTabItem(); }
+        if (ImGui::BeginTabItem("Camera")) { tab_camera(); ImGui::EndTabItem(); }
+        if (ImGui::BeginTabItem(tr("Kaart", "Map"))) { tab_map(runtime); ImGui::EndTabItem(); }
         if (ImGui::BeginTabItem("Info")) { tab_info(); ImGui::EndTabItem(); }
         ImGui::EndTabBar();
     }
@@ -1384,6 +1952,19 @@ LONG g_started = 0; // threads, geheugen en netwerk pas na de eerste keer openen
 
 void on_present(reshade::api::effect_runtime *runtime)
 {
+    if (g_sat.state != SAT_IDLE)
+    {
+        if (runtime->is_key_pressed(g_key))
+            return sat_stop(runtime, "Opname gestopt", "Recording stopped");
+        return sat_tick(runtime);
+    }
+    if (g_cam_test)
+    {
+        if (GetTickCount() < g_cam_test_until)
+            wr(g_cam_test, g_cam_test_v, 12);
+        else
+            g_cam_test = 0;
+    }
     if (runtime->is_key_pressed(g_key))
     {
         g_open = !g_open;

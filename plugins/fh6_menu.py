@@ -48,7 +48,7 @@ VERSION = "1.0.0"
 KEYS = {"F1": 0x70, "F2": 0x71, "F3": 0x72, "F4": 0x73, "F5": 0x74, "F6": 0x75, "F7": 0x76, "F8": 0x77, "F9": 0x78,
         "F10": 0x79, "F11": 0x7A}
 URL_RE = re.compile(r"https?://[A-Za-z0-9.\-]+(:\d{1,5})?")
-KINDS = {"pos", "rpm", "speed", "float", "int"}
+KINDS = {"pos", "rpm", "speed", "float", "int", "cam"}
 
 WARNING = {
     "nl": "Alleen offline gebruiken. Playground Games bant voor geheugenaanpassingen (anti-cheatgolven sinds "

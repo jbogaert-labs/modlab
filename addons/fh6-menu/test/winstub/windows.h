@@ -43,6 +43,7 @@ HANDLE CreateThread(void*, SIZE_T, LPTHREAD_START_ROUTINE, LPVOID, DWORD, LPDWOR
 void Sleep(DWORD); DWORD GetTickCount(); LONG InterlockedExchange(volatile LONG*, LONG);
 BOOL MoveFileExW(LPCWSTR, LPCWSTR, DWORD);
 FILE* _wfopen(const wchar_t*, const wchar_t*);
+BOOL CreateDirectoryW(LPCWSTR, void*);
 struct IMAGE_DOS_HEADER { WORD e_magic; WORD pad[29]; LONG e_lfanew; };
 struct IMAGE_FILE_HEADER { WORD Machine; WORD NumberOfSections; DWORD TimeDateStamp; DWORD a,b; WORD c,d; };
 struct IMAGE_OPTIONAL_HEADER64 { WORD Magic; BYTE x[54]; DWORD SizeOfImage; };
