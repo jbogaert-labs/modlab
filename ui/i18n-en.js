@@ -4146,6 +4146,8 @@ I18N.phrases({
 "{}{} niet gevonden in de paks van de game": "{}{} not found in the game's paks",
 "geen kaartbeeld van ModLab voor deze game": "no ModLab map picture for this game",
 "onbekende opbouw van het materiaal": "unknown material layout",
+"cloud: alleen https:// (de API-sleutel gaat mee in elk verzoek)": "cloud: https:// only (the API key is sent with every request)",
+"alleen een gewone http(s)-link": "only a plain http(s) link",
 "dit pad bevat geheimen van ModLab en is nooit een geldige invoer": "this path holds ModLab's secrets and is never a valid input",
 "te groot uitgepakt ({} bestanden, {} MB; max {} en {} MB)": "too large when unpacked ({} files, {} MB; max {} and {} MB)",
 "vul het wachtwoord opnieuw in: server, poort, share of gebruiker is gewijzigd": "enter the password again: the server, port, share or user has changed",
