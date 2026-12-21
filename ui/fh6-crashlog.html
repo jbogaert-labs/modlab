@@ -80,7 +80,7 @@ I18N.add({
      en:'<ul><li><b>Crash dumps</b>: <code>Users/&lt;name&gt;/AppData/Local/CrashDumps/forzahorizon6.exe.*.dmp</code> (Windows). ModLab only reads the header: time, start time, error code and which module failed. The dump itself stays on the game PC; you can open it with WinDbg.</li><li><b>Game starts</b>: FH6 creates a folder <code>AppData/Local/ForzaHorizon6/report_…</code> with <code>PreCrashReport.xml</code> (build, GPU, driver) on every start.</li><li><b>Mod loader and ReShade</b>: <code>fh6_ziploader.log</code> and <code>ReShade.log</code> in the game folder.</li><li><b>Windows error reports</b>: <code>ProgramData/Microsoft/Windows/WER</code>, if present.</li><li><b>0xE06D7363 in KERNELBASE.dll</b> means: the game raised an error nobody caught. It also happens without mods; if it only starts after a change, revert that change.</li><li>Read-only; savegames are not touched. Rollback uses the existing backups.</li></ul>'},
 });
 const $=id=>document.getElementById(id);
-const esc=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const t=(k,v)=>I18N.t(k,v);
 const tr=s=>(I18N.lang==='en'&&I18N.err)?I18N.err(s):s;
 const L=o=>o?(I18N.lang==='en'?o.en:o.nl):'';
