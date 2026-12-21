@@ -4146,4 +4146,7 @@ I18N.phrases({
 "{}{} niet gevonden in de paks van de game": "{}{} not found in the game's paks",
 "geen kaartbeeld van ModLab voor deze game": "no ModLab map picture for this game",
 "onbekende opbouw van het materiaal": "unknown material layout",
+"pakketten van een ander adres genegeerd": "packets from another address ignored",
+"stel MODLAB_TELEMETRY_FROM in als dat je game-pc is": "set MODLAB_TELEMETRY_FROM if that is your game PC",
+"Alle afzenders worden aanvaard: stel de game-bron of MODLAB_TELEMETRY_FROM in om alleen de game-pc toe te laten.": "All senders are accepted: set the game source or MODLAB_TELEMETRY_FROM to allow only the game PC.",
 });

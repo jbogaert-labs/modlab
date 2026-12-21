@@ -210,6 +210,8 @@ async function telTick(){
    s.last_age_s===null?`Luistert op UDP-poort <b>${s.port}</b>, nog geen data ontvangen.`:
    (s.last_age_s<2?`<span class="ok">● Data binnen</span> van ${esc(s.from)} · ${s.packets} pakketten`:`Laatste data ${s.last_age_s}s geleden van ${esc(s.from)} (${s.packets} pakketten)`);
   if(s.bad_packets)st+=` · <span class="warn">${s.bad_packets} onbekende pakketten</span>`;
+  if(s.ignored)st+=` · <span class="warn">${s.ignored} <span>pakketten van een ander adres genegeerd</span> (${esc(s.ignored_from)}) · <span>stel MODLAB_TELEMETRY_FROM in als dat je game-pc is</span></span>`;
+  if(s.filter&&s.filter.filter==='none')st+=` · <small class="muted">Alle afzenders worden aanvaard: stel de game-bron of MODLAB_TELEMETRY_FROM in om alleen de game-pc toe te laten.</small>`;
   $('telStatus').innerHTML=st;recOn=!!s.recording;$('recBtn').textContent=recOn?'■ Opname stoppen':'● Rit opnemen (CSV)';
   if(!d.car)return;
   const c=d.car;$('telCar').innerHTML=`auto-ID <b>${c.ordinal}</b> · PI ${c.pi} (klasse ${c.class}) · ${c.drivetrain} · ${c.cylinders} cil.`;

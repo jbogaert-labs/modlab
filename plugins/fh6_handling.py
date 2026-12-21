@@ -77,10 +77,16 @@ DRIVETRAIN = {0: "FWD", 1: "RWD", 2: "AWD"}
 
 
 def parse_packet(data: bytes) -> dict | None:
+    """None for a packet that is too short or holds NaN/infinity (the game never sends those)."""
     if len(data) < PACKET.size:
         return None
     vals = PACKET.unpack_from(data, 0)
+    if any(isinstance(v, float) and not math.isfinite(v) for v in vals):
+        return None
     return {name: v for (name, _), v in zip(FIELDS, vals)}
+
+
+MAX_CARS = 50      # statistieken per auto: zoveel auto's bijhouden (een stroom vreemde CarOrdinals vult anders het geheugen)
 
 
 def f_to_c(f):
@@ -300,6 +306,10 @@ class Telemetry:
         self.error = None
         self.thread = None
         self.listeners = []                # fn(pakket, afgeleid, tijd) per pakket met IsRaceOn (fh6_telemetry2)
+        self.allow = None                  # telemetry_source.Allow: alleen pakketten van de game-pc
+        self.ignored = 0                   # pakketten van een ander adres
+        self.ignored_from = None
+        self.error_last = None
 
     # ---------------------------------------------------------------- ontvangen
     def start(self):
@@ -323,7 +333,17 @@ class Telemetry:
             except OSError:
                 time.sleep(0.5)
                 continue
-            self.feed(data, addr[0])
+            if self.allow is not None and not self.allow.allowed(addr[0]):
+                with self.lock:
+                    self.ignored += 1
+                    self.ignored_from = addr[0]
+                continue
+            try:
+                self.feed(data, addr[0])
+            except Exception as e:  # noqa: BLE001  één slecht pakket mag de ontvangst nooit stoppen
+                with self.lock:
+                    self.bad += 1
+                    self.error_last = f"{type(e).__name__}: {str(e)[:120]}"
 
     def feed(self, data: bytes, source="?"):
         p = parse_packet(data)
@@ -340,6 +360,9 @@ class Telemetry:
             self.last, self.last_derived = p, d
             o = p["CarOrdinal"]
             if o not in self.cars:
+                if len(self.cars) >= MAX_CARS:     # begrensd: de oudste auto's (niet de huidige) eruit
+                    for k in [k for k in self.cars if k != self.current][:len(self.cars) - MAX_CARS + 1]:
+                        self.cars.pop(k, None)
                 self.cars[o] = CarStats(p)
             self.current = o
             self.cars[o].add(p, d)
@@ -372,8 +395,10 @@ class Telemetry:
     def status(self):
         with self.lock:
             age = round(time.time() - self.last_time, 1) if self.last_time else None
-            return {"port": self.port, "listening": bool(self.thread) and not self.error, "error": self.error,
-                    "packets": self.packets, "bad_packets": self.bad, "last_age_s": age, "from": self.last_from,
+            return {"port": self.port, "listening": bool(self.thread and self.thread.is_alive()) and not self.error,
+                    "error": self.error, "packets": self.packets, "bad_packets": self.bad, "last_age_s": age,
+                    "from": self.last_from, "ignored": self.ignored, "ignored_from": self.ignored_from,
+                    "filter": self.allow.describe() if self.allow is not None else None,
                     "recording": self.rec[0].name if self.rec else None}
 
     def live(self):
@@ -666,6 +691,8 @@ ALLOWED_TARGET = re.compile(r"(mediapc/Physics/NatalSurfaceTypes\.xml|mediapc/Co
 def register(app, C):
     port = int(os.environ.get("MODLAB_TELEMETRY_PORT", "5685") or 0)
     tel = Telemetry(C.DATA / "telemetry", port)
+    from plugins.telemetry_source import Allow
+    tel.allow = Allow(C.DATA)
     tel.start()
     C.telemetry = tel
     BACKUPS = C.DATA / "backups" / "handling"
