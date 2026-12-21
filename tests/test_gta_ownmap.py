@@ -194,6 +194,77 @@ check(im.size == (O.SIDE, O.SIDE), "picture 8192 x 8192")
 check(O.preview("vc", 256)[:2] == b"\xff\xd8", "preview is a JPEG")
 check(O.tile_paths("vc") is None, "without tile pictures: one picture")
 
+# ------------------------------------------------------------------ sharp map (AI), on a small picture
+import tempfile  # noqa: E402
+
+with tempfile.TemporaryDirectory() as tmp:
+    tmp = Path(tmp)
+    keep = (O.SIDE, O.BLOCK, O.PAD, O.ASSETS, O.TILE_ROOT)
+    try:
+        O.SIDE, O.BLOCK, O.PAD, O.ASSETS = 64, 24, 4, tmp / "assets"
+        O.ASSETS.mkdir()
+        yy, xx = np.mgrid[0:64, 0:64]
+        src = np.dstack([xx * 4, yy * 4, (xx + yy) * 2]).astype(np.uint8)
+        Image.fromarray(src).save(O.ASSETS / "vc.jpg", quality=100)
+        calls = []
+
+        def fake(img):   # "AI": 4 x larger with nearest neighbour, so the result can be checked against the source
+            calls.append(img.size)
+            return img.resize((img.width * 4, img.height * 4), Image.NEAREST)
+
+        stops = iter([False, False, True])
+        check(O.sharpen("vc", tmp / "sharp", fake, stop=lambda: next(stops, False)) is False, "sharpen: stops when asked")
+        st = O.sharp_state("vc", tmp / "sharp")
+        check(st["done"] == 2 and not st["ready"] and st["total"] == 9, f"sharpen: 2 of 9 blocks kept after a stop ({st})")
+        check(O.sharpen("vc", tmp / "sharp", fake) is True, "sharpen: goes on and finishes")
+        check(len(calls) == 9, f"sharpen: every block once ({len(calls)})")
+        check(max(max(c) for c in calls) <= O.BLOCK + 2 * O.PAD, "sharpen: blocks with their padding only")
+        st = O.sharp_state("vc", tmp / "sharp")
+        check(st["ready"] and st["tiles"] == 3 and st["side"] == 192, f"sharpen: 3 x 3 tiles ({st})")
+        check(not (tmp / "sharp" / "vc" / "blocks").exists(), "sharpen: blocks removed when ready")
+        O.TILE_ROOT = tmp / "sharp"
+        grid = O.tile_paths("vc")
+        check(grid is not None and len(grid) == 3, "tile_paths: the tiles made by ModLab are found")
+        full = np.zeros((192, 192, 3), np.float32)
+        for r in range(3):
+            for c in range(3):
+                t = np.asarray(Image.open(grid[r][c]).convert("RGB"), np.float32)
+                check(t.shape == (64, 64, 3), f"tile {r}_{c} is SIDE px")
+                full[r * 64:(r + 1) * 64, c * 64:(c + 1) * 64] = t
+        small = np.asarray(Image.fromarray(full.astype(np.uint8)).resize((64, 64), Image.BOX), np.float32)
+        err = float(np.abs(small - src).mean())
+        check(err < 6, f"sharpen: the tiles together are the picture, no shift or seam (mean error {err:.1f})")
+        # zip of tiles (download from own storage, upload, export)
+        import zipfile  # noqa: E402
+        zp = tmp / "tiles.zip"
+        with zipfile.ZipFile(zp, "w") as z:
+            for r in range(3):
+                for c in range(3):
+                    z.write(grid[r][c], f"gta-sharp-map-vc/{r}_{c}.jpg")
+            z.writestr("readme.txt", "x")
+        other = tmp / "other"
+        check(O.take_sharp_zip("vc", other, zp) == 9 and O.sharp_state("vc", other)["ready"], "zip: 9 tiles taken, folder in the zip ignored")
+        check(not (other / "vc" / "readme.txt").exists(), "zip: other names are ignored")
+        bad = tmp / "bad.zip"
+        with zipfile.ZipFile(bad, "w") as z:
+            for r in range(3):
+                for c in range(3):
+                    z.writestr(f"{r}_{c}.jpg", b"not a picture")
+        try:
+            O.take_sharp_zip("vc", other, bad)
+            check(False, "zip: a broken tile is refused")
+        except O.OwnMapError:
+            check(O.sharp_state("vc", other)["ready"], "zip: a broken zip is refused and the tiles already there stay")
+        with zipfile.ZipFile(bad, "w") as z:
+            z.write(grid[0][0], "0_0.jpg")
+        try:
+            O.take_sharp_zip("vc", other, bad)
+            check(False, "zip: an incomplete set is refused")
+        except O.OwnMapError as e:
+            check("mist 8" in str(e), f"zip: an incomplete set is refused ({e})")
+    finally:
+        O.SIDE, O.BLOCK, O.PAD, O.ASSETS, O.TILE_ROOT = keep
+
 
 if fails:
     print(f"\n{len(fails)} FAILED")
