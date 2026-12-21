@@ -330,12 +330,16 @@ class ProxyGate:
                            if p.strip())
 
     async def __call__(self, scope, receive, send):
-        if scope["type"] not in ("http", "websocket") or self.insecure:
+        if scope["type"] not in ("http", "websocket"):
+            return await self.app(scope, receive, send)
+        if self.insecure:
+            scope.setdefault("state", {})["proxy_ok"] = True
+            return await self.app(scope, receive, send)
+        if self.secret and hmac.compare_digest(_header(scope, PROXY_HEADER).encode("latin-1"), self.secret):
+            scope.setdefault("state", {})["proxy_ok"] = True    # came through the proxy: like a signed-in user
             return await self.app(scope, receive, send)
         path = scope.get("path") or "/"
         if public_path(path, self.extra) and path not in OPEN_API:
-            return await self.app(scope, receive, send)
-        if self.secret and hmac.compare_digest(_header(scope, PROXY_HEADER).encode("latin-1"), self.secret):
             return await self.app(scope, receive, send)
         if scope["type"] == "websocket":
             return await send({"type": "websocket.close", "code": 1008})
