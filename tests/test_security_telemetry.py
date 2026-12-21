@@ -95,7 +95,7 @@ for i in range(500):
 check("a stream of new CarOrdinals keeps at most MAX_CARS car entries", len(tel2.cars) <= H.MAX_CARS, len(tel2.cars))
 
 os.environ.update(MODLAB_DATA=str(TMP / "data"), MODLAB_TELEMETRY_PORT="0", MODLAB_TOOL=str(ROOT / "vendor" / "fh6synth"),
-                  MODLAB_TELEMETRY_FROM="192.0.2.10")
+                  MODLAB_TELEMETRY_FROM="192.0.2.10", MODLAB_AUTH_INSECURE="0", MODLAB_PROXY_SECRET="test-proxy-secret")
 from fastapi.testclient import TestClient  # noqa: E402
 import app as modlab  # noqa: E402
 
@@ -123,6 +123,10 @@ gamepc = TestClient(modlab.app, client=("192.0.2.10", 1234))
 r1, r2 = anon.get("/api/tele/live"), gamepc.get("/api/tele/live?raw=1")
 check("live telemetry without a session: refused for other addresses", r1.status_code == 403, r1.status_code)
 check("live telemetry: the game PC reads it", r2.status_code == 200, r2.status_code)
+hdr = getattr(__import__("plugins.auth", fromlist=["x"]), "PROXY_HEADER", None)
+if hdr:   # proxy mode with a shared secret: a request through the proxy counts as signed in
+    r3 = anon.get("/api/tele/live", headers={hdr: "test-proxy-secret"})
+    check("live telemetry through the proxy (shared secret) is allowed", r3.status_code == 200, r3.status_code)
 check("live telemetry never shows the game PC address", "from" not in r2.json()["status"], r2.json()["status"])
 
 tx.close()
