@@ -170,6 +170,14 @@ int main(){
     CHECK(!self && other);
     g_ref_addr=0; g_entries.clear();
   }
+  // kopie springt op 0 (Drone-modus): laatste geldige positie blijft
+  {
+    g_entries.clear(); uintptr_t pa=(uintptr_t)B+0x1000; float v[3]={812.5f,33.f,-95.5f}; memcpy((void*)pa,v,12);
+    { Entry e; e.name="Positie"; e.kind=K_POS; e.addr=pa; g_entries.push_back(e); }
+    car_cache_tick(); float z0[3]={0,0,0}; memcpy((void*)pa,z0,12);
+    float out[3]; CHECK(car_pos(out) && out[0]==812.5f && out[2]==-95.5f);
+    g_entries.clear();
+  }
   // groepsfilter: de auto + kopie verplaatsen samen, een andere auto (verkeer) anders
   {
     std::vector<NtCand> k; std::vector<float> d;
