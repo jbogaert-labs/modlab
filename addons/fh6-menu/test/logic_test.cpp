@@ -233,5 +233,15 @@ int main(){
     CHECK(h.size()==44 && h.compare(0,4,"RIFF")==0 && h.compare(8,8,"WAVEfmt ")==0 && riff==36+4000 && fl==16 && dl==4000);
     CHECK(rec_gap_frames(1.0,48000,48000)==0 && rec_gap_frames(1.0,47000,48000)==0 && rec_gap_frames(2.0,48000,48000)==48000);
   }
+  // kaart zonder positie van de auto: rond de camera, auto niet schrijven
+  {
+    g_entries.clear(); uintptr_t cm=(uintptr_t)B+0x1200; float cv[3]={555.5f, 300.f, -444.5f}; memcpy((void*)cm,cv,12);
+    use_as_camera(cm); g_cmd=C_NONE;
+    g_satcfg=SatCfg(); g_satcfg.settle=0;
+    sat_start(nullptr,false,true);
+    CHECK(g_sat.state==SAT_MOVE && g_sat.pos==0 && g_sat.cols==3 && g_sat.rows==3 && g_sat.cam_y==300.f);
+    sat_tick(nullptr); float now[3]; memcpy(now,(void*)cm,12); CHECK(now[1]==300.f && now[0]==555.5f-150.f);
+    g_sat.state=SAT_IDLE; g_entries.clear();
+  }
   printf("ALLES OK\n"); return 0;
 }
