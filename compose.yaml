@@ -38,6 +38,9 @@ services:
       MODLAB_COOKIE_SECURE: ${MODLAB_COOKIE_SECURE:-}
       FREESOUND_API_KEY: ${FREESOUND_API_KEY:-}
       MODLAB_TELEMETRY_PORT: "5685"
+      # who may send telemetry (UDP 5685) and read /api/tele/live without a login: comma-separated addresses or
+      # networks; empty = the game PC known from the game source or game PC control; '*' = anyone
+      MODLAB_TELEMETRY_FROM: ${MODLAB_TELEMETRY_FROM:-}
       # memory budget (MB) for heavy audio analyses
       MODLAB_ANALYSIS_MB: ${MODLAB_ANALYSIS_MB:-2000}
       # optional: AI upscaling of textures through a separate GPU container (see upscaler/)
