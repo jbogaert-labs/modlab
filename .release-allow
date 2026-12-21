@@ -5,3 +5,4 @@ docs\.jbogaert\.be
 github\.com/sponsors/Jonasz1996
 ^tests/test_reshade_packs\.py:[0-9]+:.*192\.168\.1\.50
 ^\.github/scripts/lekscan\.sh:[0-9]+:PAT=
+^tests/test_security_outbound\.py:[0-9]+:.*(10\.0\.0\.1|192\.168\.1\.10)/
