@@ -4,6 +4,10 @@ All notable changes to ModLab are listed here. Versions follow [Semantic Version
 
 ## [Unreleased]
 
+### Fixed
+- **FH6 Menu: false colours in map photos.** The 10-bit back buffer is now detected by comparing how smooth
+  neighbouring pixels are in both readings instead of by the alpha channel, which FH6 fills with arbitrary values.
+
 ### Added
 - **FH6 Menu: record in-game sound for audio mods** *(experimental, not yet tested in the game)*. *Start recording* in the
   *Live* tab records the sound of FH6 only (WASAPI process loopback; falls back to all PC sound on older Windows) to
@@ -60,6 +64,21 @@ All notable changes to ModLab are listed here. Versions follow [Semantic Version
   moved/stood-still search on the drone itself (fly sideways, hover) and hands the candidates to the automatic
   screenshot test. With only the camera known, *Test around me* records around the drone and leaves the car where it
   is, so a map can be made even when no position address can be found.
+- **FH6 Menu: record with the drone, without touching memory.** *Record with the drone* in the Map tab flies the
+  drone by itself from a fixed start point: it holds the movement keys (by scancode, so the same physical keys on
+  QWERTY and AZERTY; arrows optional) in rows back and forth, tracks how far the view moved by comparing small
+  greyscale frames, and takes a photo each time it moved far enough. `dronemap.txt` stores the measured pixel offset
+  of every photo for stitching. When the view stops moving (edge of drone range) it turns to the next row or stops.
+  *Test keys* holds forward for one second. After each move it taps space to stabilise the drone (can be switched off).
+  *Find ascend key* tries the usual keys, the mouse wheel and mouse buttons one by one and detects the one that makes the view zoom out; the recording
+  then climbs first for a set number of frames. The FH6 key hints are hidden with Backspace during the recording.
+  Tracking now searches coarse-to-fine, so faster drone moves are followed.
+- **FH6 Menu: ascend with a virtual controller.** FH6 has no keyboard or mouse binding to make the drone climb. With
+  the open-source [ViGEmBus](https://github.com/nefarius/ViGEmBus/releases) driver installed, *Ascend with virtual
+  controller (RT)* plugs in a virtual Xbox 360 controller and holds the right trigger during the climb. The menu talks
+  to the bus directly (same protocol as ViGEmClient, MIT), loads `setupapi.dll` only on first use and keeps the
+  controller plugged in until the game exits. Without the driver the recording stops with a clear message, and
+  *Find ascend key* skips it.
 - **FH6 Menu: the camera is kept per game version.** *Use as camera* now starts the pointer scan, so the camera address
   is saved with the other addresses and works again after a restart.
 

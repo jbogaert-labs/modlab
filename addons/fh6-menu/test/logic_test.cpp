@@ -40,6 +40,7 @@ BOOL WinHttpSendRequest(HINTERNET,LPCWSTR,DWORD,LPVOID,DWORD,DWORD,ULONG_PTR){re
 BOOL WinHttpReceiveResponse(HINTERNET,LPVOID){return 0;} BOOL WinHttpReadData(HINTERNET,LPVOID,DWORD,LPDWORD){return 0;} BOOL WinHttpCloseHandle(HINTERNET){return 0;}
 
 #include "../modlab_fh6_menu.cpp"
+std::vector<uint8_t> *g_test_world;
 
 #define CHECK(c) do{ if(!(c)){ printf("FOUT: %s (regel %d)\n", #c, __LINE__); return 1;} else printf("ok: %s\n", #c);}while(0)
 int main(){
@@ -242,6 +243,93 @@ int main(){
     CHECK(g_sat.state==SAT_MOVE && g_sat.pos==0 && g_sat.cols==3 && g_sat.rows==3 && g_sat.cam_y==300.f);
     sat_tick(nullptr); float now[3]; memcpy(now,(void*)cm,12); CHECK(now[1]==300.f && now[0]==555.5f-150.f);
     g_sat.state=SAT_IDLE; g_entries.clear();
+  }
+  // drone-opname: nagebootste wereld (ruistextuur), toets ingedrukt = camera beweegt 3 px per beeld
+  {
+    static std::vector<uint8_t> W; g_test_world=&W; static const int WW=1200, WH=1200; static float camx=300, camy=600; static int held=-1;
+    W.resize(WW*WH); unsigned r=12345; for (auto &v:W){ r=r*1103515245+12345; v=(uint8_t)(r>>16); }
+    // wat vervagen zodat het volgen een glad landschap ziet
+    for (int pass=0; pass<3; ++pass) for (int y=1;y<WH-1;++y) for (int x=1;x<WW-1;++x) W[y*WW+x]=(W[y*WW+x]*4+W[y*WW+x-1]+W[y*WW+x+1]+W[(y-1)*WW+x]+W[(y+1)*WW+x])/8;
+    g_key_send=[](uint16_t sc, bool, bool down){ if(sc==0x39) return; if(!down){held=-1;return;} held = sc==0x11?0: sc==0x1F?1: sc==0x1E?2: sc==0x20?3:-1; };
+    g_dr_grab=[](reshade::api::effect_runtime*, std::vector<unsigned char>&px, uint32_t&w, uint32_t&h){
+      w=192; h=108; px.assign(w*h*4,255);
+      for (uint32_t y=0;y<h;++y) for (uint32_t x=0;x<w;++x){ int wx=(int)camx+x, wy=(int)camy+y; uint8_t v=(wx>=0&&wy>=0&&wx<WW&&wy<WH)?W[wy*WW+wx]:0; unsigned char*p=&px[(y*w+x)*4]; p[0]=p[1]=p[2]=v; }
+      return true; };
+    g_dcfg=DroneCfg(); g_dcfg.rows=2; g_dcfg.cols=3; g_dcfg.settle=6; g_dcfg.every=1;
+    dr_start(nullptr); CHECK(g_dr.st==DR_SETTLE);
+    for (int f=0; f<4000 && g_dr.st!=DR_IDLE; ++f){
+      dr_tick(nullptr);
+      if (held==0) camy-=3; else if (held==1) camy+=3; else if (held==2) camx-=3; else if (held==3) camx+=3;
+    }
+    printf("  %s\n", g_dr_msg.c_str());
+    CHECK(g_dr.st==DR_IDLE && g_dr.finished && g_dr.done==6 && g_dr.tiles.size()==6 && held==-1);
+    // gemeten posities kloppen met de echte: tegel 0 op (0,0), rij 0 gaat omhoog (y negatief), rij 1 is naar rechts
+    for (auto&t:g_dr.tiles) printf("  tegel r%d c%d: %.0f %.0f\n", t.r, t.c, t.px, t.py);
+    CHECK(g_dr.tiles[0].px==0 && g_dr.tiles[0].py==0);
+    CHECK(g_dr.tiles[2].py < -80 && fabsf(g_dr.tiles[2].px) < 10);
+    CHECK(g_dr.tiles[3].px > 40);
+    std::string ip; { std::wstring w=sat_dir()+L"\\dronemap.txt"; for(auto ch:w) ip+=(char)ch; } FILE*f=fopen(ip.c_str(),"r"); CHECK(f!=nullptr); if(f) fclose(f);
+  }
+  // stijgtoets zoeken: toets R (0x13) laat de camera stijgen = beeld zoomt uit
+  {
+    static float alt=1.0f; static int hk=-1;
+    g_key_send=[](uint16_t sc, bool, bool down){ if(sc==0x39||sc==0x0E) return; hk = down ? sc : -1; };
+    g_dr_grab=[](reshade::api::effect_runtime*, std::vector<unsigned char>&px, uint32_t&w, uint32_t&h){
+      extern std::vector<uint8_t> *g_test_world;
+      w=192; h=108; px.assign(w*h*4,255);
+      for (uint32_t y=0;y<h;++y) for (uint32_t x=0;x<w;++x){
+        int wx=600+(int)(((int)x-96)*alt), wy=600+(int)(((int)y-54)*alt);
+        uint8_t v=(*g_test_world)[wy*1200+wx]; unsigned char*p=&px[(y*w+x)*4]; p[0]=p[1]=p[2]=v; }
+      return true; };
+    g_pad_status=[](){ return -1; }; // geen ViGEmBus: controller-kandidaat overslaan
+    g_dcfg=DroneCfg(); dr_findup_start(nullptr); CHECK(g_dr.st==DR_FINDUP);
+    for (int f=0; f<2000 && g_dr.st!=DR_IDLE; ++f){ dr_tick(nullptr); if (hk==0x13) alt*=1.02f; }
+    printf("  %s\n", g_dr_msg.c_str());
+    CHECK(g_dcfg.up_sc==0x13 && hk==-1);
+  }
+  // stijgen met het muiswiel: elke klik omhoog = iets hoger
+  {
+    static float alt2=1.0f;
+    g_key_send=[](uint16_t sc, bool, bool down){ if(sc==0xF001 && down) alt2*=1.02f; };
+    g_dr_grab=[](reshade::api::effect_runtime*, std::vector<unsigned char>&px, uint32_t&w, uint32_t&h){
+      w=192; h=108; px.assign(w*h*4,255);
+      for (uint32_t y=0;y<h;++y) for (uint32_t x=0;x<w;++x){
+        int wx=600+(int)(((int)x-96)*alt2), wy=600+(int)(((int)y-54)*alt2);
+        uint8_t v=(*g_test_world)[wy*1200+wx]; unsigned char*p=&px[(y*w+x)*4]; p[0]=p[1]=p[2]=v; }
+      return true; };
+    g_dcfg=DroneCfg(); dr_findup_start(nullptr);
+    for (int f=0; f<4000 && g_dr.st!=DR_IDLE; ++f) dr_tick(nullptr);
+    printf("  %s\n", g_dr_msg.c_str());
+    CHECK(g_dcfg.up_sc==0xF001);
+  }
+  // virtuele controller: eerst een paar beelden "aansluiten", dan stijgt RT; zoeken vindt RT als eerste kandidaat
+  {
+    static float alt3=1.0f; static bool rt=false; static int calls=0;
+    g_pad_status=[](){ return ++calls < 20 ? 0 : 1; };
+    g_key_send=[](uint16_t sc, bool, bool down){ if(sc==0xF101) rt=down; };
+    g_dr_grab=[](reshade::api::effect_runtime*, std::vector<unsigned char>&px, uint32_t&w, uint32_t&h){
+      w=192; h=108; px.assign(w*h*4,255);
+      for (uint32_t y=0;y<h;++y) for (uint32_t x=0;x<w;++x){
+        int wx=600+(int)(((int)x-96)*alt3), wy=600+(int)(((int)y-54)*alt3);
+        uint8_t v=(*g_test_world)[wy*1200+wx]; unsigned char*p=&px[(y*w+x)*4]; p[0]=p[1]=p[2]=v; }
+      return true; };
+    g_dcfg=DroneCfg(); dr_findup_start(nullptr);
+    int f=0; for (; f<2000 && g_dr.st!=DR_IDLE; ++f){ dr_tick(nullptr); if (rt) alt3*=1.02f; }
+    printf("  %s (%d beelden)\n", g_dr_msg.c_str(), f);
+    CHECK(g_dcfg.up_sc==0xF101 && !rt && calls>=20);
+    // opname: stijgen telt pas na het aansluiten, daarna los
+    calls=0; float a0=alt3; g_dcfg.climb=30; g_dcfg.rows=1; g_dcfg.cols=1;
+    dr_start(nullptr); CHECK(g_dr.st==DR_CLIMB && rt);
+    for (int i=0;i<25;++i){ dr_tick(nullptr); if (rt) alt3*=1.01f; }
+    CHECK(g_dr.st==DR_CLIMB); // nog bezig: 19 beelden wachten + 30 stijgen
+    for (int i=0;i<40;++i){ dr_tick(nullptr); if (rt) alt3*=1.01f; }
+    CHECK(g_dr.st!=DR_CLIMB && !rt && alt3>a0*1.2f);
+    // zonder driver: opname stopt met een duidelijke melding
+    g_pad_status=[](){ return -1; }; g_pad_state=-1;
+    if (g_dr.st!=DR_IDLE) dr_stop(nullptr,"x","x");
+    dr_start(nullptr); dr_tick(nullptr);
+    CHECK(g_dr.st==DR_IDLE && g_dr_msg.find("ViGEmBus")!=std::string::npos);
+    printf("  %s\n", g_dr_msg.c_str());
   }
   printf("ALLES OK\n"); return 0;
 }
