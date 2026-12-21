@@ -2510,9 +2510,37 @@ DroneJob g_dr;
 std::string g_dr_msg;
 DWORD g_dr_test_until = 0;
 
+// Muis als "toets": 0xF001 wiel omhoog, 0xF002 wiel omlaag (één klik per aanroep met down), 0xF003 rechts, 0xF004 midden,
+// 0xF005/0xF006 zijknoppen.
+const uint16_t M_WHEEL_UP = 0xF001, M_WHEEL_DOWN = 0xF002, M_RIGHT = 0xF003, M_MIDDLE = 0xF004, M_X1 = 0xF005, M_X2 = 0xF006;
+bool is_wheel(uint16_t sc) { return sc == M_WHEEL_UP || sc == M_WHEEL_DOWN; }
+
 void key_send_real(uint16_t sc, bool ext, bool down)
 {
 #ifdef _WIN32
+    if (sc >= 0xF000)
+    {
+        INPUT m = {};
+        m.type = INPUT_MOUSE;
+        if (is_wheel(sc))
+        {
+            if (!down)
+                return;
+            m.mi.dwFlags = MOUSEEVENTF_WHEEL;
+            m.mi.mouseData = (DWORD)(sc == M_WHEEL_UP ? WHEEL_DELTA : -WHEEL_DELTA);
+        }
+        else if (sc == M_RIGHT)
+            m.mi.dwFlags = down ? MOUSEEVENTF_RIGHTDOWN : MOUSEEVENTF_RIGHTUP;
+        else if (sc == M_MIDDLE)
+            m.mi.dwFlags = down ? MOUSEEVENTF_MIDDLEDOWN : MOUSEEVENTF_MIDDLEUP;
+        else
+        {
+            m.mi.dwFlags = down ? MOUSEEVENTF_XDOWN : MOUSEEVENTF_XUP;
+            m.mi.mouseData = sc == M_X1 ? XBUTTON1 : XBUTTON2;
+        }
+        SendInput(1, &m, sizeof(m));
+        return;
+    }
     INPUT in = {};
     in.type = INPUT_KEYBOARD;
     in.ki.wScan = sc;
@@ -2584,7 +2612,13 @@ const KeyCand UP_CANDS[] = {{"E", 0x12, false},     {"Q (AZERTY: A)", 0x10, fals
                             {"F", 0x21, false},     {"C", 0x2E, false},             {"Z (AZERTY: W)", 0x2C, false},
                             {"X", 0x2D, false},     {"Shift", 0x2A, false},         {"Ctrl", 0x1D, false},
                             {"PageUp", 0x49, true}, {"PageDown", 0x51, true},       {"T", 0x14, false},
-                            {"G", 0x22, false},     {"Home", 0x47, true},           {"End", 0x4F, true}};
+                            {"G", 0x22, false},     {"Home", 0x47, true},           {"End", 0x4F, true},
+                            {"muiswiel omhoog / mouse wheel up", 0xF001, false},
+                            {"muiswiel omlaag / mouse wheel down", 0xF002, false},
+                            {"rechtermuisknop / right mouse", 0xF003, false},
+                            {"middelste muisknop / middle mouse", 0xF004, false},
+                            {"muis zijknop 1 / mouse X1", 0xF005, false},
+                            {"muis zijknop 2 / mouse X2", 0xF006, false}};
 const int UP_N = (int)(sizeof(UP_CANDS) / sizeof(UP_CANDS[0]));
 const char *up_key_name()
 {
@@ -2864,6 +2898,8 @@ void dr_tick(reshade::api::effect_runtime *runtime)
         return;
     dr_tap_tick();
     g_dr.frame++;
+    if ((g_dr.st == DR_CLIMB || g_dr.st == DR_FINDUP) && is_wheel(g_dr.held))
+        g_key_send(g_dr.held, false, true); // wiel: elke beeld een klik zolang "ingedrukt"
     if (g_dr.st == DR_CLIMB)
     {
         if (g_dr.frame >= g_dcfg.climb)

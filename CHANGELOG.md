@@ -52,7 +52,7 @@ All notable changes to ModLab are listed here. Versions follow [Semantic Version
   greyscale frames, and takes a photo each time it moved far enough. `dronemap.txt` stores the measured pixel offset
   of every photo for stitching. When the view stops moving (edge of drone range) it turns to the next row or stops.
   *Test keys* holds forward for one second. After each move it taps space to stabilise the drone (can be switched off).
-  *Find ascend key* tries the usual keys one by one and detects the one that makes the view zoom out; the recording
+  *Find ascend key* tries the usual keys, the mouse wheel and mouse buttons one by one and detects the one that makes the view zoom out; the recording
   then climbs first for a set number of frames. The FH6 key hints are hidden with Backspace during the recording.
   Tracking now searches coarse-to-fine, so faster drone moves are followed.
 - **FH6 Menu: the camera is kept per game version.** *Use as camera* now starts the pointer scan, so the camera address

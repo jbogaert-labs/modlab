@@ -267,5 +267,20 @@ int main(){
     printf("  %s\n", g_dr_msg.c_str());
     CHECK(g_dcfg.up_sc==0x13 && hk==-1);
   }
+  // stijgen met het muiswiel: elke klik omhoog = iets hoger
+  {
+    static float alt2=1.0f;
+    g_key_send=[](uint16_t sc, bool, bool down){ if(sc==0xF001 && down) alt2*=1.02f; };
+    g_dr_grab=[](reshade::api::effect_runtime*, std::vector<unsigned char>&px, uint32_t&w, uint32_t&h){
+      w=192; h=108; px.assign(w*h*4,255);
+      for (uint32_t y=0;y<h;++y) for (uint32_t x=0;x<w;++x){
+        int wx=600+(int)(((int)x-96)*alt2), wy=600+(int)(((int)y-54)*alt2);
+        uint8_t v=(*g_test_world)[wy*1200+wx]; unsigned char*p=&px[(y*w+x)*4]; p[0]=p[1]=p[2]=v; }
+      return true; };
+    g_dcfg=DroneCfg(); dr_findup_start(nullptr);
+    for (int f=0; f<4000 && g_dr.st!=DR_IDLE; ++f) dr_tick(nullptr);
+    printf("  %s\n", g_dr_msg.c_str());
+    CHECK(g_dcfg.up_sc==0xF001);
+  }
   printf("ALLES OK\n"); return 0;
 }
