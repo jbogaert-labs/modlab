@@ -16,6 +16,7 @@ All notable changes to ModLab are listed here. Versions follow [Semantic Version
 - **GTA HD textures:** the job line now says *finished* once the last job is done, instead of looking as if it is
   still creating.
 
+@## [1.23.0] - 2026-12-21
 ## [1.23.0] - 2026-12-21
 
 This release fixes the findings of an independent security review of 1.22.0. Read **Upgrade notes** before
@@ -74,10 +75,21 @@ updating: proxy mode (`MODLAB_AUTH=off`) and the AI worker now refuse to start o
   Andreas: colour textures only, no normal maps, masks or signs with text. Packs are listed per game, San Andreas
   first.
 
+- **GTA satellite map: Full HD and 4K recording.** A new *Resolution per tile* choice next to the quality keeps the
+  whole square of the screen's short side for every tile (1080 or 2160 px) instead of 512 px, so a map has up to about
+  3.5 times the detail. The camera comes down a little so every tile still shows the same ground. A tile is never
+  enlarged beyond the screen. 4K tiles are about 14 MB each (about 6 GB for Vice City). Install the mod menu again from
+  ModLab (GTA -> Mod menu) to update the add-on.
+- **ModLab satellite maps: sharp maps in tiles.** When ModLab has a map as n x n pictures
+  (`assets/gta-maps/<game>/<row>_<col>.jpg`), each picture goes on its own land model with its own 8192 px texture,
+  so a map can be far sharper than one texture allows. The textures clamp at their edges, all tiles share the depth
+  of the land, and the sea plane keeps the whole map as a background.
+
 ### Changed
 - **GTA HD textures: San Andreas HD 3 is split into four packs** of about one night of AI work each, by theme:
   buildings, walls/roofs/roads, street props/vehicles/nature and interiors (`sa-hd-3-1` to `sa-hd-3-4`, paks 962 to
   965). Each part can be made and installed on its own.
+
 
 ## [1.22.0] - 2026-12-20
 

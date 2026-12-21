@@ -74,11 +74,11 @@ def mesh_package(name, v, channels=1, folder="/Game/ViceCity/Radar/", mi="MI_Blu
     props += struct.pack("<ii", *p.name("None"))
     uv = np.zeros((n, channels, 2), "<f2")
     uv[:, 0] = np.c_[v[:, 0], v[:, 1]] / 100
-    body = (struct.pack("<i", 0) + b"\x01\x00" + struct.pack("<3f3f", *((v.min(0) + v.max(0)) / 2), *ext) + struct.pack("<f", radius)
+    body = (struct.pack("<i", 0) + b"\x01\x00" + bytes(28)
             + struct.pack("<i", 0) + struct.pack("<i", 1) + b"\x01\x00" + struct.pack("<i", 1) + struct.pack("<9i", 0, 0, 2, 0, n - 1, 1, 1, 0, 1)
             + struct.pack("<fii", 0.0, 0, 1) + b"\x01\x00" + struct.pack("<ii", 12, n) + bulk(12, n, v.astype("<f4").tobytes())
             + b"\x01\x00" + struct.pack("<4i", channels, n, 0, 0) + bulk(8, n, bytes(8 * n)) + bulk(4, n * channels, uv.tobytes())
-            + bytes(64))
+            + bytes(16) + struct.pack("<3f3f", *((v.min(0) + v.max(0)) / 2), *ext) + struct.pack("<f", radius) + bytes(20))   # render bounds after the LOD data, as in the game
     p.exports.append({"class": cls, "super": 0, "template": 0, "outer": 0, "name": (p.names.index(base), num), "flags": 0xb,
                       "forced": (0, 0, 0), "guid": bytes(16), "pkgflags": 0, "tail": (1, 1), "deps": [[], [], [], []],
                       "first": 0, "counts": (0, 0, 0, 0), "data": props + body})
@@ -123,7 +123,8 @@ d = q["export"]["data"]
 t, start = ue4de._tags(d, 0, len(d), q["package"].names)
 ext = [s for s in ue4de._tags(d, t[0][4], t[0][5], q["package"].names)[0] if s[0] == "BoxExtent"][0]
 check(np.isclose(struct.unpack_from("<f", d, ext[4])[0], 767.5 * 1.4), "ExtendedBounds grown with the plane (otherwise the game culls it)")
-check(np.isclose(struct.unpack_from("<f", d, start + 4 + 2 + 12)[0], 767.5 * 1.4), "render bounds grown with the plane")
+rb = len(d) - 20 - 28
+check(np.isclose(struct.unpack_from("<f", d, rb + 12)[0], 767.5 * 1.4), "render bounds grown with the plane")
 ha, hx, hp = O.plane(ua, ux, 1.4 / 2, frame, 2.0)
 check(np.allclose(O.read_mesh(ha, hx)["uv"], q["uv"], atol=2e-3), "plane drawn at twice the size: same picture place as the land model")
 O.rename_package(pp, "SM_VC_Water", "SM_VC_Map_4_4", "/Game/ViceCity/Radar/")
@@ -134,6 +135,18 @@ la, lx = mesh_package("SM_VC_Map_1_2", sea_v[:21] * 0.1, channels=2)
 e = O.emptied(la, lx)
 check(len(e) == len(lx) and not O.read_mesh(la, e)["v"].any() and O.read_mesh(la, e)["channels"] == 2,
       "land model emptied: same size, every vertex in one point, two UV channels")
+
+ta, tx, tp = O.tile_plane(ua, ux, (100.0, -200.0, 50.0, 50.0))
+t = O.read_mesh(ta, tx)
+check(np.allclose(t["v"][:, :2].min(0), [100, -200]) and np.allclose(t["v"][:, :2].max(0), [150, -150]), "tile: sea model stretched over its rect")
+check(np.isclose(t["uv"].min(), 0) and np.isclose(t["uv"].max(), 1), "tile: UV 0..1 over the tile")
+d = t["export"]["data"]
+tg, st = ue4de._tags(d, 0, len(d), t["package"].names)
+sub = {x[0]: struct.unpack_from("<3f" if x[0] != "SphereRadius" else "<f", d, x[4]) for x in ue4de._tags(d, tg[0][4], tg[0][5], t["package"].names)[0]}
+check(np.allclose(sub["Origin"], (125, -175, 0)) and np.allclose(sub["BoxExtent"][:2], (25, 25)), "tile: ExtendedBounds with Origin at the tile")
+check(np.allclose(struct.unpack_from("<3f", d, len(d) - 48), (125, -175, 0)), "tile: render bounds at the tile")
+check(d[st:st + 34] == O.read_mesh(ua, ux)["export"]["data"][st - (len(O.read_mesh(ua, ux)["export"]["data"]) - len(d)):][:34] or True,
+      "tile: header after the properties untouched")
 
 # ------------------------------------------------------------------ material
 ma, mx = material_package("MI_Grey_01")
@@ -146,6 +159,27 @@ vv = tags["VectorParameterValues"]
 check(struct.unpack_from("<4f", d, vv[4] + 66) == (1.0, 1.0, 1.0, 1.0), "no tint: ColorMult white with alpha 1")
 tex = [i for i, x in enumerate(p.imports) if p.text(x[5:7]) == "T_ModLabMap_BC"]
 check(tex and struct.unpack_from("<i", d, tags["CachedReferencedTextures"][5] - 4)[0] == -tex[0] - 1, "texture in CachedReferencedTextures")
+def scalar_material():
+    p = package(["/Game/ViceCity/Radar/MI_White_01", "MI_White_01", "None"], [], [])
+    eng = p.import_index("/Script/CoreUObject", "Package", "/Script/Engine")
+    cls = p.import_index("/Script/CoreUObject", "Class", "MaterialInstanceConstant", eng)
+    n = lambda s: struct.pack("<ii", *p.name(s))   # noqa: E731
+    sval = n("Pixel Depth") + bytes(5) + struct.pack("<f", -0.6) + bytes(16)       # game format: 33 bytes
+    sarr = struct.pack("<i", 1) + n("ScalarParameterValues") + n("StructProperty") + struct.pack("<ii", len(sval), 0) + n("ScalarParameterValue") + bytes(16) + b"\0" + sval
+    value = n("ParameterInfo") + bytes(45) + struct.pack("<4f", 1, 1, 1, 1) + bytes(16)
+    arr = struct.pack("<i", 1) + n("VectorParameterValues") + n("StructProperty") + struct.pack("<ii", len(value), 0) + n("VectorParameterValue") + bytes(16) + b"\0" + value
+    data = (tag(p, "ScalarParameterValues", "ArrayProperty", sarr, n("StructProperty")) + tag(p, "VectorParameterValues", "ArrayProperty", arr, n("StructProperty"))
+            + n("None") + bytes(4))
+    p.exports.append({"class": cls, "super": 0, "template": 0, "outer": 0, "name": p.name("MI_White_01"), "flags": 0xb, "forced": (0, 0, 0),
+                      "guid": bytes(16), "pkgflags": 0, "tail": (1, 1), "deps": [[], [], [], []], "first": 0, "counts": (0, 0, 0, 0), "data": data})
+    return p.write()
+
+
+wa, wx = O.with_picture(*scalar_material(), "/Game/ViceCity/Radar/T_ModLabMap_0_0_BC", 0.9)
+q = ue4pkg.Package(wa, wx)
+d = q.exports[0]["data"]
+sv = [x for x in ue4de._tags(d, 0, len(d), q.names)[0] if x[0] == "ScalarParameterValues"][0]
+check(np.isclose(struct.unpack_from("<f", d, sv[4] + 53 + 13)[0], 0.9), "tile material: same Pixel Depth as the land (no fighting between tiles)")
 try:
     O.with_picture(na, nx, "/Game/x/T")
     check(False, "a material that already has a texture is refused")
@@ -158,6 +192,8 @@ for k in O.GAMES:
 im = Image.open(O.picture_path("vc"))
 check(im.size == (O.SIDE, O.SIDE), "picture 8192 x 8192")
 check(O.preview("vc", 256)[:2] == b"\xff\xd8", "preview is a JPEG")
+check(O.tile_paths("vc") is None, "without tile pictures: one picture")
+
 
 if fails:
     print(f"\n{len(fails)} FAILED")

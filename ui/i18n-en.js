@@ -4177,4 +4177,9 @@ I18N.phrases({
 "image, editor en werkmap stel je in compose.unreal.yaml in (MODLAB_UNREAL_IMAGE, MODLAB_UNREAL_EDITOR, MODLAB_UNREAL_HOST_WORK), niet op deze pagina": "image, editor and work folder are set in compose.unreal.yaml (MODLAB_UNREAL_IMAGE, MODLAB_UNREAL_EDITOR, MODLAB_UNREAL_HOST_WORK), not on this page",
 "manifest-id klopt niet": "manifest id does not match",
 "ongewone bestandsnaam, genegeerd: {}": "unusual file name, ignored: {}",
+"onbekende resolutie": "unknown resolution",
+"zeevlak zonder ExtendedBounds": "sea plane without ExtendedBounds",
+"te weinig materialen of landmodellen voor {} x {} tegels": "too few materials or land models for {} x {} tiles",
+"sjabloon-texture heeft al een AddressX/AddressY": "template texture already has an AddressX/AddressY",
+"eigenschappen van de sjabloon-texture niet herkend": "properties of the template texture not recognised",
 });

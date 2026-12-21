@@ -75,14 +75,22 @@ SATMAP = {
 # settle: wachten na elk vak tot de game de scherpe texturen geladen heeft (te kort = wazige vakken)
 SATMAP_QUALITY = {"test": {"step": 400, "settle": 2000}, "normal": {"step": 200, "settle": 3000},
                   "high": {"step": 140, "settle": 4000}}
+# resolutie per vak: 'standard' verkleint het midden van het scherm naar 512 px (klein en snel); 'fhd' en '4k' bewaren
+# het hele vierkant van de korte schermkant (1080 of 2160 px, nooit vergroot: op een kleiner scherm wordt het kleiner).
+# De camera zakt mee met de uitsnede, zodat elk vak evenveel grond toont als bij 'standard'.
+SATMAP_RES = {"standard": {"crop": 850, "out": 512}, "fhd": {"crop": 1000, "out": 1080},
+              "4k": {"crop": 1000, "out": 2160}}
 
 
-def satmap_settings(k, quality="normal"):
+def satmap_settings(k, quality="normal", res="standard"):
     s = dict(SATMAP[k])
     q = SATMAP_QUALITY.get(quality, SATMAP_QUALITY["normal"])
-    s["above"] = round(s["above"] * q["step"] / s["step"], 1)
+    r = SATMAP_RES.get(res, SATMAP_RES["standard"])
+    s["above"] = round(s["above"] * q["step"] / s["step"] * s["crop"] / r["crop"], 1)
     s.update(q)
+    s.update(r)
     s["quality"] = quality if quality in SATMAP_QUALITY else "normal"
+    s["res"] = res if res in SATMAP_RES else "standard"
     return s
 
 
@@ -215,7 +223,8 @@ def register(app, C):
         models = ide_info(f, g, k).get("models", {})
         return build_data(g["name"], c["lang"], KEYS.get(c["key"], 0x70), TR.CHEATS.get(k, []), car_list(f, g, k),
                           KEYS.get(c["modkey"], 0x71), MD.weapons(k, models, c["lang"]), MD.weathers(k, c["lang"]),
-                          satmap_settings(k, (c.get("satmap") or {}).get(k, "normal")))
+                          satmap_settings(k, (c.get("satmap") or {}).get(k, "normal"),
+                                          (c.get("satmap_res") or {}).get(k, "standard")))
 
     def win_state(f, g):
         names = {e.name.lower(): e.name for e in f.listdir(g["win64"])} if g.get("win64") else {}
@@ -389,17 +398,23 @@ def register(app, C):
         write(f, G.join(g["win64"], DATA_NAME), data_for(f, g, k))
         return True
 
-    def set_satmap_quality(k, quality):
+    def set_satmap_quality(k, quality, res=None):
+        """quality = test/normal/high (raster); res = standard/fhd/4k (pixels per vak), None = ongewijzigd."""
         if quality not in SATMAP_QUALITY:
             raise HTTPException(400, "onbekende kwaliteit")
+        if res is not None and res not in SATMAP_RES:
+            raise HTTPException(400, "onbekende resolutie")
         c = cfg()
         c.setdefault("satmap", {})[k] = quality
+        if res is not None:
+            c.setdefault("satmap_res", {})[k] = res
         save(CFG, c)
-        return satmap_settings(k, quality)
+        return satmap_settings(k, quality, (c.get("satmap_res") or {}).get(k, "standard"))
 
     C.gta_menu = type("GtaMenuApi", (), {})()
     C.gta_menu.refresh = refresh
-    C.gta_menu.satmap = lambda k: satmap_settings(k, (cfg().get("satmap") or {}).get(k, "normal"))
+    C.gta_menu.satmap = lambda k: satmap_settings(k, (cfg().get("satmap") or {}).get(k, "normal"),
+                                                  (cfg().get("satmap_res") or {}).get(k, "standard"))
     C.gta_menu.set_satmap_quality = set_satmap_quality
     C.gta_menu.win_state = lambda f, g: win_state(f, g)
     C.gta_menu.ide_info = ide_info

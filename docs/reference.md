@@ -47,7 +47,8 @@ The detailed feature descriptions are in the [Dutch reference](reference.nl.md#w
   installs a finished satellite map for GTA III, Vice City or San Andreas as `970-ModLab-Map_P.pak`. The pak is built on
   the server from the picture and the game's own radar files: the sea plane and one land model get the picture (radar
   and pause menu), the other land models are emptied. No map pak from anyone else is used. Test:
-  `python tests/test_gta_ownmap.py`.
+  `python tests/test_gta_ownmap.py`. A sharp map can be n x n pictures in `assets/gta-maps/<game>/<row>_<col>.jpg`:
+  each goes on its own land model with its own texture.
 - **Oodle** (`plugins/oodle.py`): the GTA Trilogy DE base paks are compressed with Oodle. `plugins/ue4pak.py` unpacks
   those entries with the official Oodle library, which ModLab is not allowed to ship: on first use it downloads
   `liboo2corelinux64.so.9` (Oodle 2.9.10, arm64: `liboo2corelinuxarm64.so.9`) from the OodleUE mirror on GitHub,
