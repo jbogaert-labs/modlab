@@ -22,7 +22,7 @@
     ss_saved: {nl: 'Opgeslagen.', en: 'Saved.'}, ss_incomplete: {nl: 'Zoeken stopte na {n} mappen; staat je game dieper, kies hem dan op de pagina van die game.', en: 'Search stopped after {n} folders; if your game is deeper, pick it on that game\'s page.'},
   });
   const T = (k, v) => I18N.t(k, v);
-  const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;'}[c]));
+  const esc = s => String(s ?? '').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
   async function api(u, o) { const r = await fetch(u, o); const t = await r.text(); let j; try { j = JSON.parse(t) } catch { j = t } if (!r.ok) throw new Error(I18N.err((j && j.detail) || t || r.status)); return j }
   const post = (u, b) => api(u, {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(b || {})});
   let H = null, host = null;
