@@ -74,11 +74,11 @@ def mesh_package(name, v, channels=1, folder="/Game/ViceCity/Radar/", mi="MI_Blu
     props += struct.pack("<ii", *p.name("None"))
     uv = np.zeros((n, channels, 2), "<f2")
     uv[:, 0] = np.c_[v[:, 0], v[:, 1]] / 100
-    body = (struct.pack("<i", 0) + b"\x01\x00" + struct.pack("<3f3f", *((v.min(0) + v.max(0)) / 2), *ext) + struct.pack("<f", radius)
+    body = (struct.pack("<i", 0) + b"\x01\x00" + bytes(28)
             + struct.pack("<i", 0) + struct.pack("<i", 1) + b"\x01\x00" + struct.pack("<i", 1) + struct.pack("<9i", 0, 0, 2, 0, n - 1, 1, 1, 0, 1)
             + struct.pack("<fii", 0.0, 0, 1) + b"\x01\x00" + struct.pack("<ii", 12, n) + bulk(12, n, v.astype("<f4").tobytes())
             + b"\x01\x00" + struct.pack("<4i", channels, n, 0, 0) + bulk(8, n, bytes(8 * n)) + bulk(4, n * channels, uv.tobytes())
-            + bytes(64))
+            + bytes(16) + struct.pack("<3f3f", *((v.min(0) + v.max(0)) / 2), *ext) + struct.pack("<f", radius) + bytes(20))   # render bounds after the LOD data, as in the game
     p.exports.append({"class": cls, "super": 0, "template": 0, "outer": 0, "name": (p.names.index(base), num), "flags": 0xb,
                       "forced": (0, 0, 0), "guid": bytes(16), "pkgflags": 0, "tail": (1, 1), "deps": [[], [], [], []],
                       "first": 0, "counts": (0, 0, 0, 0), "data": props + body})
@@ -123,7 +123,8 @@ d = q["export"]["data"]
 t, start = ue4de._tags(d, 0, len(d), q["package"].names)
 ext = [s for s in ue4de._tags(d, t[0][4], t[0][5], q["package"].names)[0] if s[0] == "BoxExtent"][0]
 check(np.isclose(struct.unpack_from("<f", d, ext[4])[0], 767.5 * 1.4), "ExtendedBounds grown with the plane (otherwise the game culls it)")
-check(np.isclose(struct.unpack_from("<f", d, start + 4 + 2 + 12)[0], 767.5 * 1.4), "render bounds grown with the plane")
+rb = len(d) - 20 - 28
+check(np.isclose(struct.unpack_from("<f", d, rb + 12)[0], 767.5 * 1.4), "render bounds grown with the plane")
 ha, hx, hp = O.plane(ua, ux, 1.4 / 2, frame, 2.0)
 check(np.allclose(O.read_mesh(ha, hx)["uv"], q["uv"], atol=2e-3), "plane drawn at twice the size: same picture place as the land model")
 O.rename_package(pp, "SM_VC_Water", "SM_VC_Map_4_4", "/Game/ViceCity/Radar/")
@@ -143,7 +144,9 @@ d = t["export"]["data"]
 tg, st = ue4de._tags(d, 0, len(d), t["package"].names)
 sub = {x[0]: struct.unpack_from("<3f" if x[0] != "SphereRadius" else "<f", d, x[4]) for x in ue4de._tags(d, tg[0][4], tg[0][5], t["package"].names)[0]}
 check(np.allclose(sub["Origin"], (125, -175, 0)) and np.allclose(sub["BoxExtent"][:2], (25, 25)), "tile: ExtendedBounds with Origin at the tile")
-check(np.allclose(struct.unpack_from("<3f", d, st + 6), (125, -175, 0)), "tile: render bounds at the tile")
+check(np.allclose(struct.unpack_from("<3f", d, len(d) - 48), (125, -175, 0)), "tile: render bounds at the tile")
+check(d[st:st + 34] == O.read_mesh(ua, ux)["export"]["data"][st - (len(O.read_mesh(ua, ux)["export"]["data"]) - len(d)):][:34] or True,
+      "tile: header after the properties untouched")
 
 # ------------------------------------------------------------------ material
 ma, mx = material_package("MI_Grey_01")

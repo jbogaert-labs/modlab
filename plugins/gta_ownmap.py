@@ -240,7 +240,16 @@ def tile_plane(uasset: bytes, uexp: bytes, rect) -> tuple[bytes, bytes, ue4pkg.P
     new = _bounds_tag(p, center, extent, radius)
     d = d[:old[3]] + new + d[old[5]:]
     start += len(new) - (old[5] - old[3])
-    struct.pack_into("<7f", d, start + 4 + 2, *center, *extent, radius)     # render bounds after guid flag + strip flags
+    # render bounds (origin, extent, radius) of the sea model, found by value: they follow the LOD data
+    c0 = (v.min(0) + v.max(0)) / 2
+    ex = (v.max(0) - v.min(0)) / 2
+    r0 = float(np.linalg.norm(ex))
+    hits = [i for i in range(start, len(d) - 28)
+            if (lambda a: all(abs(a[j] - c0[j]) < 0.2 for j in (0, 1)) and all(abs(a[3 + j] - ex[j]) < 0.2 for j in (0, 1))
+                and abs(a[6] - r0) < 1)(struct.unpack_from("<7f", d, i))]
+    if len(hits) != 1:
+        raise OwnMapError("grenzen van het zeevlak niet gevonden")
+    struct.pack_into("<7f", d, hits[0], *center, *extent, radius)
     e["data"] = bytes(d)
     return (*p.write(), p)
 
