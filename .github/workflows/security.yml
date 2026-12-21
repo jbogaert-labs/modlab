@@ -110,6 +110,22 @@ jobs:
           persist-credentials: false
       - name: Build the ModLab image (not pushed)
         run: docker build -t modlab:scan .
+      - name: Start the image with the hardening of compose.yaml
+        # same options as compose.yaml: no capabilities except the entrypoint's, no-new-privileges, and a data folder
+        # owned by root (as Docker creates it); the code under /app must not be writable for the app user
+        run: |
+          mkdir -p "$RUNNER_TEMP/data" && sudo chown root:root "$RUNNER_TEMP/data"
+          docker run -d --name modlab-smoke -p 127.0.0.1:18000:8000 \
+            --security-opt no-new-privileges:true --cap-drop ALL \
+            --cap-add CHOWN --cap-add DAC_OVERRIDE --cap-add FOWNER --cap-add SETUID --cap-add SETGID \
+            -e MODLAB_DATA=/data -e MODLAB_TELEMETRY_PORT=0 -v "$RUNNER_TEMP/data:/data" modlab:scan
+          for i in $(seq 1 60); do curl -fsS http://127.0.0.1:18000/api/auth/status && break; sleep 2; done
+          curl -fsS http://127.0.0.1:18000/api/auth/status | grep -q '"setup_needed":true'
+          # the web server (PID 1 after the entrypoint) runs as 10001; that user cannot write the code, only /data
+          docker exec modlab-smoke grep -Eq '^Uid:[[:space:]]+10001[[:space:]]' /proc/1/status
+          docker exec -u 10001 modlab-smoke sh -c '! touch /app/ui/x 2>/dev/null && touch /data/x'
+          docker logs modlab-smoke 2>&1 | tail -20
+          docker rm -f modlab-smoke
       - name: Scan the image
         uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
         with:

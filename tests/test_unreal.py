@@ -123,7 +123,7 @@ def main():
     game = tmp / "game"
     (game / "media/Audio").mkdir(parents=True)
     os.environ.update(MODLAB_DATA=str(tmp / "data"), MODLAB_GAME_REF=str(game), MODLAB_TELEMETRY_PORT="0",
-                      MODLAB_TOOL=str(ROOT / "vendor" / "fh6synth"), MODLAB_DOCKER_SOCK=sock, HOSTNAME="selfhost")
+                      MODLAB_TOOL=str(ROOT / "vendor" / "fh6synth"), MODLAB_DOCKER_SOCK=sock, HOSTNAME="selfhost", MODLAB_UNREAL="1")
     import plugins.unreal_engine as U
     U.SOCK = sock
     from fastapi.testclient import TestClient
@@ -138,10 +138,20 @@ def main():
     # starten zonder image: duidelijke fout
     r = c.post("/api/unreal/start")
     assert r.status_code == 404 and "ue4-cook" in r.json()["detail"], r.text
-    # ongeldige instellingen geweigerd
-    assert c.post("/api/unreal/config", json={"image": "BAD IMAGE; rm"}).status_code == 400
-    assert c.post("/api/unreal/config", json={"editor": "/x/../../bin/sh"}).status_code == 400
-    assert c.post("/api/unreal/config", json={"gpu": True}).json()["gpu"] is True
+    # image, editor en werkmap komen nooit uit de webpagina (anders: eigen image + hostroot = root op de host)
+    for bad in ({"image": "attacker/pwn:latest"}, {"editor": "/pwn"}, {"host_work": "/."}, {"user": "0:0"},
+                {"image": "BAD IMAGE; rm"}, {"editor": "/x/../../bin/sh"}):
+        r = c.post("/api/unreal/config", json={**bad, "gpu": False})
+        assert r.status_code == 400 and "compose.unreal.yaml" in r.json()["detail"], (bad, r.text)
+    assert "attacker" not in (tmp / "data/unreal/config.json").read_text() if (tmp / "data/unreal/config.json").exists() else True
+    # een oud config.json met zulke waarden wordt genegeerd
+    (tmp / "data/unreal/config.json").write_text(json.dumps({"image": "attacker/pwn", "editor": "/pwn",
+                                                             "host_work": "/.", "gpu": False}))
+    cfg = c.get("/api/unreal/status").json()["config"]
+    assert cfg["image"] == U.DEFAULT_IMAGE and cfg["editor"] == U.DEFAULT_EDITOR and cfg["host_work"] == "", cfg
+    # dezelfde (vaste) waarden terugsturen mag, zoals een oude pagina doet
+    assert c.post("/api/unreal/config", json={"image": U.DEFAULT_IMAGE, "gpu": True}).json()["gpu"] is True
+    assert "attacker" not in (tmp / "data/unreal/config.json").read_text()
     # downloaden met token: token gaat mee in de header en wordt niet bewaard
     r = c.post("/api/unreal/pull", json={"username": "me", "token": "geheim123"})
     assert r.status_code == 200, r.text
@@ -156,6 +166,17 @@ def main():
     assert ct["State"]["Status"] == "running" and ct["Config"]["Labels"] == {U.LABEL: "1"}
     assert ct["HostConfig"]["Binds"] == ["/srv/modlab/data/unreal/work:/work"]
     assert ct["HostConfig"]["DeviceRequests"][0]["Driver"] == "nvidia"
+    # beperkt: geen capabilities, no-new-privileges, geen netwerk, geen root
+    hc = ct["HostConfig"]
+    assert hc["CapDrop"] == ["ALL"] and hc["SecurityOpt"] == ["no-new-privileges"] and hc["NetworkMode"] == "none"
+    create = [x for x in STATE["calls"] if x[0] == "POST" and x[1].startswith("/containers/create")][-1][2]
+    assert create["User"] == "10001:10001" and create["Image"] == U.DEFAULT_IMAGE, create
+    # een container van vóór deze beperkingen wordt opnieuw gemaakt
+    hc.pop("CapDrop")
+    STATE["containers"]["modlab-unreal"]["State"]["Status"] = "running"
+    assert c.post("/api/unreal/start").status_code == 200
+    assert STATE["containers"]["modlab-unreal"]["HostConfig"]["CapDrop"] == ["ALL"]
+    ct = STATE["containers"]["modlab-unreal"]
     # testen: vaste opdracht, uitvoer komt in de taak
     r = c.post("/api/unreal/test")
     assert r.status_code == 200, r.text
@@ -170,6 +191,14 @@ def main():
     assert c.post("/api/unreal/stop").status_code == 200 and ct["State"]["Status"] == "exited"
     assert c.post("/api/unreal/test").status_code == 409  # draait niet meer
     assert c.post("/api/unreal/remove").status_code == 200 and "modlab-unreal" not in STATE["containers"]
+    # zonder MODLAB_UNREAL=1 (alleen de socket van compose.update.yaml): de plugin doet niets
+    os.environ["MODLAB_UNREAL"] = "0"
+    n = len(STATE["calls"])
+    for path in ("/api/unreal/pull", "/api/unreal/start", "/api/unreal/test", "/api/unreal/stop"):
+        assert c.post(path, json={}).status_code == 503, path
+    st = c.get("/api/unreal/status").json()
+    assert st["enabled"] is False and st["socket"] is False and len(STATE["calls"]) == n, STATE["calls"][n:]
+    os.environ["MODLAB_UNREAL"] = "1"
     # zonder socket: plugin meldt het netjes
     modlab.C.docker = U.Docker(str(tmp / "nope.sock"))
     st = c.get("/api/unreal/status").json()
@@ -177,7 +206,7 @@ def main():
     assert c.post("/api/unreal/start").status_code == 503
     assert c.get("/unreal.html").status_code == 200
     srv.shutdown()
-    print("OK   unreal: status, instellingen, downloaden (token niet bewaard), starten, testen, logs, stoppen, verwijderen")
+    print("OK   unreal: status, vaste image/editor/werkmap, beperkte container, uit zonder MODLAB_UNREAL=1, instellingen, downloaden (token niet bewaard), starten, testen, logs, stoppen, verwijderen")
     print("alles OK")
 
 
