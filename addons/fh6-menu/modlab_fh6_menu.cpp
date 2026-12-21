@@ -2048,6 +2048,31 @@ void notele_ui()
 void ac_start(bool fresh); // camera automatisch (verderop)
 bool ac_running();
 
+// Camera zonder positie van de auto: dezelfde zoeker als 'Positie zonder telemetrie', maar met de drone. Start terwijl
+// de drone stilhangt, vlieg 20-50 m opzij, 'Bewogen' (houdt de grootste groep die samen bewoog: de camera en haar
+// kopieën), stilhangen, 'Stilgestaan'. Daarna gaan de kandidaten naar de automatische beeldtest.
+const size_t AC_MAX_UI = 40000; // zelfde grens als AC_MAX (verderop)
+
+void nt_to_cam()
+{
+    std::vector<CamCand> c;
+    {
+        Guard g(g_nt_lock);
+        for (auto &n : g_nt)
+        {
+            float v[3];
+            if (rd(n.a, v, 12))
+                c.push_back({n.a, {v[0], v[1], v[2]}});
+        }
+    }
+    {
+        Guard g(g_cam_lock);
+        g_cam.swap(c);
+        g_cam_rounds = 1;
+    }
+    ac_start(false);
+}
+
 void tab_camera()
 {
     ImGui::TextWrapped("%s", tr("Zo vind je de camera: ga in de Drone-modus (pauzemenu), kijk recht naar beneden en klik "
@@ -2068,6 +2093,51 @@ void tab_camera()
     ImGui::SameLine();
     if (ImGui::Button(tr("Verder automatisch", "Continue automatically")))
         ac_start(false);
+    if (busy)
+        ImGui::EndDisabled();
+    {
+        ImGui::SeparatorText(tr("Zonder positie van de auto", "Without the car position"));
+        ImGui::TextWrapped("%s", tr("Werkt de positie niet? Drone stil, recht naar beneden: 'Start'. Vlieg 20-50 m opzij (niet "
+                                    "omhoog), hang stil: 'Bewogen'. Wacht even: 'Stilgestaan'. Dan 'Automatisch testen'.",
+                                    "Position not working? Drone still, looking down: 'Start'. Fly 20-50 m sideways (not up), "
+                                    "hover: 'Moved'. Wait a moment: 'Stood still'. Then 'Test automatically'."));
+        bool nb = g_nt_busy != 0 || busy;
+        size_t nn;
+        std::string nm;
+        {
+            Guard g(g_nt_lock);
+            nn = g_nt.size();
+            nm = g_nt_msg;
+        }
+        ImGui::BeginDisabled(nb);
+        ImGui::PushID("camnt");
+        if (ImGui::Button(tr("Start", "Start")))
+            nt_run(nt_first_thread, 0);
+        ImGui::SameLine();
+        ImGui::BeginDisabled(nn == 0);
+        if (ImGui::Button(tr("Bewogen", "Moved")))
+            nt_run(nt_next_thread, 1);
+        ImGui::SameLine();
+        if (ImGui::Button(tr("Stilgestaan", "Stood still")))
+            nt_run(nt_next_thread, 0);
+        ImGui::EndDisabled();
+        if (nn > 0 && nn <= AC_MAX_UI)
+        {
+            ImGui::SameLine();
+            if (ImGui::Button(tr("Automatisch testen", "Test automatically")))
+                nt_to_cam();
+        }
+        ImGui::PopID();
+        ImGui::EndDisabled();
+        float pr = g_nt_progress;
+        if (g_nt_busy && pr >= 0)
+            ImGui::ProgressBar(pr, ImVec2(-1, 0), tr("geheugen doorzoeken: drone stil houden", "scanning memory: keep the drone still"));
+        if (!nm.empty())
+            ImGui::TextDisabled("%s", nm.c_str());
+        ImGui::SeparatorText(tr("Met de hand", "By hand"));
+    }
+    if (busy)
+        ImGui::BeginDisabled();
     if (ImGui::Button(tr("Eerste zoekopdracht", "First search")))
         cam_run(cam_first_thread, 0);
     ImGui::SameLine();
@@ -2255,7 +2325,14 @@ void sat_start(reshade::api::effect_runtime *runtime, bool resume, bool around)
     const SatCfg &c = g_satcfg;
     uintptr_t pos = pos_addr(), cam = cam_addr();
     float car[3];
-    if (!pos || !cam || !car_pos(car))
+    if (cam && !pos)
+    {
+        // geen positie van de auto: rond de camera werken (binnen het bereik van de drone), de auto niet verplaatsen
+        float cv[3];
+        if (rd(cam, cv, 12) && car_valid(cv))
+            car[0] = cv[0], car[1] = cv[1] - c.height, car[2] = cv[2], pos = 1;
+    }
+    if (!pos || !cam || (pos != 1 && !car_pos(car)))
     {
         g_sat_msg = tr("eerst de positie (Zoeker) en de camera (tabblad Camera) vinden", "find the position (Finder) and the camera (Camera tab) first");
         return;
@@ -2277,7 +2354,7 @@ void sat_start(reshade::api::effect_runtime *runtime, bool resume, bool around)
     g_sat.x0 = xmin;
     g_sat.z0 = zmax;
     g_sat.cam_y = car[1] + c.height;
-    g_sat.pos = pos;
+    g_sat.pos = pos == 1 ? 0 : pos; // 0 = auto niet verplaatsen
     g_sat.cam = cam;
     g_sat.resume = resume;
     g_sat.run = (unsigned long)time(nullptr);
@@ -2336,7 +2413,7 @@ void sat_tick(reshade::api::effect_runtime *runtime)
         g_sat.t = now;
     }
     float car[3] = {g_sat.x, g_sat.cam_y + 40, g_sat.z}, cam[3] = {g_sat.x, g_sat.cam_y, g_sat.z};
-    if (!wr(g_sat.pos, car, 12) || !wr(g_sat.cam, cam, 12))
+    if ((g_sat.pos && !wr(g_sat.pos, car, 12)) || !wr(g_sat.cam, cam, 12))
         return sat_stop(runtime, "Opname gestopt: adres werkt niet meer", "Recording stopped: address no longer works");
     if (g_sat.state == SAT_SETTLE)
     {
@@ -2612,12 +2689,12 @@ void tab_map(reshade::api::effect_runtime *runtime)
     bool have_pos = pos_addr() != 0, have_cam = cam_addr() != 0;
     ImGui::Text("%s: %s   %s: %s", tr("Positie", "Position"), have_pos ? tr("ja", "yes") : tr("nee", "no"),
                 tr("Camera", "Camera"), have_cam ? tr("ja", "yes") : tr("nee", "no"));
-    if (!have_pos)
+    if (!have_pos && !have_cam)
         ImGui::TextColored(ImVec4(1, 0.8f, 0.3f, 1), "%s",
-                           tr("Stap 1: zoek eerst je positie, gewoon rijdend (niet in de Drone-modus): Zoeker > Positie "
-                              "zonder telemetrie (of Positie automatisch zoeken als Data Out werkt).",
-                              "Step 1: find your position first, while driving (not in Drone mode): Finder > Position "
-                              "without telemetry (or Find position automatically if Data Out works)."));
+                           tr("Geen positie nodig: zoek de camera met Camera > 'Zonder positie van de auto' (drone opzij "
+                              "vliegen). Zonder positie blijft de opname binnen het bereik van de drone.",
+                              "No position needed: find the camera with Camera > 'Without the car position' (fly the "
+                              "drone sideways). Without a position the recording stays within drone range."));
     else if (!have_cam)
         ImGui::TextColored(ImVec4(1, 0.8f, 0.3f, 1), "%s",
                            tr("Stap 2: ga in de Drone-modus, hang stil boven de auto en kijk recht naar beneden, dan "
@@ -2666,7 +2743,7 @@ void tab_map(reshade::api::effect_runtime *runtime)
     int rows = (int)std::floor((c.zmax - c.zmin) / std::max(10.0f, c.step)) + 1;
     ImGui::TextDisabled("%d x %d = %d %s, ~%.0f min", cols, rows, cols * rows, tr("vakken", "tiles"),
                         cols * rows * (c.settle + 300) / 60000.0);
-    if (!have_pos || !have_cam)
+    if (!have_cam)
         ImGui::BeginDisabled();
     if (ImGui::Button(tr("Proef rond mij", "Test around me")))
         sat_start(runtime, false, true);
@@ -2676,7 +2753,7 @@ void tab_map(reshade::api::effect_runtime *runtime)
     ImGui::SameLine();
     if (ImGui::Button(tr("Doorgaan", "Continue")))
         sat_start(runtime, true, false);
-    if (!have_pos || !have_cam)
+    if (!have_cam)
         ImGui::EndDisabled();
     if (!g_sat_msg.empty())
         ImGui::TextWrapped("%s", g_sat_msg.c_str());
