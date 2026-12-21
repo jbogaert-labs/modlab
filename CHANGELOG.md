@@ -9,6 +9,12 @@ All notable changes to ModLab are listed here. Versions follow [Semantic Version
   buildings, walls/roofs/roads, street props/vehicles/nature and interiors (`sa-hd-3-1` to `sa-hd-3-4`, paks 962 to
   965). Each part can be made and installed on its own.
 
+### Added
+- **GTA HD textures for Vice City and GTA III**, cut into parts of at most about one night of AI work: small
+  textures (256 px or less, x4), 512 px (x4) and 1024 px (x2; Vice City in two themed parts). Same rules as San
+  Andreas: colour textures only, no normal maps, masks or signs with text. Packs are listed per game, San Andreas
+  first.
+
 ## [1.22.0] - 2026-12-20
 
 ### Added
