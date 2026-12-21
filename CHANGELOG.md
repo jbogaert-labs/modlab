@@ -15,7 +15,8 @@ All notable changes to ModLab are listed here. Versions follow [Semantic Version
   4 x 4), each on its own land model with its own texture. The radar and the pause menu map become 3 to 4 times
   sharper. It takes about 40 minutes per game on an NVIDIA card, can be stopped and resumed, and waits when the
   worker is away; the tiles take 70 to 150 MB on the server and the map pak becomes 450 to 770 MB. Tested in all three
-  games. Untick *use the sharp map* to install the single picture as before. The tiles can also be taken from a zip
+  games. Untick *use the sharp map* to install the single picture as before. *Download ready-made* fetches the tested tiles (66 to 153 MB,
+  release `gta-sharp-maps-1`, checked by sha256) instead of making them. The tiles can also be taken from a zip
   (upload, a download link to your own storage, or another ModLab's export), so they only have to be made once.
 
 ## [1.23.0] - 2026-12-21

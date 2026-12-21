@@ -227,10 +227,11 @@ modding tool** (`ui/fh6.html`, alle FH6-tools hieronder) en **ReShade**. De pagi
   8192 px gesneden (San Andreas 4 x 4) in `data/gta/map/sharp/<game>/`. Elk vlak komt op een eigen landmodel met een
   eigen texture die aan de randen stopt; installeren gebruikt ze, tenzij *scherpe kaart gebruiken* uit staat. Vlakken
   in `assets/gta-maps/<game>/<rij>_<kolom>.jpg` worden gebruikt als ModLab er zelf geen maakte. API:
-  `GET/POST/DELETE /api/gta/map/{game}/own/sharp`, `POST .../own/sharp/stop`, `POST .../own/install` met `sharp`. Vlakken kunnen ook uit een zip komen:
+  `GET/POST/DELETE /api/gta/map/{game}/own/sharp`, `POST .../own/sharp/stop`, `POST .../own/install` met `sharp`. *Kant-en-klaar downloaden* haalt de geteste
+  vlakken uit de release `gta-sharp-maps-1` (vaste sha256; `POST .../own/sharp/download` zonder `url`). Vlakken kunnen
+  ook uit een zip komen:
   uploaden (`POST .../own/sharp/import`), een downloadlink naar eigen opslag (`POST .../own/sharp/download`, alleen
-  publieke adressen) of de export van een andere ModLab (`GET .../own/sharp/export`). ModLab host deze zips niet: de
-  vlakken zijn afgeleid van het kaartbeeld van de games zelf.
+  publieke adressen) of de export van een andere ModLab (`GET .../own/sharp/export`).
 - **Oodle** (`plugins/oodle.py`): de basis-paks van GTA Trilogy DE zijn met Oodle gecomprimeerd. `plugins/ue4pak.py`
   pakt die bestanden uit met de officiële Oodle-bibliotheek, die ModLab niet mag meeleveren: bij het eerste gebruik
   downloadt ModLab `liboo2corelinux64.so.9` (Oodle 2.9.10, arm64: `liboo2corelinuxarm64.so.9`) van de OodleUE-spiegel

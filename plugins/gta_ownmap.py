@@ -638,6 +638,15 @@ def sharpen(k: str, root: Path, upscale, progress=None, stop=None) -> bool:
 
 
 MAX_TILE_JPG = 64 << 20      # one tile of a sharp-map zip
+# ready-made tiles (made with PBRify, tested in the games), pinned by sha256
+SHARP_ZIPS = {
+    "vc": ("https://github.com/jbogaert-labs/modlab/releases/download/gta-sharp-maps-1/gta-sharp-map-vc.zip",
+           "081530222dcee41703ecec2900a393a428f371df7830f568f3a9bd171de02cae", 66343291),
+    "gta3": ("https://github.com/jbogaert-labs/modlab/releases/download/gta-sharp-maps-1/gta-sharp-map-gta3.zip",
+             "c588f4b3625b230c74f7257a88624d09a92b5e9546c2fc729f843b7ac63841cc", 73535044),
+    "sa": ("https://github.com/jbogaert-labs/modlab/releases/download/gta-sharp-maps-1/gta-sharp-map-sa.zip",
+           "7e405eafc672b1aeafb912d0b024a000caf66a3689a5dfe27320bf22adffc02d", 152850891),
+}
 
 
 def take_sharp_zip(k: str, root: Path, zpath: Path) -> int:

@@ -1106,7 +1106,8 @@ def register(app, C):
         mine = sharp_job.get("game") == k
         st.update(running=bool(sharp_job.get("running") and mine), note=sharp_job.get("note", "") if mine else "",
                   error=sharp_job.get("error") if mine else None, model=SHARP_MODEL,
-                  url=state(k).get("sharp_url", ""))
+                  url=state(k).get("sharp_url", ""),
+                  ready_made=(OWN.SHARP_ZIPS[k][2] if k in OWN.SHARP_ZIPS else 0))
         return st
 
     def sharp_upscale(img):
@@ -1248,14 +1249,22 @@ def register(app, C):
 
     @app.post("/api/gta/map/{k}/own/sharp/download")
     def sharp_download(k: str, body: dict):
-        """Vlakken downloaden van een eigen link (alleen publieke adressen, ook na een doorverwijzing)."""
+        """Vlakken downloaden: zonder url de kant-en-klare vlakken van ModLab (vaste sha256), anders van een eigen
+        link (alleen publieke adressen, ook na een doorverwijzing)."""
         sharp_free(k)
         url = str(body.get("url") or "").strip()
-        if not re.match(r"https?://", url):
+        pin = None
+        if not url:
+            if k not in OWN.SHARP_ZIPS:
+                raise HTTPException(404, "geen kant-en-klare scherpe kaart voor deze game")
+            url, sha, _size = OWN.SHARP_ZIPS[k]
+            pin = sha
+        elif not re.match(r"https?://", url):
             raise HTTPException(400, "downloadlink moet met http:// of https:// beginnen")
-        s = state(k)
-        s["sharp_url"] = url
-        save_json(gdir(k) / "state.json", s)
+        else:
+            s = state(k)
+            s["sharp_url"] = url
+            save_json(gdir(k) / "state.json", s)
         tmp = OWN.TILE_ROOT / f"{k}-download.zip"
 
         def run():
@@ -1266,13 +1275,17 @@ def register(app, C):
                     if r.status_code != 200:
                         raise HTTPException(502, f"download gaf {r.status_code}")
                     n = 0
+                    h = hashlib.sha256()
                     with open(tmp, "wb") as out:
                         for b in r.iter_content(1 << 20):
                             n += len(b)
                             if n > SHARP_MAX_ZIP:
                                 raise HTTPException(400, "zip is groter dan 2 GB")
                             out.write(b)
+                            h.update(b)
                             sharp_job["note"] = f"downloaden: {n >> 20} MB"
+                if pin and h.hexdigest() != pin:
+                    raise HTTPException(502, "download klopt niet (sha256 wijkt af)")
                 n = OWN.take_sharp_zip(k, OWN.TILE_ROOT, tmp)
                 sharp_job["note"] = f"klaar: {n} vlakken"
             except requests.RequestException as e:

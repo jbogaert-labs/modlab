@@ -4131,6 +4131,8 @@ I18N.phrases({
 "AI-opschaling is niet ingesteld: zet de AI-worker aan op de AI-pagina": "AI upscaling is not set up: turn on the AI worker on the AI page",
 "de scherpe kaart wordt nog gemaakt": "the sharp map is still being made",
 "zip is groter dan 2 GB": "the zip is larger than 2 GB",
+"geen kant-en-klare scherpe kaart voor deze game": "no ready-made sharp map for this game",
+"download klopt niet (sha256 wijkt af)": "the download does not match (sha256 differs)",
 "nog geen scherpe kaart om te exporteren": "no sharp map to export yet",
 "download gaf {}": "the download answered {}",
 "download mislukt: {}": "download failed: {}",

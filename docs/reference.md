@@ -52,10 +52,11 @@ The detailed feature descriptions are in the [Dutch reference](reference.nl.md#w
   the worker is away) and cut into 3 x 3 tiles of 8192 px (San Andreas 4 x 4) in `data/gta/map/sharp/<game>/`. Each
   tile goes on its own land model with its own texture that clamps at its edges; install uses them unless *use the
   sharp map* is unticked. Tiles in `assets/gta-maps/<game>/<row>_<col>.jpg` are used when ModLab made none. API:
-  `GET/POST/DELETE /api/gta/map/{game}/own/sharp`, `POST .../own/sharp/stop`, `POST .../own/install` with `sharp`. Tiles can also come from a zip: upload
+  `GET/POST/DELETE /api/gta/map/{game}/own/sharp`, `POST .../own/sharp/stop`, `POST .../own/install` with `sharp`. *Download ready-made* fetches the tested tiles
+  from the `gta-sharp-maps-1` release (pinned sha256; `POST .../own/sharp/download` without `url`). Tiles can also come
+  from a zip: upload
   (`POST .../own/sharp/import`), a download link to your own storage (`POST .../own/sharp/download`, public
-  addresses only) or another ModLab's export (`GET .../own/sharp/export`). ModLab does not host these zips: the tiles
-  are derived from the games' own map art.
+  addresses only) or another ModLab's export (`GET .../own/sharp/export`).
 - **Oodle** (`plugins/oodle.py`): the GTA Trilogy DE base paks are compressed with Oodle. `plugins/ue4pak.py` unpacks
   those entries with the official Oodle library, which ModLab is not allowed to ship: on first use it downloads
   `liboo2corelinux64.so.9` (Oodle 2.9.10, arm64: `liboo2corelinuxarm64.so.9`) from the OodleUE mirror on GitHub,
