@@ -25,6 +25,7 @@ Schrijft nooit in de game-map: alles gaat naar --out (standaard ./out).
 import argparse
 import json
 import os
+import re
 import sys
 import wave
 
@@ -166,18 +167,48 @@ def _build_all(jobs, common):
 
 
 # ----------------------------------------------------------------------------- build
+NAME_STRICT = re.compile(r'[A-Za-z0-9_\-]{1,100}')
+
+
+def _check_name(kind, v, strict):
+    """Motor- en kanaalnamen komen in bestandsnamen: nooit een pad of stuurteken, met --confine alleen [A-Za-z0-9_-]."""
+    v = str(v)
+    bad = (not v or '/' in v or '\\' in v or '..' in v or any(ord(ch) < 32 for ch in v)
+           or (strict and not NAME_STRICT.fullmatch(v)))
+    if bad:
+        if kind == 'motornaam':
+            sys.exit(f'Weigering: ongeldige motornaam {v[:60]!r}: alleen letters, cijfers, _ en - zijn toegestaan')
+        sys.exit(f'Weigering: ongeldige kanaalnaam {v[:60]!r}: alleen letters, cijfers, _ en - zijn toegestaan')
+    return v
+
+
 def cmd_build(a):
     cfg = json.load(open(a.config, encoding='utf-8'))
-    base_dir = os.path.dirname(os.path.abspath(a.config))
-    out = _guard(a.out or os.path.join(base_dir, cfg.get('out', 'out')))
+    base_dir = os.path.realpath(os.path.dirname(os.path.abspath(a.config)))
+    confine = bool(getattr(a, 'confine', False))
+    if confine:
+        # project van iemand anders (ModLab: project-zip): alles blijft in de projectmap, uitvoer alleen via --out
+        out = _guard(a.out or os.path.join(base_dir, 'out'))
+    else:
+        out = _guard(a.out or os.path.join(base_dir, cfg.get('out', 'out')))
 
     def rel(p):
-        return p if os.path.isabs(p) else os.path.join(base_dir, p)
+        p = str(p)
+        if not confine:
+            return p if os.path.isabs(p) else os.path.join(base_dir, p)
+        q = os.path.realpath(os.path.join(base_dir, p))
+        if os.path.isabs(p) or os.path.commonpath([q, base_dir]) != base_dir:
+            sys.exit(f'Weigering: {p} wijst buiten de projectmap')
+        return q
 
-    name, cyl = cfg['name'], int(cfg['cylinders'])
+    name, cyl = _check_name('motornaam', cfg['name'], confine), int(cfg['cylinders'])
+    for ch in cfg['channels']:
+        _check_name('kanaalnaam', ch, confine)
     es_dir = os.path.join(out, 'mediapc', 'Audio', 'EngineSynth')
     mc_dir = os.path.join(out, 'mediapc', 'Audio', 'ModularCars')
     print(f'Motor {name} ({cyl} cil.) -> {es_dir}{"  [DRY-RUN: niets wordt geschreven]" if a.dry_run else ""}')
+    car = cfg.get('car')
+    car_src = rel(car['engine_xml']) if car else None   # vooraf controleren, niet pas na het bouwen
     jobs = []
     for ch, ccfg in cfg['channels'].items():
         for k in ('Acc', 'Dec'):
@@ -193,9 +224,8 @@ def cmd_build(a):
               'es_dir': es_dir, 'out': out, 'dry_run': bool(a.dry_run), 'wav_preview': bool(getattr(a, 'wav_preview', False))}
     made = dict(_build_all(jobs, common))
     # auto-xml patchen (kopie)
-    car = cfg.get('car')
     if car:
-        src = rel(car['engine_xml'])
+        src = car_src
         text = open(src, encoding='utf-8-sig').read()
         chmap = {'Eng': 'Engine', 'Exh': 'Exhaust', 'Int': 'Intake'}
         chans = {chmap[c]: z for c, z in made.items() if c in chmap}
@@ -579,6 +609,9 @@ def main():
     s = p.add_subparsers(dest='cmd', required=True)
     b = s.add_parser('build'); b.add_argument('config'); b.add_argument('--dry-run', action='store_true')
     b.add_argument('--out'); b.add_argument('--wav-preview', action='store_true', help='ook PCM-wav\'s om te beluisteren')
+    b.add_argument('--confine', action='store_true',
+                   help='alle paden uit de config binnen de projectmap houden, \'out\' uit de config negeren, strikte namen '
+                        '(voor een project van iemand anders)')
     b.set_defaults(f=cmd_build)
     c = s.add_parser('analyze'); c.add_argument('audio'); c.add_argument('--cyl', type=float, required=True)
     c.add_argument('--rpm-start', type=float, required=True); c.add_argument('--rpm-end', type=float)
