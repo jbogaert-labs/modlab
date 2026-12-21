@@ -14,6 +14,12 @@ All notable changes to ModLab are listed here. Versions follow [Semantic Version
     effects is cropped, scaled and saved as `modlab-satmap\tile_<row>_<col>.bmp` next to the add-on, with
     `satmap.txt` describing the grid. Tiles go in a snake order so neighbours are always close; *Continue* skips
     tiles that already exist and the menu key stops a recording. *Test around me* records 3 x 3 tiles first.
+- **FH6 Menu: find the car position without telemetry.** Some game builds never send Data Out, so the automatic
+  position search had nothing to compare against. *Position without telemetry* in the Finder tab takes every float
+  triple that looks like a world position while you stand still, then you refine by driving and stopping (*Moved*) or
+  staying put (*Stood still*). With 64 or fewer left, *Test* holds half of them 15 m higher for 1.5 s and you answer
+  whether the car went up; the last one is saved as the position and the pointer scan starts. The Camera and Map tabs
+  use this position as well.
 
 ## [1.23.0] - 2026-12-21
 

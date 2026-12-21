@@ -602,7 +602,7 @@ void first_scan(int kind)
         ctype = g_s.ctype;
     }
     if (kind <= K_SPEED && !t.ok)
-        return smsg(tr("geen telemetrie van ModLab: eerst Data Out instellen", "no telemetry from ModLab: set up Data Out first"));
+        return smsg(tr("geen telemetrie van ModLab: stel Data Out in of gebruik 'Positie zonder telemetrie'", "no telemetry from ModLab: set up Data Out or use 'Position without telemetry'"));
     if (kind == K_POS && t.speed > 0.3)
         return smsg(tr("sta stil voor de eerste zoekopdracht naar de positie", "stand still for the first position search"));
     auto rs = regions();
@@ -1125,6 +1125,8 @@ void start_search(int kind)
     InterlockedExchange(&g_cmd, C_FIRST);
 }
 
+void notele_ui(); // positie zonder telemetrie (verderop)
+
 void tab_finder()
 {
     Search s;
@@ -1160,6 +1162,7 @@ void tab_finder()
     if (ImGui::Button(tr("Snelheid zoeken", "Find speed")))
         start_search(K_SPEED);
     ImGui::EndDisabled();
+    notele_ui();
 
     ImGui::SeparatorText(tr("Eigen zoekopdracht", "Custom search"));
     ImGui::TextWrapped("%s", tr("Voor waarden die niet in de telemetrie zitten (bv. tijd van de dag): zoek de waarde, "
@@ -1520,6 +1523,285 @@ uintptr_t pos_addr()
     Guard g(g_data_lock);
     Entry *e = find_entry(K_POS);
     return e ? e->addr : 0;
+}
+
+// ------------------------------------------------------------------------------------------------ positie zonder telemetrie
+// Voor builds die geen Data Out sturen. Zelfde idee als de camera: eerst alle drietallen die op een wereldpositie lijken
+// (stilstaan), daarna verfijnt de speler: een stuk rijden en stoppen -> 'Bewogen' (x/z minstens 10 m veranderd),
+// blijven staan -> 'Stilgestaan' (niets veranderd). Bij hoogstens NT_TEST kandidaten testen in helften: de helft 1,5 s
+// lang elk beeld 15 m hoger zetten; de speler zegt of de auto omhoog ging. Eén kandidaat over en 'ja' -> positie
+// opslaan en pointerscan.
+const size_t NT_MAX = 12000000; // 16 bytes per kandidaat: hoogstens ~190 MB, alleen tijdens het zoeken
+const size_t NT_TEST = 64;
+const DWORD NT_TEST_MS = 1500;
+struct NtCand
+{
+    uintptr_t a;
+    float x, z;
+};
+Lock g_nt_lock;
+std::vector<NtCand> g_nt;
+int g_nt_rounds = 0;
+std::string g_nt_msg;
+volatile LONG g_nt_busy = 0;
+// test: deze adressen worden tot g_nt_test_until elk beeld 15 m hoger gezet, daarna de oude waarden terug
+std::vector<uintptr_t> g_nt_test;
+std::vector<float> g_nt_test_old; // 3 floats per adres
+DWORD g_nt_test_until = 0;
+bool g_nt_asking = false; // wacht op 'ja'/'nee' van de speler
+
+void ntmsg(const std::string &m)
+{
+    Guard g(g_nt_lock);
+    g_nt_msg = m;
+}
+
+bool nt_plausible(const float v[3])
+{
+    if (!std::isfinite(v[0]) || !std::isfinite(v[1]) || !std::isfinite(v[2]))
+        return false;
+    float ax = fabsf(v[0]), az = fabsf(v[2]);
+    return ax > 1 && ax < 15000 && az > 1 && az < 15000 && v[1] > -300 && v[1] < 3000 &&
+           v[0] != floorf(v[0]) && v[2] != floorf(v[2]); // gehele getallen zijn bijna nooit een positie
+}
+
+DWORD WINAPI nt_first_thread(LPVOID)
+{
+    std::vector<NtCand> out;
+    std::vector<uint8_t> buf(4 << 20);
+    bool full = false;
+    for (auto &r : regions())
+    {
+        for (size_t off = 0; off < r.size && !full; off += buf.size())
+        {
+            size_t n = std::min(buf.size(), r.size - off);
+            if (!rd(r.base + off, buf.data(), n))
+                continue;
+            for (size_t i = 0; i + 12 <= n; i += 4)
+            {
+                float v[3];
+                memcpy(v, buf.data() + i, 12);
+                if (!nt_plausible(v))
+                    continue;
+                out.push_back({r.base + off + i, v[0], v[2]});
+                if (out.size() >= NT_MAX)
+                {
+                    full = true;
+                    break;
+                }
+            }
+        }
+        if (full)
+            break;
+    }
+    char b[220];
+    snprintf(b, sizeof(b), "%s: %zu%s", tr("kandidaten", "candidates"), out.size(),
+             full ? tr(" (maximum bereikt: begin opnieuw op een andere plek)", " (limit reached: start again somewhere else)") : "");
+    {
+        Guard g(g_nt_lock);
+        g_nt.swap(out);
+        g_nt_rounds = 1;
+        g_nt_asking = false;
+        g_nt_msg = b;
+    }
+    InterlockedExchange(&g_nt_busy, 0);
+    return 0;
+}
+
+// mode 1 = bewogen (x/z 10 m tot 3 km veranderd), 0 = stilgestaan (niets veranderd)
+DWORD WINAPI nt_next_thread(LPVOID arg)
+{
+    int mode = (int)(intptr_t)arg;
+    std::vector<NtCand> cand;
+    {
+        Guard g(g_nt_lock);
+        cand.swap(g_nt);
+    }
+    std::vector<NtCand> keep;
+    for (auto &c : cand)
+    {
+        float v[3];
+        if (!rd(c.a, v, 12) || !nt_plausible(v))
+            continue;
+        float d = std::hypot(v[0] - c.x, v[2] - c.z);
+        bool ok = mode ? d > 10 && d < 3000 : fabsf(v[0] - c.x) < 0.02f && fabsf(v[2] - c.z) < 0.02f;
+        if (ok)
+            keep.push_back({c.a, v[0], v[2]});
+    }
+    std::vector<NtCand>().swap(cand);
+    char b[200];
+    {
+        Guard g(g_nt_lock);
+        g_nt.swap(keep);
+        g_nt_rounds++;
+        snprintf(b, sizeof(b), "%s %d: %zu %s", tr("ronde", "round"), g_nt_rounds, g_nt.size(), tr("kandidaten", "candidates"));
+        g_nt_msg = b;
+        if (g_nt.empty())
+            g_nt_msg += tr(" - niets over: begin opnieuw (stilstaan, 'Start')", " - none left: start again (stand still, 'Start')");
+    }
+    InterlockedExchange(&g_nt_busy, 0);
+    return 0;
+}
+
+void nt_run(LPTHREAD_START_ROUTINE fn, int mode)
+{
+    if (InterlockedExchange(&g_nt_busy, 1) == 0)
+    {
+        ntmsg(tr("bezig...", "working..."));
+        CreateThread(nullptr, 0, fn, (LPVOID)(intptr_t)mode, 0, nullptr);
+    }
+}
+
+// Test de eerste helft (afgerond naar boven) van de kandidaten.
+void nt_test_start(DWORD now)
+{
+    Guard g(g_nt_lock);
+    if (g_nt.empty() || g_nt.size() > NT_TEST || !g_nt_test.empty())
+        return;
+    size_t half = (g_nt.size() + 1) / 2;
+    g_nt_test.clear();
+    g_nt_test_old.clear();
+    for (size_t i = 0; i < half; ++i)
+    {
+        float v[3];
+        if (!rd(g_nt[i].a, v, 12))
+            v[0] = v[1] = v[2] = NAN;
+        g_nt_test.push_back(g_nt[i].a);
+        g_nt_test_old.insert(g_nt_test_old.end(), v, v + 3);
+    }
+    g_nt_test_until = now + NT_TEST_MS;
+    g_nt_asking = true;
+    char b[160];
+    snprintf(b, sizeof(b), "%s %zu/%zu", tr("test: kandidaten", "testing: candidates"), half, g_nt.size());
+    g_nt_msg = b;
+}
+
+// Elk beeld (on_present): de testhelft 15 m hoger houden; na afloop de oude waarden één keer terugzetten.
+void nt_test_tick(DWORD now)
+{
+    Guard g(g_nt_lock);
+    if (g_nt_test.empty())
+        return;
+    bool done = now >= g_nt_test_until;
+    for (size_t i = 0; i < g_nt_test.size(); ++i)
+    {
+        const float *o = &g_nt_test_old[i * 3];
+        if (!std::isfinite(o[0]))
+            continue;
+        float up[3] = {o[0], o[1] + 15.0f, o[2]};
+        wr(g_nt_test[i], done ? o : up, 12);
+    }
+    if (done)
+    {
+        g_nt_test.clear();
+        g_nt_test_old.clear();
+    }
+}
+
+void nt_keep_as_position(uintptr_t a)
+{
+    {
+        Guard g(g_data_lock);
+        Entry e;
+        e.name = tr("Positie", "Position");
+        e.kind = K_POS;
+        e.addr = a;
+        g_entries.erase(std::remove_if(g_entries.begin(), g_entries.end(), [](const Entry &x) { return x.kind == K_POS; }),
+                        g_entries.end());
+        g_entries.push_back(e);
+    }
+    {
+        Guard g(g_s_lock);
+        g_s.target = a;
+    }
+    InterlockedExchange(&g_cmd, C_PSCAN);
+}
+
+// Antwoord van de speler na een test: ging de auto omhoog?
+void nt_answer(bool up)
+{
+    uintptr_t found = 0;
+    {
+        Guard g(g_nt_lock);
+        if (!g_nt_asking || !g_nt_test.empty())
+            return;
+        g_nt_asking = false;
+        size_t half = (g_nt.size() + 1) / 2;
+        if (up)
+            g_nt.resize(half);
+        else
+            g_nt.erase(g_nt.begin(), g_nt.begin() + half);
+        if (up && g_nt.size() == 1)
+        {
+            found = g_nt[0].a;
+            g_nt.clear();
+            g_nt_msg = tr("positie gevonden en opgeslagen. De pointerscan loopt nu (zie hierboven).",
+                          "position found and saved. The pointer scan is running now (see above).");
+        }
+        else if (g_nt.empty())
+            g_nt_msg = tr("geen kandidaat verplaatste de auto: rij een stukje, stop en begin opnieuw",
+                          "no candidate moved the car: drive a bit, stop and start again");
+        else
+        {
+            char b[160];
+            snprintf(b, sizeof(b), "%s: %zu", tr("nog over", "left"), g_nt.size());
+            g_nt_msg = b;
+        }
+    }
+    if (found)
+        nt_keep_as_position(found);
+}
+
+void notele_ui()
+{
+    ImGui::SeparatorText(tr("Positie zonder telemetrie", "Position without telemetry"));
+    ImGui::TextWrapped("%s", tr("Stuurt de game geen Data Out? Sta stil en klik 'Start'. Rij daarna een stuk (minstens 20 m), "
+                                "stop en klik 'Bewogen'; blijf staan en klik 'Stilgestaan'. Herhaal tot er hoogstens 64 over "
+                                "zijn en klik 'Testen': zeg dan telkens of de auto even omhoog ging.",
+                                "Game sends no Data Out? Stand still and click 'Start'. Then drive a bit (at least 20 m), "
+                                "stop and click 'Moved'; stay put and click 'Stood still'. Repeat until 64 or fewer are left "
+                                "and click 'Test': each time, say whether the car briefly went up."));
+    bool busy = g_nt_busy != 0;
+    size_t n;
+    bool asking, testing;
+    std::string msg;
+    {
+        Guard g(g_nt_lock);
+        n = g_nt.size();
+        asking = g_nt_asking;
+        testing = !g_nt_test.empty();
+        msg = g_nt_msg;
+    }
+    ImGui::BeginDisabled(busy || asking);
+    if (ImGui::Button(tr("Start", "Start")))
+        nt_run(nt_first_thread, 0);
+    ImGui::SameLine();
+    ImGui::BeginDisabled(n == 0);
+    if (ImGui::Button(tr("Bewogen", "Moved")))
+        nt_run(nt_next_thread, 1);
+    ImGui::SameLine();
+    if (ImGui::Button(tr("Stilgestaan", "Stood still")))
+        nt_run(nt_next_thread, 0);
+    ImGui::EndDisabled();
+    if (n > 0 && n <= NT_TEST)
+    {
+        ImGui::SameLine();
+        if (ImGui::Button(tr("Testen (auto 15 m omhoog)", "Test (car up 15 m)")))
+            nt_test_start(GetTickCount());
+    }
+    ImGui::EndDisabled();
+    if (asking && !testing)
+    {
+        ImGui::Text("%s", tr("Ging de auto omhoog?", "Did the car go up?"));
+        ImGui::SameLine();
+        if (ImGui::Button(tr("Ja", "Yes")))
+            nt_answer(true);
+        ImGui::SameLine();
+        if (ImGui::Button(tr("Nee", "No")))
+            nt_answer(false);
+    }
+    if (!msg.empty())
+        ImGui::TextDisabled("%s", msg.c_str());
 }
 
 void tab_camera()
@@ -1958,6 +2240,7 @@ void on_present(reshade::api::effect_runtime *runtime)
             return sat_stop(runtime, "Opname gestopt", "Recording stopped");
         return sat_tick(runtime);
     }
+    nt_test_tick(GetTickCount());
     if (g_cam_test)
     {
         if (GetTickCount() < g_cam_test_until)

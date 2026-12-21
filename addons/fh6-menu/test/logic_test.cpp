@@ -126,5 +126,31 @@ int main(){
   float nowp[3]; memcpy(nowp,(void*)target,12); CHECK(nowp[1]==nowc[1]+40);
   { std::vector<unsigned char> px(8*6*4,200); auto bmp=encode_tile(px.data(),8,6,1000,4); CHECK(bmp.size()==54+4*12 && bmp[0]=='B'); }
   g_sat.state=SAT_IDLE;
+  // positie zonder telemetrie: stilstaan, bewegen, testen in helften met ja/nee
+  g_tele.ok=false; g_entries.clear();
+  float p1[3]={2222.5f, 50.5f, 3333.25f}, d1[3]={1500.5f, 10.5f, 1600.5f}, m1[3]={-700.5f, 5.5f, 800.25f};
+  uintptr_t pa=(uintptr_t)A+0x500, da=(uintptr_t)B+0xB00, ma=(uintptr_t)B+0xC00;
+  memcpy((void*)pa,p1,12); memcpy((void*)da,d1,12); memcpy((void*)ma,m1,12);
+  { float in1[3]={100.f, 2.5f, 200.5f}; memcpy(B+0xD00,in1,12); } // geheel getal: geen positie
+  g_nt_busy=1; nt_first_thread(nullptr);
+  bool hp=false, hd=false, hi=false;
+  for (auto&c:g_nt){ hp|=c.a==pa; hd|=c.a==da; hi|=c.a==(uintptr_t)B+0xD00; }
+  CHECK(hp && hd && !hi && g_nt_busy==0);
+  p1[0]+=40; p1[2]-=30; memcpy((void*)pa,p1,12); m1[0]+=25; memcpy((void*)ma,m1,12); // auto + een kopie bewegen
+  g_nt_busy=1; nt_next_thread((LPVOID)(intptr_t)1);
+  printf("  %s\n", g_nt_msg.c_str());
+  CHECK(g_nt.size()==2 && ((g_nt[0].a==pa && g_nt[1].a==ma) || (g_nt[0].a==ma && g_nt[1].a==pa)));
+  uintptr_t first=g_nt[0].a, second=g_nt[1].a; float fv[3]; memcpy(fv,(void*)first,12);
+  g_nt_busy=1; nt_next_thread((LPVOID)(intptr_t)0); // stilgestaan: beide blijven
+  CHECK(g_nt.size()==2);
+  nt_test_start(1000);                               // test de eerste helft
+  CHECK(g_nt_test.size()==1 && g_nt_test[0]==first && g_nt_asking);
+  nt_test_tick(1100); float up[3]; memcpy(up,(void*)first,12); CHECK(up[1]==fv[1]+15);
+  nt_answer(false); CHECK(g_nt.size()==2);           // nog bezig: antwoord telt niet
+  nt_test_tick(1000+NT_TEST_MS); memcpy(up,(void*)first,12); CHECK(up[1]==fv[1] && g_nt_test.empty());
+  nt_answer(false); CHECK(g_nt.size()==1 && g_nt[0].a==second && !g_nt_asking);
+  nt_test_start(5000); nt_test_tick(5000+NT_TEST_MS); nt_answer(true);
+  CHECK(g_nt.empty() && pos_addr()==second && g_cmd==C_PSCAN && g_s.target==second);
+  g_cmd=C_NONE;
   printf("ALLES OK\n"); return 0;
 }
