@@ -173,7 +173,22 @@ with `MODLAB_AUTH=off`. The in-game FH6 menu reads `/api/tele/live` without a lo
 `MODLAB_AUTH_PUBLIC` (comma-separated paths) changes that list. Over HTTPS the session cookie is marked `Secure`
 automatically (also via `X-Forwarded-Proto`); `MODLAB_COOKIE_SECURE=1` forces it.
 
-The container listens on port 8000 on all interfaces, so NPM can reach it from another CT or VM.
+The container listens on port 8000 on all interfaces, so NPM can reach it from another CT or VM. That also means every
+device that can reach port 8000 reaches ModLab without passing NPM. With the built-in login that is fine; with
+`MODLAB_AUTH=off` it is not, so proxy mode needs a shared secret:
+
+- `.env`: `MODLAB_AUTH=off` and `MODLAB_PROXY_SECRET=<long random value>` (for example `openssl rand -hex 32`);
+- NPM, Advanced tab of the proxy host: `proxy_set_header X-ModLab-Proxy-Secret "<same value>";`
+- without the header ModLab answers 403; without `MODLAB_PROXY_SECRET` it answers 503 with this explanation.
+  `MODLAB_AUTH_INSECURE=1` turns the check off, only for a port nothing but the proxy can reach.
+
+Also recommended in both modes:
+
+- `MODLAB_ALLOWED_HOSTS=modlab.example.org,<IP of the CT>`: ModLab only answers those host names, which stops DNS
+  rebinding (a website pointing its own name at ModLab's address);
+- `MODLAB_TRUSTED_PROXIES=<IP of NPM>`: the login brake then sees the real client address instead of NPM's;
+- publish port 8000 only where the proxy needs it: `127.0.0.1:8000:8000` when NPM runs on the same host
+  (`MODLAB_PORT=127.0.0.1:8000`), otherwise a firewall rule that only lets NPM in.
 
 Proxy Host in NPM:
 

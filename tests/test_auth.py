@@ -166,7 +166,8 @@ c = TestClient(app.app, follow_redirects=False)
 print(c.get('/').status_code, c.get('/api/jobs').status_code, c.get('/api/auth/status').json())
 """ % str(ROOT)
 out = subprocess.run([sys.executable, "-c", probe], cwd=ROOT, capture_output=True, text=True, timeout=300,
-                     env={**os.environ, "MODLAB_AUTH": "off", "MODLAB_DATA": str(TMP / "data_off")})
+                     env={**os.environ, "MODLAB_AUTH": "off", "MODLAB_AUTH_INSECURE": "1",
+                          "MODLAB_DATA": str(TMP / "data_off")})
 check(out.stdout.strip().endswith("200 200 {'enabled': False}"), f"MODLAB_AUTH=off: no login ({out.stdout.strip()[-60:]})")
 
 print()

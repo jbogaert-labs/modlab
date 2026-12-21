@@ -25,6 +25,12 @@ services:
       # login: local (default; the first visit asks for the setup code from this container's log) or off (only
       # behind a reverse proxy that does the login, such as Authentik).
       MODLAB_AUTH: ${MODLAB_AUTH:-local}
+      # proxy mode only: shared secret the proxy sends as header X-ModLab-Proxy-Secret (required with MODLAB_AUTH=off)
+      MODLAB_PROXY_SECRET: ${MODLAB_PROXY_SECRET:-}
+      # host names ModLab answers to (comma-separated); empty = any. Protects against DNS rebinding.
+      MODLAB_ALLOWED_HOSTS: ${MODLAB_ALLOWED_HOSTS:-}
+      # address(es) of a reverse proxy in front of ModLab, so the login brake sees the real client address
+      FORWARDED_ALLOW_IPS: ${MODLAB_TRUSTED_PROXIES:-127.0.0.1}
       MODLAB_COOKIE_SECURE: ${MODLAB_COOKIE_SECURE:-}
       FREESOUND_API_KEY: ${FREESOUND_API_KEY:-}
       MODLAB_TELEMETRY_PORT: "5685"
