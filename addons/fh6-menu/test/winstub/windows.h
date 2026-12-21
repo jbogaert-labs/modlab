@@ -21,6 +21,8 @@ typedef uintptr_t ULONG_PTR; typedef intptr_t LONG_PTR; typedef DWORD* LPDWORD; 
 #define MEM_PRIVATE 0x20000
 #define MEM_IMAGE 0x1000000
 #define PAGE_GUARD 0x100
+#define PAGE_NOCACHE 0x200
+#define PAGE_WRITECOMBINE 0x400
 #define PAGE_NOACCESS 1
 #define PAGE_READWRITE 4
 #define PAGE_WRITECOPY 8

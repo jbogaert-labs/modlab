@@ -160,7 +160,9 @@ std::vector<Region> regions(bool with_image = true)
         uintptr_t b = (uintptr_t)mbi.BaseAddress;
         size_t s = mbi.RegionSize;
         DWORD pr = mbi.Protect;
-        bool ok = mbi.State == MEM_COMMIT && !(pr & (PAGE_GUARD | PAGE_NOACCESS)) &&
+        // PAGE_WRITECOMBINE/PAGE_NOCACHE: geheugen dat met de GPU gedeeld wordt; lezen is daar extreem traag (een
+        // volledige zoekopdracht bleef dan minutenlang hangen) en er staan geen spelwaarden in.
+        bool ok = mbi.State == MEM_COMMIT && !(pr & (PAGE_GUARD | PAGE_NOACCESS | PAGE_WRITECOMBINE | PAGE_NOCACHE)) &&
                   (pr & (PAGE_READWRITE | PAGE_WRITECOPY | PAGE_EXECUTE_READWRITE | PAGE_EXECUTE_WRITECOPY)) &&
                   (mbi.Type == MEM_PRIVATE || (with_image && mbi.Type == MEM_IMAGE && in_image(b)));
         if (ok)

@@ -26,6 +26,9 @@ All notable changes to ModLab are listed here. Versions follow [Semantic Version
   half makes the view jump is kept, so the camera is found in about log2(n) steps and then checked once more on its
   own. *Continue automatically* does the same with the candidates you already narrowed down by hand. The menu key
   stops the search.
+- **FH6 Menu: memory searches skip GPU-shared memory.** Write-combined and uncached pages are no longer read: they
+  hold no game values and reading them made a full search take minutes. The position search without telemetry shows
+  a progress bar.
 - **FH6 Menu: the camera is kept per game version.** *Use as camera* now starts the pointer scan, so the camera address
   is saved with the other addresses and works again after a restart.
 
