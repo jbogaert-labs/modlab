@@ -20,7 +20,7 @@
     pq_busy: {nl: 'Downloaden en installeren…', en: 'Downloading and installing…'},
     pq_unknown: {nl: 'niet te zien (nog geen ReShade.log)', en: 'cannot tell (no ReShade.log yet)'},
   });
-  const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;'}[c]));
+  const esc = s => String(s ?? '').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
   async function api(u, o) { const r = await fetch(u, o); const t = await r.text(); let j; try { j = JSON.parse(t) } catch { j = t } if (!r.ok) throw new Error(I18N.err((j && j.detail) || t || r.status)); return j }
   const post = (u, b) => api(u, {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(b || {})});
   async function box(el, item, opts) {

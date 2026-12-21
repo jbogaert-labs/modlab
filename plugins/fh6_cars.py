@@ -467,7 +467,7 @@ def register(app, C, carindex, fsmod):
             if not is_game(fs):
                 raise HTTPException(400, "geen FH6-map: media/Audio of mediapc/Audio niet gevonden "
                                          "(kies de map die 'media' en 'mediapc' bevat)")
-            dirs, xmls, eng = {}, {}, {}
+            dirs, xmls, eng, odd = {}, {}, {}, []
             for tree in TREES:
                 dirs[tree] = {"cars": fs.find(f"{tree}/Audio/ModularCars"),
                               "engsynth": fs.find(f"{tree}/Audio/EngineSynth")}
@@ -476,7 +476,13 @@ def register(app, C, carindex, fsmod):
                 if d:
                     for e in fs.listdir(d):
                         if not e.is_dir and e.name.endswith("-Engine.xml"):
-                            xmls[e.name[:-len("-Engine.xml")]] = (tree, f"{d}/{e.name}", e.size)
+                            code = e.name[:-len("-Engine.xml")]
+                            # de game gebruikt alleen letters, cijfers, _ . -: een andere naam (bv. uit een mod)
+                            # komt nooit in de lijst, zodat hij nergens als code of HTML kan belanden
+                            if not NAME_OK.fullmatch(code):
+                                odd.append(e.name[:80])
+                                continue
+                            xmls[code] = (tree, f"{d}/{e.name}", e.size)
             for tree in TREES:
                 d = dirs[tree]["engsynth"]
                 if not d:
@@ -489,7 +495,7 @@ def register(app, C, carindex, fsmod):
                     ent.setdefault(low[-3:], {})[tree] = {"file": e.name, "size": e.size}
             with lock:
                 SCAN.update(total=len(xmls), done=0, message="auto-xml's lezen")
-            cars, errs = [], []
+            cars, errs = [], [f"ongewone bestandsnaam, genegeerd: {n}" for n in odd[:10]]
             for i, (code, (tree, rel, size)) in enumerate(sorted(xmls.items())):
                 try:
                     cars.append(build_record(code, tree, rel, fs, size))

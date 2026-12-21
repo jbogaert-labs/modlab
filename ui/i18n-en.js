@@ -4149,4 +4149,6 @@ I18N.phrases({
 "alleen dumpbestanden van een game worden verstuurd": "only crash dumps of a game are sent",
 "download van {} heeft niet de verwachte grootte": "the download of {} does not have the expected size",
 "back-up {} noemt bestanden buiten de gamemappen ({}); niet teruggezet": "backup {} names files outside the game folders ({}); not restored",
+"manifest-id klopt niet": "manifest id does not match",
+"ongewone bestandsnaam, genegeerd: {}": "unusual file name, ignored: {}",
 });
