@@ -14,7 +14,7 @@
 #   kill <pid>        force-close one process (not a protected system process)
 #   restart           restart Windows in 15 seconds; restart-cancel stops that
 #   logs | log <id>   list the log sources / the end of one (files from config.json, Windows event logs)
-#   dumps | dump <id> list crash dumps / send one (base64)
+#   dumps | dump <id> list crash dumps / send one of a game (base64)
 #   aiworker          state of the AI worker (install-aiworker.ps1): switch, running, why
 #   aiworker-mode <off|idle|always>, aiworker-hours <all|HH-HH>
 #                     flip the AI worker switch (writes C:\ProgramData\ModLab\aiworker\mode.json, nothing else)
@@ -258,6 +258,8 @@ function Invoke-Dumps {
 
 function Invoke-Dump([string]$id) {
     $s = Find-Source (Get-DumpSources) $id
+    # only dumps of the configured games: a dump of a browser or a password manager holds secrets
+    if (-not $s.game) { Fail 'not-game' "$($s.name) is not a crash dump of a game; only game dumps are sent" }
     if ($s.size -gt [int64]$Cfg.max_dump_mb * 1MB) { Fail 'too-big' "$($s.name) is larger than $($Cfg.max_dump_mb) MB" }
     $fs = Open-Shared $s.path
     try {

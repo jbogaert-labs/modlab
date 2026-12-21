@@ -6,7 +6,8 @@
 #   $env:NONINTERACTIVE = '1'      never ask; install Docker Desktop automatically if it is missing
 #   $env:MODLAB_DIR = 'D:\modlab'  install folder (default %USERPROFILE%\modlab)
 #   $env:MODLAB_PORT = '8000'      web port (only used when .env is created)
-#   $env:MODLAB_BRANCH = 'main'    branch of jbogaert-labs/modlab to take compose.yaml from
+#   $env:MODLAB_BRANCH = '...'     branch or tag of jbogaert-labs/modlab to take compose.yaml from
+#                                  (default: the latest release, so compose.yaml matches a published version)
 #   $env:MODLAB_COMPOSE_URL = ...  take compose.yaml from another URL (testing)
 #
 # Everything runs inside one script block, so an error never closes your PowerShell window.
@@ -18,7 +19,13 @@
 
     $Repo    = 'modlab'
     $Org     = 'jbogaert-labs'
-    $Branch  = if ($env:MODLAB_BRANCH) { $env:MODLAB_BRANCH } else { 'main' }
+    $Branch  = if ($env:MODLAB_BRANCH) { $env:MODLAB_BRANCH } else {
+        # compose.yaml from the latest release, not from the moving main branch
+        try {
+            $rel = Invoke-RestMethod -UseBasicParsing -Uri "https://api.github.com/repos/$Org/$Repo/releases/latest" -TimeoutSec 20
+            if ($rel.tag_name -match '^[A-Za-z0-9._-]+$') { $rel.tag_name } else { 'main' }
+        } catch { Write-Warning 'Could not read the latest release; using compose.yaml from main.'; 'main' }
+    }
     $Dir     = if ($env:MODLAB_DIR) { $env:MODLAB_DIR } else { Join-Path $env:USERPROFILE $Repo }
     $Port    = if ($env:MODLAB_PORT) { $env:MODLAB_PORT } else { '8000' }
     $DocsUrl = "https://docs.jbogaert.be/$Repo/"

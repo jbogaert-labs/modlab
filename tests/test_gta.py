@@ -605,6 +605,16 @@ def test_app():
         for member, _ in PQ.ITEMS["cleo"]["files"][1:]:
             z.writestr(member, b"MZplugin-" + member.encode())
     CLEO_ZIP = cz.getvalue()
+    # vaste controlesommen/groottes van de echte downloads vervangen door die van de nagebootste bestanden
+    for k in ("reshade", "asi"):
+        blob = fake_fetch(PQ.ITEMS[k]["url"])
+        PQ.ITEMS[k]["size"] = len(blob)
+        if PQ.ITEMS[k].get("sha256"):
+            PQ.ITEMS[k]["sha256"] = hashlib.sha256(blob).hexdigest()
+    fetched.clear()
+    modlab.C.gta_prereq_fetch = lambda url: b"MZtampered" * 10
+    r = c.post("/api/gta/prereq/install", json={"item": "reshade", "games": ["sa"], "dry_run": False})
+    assert r.status_code >= 400 and "verwachte" in r.text, r.text      # download met andere grootte geweigerd
     modlab.C.gta_prereq_fetch = fake_fetch
     st = c.get("/api/gta/prereq/status").json()
     assert st["games"]["sa"]["reshade"] == "limited" and st["games"]["vc"]["reshade"] == "unknown", st["games"]

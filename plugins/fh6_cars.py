@@ -439,9 +439,13 @@ def register(app, C, carindex, fsmod):
             sub = "/".join(_parts(path))
             here = SmbFS(cfg.get("server"), cfg.get("share"), cfg.get("username"), cfg.get("password"),
                          sub, cfg.get("port") or 445)
+            dirs = [e.name for e in ents if e.is_dir and not e.name.startswith("$")]
+            low = {d.lower() for d in dirs}
+            # de hele schijf gedeeld (Windows + Users in de root): een ModLab-sessie kan dan overal schrijven
+            whole = not sub and {"windows", "users"} <= low
             return {"path": sub, "parent": "/".join(_parts(path)[:-1]) if path else None,
-                    "dirs": [e.name for e in ents if e.is_dir and not e.name.startswith("$")],
-                    "files": sum(1 for e in ents if not e.is_dir), "is_game": is_game(here)}
+                    "dirs": dirs, "files": sum(1 for e in ents if not e.is_dir), "is_game": is_game(here),
+                    "whole_drive": whole}
         except Exception as e:
             raise fs_error(e)
 

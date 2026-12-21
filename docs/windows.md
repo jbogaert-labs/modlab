@@ -24,6 +24,12 @@ PC itself or on another machine.
    address. If ModLab runs on another machine, allow *File and Printer Sharing* in the Windows firewall for your
    private network.
 
+Do **not** share a whole drive (`C:\`) and do not use an administrator account for the share. Whoever can use a
+ModLab session can write everything the share user can write; with a whole drive and an administrator account that
+includes start-up folders and scheduled tasks, which is full control of the PC. ModLab shows a warning when the share
+root contains `Windows` and `Users`. Writing into the game folder itself always means code at the next game start
+(that is how mods work), so keep the ModLab login strong.
+
 ## Add the share in ModLab
 
 Open ModLab → **Forza Horizon 6** → **FH6 Audio** → **01 · Game source**:

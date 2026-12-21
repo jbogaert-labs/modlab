@@ -7,13 +7,24 @@
 #   NONINTERACTIVE=1       never ask; install Docker automatically if it is missing
 #   MODLAB_DIR=/opt/modlab install folder
 #   MODLAB_PORT=8000       web port (only used when .env is created)
-#   MODLAB_BRANCH=main     branch of jbogaert-labs/modlab to take compose.yaml from
+#   MODLAB_BRANCH=…        branch or tag of jbogaert-labs/modlab to take compose.yaml from
+#                          (default: the latest release, so compose.yaml matches a published version)
 #   MODLAB_COMPOSE_URL=…   take compose.yaml from another URL (testing)
 set -euo pipefail
 
 REPO="modlab"
 ORG="jbogaert-labs"
-BRANCH="${MODLAB_BRANCH:-main}"
+if [ -n "${MODLAB_BRANCH:-}" ]; then
+  BRANCH="$MODLAB_BRANCH"
+else
+  # compose.yaml from the latest release, not from the moving main branch
+  BRANCH="$(curl -fsSL "https://api.github.com/repos/${ORG}/${REPO}/releases/latest" 2>/dev/null \
+            | sed -n 's/^ *"tag_name": *"\([A-Za-z0-9._-]*\)".*/\1/p' | head -n1 || true)"
+  if [ -z "$BRANCH" ]; then
+    echo "modlab: could not read the latest release; using compose.yaml from main" >&2
+    BRANCH="main"
+  fi
+fi
 DIR="${MODLAB_DIR:-/opt/${REPO}}"
 PORT="${MODLAB_PORT:-8000}"
 DOCS_URL="https://docs.jbogaert.be/${REPO}/"
