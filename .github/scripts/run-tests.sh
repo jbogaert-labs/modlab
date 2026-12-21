@@ -8,6 +8,8 @@ cd "$(git rev-parse --show-toplevel)"
 PY="${PYTHON:-python3}"
 # the tests talk to the app without signing in; tests/test_auth.py switches the login on itself
 export MODLAB_AUTH="${MODLAB_AUTH:-off}"
+# proxy mode without a proxy secret is refused unless explicitly allowed; tests/test_auth.py checks that refusal itself
+export MODLAB_AUTH_INSECURE="${MODLAB_AUTH_INSECURE:-1}"
 JOBS="${JOBS:-4}"
 LOGS="$(mktemp -d)"
 if [ "$#" -gt 0 ]; then files=("$@"); else files=(tests/smoke_test.py tests/test_*.py); fi
