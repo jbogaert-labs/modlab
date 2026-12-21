@@ -121,7 +121,9 @@ jobs:
             -e MODLAB_DATA=/data -e MODLAB_TELEMETRY_PORT=0 -v "$RUNNER_TEMP/data:/data" modlab:scan
           for i in $(seq 1 60); do curl -fsS http://127.0.0.1:18000/api/auth/status && break; sleep 2; done
           curl -fsS http://127.0.0.1:18000/api/auth/status | grep -q '"setup_needed":true'
-          docker exec modlab-smoke sh -c 'id -u | grep -qx 10001 && ! touch /app/ui/x 2>/dev/null && touch /data/x'
+          # the web server (PID 1 after the entrypoint) runs as 10001; that user cannot write the code, only /data
+          docker exec modlab-smoke grep -Eq '^Uid:[[:space:]]+10001[[:space:]]' /proc/1/status
+          docker exec -u 10001 modlab-smoke sh -c '! touch /app/ui/x 2>/dev/null && touch /data/x'
           docker logs modlab-smoke 2>&1 | tail -20
           docker rm -f modlab-smoke
       - name: Scan the image
