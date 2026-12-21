@@ -1550,6 +1550,7 @@ std::vector<NtCand> g_nt;
 int g_nt_rounds = 0;
 std::string g_nt_msg;
 volatile LONG g_nt_busy = 0;
+volatile float g_nt_progress = -1; // voortgang van de eerste zoekopdracht (0..1), -1 = geen
 // test: deze adressen worden tot g_nt_test_until elk beeld 15 m hoger gezet, daarna de oude waarden terug
 std::vector<uintptr_t> g_nt_test;
 std::vector<float> g_nt_test_old; // 3 floats per adres
@@ -1576,7 +1577,12 @@ DWORD WINAPI nt_first_thread(LPVOID)
     std::vector<NtCand> out;
     std::vector<uint8_t> buf(4 << 20);
     bool full = false;
-    for (auto &r : regions())
+    auto rs = regions();
+    size_t total = 0, done = 0;
+    for (auto &r : rs)
+        total += r.size;
+    g_nt_progress = 0;
+    for (auto &r : rs)
     {
         for (size_t off = 0; off < r.size && !full; off += buf.size())
         {
@@ -1596,6 +1602,8 @@ DWORD WINAPI nt_first_thread(LPVOID)
                     break;
                 }
             }
+            done += n;
+            g_nt_progress = total ? (float)done / total : 1.0f;
         }
         if (full)
             break;
@@ -1610,6 +1618,7 @@ DWORD WINAPI nt_first_thread(LPVOID)
         g_nt_asking = false;
         g_nt_msg = b;
     }
+    g_nt_progress = -1;
     InterlockedExchange(&g_nt_busy, 0);
     return 0;
 }
@@ -1806,6 +1815,9 @@ void notele_ui()
         if (ImGui::Button(tr("Nee", "No")))
             nt_answer(false);
     }
+    float pr = g_nt_progress;
+    if (busy && pr >= 0)
+        ImGui::ProgressBar(pr, ImVec2(-1, 0), tr("geheugen doorzoeken: blijf stilstaan", "scanning memory: stay still"));
     if (!msg.empty())
         ImGui::TextDisabled("%s", msg.c_str());
 }
