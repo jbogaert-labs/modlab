@@ -99,5 +99,8 @@ zoals Aegis, Google Authenticator of 1Password. Wachtwoord of app kwijt? `docker
 plugins.auth reset` verwijdert het account en toont een nieuwe instelcode.
 
 Staat er al een reverse proxy voor die de login doet (zoals Authentik)? Zet `MODLAB_AUTH=off` in `.env` om de ingebouwde
-login over te slaan. Zet poort 8000 hoe dan ook niet rechtstreeks open naar internet: zet er een reverse proxy met HTTPS
-voor.
+login over te slaan, samen met `MODLAB_PROXY_SECRET=<lange willekeurige waarde>`, en laat de proxy bij elk verzoek de
+header `X-ModLab-Proxy-Secret: <dezelfde waarde>` meesturen (zie [de referentie](reference.nl.md#achter-nginx-proxy-manager-authentik)).
+Zonder dat geheim kan ModLab een verzoek via de proxy niet onderscheiden van een verzoek dat rechtstreeks op poort 8000
+binnenkomt, en weigert hij in proxymodus te werken. Zet poort 8000 hoe dan ook niet rechtstreeks open naar internet: zet
+er een reverse proxy met HTTPS voor, en zet `MODLAB_ALLOWED_HOSTS` op de namen waarmee je ModLab opent.

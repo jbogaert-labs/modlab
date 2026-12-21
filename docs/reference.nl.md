@@ -404,7 +404,21 @@ live telemetrie); `MODLAB_AUTH_PUBLIC` (paden met komma's) verandert die lijst. 
 automatisch `Secure` (ook via `X-Forwarded-Proto`); `MODLAB_COOKIE_SECURE=1` dwingt het af.
 
 De container luistert op poort 8000 op alle netwerkkaarten, zodat NPM er vanaf een andere
-CT of VM bij kan.
+CT of VM bij kan. Dat betekent ook dat elk toestel dat poort 8000 bereikt, ModLab bereikt zonder langs NPM te gaan. Met de
+ingebouwde login is dat geen probleem; met `MODLAB_AUTH=off` wel, dus proxymodus vraagt een gedeeld geheim:
+
+- `.env`: `MODLAB_AUTH=off` en `MODLAB_PROXY_SECRET=<lange willekeurige waarde>` (bv. `openssl rand -hex 32`);
+- NPM, tabblad Advanced van de proxy host: `proxy_set_header X-ModLab-Proxy-Secret "<dezelfde waarde>";`
+- zonder de header antwoordt ModLab 403; zonder `MODLAB_PROXY_SECRET` antwoordt hij 503 met deze uitleg.
+  `MODLAB_AUTH_INSECURE=1` zet de controle uit, alleen voor een poort waar niets anders dan de proxy bij kan.
+
+Ook aanbevolen, in beide modi:
+
+- `MODLAB_ALLOWED_HOSTS=modlab.voorbeeld.be,<IP van de CT>`: ModLab antwoordt alleen op die namen, wat DNS-rebinding
+  tegenhoudt (een website die haar eigen naam naar het adres van ModLab laat wijzen);
+- `MODLAB_TRUSTED_PROXIES=<IP van NPM>`: de loginrem ziet dan het echte adres van de bezoeker in plaats van dat van NPM;
+- publiceer poort 8000 alleen waar de proxy hem nodig heeft: `127.0.0.1:8000:8000` als NPM op dezelfde host draait
+  (`MODLAB_PORT=127.0.0.1:8000`), anders een firewallregel die alleen NPM binnenlaat.
 
 Proxy Host in NPM:
 
