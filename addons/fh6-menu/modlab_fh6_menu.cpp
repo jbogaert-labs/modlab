@@ -3322,6 +3322,25 @@ void drone_ui(reshade::api::effect_runtime *runtime)
         dr_press(0);
         g_dr_test_until = GetTickCount() + 1000;
     }
+    // Triggers apart testen: zo is te zien of de drone een hoogtegrens heeft (LT laat dalen, daarna moet RT weer stijgen)
+    for (int t = 0; t < 2; ++t)
+    {
+        uint16_t k = t == 0 ? PAD_RT : PAD_LT;
+        if (t)
+            ImGui::SameLine();
+        if (ImGui::Button(t == 0 ? tr("RT 2 s (stijgen)", "RT 2 s (ascend)") : tr("LT 2 s (dalen)", "LT 2 s (descend)")))
+        {
+            g_open = false;
+            if (runtime)
+                runtime->open_overlay(false, reshade::api::input_source::keyboard);
+            dr_release();
+            g_key_send(k, false, true);
+            g_dr.held = k, g_dr.held_ext = false;
+            g_dr_test_until = GetTickCount() + (g_pad_status() > 0 ? 2000 : 3500); // nog niet aangesloten: wachttijd erbij
+            CreateDirectoryW(sat_dir().c_str(), nullptr);
+            dr_log("trigger_test\t%s pad=%d", t == 0 ? "RT" : "LT", g_pad_status());
+        }
+    }
     ImGui::EndDisabled();
     if (!g_dr_msg.empty())
         ImGui::TextWrapped("%s", g_dr_msg.c_str());

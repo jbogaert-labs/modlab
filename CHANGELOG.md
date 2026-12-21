@@ -66,6 +66,8 @@ All notable changes to ModLab are listed here. Versions follow [Semantic Version
 - **FH6 Menu: drone recording log.** `modlab-satmap\drone.log` records the settings at start, every tracking step
   (shift, stuck counter, held key and whether the view zooms in or out), the climb, every photo and why the recording
   stopped, so a recording can be checked afterwards against a video.
+- **FH6 Menu: trigger test buttons.** *RT 2 s* and *LT 2 s* hold a trigger of the virtual controller for two seconds,
+  to check by hand whether the drone climbs or has reached its height limit.
 - **FH6 Menu page: ViGEmBus check.** The page shows whether the ViGEmBus driver is present on the game PC (read through
   the share) and links the official installer when it is missing.
 - **FH6 Menu: the camera is kept per game version.** *Use as camera* now starts the pointer scan, so the camera address
