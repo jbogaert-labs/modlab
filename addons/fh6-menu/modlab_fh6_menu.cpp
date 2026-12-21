@@ -41,6 +41,10 @@
 #include <windows.h>
 #include <objbase.h>
 #include <winhttp.h>
+#ifdef _WIN32
+#include <setupapi.h>
+#include <winioctl.h>
+#endif
 #define ImTextureID ImU64
 #include <imgui.h>
 #include <reshade.hpp>
@@ -2569,13 +2573,25 @@ std::wstring sat_tile_path(int r, int c)
     return sat_dir() + b;
 }
 
-// 10-bits backbuffer (R10G10B10A2) herkennen en omzetten, zoals in het GTA-menu.
+// 10-bits backbuffer (R10G10B10A2) herkennen. Niet op het alfakanaal (FH6 schrijft daar willekeurige waarden in een
+// gewone RGBA8-buffer, wat valse kleuren gaf), maar op gladheid: in de verkeerde lezing liggen de bits van een kanaal
+// over twee bytes verspreid en verschillen buurpixels veel meer dan in de juiste.
 bool looks_rgb10(const unsigned char *px, size_t pixels)
 {
-    size_t step = std::max<size_t>(1, pixels / 4096), n = 0, opaque = 0;
-    for (size_t i = 0; i < pixels; i += step, ++n)
-        opaque += px[i * 4 + 3] == 255;
-    return n && opaque * 100 < n * 95;
+    if (pixels < 2)
+        return false;
+    size_t step = std::max<size_t>(1, pixels / 4096), n = 0;
+    double d8 = 0, d10 = 0;
+    for (size_t i = 0; i + 1 < pixels; i += step, ++n)
+    {
+        const unsigned char *a = px + i * 4, *b = a + 4;
+        uint32_t va = a[0] | (a[1] << 8) | (a[2] << 16) | ((uint32_t)a[3] << 24);
+        uint32_t vb = b[0] | (b[1] << 8) | (b[2] << 16) | ((uint32_t)b[3] << 24);
+        d8 += abs((int)a[0] - (int)b[0]) + abs((int)a[1] - (int)b[1]) + abs((int)a[2] - (int)b[2]);
+        for (int k = 0; k < 3; ++k)
+            d10 += abs((int)((va >> (10 * k)) & 1023) - (int)((vb >> (10 * k)) & 1023)) / 4.0;
+    }
+    return n && d8 > 2.0 * d10 + 3.0 * n;
 }
 void rgb10_to_rgba8(unsigned char *px, size_t pixels)
 {
@@ -2789,6 +2805,801 @@ void sat_tick(reshade::api::effect_runtime *runtime)
     if (g_sat.i % 25 == 0)
         sat_write_index(false);
     g_sat.state = SAT_MOVE;
+}
+
+// ------------------------------------------------------------------------------------------------ opnemen met de drone
+// Zonder geheugen: de speler hangt met de drone recht naar beneden boven een vast startpunt. Het menu drukt zelf de
+// vliegtoetsen in (scancodes, dus dezelfde plek op QWERTY en AZERTY) en vliegt rijen heen en terug. Elk paar beelden
+// vergelijkt het een verkleind grijsbeeld met het vorige en telt zo de verschuiving op; is het beeld genoeg opgeschoven,
+// dan toets los, wachten tot de drone stilhangt, foto. dronemap.txt bewaart per foto de verschuiving in pixels, zodat
+// ModLab de foto's exact aan elkaar kan zetten. Schuift het beeld niet meer (rand van het bereik), dan draait het om.
+const int DR_GW = 96, DR_GH = 54, DR_R = 14; // volgbeeld en zoekbereik (pixels in het volgbeeld)
+struct DroneCfg
+{
+    int keys = 0;          // 0 = letters (plek van W/A/S/D), 1 = pijltjes
+    int rows = 3, cols = 3;
+    int advance = 500;     // promille van het beeld tussen twee foto's
+    int settle = 25;       // beelden wachten na het loslaten
+    int every = 2;         // elke zoveel beelden volgen
+    int stuck = 240;       // beelden zonder verschuiving = rand
+    int out = 1024;        // breedte van een foto
+    bool stabilize = true; // na het loslaten even spatie: drone uit turbo en stabiliseren
+    bool hide_hud = true;  // bij start en einde Backspace (interface verbergen/weergeven)
+    uint16_t up_sc = 0;    // stijgtoets (gevonden met 'Stijgtoets zoeken')
+    bool up_ext = false;
+    int climb = 90;        // beelden stijgen voor de opname
+};
+DroneCfg g_dcfg;
+enum DrState { DR_IDLE = 0, DR_SETTLE, DR_MOVE, DR_STEP, DR_CLIMB, DR_FINDUP };
+struct DroneTile
+{
+    int r, c;
+    float px, py;
+};
+struct DroneJob
+{
+    int st = DR_IDLE, row = 0, col = 0, frame = 0, held_frames = 0, still_frames = 0, done = 0;
+    float tx = 0, ty = 0, sx = 0, sy = 0; // totale en deelverschuiving van de inhoud (volgbeeld-pixels)
+    std::vector<uint8_t> prev;
+    uint16_t held = 0;
+    bool held_ext = false, fx_was = true, fx_set = false, finished = false;
+    int tap_frames = 0; // tiktoets nog zoveel beelden ingedrukt
+    uint16_t tap_sc = 0;
+    int cand = 0, phase = 0, wait = 0; // stijgtoets zoeken
+    std::vector<uint8_t> base;
+    uint32_t w = 0, h = 0;
+    unsigned long run = 0;
+    std::vector<DroneTile> tiles;
+};
+DroneJob g_dr;
+std::string g_dr_msg;
+DWORD g_dr_test_until = 0;
+
+// Muis als "toets": 0xF001 wiel omhoog, 0xF002 wiel omlaag (één klik per aanroep met down), 0xF003 rechts, 0xF004 midden,
+// 0xF005/0xF006 zijknoppen.
+const uint16_t M_WHEEL_UP = 0xF001, M_WHEEL_DOWN = 0xF002, M_RIGHT = 0xF003, M_MIDDLE = 0xF004, M_X1 = 0xF005, M_X2 = 0xF006;
+bool is_wheel(uint16_t sc) { return sc == M_WHEEL_UP || sc == M_WHEEL_DOWN; }
+
+void pad_send(uint16_t sc, bool down);
+bool is_pad(uint16_t sc);
+void key_send_real(uint16_t sc, bool ext, bool down)
+{
+    if (is_pad(sc))
+        return pad_send(sc, down);
+#ifdef _WIN32
+    if (sc >= 0xF000)
+    {
+        INPUT m = {};
+        m.type = INPUT_MOUSE;
+        if (is_wheel(sc))
+        {
+            if (!down)
+                return;
+            m.mi.dwFlags = MOUSEEVENTF_WHEEL;
+            m.mi.mouseData = (DWORD)(sc == M_WHEEL_UP ? WHEEL_DELTA : -WHEEL_DELTA);
+        }
+        else if (sc == M_RIGHT)
+            m.mi.dwFlags = down ? MOUSEEVENTF_RIGHTDOWN : MOUSEEVENTF_RIGHTUP;
+        else if (sc == M_MIDDLE)
+            m.mi.dwFlags = down ? MOUSEEVENTF_MIDDLEDOWN : MOUSEEVENTF_MIDDLEUP;
+        else
+        {
+            m.mi.dwFlags = down ? MOUSEEVENTF_XDOWN : MOUSEEVENTF_XUP;
+            m.mi.mouseData = sc == M_X1 ? XBUTTON1 : XBUTTON2;
+        }
+        SendInput(1, &m, sizeof(m));
+        return;
+    }
+    INPUT in = {};
+    in.type = INPUT_KEYBOARD;
+    in.ki.wScan = sc;
+    in.ki.dwFlags = KEYEVENTF_SCANCODE | (ext ? KEYEVENTF_EXTENDEDKEY : 0) | (down ? 0 : KEYEVENTF_KEYUP);
+    SendInput(1, &in, sizeof(in));
+#else
+    (void)sc, (void)ext, (void)down;
+#endif
+}
+// ------------------------------------------------------------------------------------------------ virtuele controller
+// FH6 heeft voor de drone geen stijgtoets op toetsenbord of muis; met een controller stijg je met RT en daal je met LT.
+// Met de ViGEmBus-driver (open source, apart te installeren) maakt de add-on een virtuele Xbox 360-controller en drukt
+// zelf de triggers in. Rechtstreeks via de IOCTL's van de bus (zelfde protocol als ViGEmClient, MIT), zonder extra DLL.
+// setupapi.dll wordt pas bij het eerste gebruik geladen. De controller blijft aangesloten tot de game stopt (loskoppelen
+// midden in het spel kan een pauzescherm "controller losgekoppeld" geven); het sluiten van de bus-handle bij het
+// afsluiten van het proces koppelt hem vanzelf los.
+const uint16_t PAD_RT = 0xF101, PAD_LT = 0xF102;
+bool is_pad(uint16_t sc) { return sc == PAD_RT || sc == PAD_LT; }
+volatile LONG g_pad_rt = 0, g_pad_lt = 0;   // gewenste stand (0..255)
+volatile LONG g_pad_state = 0;              // 0 = niet gestart, 1 = verbinden, 2 = klaar, -1 = geen ViGEmBus, -2 = aansluiten mislukt
+DWORD g_pad_ready_at = 0;                   // tijdstip waarop de game de controller zeker gezien heeft
+#ifdef _WIN32
+#define VG_W_IOCTL(i) CTL_CODE(FILE_DEVICE_BUS_EXTENDER, i, METHOD_BUFFERED, FILE_WRITE_DATA)
+const DWORD VG_PLUGIN = VG_W_IOCTL(0x801), VG_CHECK_VERSION = VG_W_IOCTL(0x803), VG_WAIT_READY = VG_W_IOCTL(0x804),
+            VG_XUSB_REPORT = VG_W_IOCTL(0xA02);
+const GUID VG_GUID = {0x96E42B22, 0xF5E9, 0x42F8, {0xB0, 0x43, 0xED, 0x0F, 0x93, 0x2F, 0x01, 0x4F}};
+#pragma pack(push, 1)
+struct VgPlugin { ULONG size, serial; int type; USHORT vid, pid; };
+struct VgSerial { ULONG size, serial; };
+struct VgReport { ULONG size, serial; USHORT buttons; BYTE lt, rt; SHORT lx, ly, rx, ry; };
+#pragma pack(pop)
+static_assert(sizeof(VgReport) == 20, "XUSB_SUBMIT_REPORT layout");
+
+bool vg_ioctl(HANDLE h, DWORD code, void *in, DWORD n)
+{
+    OVERLAPPED ol = {};
+    ol.hEvent = CreateEventW(nullptr, FALSE, FALSE, nullptr);
+    DWORD got = 0;
+    DeviceIoControl(h, code, in, n, nullptr, 0, &got, &ol);
+    BOOL ok = GetOverlappedResult(h, &ol, &got, TRUE);
+    DWORD err = GetLastError();
+    CloseHandle(ol.hEvent);
+    SetLastError(err);
+    return ok != 0;
+}
+
+HANDLE vg_open_bus()
+{
+    typedef HDEVINFO(WINAPI * GetDevs)(const GUID *, PCWSTR, HWND, DWORD);
+    typedef BOOL(WINAPI * EnumIf)(HDEVINFO, PSP_DEVINFO_DATA, const GUID *, DWORD, PSP_DEVICE_INTERFACE_DATA);
+    typedef BOOL(WINAPI * IfDetail)(HDEVINFO, PSP_DEVICE_INTERFACE_DATA, PSP_DEVICE_INTERFACE_DETAIL_DATA_W, DWORD, PDWORD,
+                                    PSP_DEVINFO_DATA);
+    typedef BOOL(WINAPI * Destroy)(HDEVINFO);
+    HMODULE sa = LoadLibraryW(L"setupapi.dll");
+    if (!sa)
+        return INVALID_HANDLE_VALUE;
+    auto get_devs = (GetDevs)(void *)GetProcAddress(sa, "SetupDiGetClassDevsW");
+    auto enum_if = (EnumIf)(void *)GetProcAddress(sa, "SetupDiEnumDeviceInterfaces");
+    auto detail = (IfDetail)(void *)GetProcAddress(sa, "SetupDiGetDeviceInterfaceDetailW");
+    auto destroy = (Destroy)(void *)GetProcAddress(sa, "SetupDiDestroyDeviceInfoList");
+    if (!get_devs || !enum_if || !detail || !destroy)
+        return INVALID_HANDLE_VALUE;
+    HDEVINFO set = get_devs(&VG_GUID, nullptr, nullptr, DIGCF_PRESENT | DIGCF_DEVICEINTERFACE);
+    if (set == INVALID_HANDLE_VALUE)
+        return INVALID_HANDLE_VALUE;
+    HANDLE bus = INVALID_HANDLE_VALUE;
+    SP_DEVICE_INTERFACE_DATA di = {};
+    di.cbSize = sizeof(di);
+    for (DWORD i = 0; bus == INVALID_HANDLE_VALUE && enum_if(set, nullptr, &VG_GUID, i, &di); ++i)
+    {
+        DWORD need = 0;
+        detail(set, &di, nullptr, 0, &need, nullptr);
+        if (need < sizeof(SP_DEVICE_INTERFACE_DETAIL_DATA_W))
+            continue;
+        std::vector<unsigned char> buf(need);
+        auto *d = (PSP_DEVICE_INTERFACE_DETAIL_DATA_W)buf.data();
+        d->cbSize = sizeof(SP_DEVICE_INTERFACE_DETAIL_DATA_W);
+        if (!detail(set, &di, d, need, &need, nullptr))
+            continue;
+        HANDLE h = CreateFileW(d->DevicePath, GENERIC_READ | GENERIC_WRITE, FILE_SHARE_READ | FILE_SHARE_WRITE, nullptr,
+                               OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL | FILE_FLAG_NO_BUFFERING | FILE_FLAG_WRITE_THROUGH |
+                                                  FILE_FLAG_OVERLAPPED,
+                               nullptr);
+        if (h == INVALID_HANDLE_VALUE)
+            continue;
+        VgSerial ver = {sizeof(VgSerial), 1}; // VIGEM_CHECK_VERSION: grootte + versie 1
+        if (vg_ioctl(h, VG_CHECK_VERSION, &ver, sizeof(ver)))
+            bus = h;
+        else
+            CloseHandle(h);
+    }
+    destroy(set);
+    return bus;
+}
+
+DWORD WINAPI pad_thread(LPVOID)
+{
+    HANDLE bus = vg_open_bus();
+    if (bus == INVALID_HANDLE_VALUE)
+    {
+        InterlockedExchange(&g_pad_state, -1);
+        return 0;
+    }
+    ULONG serial = 0;
+    for (ULONG s = 1; s <= 16 && !serial; ++s)
+    {
+        VgPlugin pl = {sizeof(VgPlugin), s, 0 /* Xbox360Wired */, 0x045E, 0x028E};
+        if (!vg_ioctl(bus, VG_PLUGIN, &pl, sizeof(pl)))
+            continue;
+        VgSerial w = {sizeof(VgSerial), s};
+        if (vg_ioctl(bus, VG_WAIT_READY, &w, sizeof(w)) || GetLastError() == ERROR_INVALID_PARAMETER)
+            serial = s; // ERROR_INVALID_PARAMETER = bus ouder dan 1.17 zonder 'wacht tot klaar'
+    }
+    if (!serial)
+    {
+        CloseHandle(bus);
+        InterlockedExchange(&g_pad_state, -2);
+        return 0;
+    }
+    g_pad_ready_at = GetTickCount() + 1500; // Windows/XInput en de game moeten de nieuwe controller nog oppikken
+    InterlockedExchange(&g_pad_state, 2);
+    LONG last_rt = -1, last_lt = -1;
+    DWORD last_send = 0;
+    for (;;) // blijft lopen tot het proces stopt; de bus-handle sluit dan vanzelf en de controller verdwijnt
+    {
+        LONG rt = g_pad_rt, lt = g_pad_lt;
+        DWORD now = GetTickCount();
+        if (rt != last_rt || lt != last_lt || now - last_send > 500)
+        {
+            VgReport r = {};
+            r.size = sizeof(r), r.serial = serial, r.rt = (BYTE)rt, r.lt = (BYTE)lt;
+            vg_ioctl(bus, VG_XUSB_REPORT, &r, sizeof(r));
+            last_rt = rt, last_lt = lt, last_send = now;
+        }
+        Sleep(8);
+    }
+}
+#endif
+
+// Start het aansluiten (één keer, op een eigen thread: het wachten op de driver mag het beeld niet ophouden).
+void pad_connect()
+{
+    static bool started = false;
+    if (started)
+        return;
+    started = true;
+    InterlockedExchange(&g_pad_state, 1);
+#ifdef _WIN32
+    HANDLE t = CreateThread(nullptr, 0, pad_thread, nullptr, 0, nullptr);
+    if (t)
+        CloseHandle(t);
+    else
+        InterlockedExchange(&g_pad_state, -2);
+#endif
+}
+// 0 = nog niet klaar, 1 = klaar, -1 = gaat niet (geen driver / aansluiten mislukt)
+int pad_status_real()
+{
+    LONG s = g_pad_state;
+    if (s < 0)
+        return -1;
+    if (s == 2 && (LONG)(GetTickCount() - g_pad_ready_at) >= 0)
+        return 1;
+    return 0;
+}
+int (*g_pad_status)() = pad_status_real;
+void pad_send(uint16_t sc, bool down)
+{
+    pad_connect();
+    InterlockedExchange(sc == PAD_RT ? &g_pad_rt : &g_pad_lt, down ? 255 : 0);
+}
+const char *pad_error()
+{
+    return g_pad_state == -1 ? tr("ViGEmBus niet gevonden: installeer de driver (zie Kaart-pagina in ModLab)",
+                                  "ViGEmBus not found: install the driver (see the Map page in ModLab)")
+                             : tr("virtuele controller aansluiten mislukt", "could not plug in the virtual controller");
+}
+
+void (*g_key_send)(uint16_t, bool, bool) = key_send_real;
+
+// richting: 0 = vooruit, 1 = achteruit, 2 = links, 3 = rechts
+void dr_key(int dir, uint16_t &sc, bool &ext)
+{
+    static const uint16_t letters[4] = {0x11, 0x1F, 0x1E, 0x20}; // W S A D (plek), AZERTY: Z S Q D
+    static const uint16_t arrows[4] = {0x48, 0x50, 0x4B, 0x4D};
+    ext = g_dcfg.keys == 1;
+    sc = ext ? arrows[dir] : letters[dir];
+}
+
+void dr_press(int dir)
+{
+    uint16_t sc;
+    bool ext;
+    dr_key(dir, sc, ext);
+    if (g_dr.held && (g_dr.held != sc))
+        g_key_send(g_dr.held, g_dr.held_ext, false);
+    g_dr.held = sc, g_dr.held_ext = ext, g_dr.held_frames = 0, g_dr.still_frames = 0;
+    g_key_send(sc, ext, true);
+}
+
+void dr_release()
+{
+    if (g_dr.held)
+        g_key_send(g_dr.held, g_dr.held_ext, false);
+    g_dr.held = 0;
+}
+
+// Toets kort indrukken (spatie = stabiliseren, Backspace = interface); in dr_tick na 3 beelden weer los.
+void dr_tap(uint16_t sc)
+{
+    if (g_dr.tap_frames > 0)
+        g_key_send(g_dr.tap_sc, false, false);
+    g_key_send(sc, false, true);
+    g_dr.tap_sc = sc;
+    g_dr.tap_frames = 3;
+}
+
+void dr_stabilize()
+{
+    if (g_dcfg.stabilize)
+        dr_tap(0x39);
+}
+
+void dr_tap_tick()
+{
+    if (g_dr.tap_frames > 0 && --g_dr.tap_frames == 0)
+        g_key_send(g_dr.tap_sc, false, false);
+}
+
+// Kandidaten voor de stijgtoets (scancodes = plek op het toetsenbord; naam volgens QWERTY, AZERTY tussen haakjes).
+struct KeyCand
+{
+    const char *name;
+    uint16_t sc;
+    bool ext;
+};
+const KeyCand UP_CANDS[] = {{"controller RT (ViGEmBus)", 0xF101, false}, {"E", 0x12, false},     {"Q (AZERTY: A)", 0x10, false}, {"R", 0x13, false},
+                            {"F", 0x21, false},     {"C", 0x2E, false},             {"Z (AZERTY: W)", 0x2C, false},
+                            {"X", 0x2D, false},     {"Shift", 0x2A, false},         {"Ctrl", 0x1D, false},
+                            {"PageUp", 0x49, true}, {"PageDown", 0x51, true},       {"T", 0x14, false},
+                            {"G", 0x22, false},     {"Home", 0x47, true},           {"End", 0x4F, true},
+                            {"muiswiel omhoog / mouse wheel up", 0xF001, false},
+                            {"muiswiel omlaag / mouse wheel down", 0xF002, false},
+                            {"rechtermuisknop / right mouse", 0xF003, false},
+                            {"middelste muisknop / middle mouse", 0xF004, false},
+                            {"muis zijknop 1 / mouse X1", 0xF005, false},
+                            {"muis zijknop 2 / mouse X2", 0xF006, false}};
+const int UP_N = (int)(sizeof(UP_CANDS) / sizeof(UP_CANDS[0]));
+const char *up_key_name()
+{
+    for (auto &k : UP_CANDS)
+        if (k.sc == g_dcfg.up_sc && k.ext == g_dcfg.up_ext)
+            return k.name;
+    return "?";
+}
+
+bool grab_rgba_real(reshade::api::effect_runtime *runtime, std::vector<unsigned char> &px, uint32_t &w, uint32_t &h)
+{
+    if (!runtime)
+        return false;
+    runtime->get_screenshot_width_and_height(&w, &h);
+    if (!w || !h)
+        return false;
+    px.resize((size_t)w * h * 4);
+    if (!runtime->capture_screenshot(px.data()))
+        return false;
+    if (looks_rgb10(px.data(), (size_t)w * h))
+        rgb10_to_rgba8(px.data(), (size_t)w * h);
+    return true;
+}
+bool (*g_dr_grab)(reshade::api::effect_runtime *, std::vector<unsigned char> &, uint32_t &, uint32_t &) = grab_rgba_real;
+
+void grey_small(const unsigned char *px, uint32_t w, uint32_t h, std::vector<uint8_t> &g)
+{
+    g.assign(DR_GW * DR_GH, 0);
+    for (int y = 0; y < DR_GH; ++y)
+        for (int x = 0; x < DR_GW; ++x)
+        {
+            // gemiddelde van een vakje 2x2 rond het midden van de cel
+            size_t cx = (size_t)x * w / DR_GW + w / DR_GW / 2, cy = (size_t)y * h / DR_GH + h / DR_GH / 2;
+            int s = 0;
+            for (int k = 0; k < 4; ++k)
+            {
+                size_t xx = std::min<size_t>(cx + (k & 1), w - 1), yy = std::min<size_t>(cy + (k >> 1), h - 1);
+                const unsigned char *p = &px[(yy * w + xx) * 4];
+                s += (p[0] * 3 + p[1] * 6 + p[2]) / 10;
+            }
+            g[y * DR_GW + x] = (uint8_t)(s / 4);
+        }
+}
+
+// Verschuiving (dx, dy) van de inhoud van a naar b binnen een rechthoek: b(x, y) ~ a(x - dx, y - dy). Zoekt in
+// +-r rond (cx, cy), met stap 'st' tussen de vergeleken pixels. Beelden zijn gw x gh.
+bool track_rect(const std::vector<uint8_t> &a, const std::vector<uint8_t> &b, int gw, int gh, int rx0, int rx1, int ry0,
+                int ry1, int cx, int cy, int r, int st, int &dx, int &dy, float *score)
+{
+    double best = 1e18;
+    int bx = cx, by = cy;
+    for (int sy = cy - r; sy <= cy + r; ++sy)
+        for (int sx = cx - r; sx <= cx + r; ++sx)
+        {
+            int x0 = std::max(rx0, rx0 + sx), x1 = std::min(rx1, rx1 + sx), y0 = std::max(ry0, ry0 + sy), y1 = std::min(ry1, ry1 + sy);
+            x0 = std::max(x0, sx), y0 = std::max(y0, sy), x1 = std::min(x1, gw + sx), y1 = std::min(y1, gh + sy);
+            long sum = 0, n = 0;
+            for (int y = y0; y < y1; y += st)
+                for (int x = x0; x < x1; x += st)
+                    sum += abs((int)b[y * gw + x] - (int)a[(y - sy) * gw + (x - sx)]), n++;
+            if (n < 60)
+                continue;
+            double m = (double)sum / n + 0.002 * (sx * sx + sy * sy); // kleine voorkeur voor geen verschuiving
+            if (m < best)
+                best = m, bx = sx, by = sy;
+        }
+    dx = bx, dy = by;
+    if (score)
+        *score = (float)best;
+    return best < 1e17;
+}
+
+void half_size(const std::vector<uint8_t> &a, std::vector<uint8_t> &o)
+{
+    o.assign((DR_GW / 2) * (DR_GH / 2), 0);
+    for (int y = 0; y < DR_GH / 2; ++y)
+        for (int x = 0; x < DR_GW / 2; ++x)
+            o[y * (DR_GW / 2) + x] = (uint8_t)((a[(2 * y) * DR_GW + 2 * x] + a[(2 * y) * DR_GW + 2 * x + 1] +
+                                                a[(2 * y + 1) * DR_GW + 2 * x] + a[(2 * y + 1) * DR_GW + 2 * x + 1]) / 4);
+}
+
+// Hele beeld, grof-naar-fijn: eerst op halve grootte +-DR_R (= +-2*DR_R volle pixels), dan +-2 op volle grootte.
+bool track_shift(const std::vector<uint8_t> &a, const std::vector<uint8_t> &b, int &dx, int &dy, float *score = nullptr)
+{
+    if (a.size() != (size_t)DR_GW * DR_GH || b.size() != a.size())
+        return false;
+    std::vector<uint8_t> ha, hb;
+    half_size(a, ha);
+    half_size(b, hb);
+    int cx = 0, cy = 0;
+    if (!track_rect(ha, hb, DR_GW / 2, DR_GH / 2, 0, DR_GW / 2, 0, DR_GH / 2, 0, 0, DR_R, 1, cx, cy, nullptr))
+        return false;
+    return track_rect(a, b, DR_GW, DR_GH, 0, DR_GW, 0, DR_GH, cx * 2, cy * 2, 2, 2, dx, dy, score);
+}
+
+// Zoom tussen a en b: verschuiving links min verschuiving rechts. Positief = inhoud trekt samen = camera stijgt.
+int zoom_sign(const std::vector<uint8_t> &a, const std::vector<uint8_t> &b)
+{
+    int lx, ly, rx, ry;
+    if (!track_rect(a, b, DR_GW, DR_GH, 4, DR_GW / 3, 4, DR_GH - 4, 0, 0, 14, 1, lx, ly, nullptr) ||
+        !track_rect(a, b, DR_GW, DR_GH, DR_GW * 2 / 3, DR_GW - 4, 4, DR_GH - 4, 0, 0, 14, 1, rx, ry, nullptr))
+        return 0;
+    return lx - rx;
+}
+
+std::wstring dr_tile_path(int r, int c)
+{
+    wchar_t b[64];
+    swprintf(b, 64, L"\\drone_%03d_%03d.bmp", r, c);
+    return sat_dir() + b;
+}
+
+void dr_write_index()
+{
+    FILE *f = _wfopen((sat_dir() + L"\\dronemap.txt").c_str(), L"wb");
+    if (!f)
+        return;
+    fprintf(f, "# ModLab FH6 drone-opname: per foto de positie van de linkerbovenhoek in pixels van het volle beeld\n");
+    fprintf(f, "# (x naar rechts, y naar beneden), gemeten door beelden te vergelijken; foto's zijn verkleind tot 'out'.\n");
+    fprintf(f, "game\tfh6\nexe\t%s\nrun\t%lu\nframe_w\t%u\nframe_h\t%u\nout\t%d\nrows\t%d\ncols\t%d\nfinished\t%d\n",
+            g_exe_id.c_str(), g_dr.run, g_dr.w, g_dr.h, g_dcfg.out, g_dcfg.rows, g_dcfg.cols, g_dr.finished ? 1 : 0);
+    for (auto &t : g_dr.tiles)
+        fprintf(f, "tile\tdrone_%03d_%03d.bmp\t%.1f\t%.1f\n", t.r, t.c, t.px, t.py);
+    fclose(f);
+}
+
+void dr_stop(reshade::api::effect_runtime *runtime, const char *nl, const char *en)
+{
+    if (g_dr.st == DR_IDLE)
+        return;
+    dr_release();
+    if (g_dr.tap_frames > 0)
+        g_key_send(g_dr.tap_sc, false, false), g_dr.tap_frames = 0;
+    if (g_dcfg.hide_hud && g_dr.st != DR_FINDUP)
+    {
+        g_key_send(0x0E, false, true); // interface weer tonen (op de volgende toets-los volgt meteen)
+        g_key_send(0x0E, false, false);
+    }
+    if (runtime && g_dr.fx_set)
+        runtime->set_effects_state(g_dr.fx_was);
+    g_dr.fx_set = false;
+    if (g_dr.st == DR_FINDUP)
+    {
+        g_dr.st = DR_IDLE;
+        g_dr_msg = tr(nl, en);
+        return;
+    }
+    g_dr.st = DR_IDLE;
+    dr_write_index();
+    char b[200];
+    snprintf(b, sizeof(b), "%s: %d %s", tr(nl, en), g_dr.done, tr("foto's (map modlab-satmap, dronemap.txt)", "photos (folder modlab-satmap, dronemap.txt)"));
+    g_dr_msg = b;
+}
+
+void dr_start(reshade::api::effect_runtime *runtime)
+{
+    if (g_dr.st != DR_IDLE || g_sat.state != SAT_IDLE)
+        return;
+    g_dr = DroneJob();
+    g_dr.run = (unsigned long)time(nullptr);
+    g_dr.st = DR_SETTLE;
+    if (g_dcfg.up_sc && g_dcfg.climb > 0)
+    {
+        g_dr.st = DR_CLIMB;
+        g_key_send(g_dcfg.up_sc, g_dcfg.up_ext, true);
+        g_dr.held = g_dcfg.up_sc, g_dr.held_ext = g_dcfg.up_ext;
+    }
+    if (g_dcfg.hide_hud)
+        dr_tap(0x0E);
+    CreateDirectoryW(sat_dir().c_str(), nullptr);
+    g_dr_msg = tr("opname loopt: F2 stopt", "recording: F2 stops");
+    g_open = false;
+    if (runtime)
+    {
+        runtime->open_overlay(false, reshade::api::input_source::keyboard);
+        g_dr.fx_was = runtime->get_effects_state();
+        runtime->set_effects_state(false);
+        g_dr.fx_set = true;
+    }
+}
+
+// Volgen: nieuw grijsbeeld vergelijken met het vorige en de verschuiving optellen.
+void dr_track(const std::vector<unsigned char> &px, uint32_t w, uint32_t h)
+{
+    std::vector<uint8_t> g;
+    grey_small(px.data(), w, h, g);
+    int dx = 0, dy = 0;
+    if (!g_dr.prev.empty() && track_shift(g_dr.prev, g, dx, dy))
+    {
+        g_dr.tx += dx, g_dr.ty += dy, g_dr.sx += dx, g_dr.sy += dy;
+        g_dr.still_frames = (dx == 0 && dy == 0) ? g_dr.still_frames + g_dcfg.every : 0;
+    }
+    g_dr.prev.swap(g);
+    g_dr.w = w, g_dr.h = h;
+}
+
+void dr_next_after_capture(reshade::api::effect_runtime *runtime)
+{
+    if (g_dr.col + 1 < g_dcfg.cols)
+    {
+        g_dr.col++;
+        g_dr.st = DR_MOVE;
+        g_dr.sx = g_dr.sy = 0;
+        dr_press(g_dr.row % 2 ? 1 : 0);
+    }
+    else if (g_dr.row + 1 < g_dcfg.rows)
+    {
+        g_dr.st = DR_STEP;
+        g_dr.sx = g_dr.sy = 0;
+        dr_press(3);
+    }
+    else
+    {
+        g_dr.finished = true;
+        dr_stop(runtime, "Drone-opname klaar", "Drone recording done");
+    }
+}
+
+// Stijgtoets zoeken: per kandidaat 15 beelden wachten, beeld A, 12 beelden de toets indrukken, beeld B, los, spatie.
+// Trekt de inhoud samen (zoom uit), dan is het de stijgtoets.
+void dr_findup_tick(reshade::api::effect_runtime *runtime)
+{
+    std::vector<unsigned char> px;
+    uint32_t w = 0, h = 0;
+    std::vector<uint8_t> g;
+    g_dr.wait++;
+    if (g_dr.phase == 0 && g_dr.wait >= 15)
+    {
+        if (g_dr.cand >= UP_N)
+            return dr_stop(runtime, "Geen stijgtoets gevonden: wijs in FH6 een toets toe aan drone omhoog",
+                           "No ascend key found: bind a key to drone up in FH6");
+        if (is_pad(UP_CANDS[g_dr.cand].sc)) // virtuele controller: eerst aansluiten; geen driver = overslaan
+        {
+            pad_connect();
+            int ps = g_pad_status();
+            if (ps < 0)
+            {
+                g_dr.cand++, g_dr.wait = 0;
+                return;
+            }
+            if (ps == 0)
+                return;
+        }
+        if (!g_dr_grab(runtime, px, w, h))
+            return dr_stop(runtime, "Gestopt: geen screenshot", "Stopped: no screenshot");
+        grey_small(px.data(), w, h, g_dr.base);
+        const KeyCand &k = UP_CANDS[g_dr.cand];
+        g_key_send(k.sc, k.ext, true);
+        g_dr.held = k.sc, g_dr.held_ext = k.ext;
+        g_dr.phase = 1, g_dr.wait = 0;
+    }
+    else if (g_dr.phase == 1 && g_dr.wait >= 12)
+    {
+        bool ok = g_dr_grab(runtime, px, w, h);
+        dr_release();
+        dr_stabilize();
+        if (!ok)
+            return dr_stop(runtime, "Gestopt: geen screenshot", "Stopped: no screenshot");
+        grey_small(px.data(), w, h, g);
+        int z = zoom_sign(g_dr.base, g);
+        if (z >= 2)
+        {
+            const KeyCand &k = UP_CANDS[g_dr.cand];
+            g_dcfg.up_sc = k.sc, g_dcfg.up_ext = k.ext;
+            char b[160];
+            snprintf(b, sizeof(b), "%s: %s", tr("Stijgtoets gevonden", "Ascend key found"), k.name);
+            dr_stop(runtime, b, b); // tijdens het zoeken: geen index, alleen de melding
+            return;
+        }
+        g_dr.cand++, g_dr.phase = 0, g_dr.wait = 0;
+    }
+}
+
+void dr_findup_start(reshade::api::effect_runtime *runtime)
+{
+    if (g_dr.st != DR_IDLE || g_sat.state != SAT_IDLE)
+        return;
+    g_dr = DroneJob();
+    g_dr.st = DR_FINDUP;
+    g_dr_msg = tr("stijgtoets zoeken: niets aanraken (F2 stopt)", "looking for the ascend key: hands off (F2 stops)");
+    g_open = false;
+    if (runtime)
+        runtime->open_overlay(false, reshade::api::input_source::keyboard);
+}
+
+void dr_tick(reshade::api::effect_runtime *runtime)
+{
+    if (g_dr.st == DR_IDLE)
+        return;
+    dr_tap_tick();
+    g_dr.frame++;
+    if ((g_dr.st == DR_CLIMB || g_dr.st == DR_FINDUP) && is_wheel(g_dr.held))
+        g_key_send(g_dr.held, false, true); // wiel: elke beeld een klik zolang "ingedrukt"
+    if (g_dr.st == DR_CLIMB)
+    {
+        if (is_pad(g_dr.held)) // stijgtijd pas tellen als de game de virtuele controller ziet
+        {
+            int ps = g_pad_status();
+            if (ps < 0)
+            {
+                const char *e = pad_error();
+                return dr_stop(runtime, e, e);
+            }
+            if (ps == 0)
+            {
+                g_dr.frame = 0;
+                return;
+            }
+        }
+        if (g_dr.frame >= g_dcfg.climb)
+        {
+            dr_release();
+            dr_stabilize();
+            g_dr.st = DR_SETTLE;
+            g_dr.held_frames = -g_dcfg.settle; // extra wachten na het stijgen
+            g_dr.prev.clear();
+        }
+        return;
+    }
+    if (g_dr.st == DR_FINDUP)
+        return dr_findup_tick(runtime);
+    bool want = g_dr.frame % std::max(1, g_dcfg.every) == 0;
+    if (g_dr.st == DR_SETTLE)
+    {
+        g_dr.held_frames++;
+        if (want || g_dr.held_frames >= g_dcfg.settle)
+        {
+            std::vector<unsigned char> px;
+            uint32_t w = 0, h = 0;
+            if (!g_dr_grab(runtime, px, w, h))
+                return dr_stop(runtime, "Opname gestopt: geen screenshot", "Recording stopped: no screenshot");
+            dr_track(px, w, h);
+            if (g_dr.held_frames >= g_dcfg.settle)
+            {
+                int c = g_dr.row % 2 ? g_dcfg.cols - 1 - g_dr.col : g_dr.col;
+                float scale = (float)w / DR_GW;
+                // de camera schoof tegengesteld aan de inhoud
+                g_dr.tiles.push_back({g_dr.row, c, -g_dr.tx * scale, -g_dr.ty * scale});
+                if (write_file(dr_tile_path(g_dr.row, c), encode_tile(px.data(), (int)w, (int)h, 1000, g_dcfg.out)))
+                    g_dr.done++;
+                dr_write_index();
+                g_dr.held_frames = 0;
+                dr_next_after_capture(runtime);
+            }
+        }
+        return;
+    }
+    // DR_MOVE / DR_STEP: toets ingedrukt houden en volgen
+    g_dr.held_frames++;
+    if (!want)
+        return;
+    std::vector<unsigned char> px;
+    uint32_t w = 0, h = 0;
+    if (!g_dr_grab(runtime, px, w, h))
+        return dr_stop(runtime, "Opname gestopt: geen screenshot", "Recording stopped: no screenshot");
+    dr_track(px, w, h);
+    // afstand in elke richting (de drone kan gedraaid hangen); de kortste beeldzijde als maat = altijd genoeg overlap
+    float moved = std::hypot(g_dr.sx, g_dr.sy);
+    float need = g_dcfg.advance / 1000.0f * DR_GH;
+    bool stuck = g_dr.still_frames >= g_dcfg.stuck || g_dr.held_frames > 1800;
+    if (moved >= need)
+    {
+        dr_release();
+        dr_stabilize();
+        if (g_dr.st == DR_STEP)
+            g_dr.row++, g_dr.col = 0;
+        g_dr.st = DR_SETTLE;
+        g_dr.held_frames = 0;
+    }
+    else if (stuck)
+    {
+        dr_release();
+        if (g_dr.st == DR_MOVE && g_dr.row + 1 < g_dcfg.rows)
+        {
+            // rand van het bereik in deze rij: zijwaarts naar de volgende rij
+            g_dr.st = DR_STEP;
+            g_dr.sx = g_dr.sy = 0;
+            dr_press(3);
+        }
+        else
+        {
+            g_dr.finished = true;
+            dr_stop(runtime, "Rand van het bereik: opname gestopt", "Edge of range: recording stopped");
+        }
+    }
+}
+
+void dr_test_tick()
+{
+    if (g_dr_test_until && GetTickCount() >= g_dr_test_until)
+    {
+        g_dr_test_until = 0;
+        dr_release();
+    }
+}
+
+void drone_ui(reshade::api::effect_runtime *runtime)
+{
+    ImGui::SeparatorText(tr("Opnemen met de drone (zonder geheugen)", "Record with the drone (no memory)"));
+    ImGui::TextWrapped("%s", tr("Vlieg met de drone naar een vast startpunt (linksboven van het gebied), op de gewenste "
+                                "hoogte, recht naar beneden kijkend. Klik 'Opnemen met de drone': het menu vliegt zelf rijen "
+                                "(vooruit, opzij, achteruit) en neemt foto's met de gemeten verschuiving. F2 stopt.",
+                                "Fly the drone to a fixed start point (top left of the area), at the height you want, "
+                                "looking straight down. Click 'Record with the drone': the menu flies rows by itself "
+                                "(forward, sideways, back) and takes photos with the measured offset. F2 stops."));
+    DroneCfg &c = g_dcfg;
+    ImGui::RadioButton(tr("letters (plek van W A S D, AZERTY: Z Q S D)", "letters (W A S D position)"), &c.keys, 0);
+    ImGui::SameLine();
+    ImGui::RadioButton(tr("pijltjes", "arrows"), &c.keys, 1);
+    ImGui::Checkbox(tr("na elke beweging spatie (stabiliseren)", "space after each move (stabilise)"), &c.stabilize);
+    ImGui::Checkbox(tr("toetshints van FH6 verbergen (Backspace)", "hide FH6 key hints (Backspace)"), &c.hide_hud);
+    ImGui::Text("%s: %s", tr("Stijgtoets", "Ascend key"), c.up_sc ? up_key_name() : tr("nog niet gevonden", "not found yet"));
+    ImGui::SameLine();
+    ImGui::BeginDisabled(g_dr.st != DR_IDLE);
+    if (ImGui::SmallButton(tr("Stijgtoets zoeken", "Find ascend key")))
+        dr_findup_start(runtime);
+    ImGui::EndDisabled();
+    ImGui::BeginDisabled(g_dr.st != DR_IDLE);
+    if (ImGui::SmallButton(tr("Stijgen met virtuele controller (RT)", "Ascend with virtual controller (RT)")))
+    {
+        c.up_sc = PAD_RT, c.up_ext = false;
+        pad_connect();
+    }
+    ImGui::EndDisabled();
+    if (g_pad_state != 0)
+    {
+        ImGui::SameLine();
+        int ps = g_pad_status();
+        ImGui::TextUnformatted(ps > 0    ? tr("controller klaar", "controller ready")
+                               : ps == 0 ? tr("controller aansluiten...", "plugging in controller...")
+                                         : pad_error());
+    }
+    ImGui::SetNextItemWidth(120);
+    ImGui::InputInt(tr("eerst stijgen (beelden, 30 = ~1 s)", "climb first (frames, 30 = ~1 s)"), &c.climb, 30);
+    c.climb = std::max(0, std::min(1800, c.climb));
+    ImGui::SetNextItemWidth(120);
+    ImGui::InputInt(tr("rijen", "rows"), &c.rows);
+    ImGui::SetNextItemWidth(120);
+    ImGui::InputInt(tr("foto's per rij", "photos per row"), &c.cols);
+    ImGui::SetNextItemWidth(120);
+    ImGui::InputInt(tr("opschuiven (promille van het beeld)", "advance (per mille of the view)"), &c.advance, 50);
+    ImGui::SetNextItemWidth(120);
+    ImGui::InputInt(tr("wachten na loslaten (beelden)", "wait after release (frames)"), &c.settle, 5);
+    c.rows = std::max(1, std::min(200, c.rows));
+    c.cols = std::max(1, std::min(200, c.cols));
+    c.advance = std::max(200, std::min(900, c.advance));
+    c.settle = std::max(5, std::min(300, c.settle));
+    bool busy = g_dr.st != DR_IDLE || g_sat.state != SAT_IDLE;
+    ImGui::BeginDisabled(busy);
+    if (ImGui::Button(tr("Opnemen met de drone", "Record with the drone")))
+        dr_start(runtime);
+    ImGui::SameLine();
+    if (ImGui::Button(tr("Toets testen: 1 s vooruit", "Test keys: 1 s forward")))
+    {
+        g_open = false;
+        if (runtime)
+            runtime->open_overlay(false, reshade::api::input_source::keyboard);
+        dr_press(0);
+        g_dr_test_until = GetTickCount() + 1000;
+    }
+    ImGui::EndDisabled();
+    if (!g_dr_msg.empty())
+        ImGui::TextWrapped("%s", g_dr_msg.c_str());
 }
 
 // ------------------------------------------------------------------------------------------------ camera automatisch
@@ -3098,6 +3909,7 @@ void tab_map(reshade::api::effect_runtime *runtime)
         ImGui::EndDisabled();
     if (!g_sat_msg.empty())
         ImGui::TextWrapped("%s", g_sat_msg.c_str());
+    drone_ui(runtime);
 }
 
 void draw_menu(reshade::api::effect_runtime *runtime)
@@ -3151,6 +3963,13 @@ LONG g_started = 0; // threads, geheugen en netwerk pas na de eerste keer openen
 
 void on_present(reshade::api::effect_runtime *runtime)
 {
+    dr_test_tick();
+    if (g_dr.st != DR_IDLE)
+    {
+        if (runtime->is_key_pressed(g_key))
+            return dr_stop(runtime, "Opname gestopt", "Recording stopped");
+        return dr_tick(runtime);
+    }
     if (g_sat.state != SAT_IDLE)
     {
         if (runtime->is_key_pressed(g_key))
