@@ -25,6 +25,12 @@ zelf draait als op een andere machine.
    IP-adres. Draait ModLab op een andere machine, sta dan *Bestands- en printerdeling* toe in de Windows-firewall
    voor je privénetwerk.
 
+Deel **geen** hele schijf (`C:\`) en gebruik geen beheerdersaccount voor de share. Wie een ModLab-sessie kan gebruiken,
+kan alles schrijven wat de share-gebruiker mag; met een hele schijf en een beheerdersaccount zijn dat ook de
+opstartmappen en geplande taken, en dus de hele pc. ModLab waarschuwt als de root van de share `Windows` en `Users`
+bevat. In de gamemap zelf schrijven betekent altijd code bij de volgende start van de game (zo werken mods), dus houd de
+ModLab-login sterk.
+
 ## De share toevoegen in ModLab
 
 Open ModLab → **Forza Horizon 6** → **FH6 Audio** → **01 · Game-bron**:

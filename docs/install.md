@@ -97,4 +97,8 @@ Google Authenticator or 1Password. Lost the password or the app? `docker compose
 reset` removes the account and prints a new setup code.
 
 Already behind a reverse proxy that does the login (such as Authentik)? Set `MODLAB_AUTH=off` in `.env` to skip the
-built-in login. Either way, do not expose port 8000 to the internet directly: put a reverse proxy with HTTPS in front.
+built-in login, together with `MODLAB_PROXY_SECRET=<long random value>`, and let the proxy add the header
+`X-ModLab-Proxy-Secret: <same value>` to every request (see [the reference](reference.md#behind-nginx-proxy-manager-authentik)).
+Without that secret ModLab cannot tell a request from the proxy from one that reached port 8000 directly, so it
+refuses to serve in proxy mode. Either way, do not expose port 8000 to the internet directly: put a reverse proxy with
+HTTPS in front, and set `MODLAB_ALLOWED_HOSTS` to the names you use to reach ModLab.

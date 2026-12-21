@@ -12,6 +12,10 @@ services:
       args:
         MODLAB_VERSION: ${MODLAB_VERSION:-}
     restart: unless-stopped
+    # least privilege: the entrypoint only needs to fix the owner of ./data and drop to user app (10001)
+    security_opt: ["no-new-privileges:true"]
+    cap_drop: [ALL]
+    cap_add: [CHOWN, DAC_OVERRIDE, FOWNER, SETUID, SETGID]
     ports:
       # web UI with its own login (password + authenticator app); see MODLAB_AUTH below
       - "${MODLAB_PORT:-8000}:8000"
@@ -25,9 +29,18 @@ services:
       # login: local (default; the first visit asks for the setup code from this container's log) or off (only
       # behind a reverse proxy that does the login, such as Authentik).
       MODLAB_AUTH: ${MODLAB_AUTH:-local}
+      # proxy mode only: shared secret the proxy sends as header X-ModLab-Proxy-Secret (required with MODLAB_AUTH=off)
+      MODLAB_PROXY_SECRET: ${MODLAB_PROXY_SECRET:-}
+      # host names ModLab answers to (comma-separated); empty = any. Protects against DNS rebinding.
+      MODLAB_ALLOWED_HOSTS: ${MODLAB_ALLOWED_HOSTS:-}
+      # address(es) of a reverse proxy in front of ModLab, so the login brake sees the real client address
+      FORWARDED_ALLOW_IPS: ${MODLAB_TRUSTED_PROXIES:-127.0.0.1}
       MODLAB_COOKIE_SECURE: ${MODLAB_COOKIE_SECURE:-}
       FREESOUND_API_KEY: ${FREESOUND_API_KEY:-}
       MODLAB_TELEMETRY_PORT: "5685"
+      # who may send telemetry (UDP 5685) and read /api/tele/live without a login: comma-separated addresses or
+      # networks; empty = the game PC known from the game source or game PC control; '*' = anyone
+      MODLAB_TELEMETRY_FROM: ${MODLAB_TELEMETRY_FROM:-}
       # memory budget (MB) for heavy audio analyses
       MODLAB_ANALYSIS_MB: ${MODLAB_ANALYSIS_MB:-2000}
       # optional: AI upscaling of textures through a separate GPU container (see upscaler/)

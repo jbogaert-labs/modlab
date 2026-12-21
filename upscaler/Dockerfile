@@ -13,7 +13,8 @@ ENV PYTHONUNBUFFERED=1 PIP_NO_CACHE_DIR=1 TORCH_HOME=/models/torch \
 RUN pip freeze | grep -iE '^(torch|torchaudio|torchvision)==' > /tmp/pin.txt && \
     pip install -c /tmp/pin.txt fastapi==0.168.3 "uvicorn[standard]==0.58.0" python-multipart==0.0.37 pillow==13.0.0 \
         spandrel==0.4.0 demucs==4.0.1 soundfile==0.12.1 scipy==1.14.1
-ADD https://github.com/xinntao/Real-ESRGAN/releases/download/v0.1.0/RealESRGAN_x4plus.pth /models/RealESRGAN_x4plus.pth
+ADD --checksum=sha256:4fa0d38905f75ac06eb49a7951b426670021be3018265fd191d2125df9d682f1 \
+    https://github.com/xinntao/Real-ESRGAN/releases/download/v0.1.0/RealESRGAN_x4plus.pth /models/RealESRGAN_x4plus.pth
 # Demucs-gewichten (htdemucs, ~80 MB) al bij het bouwen ophalen: de worker hoeft daarna niet online
 RUN python -c "from demucs.pretrained import get_model; get_model('htdemucs')"
 WORKDIR /app

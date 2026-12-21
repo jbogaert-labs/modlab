@@ -324,17 +324,27 @@ def register(app, C, carindex, fsmod):
     resolve_asp = getattr(carindex, "resolve_aspiration", None) or (lambda c: c.get("aspiration") or "")
 
     # ---------------------------------------------------------- config
+    from plugins.secretstore import Box
+    box = Box(C.DATA)
+
     def load_cfg():
+        """Config met het wachtwoord in leesbare vorm (alleen in het geheugen; op schijf versleuteld)."""
         try:
-            return json.loads(CFG_FILE.read_text())
+            cfg = json.loads(CFG_FILE.read_text())
         except (OSError, ValueError):
             return {}
+        if cfg.get("password"):
+            cfg["password"] = box.open(cfg["password"]) or ""
+        return cfg
 
     def save_cfg(cfg):
+        disk = dict(cfg)
+        if disk.get("password"):
+            disk["password"] = box.seal(disk["password"])   # nooit als platte tekst op schijf
         tmp = CFG_FILE.with_suffix(".tmp")
         fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)  # wachtwoord: alleen eigenaar
         with os.fdopen(fd, "w") as f:
-            json.dump(cfg, f, indent=1)
+            json.dump(disk, f, indent=1)
         os.replace(tmp, CFG_FILE)
 
     def public_cfg(cfg):
@@ -345,13 +355,26 @@ def register(app, C, carindex, fsmod):
         return out
 
     def merged(body):
-        """Opgeslagen config + velden uit het formulier (leeg wachtwoord = opgeslagen houden)."""
-        eff = dict(load_cfg())
+        """Opgeslagen config + velden uit het formulier (leeg wachtwoord = opgeslagen houden).
+
+        Het opgeslagen wachtwoord hoort bij zijn server, poort, share en gebruiker: wijzigt een van die, dan moet het
+        wachtwoord opnieuw meegestuurd worden. Anders zou ModLab zich met het opgeslagen wachtwoord aanmelden bij
+        een andere (mogelijk vreemde) server."""
+        old = load_cfg()
+        eff = dict(old)
         for k in ("mode", "server", "port", "share", "username", "game_path", "local_path"):
             if k in body and (body[k] not in (None, "") or k in ("game_path", "local_path")):
                 eff[k] = body[k]
+        moved = any(str(eff.get(k) or "").strip().lower() != str(old.get(k) or "").strip().lower()
+                    for k in ("server", "share", "username")) or \
+            str(eff.get("port") or 445).strip() != str(old.get("port") or 445).strip()
         if body.get("password"):
             eff["password"] = body["password"]
+        elif moved and old.get("password"):
+            if (eff.get("mode") or "smb") == "smb":
+                raise HTTPException(400, "vul het wachtwoord opnieuw in: server, poort, share of gebruiker is "
+                                         "gewijzigd")
+            eff.pop("password", None)
         return eff
 
     def make_fs(cfg, base=None):
@@ -416,9 +439,13 @@ def register(app, C, carindex, fsmod):
             sub = "/".join(_parts(path))
             here = SmbFS(cfg.get("server"), cfg.get("share"), cfg.get("username"), cfg.get("password"),
                          sub, cfg.get("port") or 445)
+            dirs = [e.name for e in ents if e.is_dir and not e.name.startswith("$")]
+            low = {d.lower() for d in dirs}
+            # de hele schijf gedeeld (Windows + Users in de root): een ModLab-sessie kan dan overal schrijven
+            whole = not sub and {"windows", "users"} <= low
             return {"path": sub, "parent": "/".join(_parts(path)[:-1]) if path else None,
-                    "dirs": [e.name for e in ents if e.is_dir and not e.name.startswith("$")],
-                    "files": sum(1 for e in ents if not e.is_dir), "is_game": is_game(here)}
+                    "dirs": dirs, "files": sum(1 for e in ents if not e.is_dir), "is_game": is_game(here),
+                    "whole_drive": whole}
         except Exception as e:
             raise fs_error(e)
 
