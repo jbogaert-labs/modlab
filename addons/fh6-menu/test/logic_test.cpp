@@ -161,7 +161,7 @@ int main(){
     nt_test_start(100); nt_test_tick(100+NT_TEST_MS); nt_answer(false);
     nt_test_start(200); nt_test_tick(200+NT_TEST_MS); nt_answer(false);
     CHECK(g_nt.empty() && g_nt_last.size()==2);
-    nt_use_reference();
+    g_nt_busy=1; nt_ref_thread(nullptr); CHECK(g_nt_busy==0);
     CHECK(g_ref_addr==g_nt_last.size()*0+c1 || g_ref_addr==c2);
     CHECK(pos_addr()==g_ref_addr);
     g_tele.ok=false; Tele t=tele(); CHECK(t.ok && t.x==r1[0] && t.y==r1[1] && t.status=="ref");
@@ -177,6 +177,14 @@ int main(){
     car_cache_tick(); float z0[3]={0,0,0}; memcpy((void*)pa,z0,12);
     float out[3]; CHECK(car_pos(out) && out[0]==812.5f && out[2]==-95.5f);
     g_entries.clear();
+  }
+  // referentie kiezen: een kopie op 0 (werkbuffer) valt af, de meerderheid wint
+  {
+    uintptr_t k1=(uintptr_t)B+0x1100, k2=(uintptr_t)B+0x1110, k3=(uintptr_t)B+0x1120, k4=(uintptr_t)B+0x1130;
+    float good[3]={4001.5f,7.5f,301.25f}, other[3]={-900.5f,7.5f,22.25f}, zero[3]={0,0,0};
+    memcpy((void*)k1,zero,12); memcpy((void*)k2,other,12); memcpy((void*)k3,good,12); memcpy((void*)k4,good,12);
+    CHECK(nt_pick_reference({k1,k2,k3,k4},3,0)==k3);
+    CHECK(nt_pick_reference({k1},3,0)==0);
   }
   // groepsfilter: de auto + kopie verplaatsen samen, een andere auto (verkeer) anders
   {

@@ -27,6 +27,8 @@ All notable changes to ModLab are listed here. Versions follow [Semantic Version
   automatic position search as stand-in telemetry, so *Find position automatically* can still look for the real
   address.
   The menu remembers the last valid car position, because such a copy can read 0 in Drone mode.
+  *Use as reference* first watches all copies for two seconds while you stand still and only picks one that stays
+  constant and agrees with the others; scratch buffers whose values jump between objects are skipped.
 - **FH6 Menu: find the drone camera automatically.** *Find automatically* in the Camera tab needs no flying: with the
   drone hovering, the menu runs the first search and a few *Same* rounds by itself, then closes for a moment and lifts
   half of the candidates 30 m for a few frames while comparing a small greyscale screenshot before and after. Whichever
