@@ -4149,4 +4149,6 @@ I18N.phrases({
 "pakketten van een ander adres genegeerd": "packets from another address ignored",
 "stel MODLAB_TELEMETRY_FROM in als dat je game-pc is": "set MODLAB_TELEMETRY_FROM if that is your game PC",
 "Alle afzenders worden aanvaard: stel de game-bron of MODLAB_TELEMETRY_FROM in om alleen de game-pc toe te laten.": "All senders are accepted: set the game source or MODLAB_TELEMETRY_FROM to allow only the game PC.",
+"manifest-id klopt niet": "manifest id does not match",
+"ongewone bestandsnaam, genegeerd: {}": "unusual file name, ignored: {}",
 });

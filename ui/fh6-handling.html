@@ -283,7 +283,7 @@ function preset(n){if(n==='orig'){EDIT={};renderSurf();return}
  applyMul()}
 function clean(e){const o={};for(const[s,p]of Object.entries(e))if(Object.keys(p).length)o[s]=p;return o}
 function diffHtml(d){return d?'<details open><summary>diff t.o.v. wat de game nu gebruikt</summary><pre>'+d.split('\n').map(l=>`<span class="${l.startsWith('+++')||l.startsWith('---')||l.startsWith('@@')?'muted':l.startsWith('+')?'ok':l.startsWith('-')?'bad':''}">${esc(l)}</span>`).join('\n')+'</pre></details>':''}
-function changesHtml(files,run){return (run===true?'<p class="bad">Forza Horizon 6 draait: installeren wordt geweigerd tot je de game afsluit.</p>':run===null?'<p class="warn">Kan niet zien of de game draait: sluit hem voor het installeren.</p>':'')+files.map(f=>`<b>${esc(f.target)}</b> (${f.size} bytes)${f.exists!==undefined?(f.exists?' · overschrijft bestaand bestand':' · nieuw bestand'):''}<br>`+(f.changes.length?'<pre>'+f.changes.map(c=>`${c.surface?c.surface+'.':''}${c.param}: ${c.old} → ${c.new}`).join('\n')+'</pre>':'<small>geen wijzigingen t.o.v. origineel</small>')+diffHtml(f.diff)).join('')}
+function changesHtml(files,run){return (run===true?'<p class="bad">Forza Horizon 6 draait: installeren wordt geweigerd tot je de game afsluit.</p>':run===null?'<p class="warn">Kan niet zien of de game draait: sluit hem voor het installeren.</p>':'')+files.map(f=>`<b>${esc(f.target)}</b> (${f.size} bytes)${f.exists!==undefined?(f.exists?' · overschrijft bestaand bestand':' · nieuw bestand'):''}<br>`+(f.changes.length?'<pre>'+f.changes.map(c=>`${esc(c.surface?c.surface+'.':'')}${esc(c.param)}: ${esc(c.old)} → ${esc(c.new)}`).join('\n')+'</pre>':'<small>geen wijzigingen t.o.v. origineel</small>')+diffHtml(f.diff)).join('')}
 async function surfPreview(){try{const d=await post('/api/handling/preview',{kind:'surfaces',edits:clean(EDIT)});say('surfOut',changesHtml(d.files,d.game_running))}catch(e){say('surfOut',esc(e.message),'bad')}}
 async function surfDownload(){try{await dl('/api/handling/download',{kind:'surfaces',edits:clean(EDIT)},'modlab_handling_ondergrond.zip')}catch(e){say('surfOut',esc(e.message),'bad')}}
 async function surfInstall(){try{const b={kind:'surfaces',edits:clean(EDIT)};const d=await post('/api/handling/install',{...b,dry_run:true});
@@ -328,7 +328,7 @@ $('packSrc').oninput=()=>{localStorage.setItem('packSrc',$('packSrc').value);$('
 $('packSrc').oninput();
 async function packBrowse(path){try{const d=await post('/api/handling/pack/browse',{path:path||''});
  $('packBrowse').innerHTML='<div class="card" style="margin-top:8px"><b>/'+esc(d.path)+'</b> · '+d.files+' bestanden'+(d.looks_like_car?' <span class="ok">✓ bevat een .carbin</span>':'')+
- (d.path?' <button onclick="packPick(\''+esc(d.path).replace(/'/g,"\\'")+'\')">Kies deze map</button>':'')+'<br>'+
+ (d.path?' <button onclick="packPick('+jsArg(d.path)+')">Kies deze map</button>':'')+'<br>'+
  (d.parent!==null?'<a href="#" data-p="'+esc(d.parent)+'">⬆ ..</a><br>':'')+d.dirs.map(x=>'<a href="#" data-p="'+esc(d.path?d.path+'/'+x:x)+'">📁 '+esc(x)+'</a>').join('<br>')+'</div>';
  $('packBrowse').querySelectorAll('a[data-p]').forEach(a=>a.onclick=e=>{e.preventDefault();packBrowse(a.dataset.p)})}catch(e){say('packOut',esc(e.message),'bad')}}
 function packPick(p){$('packSrc').value=p;$('packSrc').oninput();$('packBrowse').innerHTML='';packCheck()}
@@ -344,8 +344,8 @@ setInterval(()=>{if(tab==='pack'&&$('packSrc').value)packCheck()},10000);
 
 /* ------------------------------------------------------------------ back-ups */
 async function loadBackups(){try{const d=await api('/api/handling/backups');
- $('bakList').innerHTML=d.length?'<table><tr><th>id</th><th>waar</th><th>wat</th><th>overschreven</th><th>nieuw</th><th></th></tr>'+d.map(b=>`<tr><td>${esc(b.id)}</td><td>${b.where==='game-pc'?'game-pc':'server'}</td><td>${esc(b.label)}${b.error?' <span class="bad">'+esc(b.error)+'</span>':''}</td><td>${b.overwritten}</td><td>${b.added}</td>
- <td>${b.restored?'<small>teruggezet</small>':`<button onclick="restore('${esc(b.id)}','${b.where}')">Terugzetten</button>`}</td></tr>`).join('')+'</table>':'<span class="muted">nog geen back-ups</span>'}catch(e){say('bakOut',esc(e.message),'bad')}}
+ $('bakList').innerHTML=d.length?'<table><tr><th>id</th><th>waar</th><th>wat</th><th>overschreven</th><th>nieuw</th><th></th></tr>'+d.map(b=>`<tr><td>${esc(b.id)}</td><td>${b.where==='game-pc'?'game-pc':'server'}</td><td>${esc(b.label)}${b.error?' <span class="bad">'+esc(b.error)+'</span>':''}</td><td>${esc(b.overwritten)}</td><td>${esc(b.added)}</td>
+ <td>${b.restored?'<small>teruggezet</small>':`<button onclick="restore(${jsArg(b.id)},${jsArg(b.where)})">Terugzetten</button>`}</td></tr>`).join('')+'</table>':'<span class="muted">nog geen back-ups</span>'}catch(e){say('bakOut',esc(e.message),'bad')}}
 async function restore(id,where){if(!confirm('Back-up '+id+' terugzetten?'))return;try{const r=await post('/api/handling/restore',{id,where});say('bakOut','<span class="ok">Teruggezet.</span><pre data-i18n-log>'+esc(r.actions.join('\n'))+'</pre>');loadBackups()}catch(e){say('bakOut',esc(e.message),'bad')}}
 
 /* ------------------------------------------------------------------ per auto */
