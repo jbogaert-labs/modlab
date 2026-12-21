@@ -5,7 +5,6 @@ All notable changes to ModLab are listed here. Versions follow [Semantic Version
 ## [Unreleased]
 
 ## [1.23.0] - 2026-12-21
-## [1.23.0] - 2026-12-21
 
 This release fixes the findings of an independent security review of 1.22.0. Read **Upgrade notes** before
 updating: proxy mode (`MODLAB_AUTH=off`) and the AI worker now refuse to start or answer without a shared key.
