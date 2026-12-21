@@ -1,7 +1,8 @@
 // ModLab FH6-menu: ReShade-add-on voor Forza Horizon 6, alleen bedoeld voor OFFLINE spelen.
 //
 // F2 (instelbaar in ModLab) opent het menu. Tabbladen:
-//   Live       - telemetrie van ModLab (Data Out): auto, RPM, snelheid, positie, versnelling.
+//   Live       - telemetrie van ModLab (Data Out): auto, RPM, snelheid, positie, versnelling. Stuurt de game zelf
+//                geen Data Out, dan bouwt het menu die pakketten zelf uit de gevonden adressen (ModLab-telemetrie).
 //   Teleport   - opgeslagen locaties, 'omhoog' om los te komen; werkt zodra de positie gevonden is.
 //   Zoeker     - automatische adreszoeker: zoekt positie, RPM en snelheid in het geheugen door ze te vergelijken met
 //                de telemetrie van ModLab, test de positie zelf (auto even omhoog) en zoekt daarna een pointerketen
@@ -23,12 +24,18 @@
 //   modlab-fh6-menu-found.txt   - geschreven door het menu (gevonden pointerketens per gameversie, locaties);
 //                                 ModLab leest het terug en bewaart een kopie.
 //
+//   modlab-fh6-menu.txt ook:    dataout 0|1 en dataout_port <poort> (ModLab-telemetrie, standaard aan op 5685)
+//
 // Bouwen (Linux, MinGW-w64): ./build.sh  ->  modlab_fh6_menu.addon64 ; in CI: .github/workflows/addons.yml
 // Licenties: ReShade-API (BSD-3), Dear ImGui (MIT), zie ../gta-menu/third_party/.
 //
 // Compiler-opmerking (zelfde als het GTA-menu): ReShade is met MSVC gebouwd, deze add-on met MinGW. We gebruiken van
 // effect_runtime alleen is_key_pressed en open_overlay, en geen ImGui-functies die een struct teruggeven.
 
+#ifdef _WIN32
+#include <winsock2.h>
+#include <ws2tcpip.h>
+#endif
 #include <windows.h>
 #include <objbase.h>
 #include <winhttp.h>
@@ -183,6 +190,7 @@ struct Tele
     double rpm = 0, speed = 0, x = 0, y = 0, z = 0; // speed in m/s
     double age = 99;
     int gear = 0, ordinal = 0;
+    bool menu = false; // de pakketten komen van dit menu (ModLab-telemetrie), niet van de game
     std::string car, status;
     DWORD at = 0; // GetTickCount bij ontvangst
 };
@@ -292,6 +300,16 @@ DWORD WINAPI tele_thread(LPVOID)
                 t.gear = (int)v;
             if (json_num(body, "ordinal", v))
                 t.ordinal = (int)v;
+            if (json_num(body, "raw_menu", v))
+                t.menu = v > 0;
+            // Pakketten van dit menu zelf (ModLab-telemetrie) zijn geen echte telemetrie: de zoeker zou anders tegen
+            // zijn eigen echo zoeken. tele() valt dan terug op de positiekopie (g_ref_addr), als die er is.
+            if (t.menu && t.ok)
+            {
+                t.ok = false;
+                err = tr("de telemetrie komt van dit menu zelf (ModLab-telemetrie), niet van de game",
+                         "telemetry comes from this menu itself (ModLab telemetry), not from the game");
+            }
             t.car = json_str(body, "name");
             t.ok = t.ok && t.age < 1.5;
             if (!t.ok && err.empty())
@@ -631,6 +649,11 @@ void first_scan(int kind)
         ctol = g_s.ctol;
         ctype = g_s.ctype;
     }
+    if (kind == K_RPM && t.menu)
+        return smsg(tr("de telemetrie komt nu van het menu zelf en bevat geen echte RPM: zoek RPM met een eigen zoekopdracht "
+                       "(gas geven = hoger, loslaten = lager)",
+                       "telemetry now comes from the menu itself and has no real RPM: find RPM with a custom search "
+                       "(throttle = higher, release = lower)"));
     if (kind <= K_SPEED && !t.ok)
         return smsg(tr("geen telemetrie van ModLab: stel Data Out in of gebruik 'Positie zonder telemetrie'", "no telemetry from ModLab: set up Data Out or use 'Position without telemetry'"));
     if (kind == K_POS && t.speed > 0.3)
@@ -1018,6 +1041,287 @@ DWORD WINAPI freeze_thread(LPVOID)
     }
 }
 
+// ------------------------------------------------------------------------------------------------ ModLab-telemetrie
+// FH6 stuurt (in deze versie) geen Data Out. Het menu bouwt daarom zelf pakketten in hetzelfde formaat (324 bytes,
+// volgorde volgens de officiële FH6 Data Out-documentatie) uit de gevonden adressen en stuurt ze via UDP naar ModLab,
+// zodat alles wat in ModLab op Data Out draait (Telemetrie, Handling, Kaart) ook zonder de game-functie werkt.
+//   - positie: uit het adres 'pos' (verplicht; zonder positie wordt niets gestuurd);
+//   - snelheid: uit het adres 'speed', anders berekend uit de verplaatsing (venster van ~0,2 s);
+//   - RPM: uit het adres 'rpm', anders 0;
+//   - richting (yaw), draaisnelheid, lengte-/dwarsversnelling en afgelegde afstand: berekend uit de positie.
+// Snelheid staat als VelocityZ in het pakket (rijrichting), zonder slip: de echte zijwaartse snelheid is onbekend.
+// Byte 323 (opvulling) = 'M': zo weet ModLab dat het pakket van het menu komt en niet van de game.
+const size_t DO_SIZE = 324;
+const uint8_t DO_MARK = 'M';
+volatile bool g_dataout_on = true;
+int g_dataout_port = 5685;
+
+struct DoSample
+{
+    double t = 0;   // seconden
+    bool pos_ok = false;
+    float x = 0, y = 0, z = 0;
+    bool rpm_ok = false, speed_ok = false;
+    float rpm = 0, speed = 0; // speed in m/s
+};
+
+struct DoFrame
+{
+    uint32_t ms = 0;
+    float rpm = 0, x = 0, y = 0, z = 0, speed = 0, vel_y = 0, yaw = 0, yaw_rate = 0, acc_long = 0, acc_lat = 0, dist = 0;
+};
+
+struct DoState
+{
+    std::vector<DoSample> hist; // laatste ~0,5 s posities
+    bool have_dir = false;
+    float yaw = 0, yaw_rate = 0, speed = 0, acc_long = 0, dist = 0;
+    double last_t = 0;
+};
+
+float wrap_pi(float a)
+{
+    while (a > 3.14159265f)
+        a -= 6.2831853f;
+    while (a < -3.14159265f)
+        a += 6.2831853f;
+    return a;
+}
+
+// Eén stap: nieuwe meting -> afgeleide waarden. false zolang er geen positie is.
+bool dataout_step(DoState &st, const DoSample &s, DoFrame &f)
+{
+    if (!s.pos_ok || !std::isfinite(s.x) || !std::isfinite(s.y) || !std::isfinite(s.z))
+        return false;
+    if (!st.hist.empty())
+    {
+        const DoSample &p = st.hist.back();
+        double dt = s.t - p.t;
+        float dx = s.x - p.x, dy = s.y - p.y, dz = s.z - p.z;
+        float step = sqrtf(dx * dx + dy * dy + dz * dz);
+        if (dt <= 0 || step > 100.0f + 150.0f * (float)dt) // teleport of laadscherm: opnieuw beginnen, geen afstand
+        {
+            st.hist.clear();
+            st.speed = st.acc_long = st.yaw_rate = 0;
+        }
+        else
+            st.dist += step;
+    }
+    st.hist.push_back(s);
+    while (st.hist.size() > 2 && s.t - st.hist[1].t >= 0.2)
+        st.hist.erase(st.hist.begin());
+    const DoSample &o = st.hist.front();
+    double dt = s.t - o.t;
+    float vx = 0, vy = 0, vz = 0;
+    if (dt >= 0.05)
+    {
+        vx = (float)((s.x - o.x) / dt);
+        vy = (float)((s.y - o.y) / dt);
+        vz = (float)((s.z - o.z) / dt);
+    }
+    float hspeed = sqrtf(vx * vx + vz * vz);
+    float speed = s.speed_ok && std::isfinite(s.speed) ? fabsf(s.speed) : sqrtf(hspeed * hspeed + vy * vy);
+    double sdt = st.last_t > 0 ? s.t - st.last_t : 0;
+    if (sdt > 0 && sdt < 1)
+    {
+        float a = (float)((speed - st.speed) / sdt);
+        st.acc_long += 0.3f * (a - st.acc_long);
+    }
+    if (hspeed > 1.0f)
+    {
+        float yaw = atan2f(vx, vz);
+        if (st.have_dir && sdt > 0 && sdt < 1)
+        {
+            float r = wrap_pi(yaw - st.yaw) / (float)sdt;
+            st.yaw_rate += 0.3f * (r - st.yaw_rate);
+        }
+        st.yaw = yaw;
+        st.have_dir = true;
+    }
+    else
+        st.yaw_rate = 0;
+    st.speed = speed;
+    st.last_t = s.t;
+    f.ms = (uint32_t)(s.t * 1000.0);
+    f.rpm = s.rpm_ok && std::isfinite(s.rpm) ? s.rpm : 0;
+    f.x = s.x;
+    f.y = s.y;
+    f.z = s.z;
+    f.speed = speed;
+    f.vel_y = vy;
+    f.yaw = st.yaw;
+    f.yaw_rate = st.yaw_rate;
+    f.acc_long = st.acc_long;
+    f.acc_lat = speed * st.yaw_rate;
+    f.dist = st.dist;
+    return true;
+}
+
+// Data Out-pakket (little-endian, zoals de game het stuurt); alles wat het menu niet kent blijft 0.
+void dataout_pack(const DoFrame &f, uint8_t out[DO_SIZE])
+{
+    memset(out, 0, DO_SIZE);
+    auto put_i = [&](size_t o, int32_t v) { memcpy(out + o, &v, 4); };
+    auto put_u = [&](size_t o, uint32_t v) { memcpy(out + o, &v, 4); };
+    auto put_f = [&](size_t o, float v) { memcpy(out + o, &v, 4); };
+    put_i(0, 1);            // IsRaceOn
+    put_u(4, f.ms);         // TimestampMS
+    put_f(16, f.rpm);       // CurrentEngineRpm
+    put_f(20, f.acc_lat);   // AccelerationX (dwars)
+    put_f(28, f.acc_long);  // AccelerationZ (lengte)
+    put_f(36, f.vel_y);     // VelocityY
+    put_f(40, f.speed);     // VelocityZ (rijrichting)
+    put_f(48, f.yaw_rate);  // AngularVelocityY
+    put_f(56, f.yaw);       // Yaw
+    put_f(244, f.x);        // PositionX
+    put_f(248, f.y);        // PositionY
+    put_f(252, f.z);        // PositionZ
+    put_f(256, f.speed);    // Speed
+    put_f(292, f.dist);     // DistanceTraveled
+    out[DO_SIZE - 1] = DO_MARK;
+}
+
+// "http://host:poort/pad" -> "host" (IPv6 tussen [] niet ondersteund: ModLab heeft een IPv4-adres of naam).
+std::string url_host(const std::string &url)
+{
+    size_t s = url.find("://");
+    s = s == std::string::npos ? 0 : s + 3;
+    size_t e = url.find_first_of(":/?#", s);
+    return url.substr(s, e == std::string::npos ? std::string::npos : e - s);
+}
+
+Lock g_do_lock;
+std::string g_do_msg;
+unsigned long g_do_sent = 0;
+bool g_do_rpm = false, g_do_speed = false;
+
+void do_status(const std::string &m)
+{
+    Guard g(g_do_lock);
+    g_do_msg = m;
+}
+
+#ifdef _WIN32
+DWORD WINAPI dataout_thread(LPVOID)
+{
+    WSADATA wsa;
+    if (WSAStartup(MAKEWORD(2, 2), &wsa) != 0)
+    {
+        do_status(tr("netwerk (Winsock) niet beschikbaar", "network (Winsock) not available"));
+        return 0;
+    }
+    SOCKET sock = socket(AF_INET, SOCK_DGRAM, IPPROTO_UDP);
+    sockaddr_in to{};
+    std::string host;
+    DWORD resolved_at = 0;
+    bool have_to = false;
+    DoState st;
+    LARGE_INTEGER freq, now;
+    QueryPerformanceFrequency(&freq);
+    for (;;)
+    {
+        if (!g_dataout_on || g_url.empty() || sock == INVALID_SOCKET)
+        {
+            Sleep(250);
+            continue;
+        }
+        std::string h = url_host(g_url);
+        if (h != host || GetTickCount() - resolved_at > 60000) // naam elke minuut opnieuw opzoeken
+        {
+            host = h;
+            resolved_at = GetTickCount();
+            have_to = false;
+            addrinfo hints{}, *res = nullptr;
+            hints.ai_family = AF_INET;
+            hints.ai_socktype = SOCK_DGRAM;
+            if (getaddrinfo(h.c_str(), nullptr, &hints, &res) == 0 && res)
+            {
+                to = *(sockaddr_in *)res->ai_addr;
+                to.sin_port = htons((u_short)g_dataout_port);
+                have_to = true;
+                freeaddrinfo(res);
+            }
+            else
+                do_status(tr("ModLab-adres niet gevonden: ", "ModLab address not found: ") + h);
+        }
+        DoSample s;
+        QueryPerformanceCounter(&now);
+        s.t = (double)now.QuadPart / (double)freq.QuadPart;
+        {
+            Guard g(g_data_lock);
+            float v[3];
+            Entry *e = find_entry(K_POS);
+            if (e && rd(e->addr, v, 12))
+            {
+                s.pos_ok = true;
+                s.x = v[0];
+                s.y = v[1];
+                s.z = v[2];
+            }
+            if ((e = find_entry(K_RPM)) && rd(e->addr, v, 4))
+            {
+                s.rpm_ok = true;
+                s.rpm = v[0];
+            }
+            if ((e = find_entry(K_SPEED)) && rd(e->addr, v, 4))
+            {
+                s.speed_ok = true;
+                s.speed = v[0];
+            }
+        }
+        DoFrame f;
+        if (!dataout_step(st, s, f))
+        {
+            do_status(tr("wacht op de positie (Zoeker)", "waiting for the position (Finder)"));
+            Sleep(250);
+            continue;
+        }
+        if (have_to)
+        {
+            uint8_t pkt[DO_SIZE];
+            dataout_pack(f, pkt);
+            bool ok = sendto(sock, (const char *)pkt, (int)DO_SIZE, 0, (const sockaddr *)&to, sizeof(to)) == (int)DO_SIZE;
+            Guard g(g_do_lock);
+            if (ok)
+                ++g_do_sent;
+            g_do_rpm = s.rpm_ok;
+            g_do_speed = s.speed_ok;
+            char b[96];
+            snprintf(b, sizeof(b), "%s %s:%d", ok ? tr("stuurt naar", "sending to") : tr("versturen mislukt naar", "sending failed to"),
+                     host.c_str(), g_dataout_port);
+            g_do_msg = b;
+        }
+        Sleep(33); // ~30 pakketten per seconde
+    }
+}
+#endif
+
+void dataout_ui()
+{
+    ImGui::SeparatorText(tr("ModLab-telemetrie", "ModLab telemetry"));
+    bool on = g_dataout_on;
+    if (ImGui::Checkbox(tr("Eigen telemetrie naar ModLab sturen (Data Out-formaat)", "Send own telemetry to ModLab (Data Out format)"), &on))
+        g_dataout_on = on;
+    std::string m;
+    unsigned long n;
+    bool rpm, speed;
+    {
+        Guard g(g_do_lock);
+        m = g_do_msg;
+        n = g_do_sent;
+        rpm = g_do_rpm;
+        speed = g_do_speed;
+    }
+    if (!on)
+        return;
+    ImGui::Text("%s   %s: %lu", m.empty() ? "-" : m.c_str(), tr("pakketten", "packets"), n);
+    ImGui::Text("%s: %s   RPM: %s   %s: %s", tr("positie", "position"), n ? tr("adres", "address") : "-",
+                rpm ? tr("adres", "address") : tr("ontbreekt (0)", "missing (0)"), tr("snelheid", "speed"),
+                speed ? tr("adres", "address") : tr("berekend", "calculated"));
+    ImGui::TextDisabled("%s", tr("Voor als FH6 zelf geen Data Out stuurt. Stuurt de game wel Data Out, dan gebruikt ModLab die.",
+                                 "For when FH6 sends no Data Out itself. If the game does send Data Out, ModLab uses that."));
+}
+
 // ------------------------------------------------------------------------------------------------ ModLab-gegevens
 // Formaat: version <v> | lang nl|en | key <vk> | url <http://modlab:poort> | ack 0|1
 void load_data()
@@ -1044,6 +1348,8 @@ void load_data()
         else if (t[0] == "key") { UINT k = (UINT)strtoul(at(1).c_str(), nullptr, 10); if (k > 0 && k < 256) g_key = k; }
         else if (t[0] == "url") { g_url = at(1); while (!g_url.empty() && g_url.back() == '/') g_url.pop_back(); }
         else if (t[0] == "ack") g_ack = at(1) == "1";
+        else if (t[0] == "dataout") g_dataout_on = at(1) != "0";
+        else if (t[0] == "dataout_port") { unsigned long p = strtoul(at(1).c_str(), nullptr, 10); if (p > 0 && p < 65536) g_dataout_port = (int)p; }
     }
     fclose(f);
 }
@@ -1071,6 +1377,8 @@ void tab_live()
         err = g_tele_err;
     }
     ImGui::Text("ModLab: %s", g_url.empty() ? "-" : g_url.c_str());
+    dataout_ui();
+    ImGui::Separator();
     if (!t.ok)
     {
         ImGui::TextColored(ImVec4(1, 0.6f, 0.25f, 1), "%s", err.empty() ? tr("wachten op telemetrie...", "waiting for telemetry...") : err.c_str());
@@ -2702,6 +3010,9 @@ DWORD WINAPI start_thread(LPVOID)
     CreateThread(nullptr, 0, tele_thread, nullptr, 0, nullptr);
     CreateThread(nullptr, 0, scan_thread, nullptr, 0, nullptr);
     CreateThread(nullptr, 0, freeze_thread, nullptr, 0, nullptr);
+#ifdef _WIN32
+    CreateThread(nullptr, 0, dataout_thread, nullptr, 0, nullptr);
+#endif
     return 0;
 }
 } // namespace

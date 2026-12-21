@@ -74,6 +74,10 @@ FIELDS = (
 )
 PACKET = struct.Struct("<" + "".join(t for _, t in FIELDS))   # 323 bytes; de game stuurt 324 (1 byte opvulling)
 DRIVETRAIN = {0: "FWD", 1: "RWD", 2: "AWD"}
+# Het FH6-menu (ReShade-add-on) stuurt zelf pakketten in dit formaat als de game geen Data Out stuurt ("ModLab-telemetrie",
+# uit gevonden geheugenadressen). Herkenbaar aan de opvulbyte 323 = 'M'. Echte Data Out van de game gaat altijd voor.
+MENU_MARK = 0x4D
+GAME_WINS_S = 2.0
 
 
 def parse_packet(data: bytes) -> dict | None:
@@ -83,7 +87,9 @@ def parse_packet(data: bytes) -> dict | None:
     vals = PACKET.unpack_from(data, 0)
     if any(isinstance(v, float) and not math.isfinite(v) for v in vals):
         return None
-    return {name: v for (name, _), v in zip(FIELDS, vals)}
+    p = {name: v for (name, _), v in zip(FIELDS, vals)}
+    p["FromMenu"] = len(data) > PACKET.size and data[PACKET.size] == MENU_MARK
+    return p
 
 
 MAX_CARS = 50      # statistieken per auto: zoveel auto's bijhouden (een stroom vreemde CarOrdinals vult anders het geheugen)
@@ -296,6 +302,9 @@ class Telemetry:
         self.bad = 0
         self.last_time = None
         self.last_from = None
+        self.last_game_time = 0.0          # laatste pakket van de game zelf (niet van het menu)
+        self.source = None                 # "game" of "menu": bron van het laatst gebruikte pakket
+        self.menu_dropped = 0              # menupakketten genegeerd omdat de game zelf Data Out stuurt
         self.last = None
         self.last_derived = None
         self.cars: dict[int, CarStats] = {}
@@ -351,8 +360,15 @@ class Telemetry:
             if p is None:
                 self.bad += 1
                 return
+            now = time.time()
+            if p["FromMenu"] and now - self.last_game_time < GAME_WINS_S:
+                self.menu_dropped += 1
+                return
+            if not p["FromMenu"]:
+                self.last_game_time = now
+            self.source = "menu" if p["FromMenu"] else "game"
             self.packets += 1
-            self.last_time = time.time()
+            self.last_time = now
             self.last_from = source
             if not p["IsRaceOn"]:
                 return
@@ -397,7 +413,7 @@ class Telemetry:
             age = round(time.time() - self.last_time, 1) if self.last_time else None
             return {"port": self.port, "listening": bool(self.thread and self.thread.is_alive()) and not self.error,
                     "error": self.error, "packets": self.packets, "bad_packets": self.bad, "last_age_s": age,
-                    "from": self.last_from, "ignored": self.ignored, "ignored_from": self.ignored_from,
+                    "from": self.last_from, "source": self.source, "menu_dropped": self.menu_dropped, "ignored": self.ignored, "ignored_from": self.ignored_from,
                     "filter": self.allow.describe() if self.allow is not None else None,
                     "recording": self.rec[0].name if self.rec else None}
 

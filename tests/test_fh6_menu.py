@@ -47,6 +47,9 @@ d = M.build_data("en", 0x71, "http://10.0.0.5:8080\tack\t1", True).decode()
 lines = [x.split("\t") for x in d.splitlines() if not x.startswith("#")]
 check(["lang", "en"] in lines and ["key", "113"] in lines and ["ack", "1"] in lines, "gegevensbestand: taal, toets, ack")
 check(["url", "http://10.0.0.5:8080 ack 1"] in lines, "tab in het adres kan geen extra regel maken")
+check(["dataout", "1"] in lines and ["dataout_port", "5685"] in lines, "ModLab-telemetrie standaard aan op poort 5685")
+check(["dataout", "0"] in [x.split("\t") for x in M.build_data("nl", 0x71, "", True, dataout=False).decode().splitlines()],
+      "ModLab-telemetrie uit te zetten")
 check(["ack", "0"] in [x.split("\t") for x in M.build_data("nl", 0x71, "", False).decode().splitlines()], "ack 0 zonder bevestiging")
 
 # ------------------------------------------------------------------ API

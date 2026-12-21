@@ -129,8 +129,28 @@ def test_app():
     print("OK   app: live, start/finish-lijn, ritten, CSV, kaart-ijking")
 
 
+def test_menu_packets():
+    """ModLab-telemetrie: pakketten van het FH6-menu (opvulbyte 'M') tellen mee, maar echte Data Out gaat voor."""
+    raw, p = packet(PositionX=1.0)
+    assert p["FromMenu"] is False
+    menu = raw[:-1] + bytes([H.MENU_MARK])
+    assert H.parse_packet(menu)["FromMenu"] is True
+    with tempfile.TemporaryDirectory() as d:
+        tel = H.Telemetry(Path(d), 0)
+        tel.feed(menu, "pc")
+        assert tel.status()["source"] == "menu" and tel.packets == 1
+        tel.feed(raw, "pc")
+        assert tel.status()["source"] == "game"
+        tel.feed(menu, "pc")                      # de game stuurt zelf: menupakket genegeerd
+        assert tel.packets == 2 and tel.status()["menu_dropped"] == 1
+        tel.last_game_time -= H.GAME_WINS_S + 1   # game zwijgt weer
+        tel.feed(menu, "pc")
+        assert tel.packets == 3 and tel.status()["source"] == "menu"
+
+
 if __name__ == "__main__":
     test_fit()
     test_tracker()
     test_app()
+    test_menu_packets()
     print("alle Telemetrie 2.0-tests geslaagd")

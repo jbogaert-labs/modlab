@@ -24,6 +24,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import os
 import re
 import threading
 import time
@@ -73,11 +74,22 @@ def clean(s, n=300):
     return re.sub(r"[\t\r\n]+", " ", str(s or "")).strip()[:n]
 
 
-def build_data(lang, key, url, ack):
-    """Inhoud van modlab-fh6-menu.txt."""
+def telemetry_port():
+    """UDP-poort waarop ModLab Data Out ontvangt (zelfde instelling als FH6 Handling)."""
+    try:
+        port = int(os.environ.get("MODLAB_TELEMETRY_PORT", "5685") or 0)
+    except ValueError:
+        port = 5685
+    return port if 0 < port < 65536 else 0
+
+
+def build_data(lang, key, url, ack, dataout=True):
+    """Inhoud van modlab-fh6-menu.txt. dataout: het menu stuurt zelf telemetrie (Data Out-formaat) naar ModLab."""
+    port = telemetry_port()
     out = [f"# ModLab FH6 menu settings ({time.strftime('%Y-%m-%d %H:%M')})",
            f"version\t{VERSION}", f"lang\t{'en' if lang == 'en' else 'nl'}", f"key\t{int(key)}",
-           f"url\t{clean(url, 200)}", f"ack\t{1 if ack else 0}"]
+           f"url\t{clean(url, 200)}", f"ack\t{1 if ack else 0}",
+           f"dataout\t{1 if dataout and port else 0}", f"dataout_port\t{port or 5685}"]
     return ("\n".join(out) + "\n").encode("utf-8")
 
 
