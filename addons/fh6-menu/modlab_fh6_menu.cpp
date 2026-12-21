@@ -32,6 +32,10 @@
 #include <windows.h>
 #include <objbase.h>
 #include <winhttp.h>
+#ifdef _WIN32
+#include <setupapi.h>
+#include <winioctl.h>
+#endif
 #define ImTextureID ImU64
 #include <imgui.h>
 #include <reshade.hpp>
@@ -2515,8 +2519,12 @@ DWORD g_dr_test_until = 0;
 const uint16_t M_WHEEL_UP = 0xF001, M_WHEEL_DOWN = 0xF002, M_RIGHT = 0xF003, M_MIDDLE = 0xF004, M_X1 = 0xF005, M_X2 = 0xF006;
 bool is_wheel(uint16_t sc) { return sc == M_WHEEL_UP || sc == M_WHEEL_DOWN; }
 
+void pad_send(uint16_t sc, bool down);
+bool is_pad(uint16_t sc);
 void key_send_real(uint16_t sc, bool ext, bool down)
 {
+    if (is_pad(sc))
+        return pad_send(sc, down);
 #ifdef _WIN32
     if (sc >= 0xF000)
     {
@@ -2550,6 +2558,175 @@ void key_send_real(uint16_t sc, bool ext, bool down)
     (void)sc, (void)ext, (void)down;
 #endif
 }
+// ------------------------------------------------------------------------------------------------ virtuele controller
+// FH6 heeft voor de drone geen stijgtoets op toetsenbord of muis; met een controller stijg je met RT en daal je met LT.
+// Met de ViGEmBus-driver (open source, apart te installeren) maakt de add-on een virtuele Xbox 360-controller en drukt
+// zelf de triggers in. Rechtstreeks via de IOCTL's van de bus (zelfde protocol als ViGEmClient, MIT), zonder extra DLL.
+// setupapi.dll wordt pas bij het eerste gebruik geladen. De controller blijft aangesloten tot de game stopt (loskoppelen
+// midden in het spel kan een pauzescherm "controller losgekoppeld" geven); het sluiten van de bus-handle bij het
+// afsluiten van het proces koppelt hem vanzelf los.
+const uint16_t PAD_RT = 0xF101, PAD_LT = 0xF102;
+bool is_pad(uint16_t sc) { return sc == PAD_RT || sc == PAD_LT; }
+volatile LONG g_pad_rt = 0, g_pad_lt = 0;   // gewenste stand (0..255)
+volatile LONG g_pad_state = 0;              // 0 = niet gestart, 1 = verbinden, 2 = klaar, -1 = geen ViGEmBus, -2 = aansluiten mislukt
+DWORD g_pad_ready_at = 0;                   // tijdstip waarop de game de controller zeker gezien heeft
+#ifdef _WIN32
+#define VG_W_IOCTL(i) CTL_CODE(FILE_DEVICE_BUS_EXTENDER, i, METHOD_BUFFERED, FILE_WRITE_DATA)
+const DWORD VG_PLUGIN = VG_W_IOCTL(0x801), VG_CHECK_VERSION = VG_W_IOCTL(0x803), VG_WAIT_READY = VG_W_IOCTL(0x804),
+            VG_XUSB_REPORT = VG_W_IOCTL(0xA02);
+const GUID VG_GUID = {0x96E42B22, 0xF5E9, 0x42F8, {0xB0, 0x43, 0xED, 0x0F, 0x93, 0x2F, 0x01, 0x4F}};
+#pragma pack(push, 1)
+struct VgPlugin { ULONG size, serial; int type; USHORT vid, pid; };
+struct VgSerial { ULONG size, serial; };
+struct VgReport { ULONG size, serial; USHORT buttons; BYTE lt, rt; SHORT lx, ly, rx, ry; };
+#pragma pack(pop)
+static_assert(sizeof(VgReport) == 20, "XUSB_SUBMIT_REPORT layout");
+
+bool vg_ioctl(HANDLE h, DWORD code, void *in, DWORD n)
+{
+    OVERLAPPED ol = {};
+    ol.hEvent = CreateEventW(nullptr, FALSE, FALSE, nullptr);
+    DWORD got = 0;
+    DeviceIoControl(h, code, in, n, nullptr, 0, &got, &ol);
+    BOOL ok = GetOverlappedResult(h, &ol, &got, TRUE);
+    DWORD err = GetLastError();
+    CloseHandle(ol.hEvent);
+    SetLastError(err);
+    return ok != 0;
+}
+
+HANDLE vg_open_bus()
+{
+    typedef HDEVINFO(WINAPI * GetDevs)(const GUID *, PCWSTR, HWND, DWORD);
+    typedef BOOL(WINAPI * EnumIf)(HDEVINFO, PSP_DEVINFO_DATA, const GUID *, DWORD, PSP_DEVICE_INTERFACE_DATA);
+    typedef BOOL(WINAPI * IfDetail)(HDEVINFO, PSP_DEVICE_INTERFACE_DATA, PSP_DEVICE_INTERFACE_DETAIL_DATA_W, DWORD, PDWORD,
+                                    PSP_DEVINFO_DATA);
+    typedef BOOL(WINAPI * Destroy)(HDEVINFO);
+    HMODULE sa = LoadLibraryW(L"setupapi.dll");
+    if (!sa)
+        return INVALID_HANDLE_VALUE;
+    auto get_devs = (GetDevs)(void *)GetProcAddress(sa, "SetupDiGetClassDevsW");
+    auto enum_if = (EnumIf)(void *)GetProcAddress(sa, "SetupDiEnumDeviceInterfaces");
+    auto detail = (IfDetail)(void *)GetProcAddress(sa, "SetupDiGetDeviceInterfaceDetailW");
+    auto destroy = (Destroy)(void *)GetProcAddress(sa, "SetupDiDestroyDeviceInfoList");
+    if (!get_devs || !enum_if || !detail || !destroy)
+        return INVALID_HANDLE_VALUE;
+    HDEVINFO set = get_devs(&VG_GUID, nullptr, nullptr, DIGCF_PRESENT | DIGCF_DEVICEINTERFACE);
+    if (set == INVALID_HANDLE_VALUE)
+        return INVALID_HANDLE_VALUE;
+    HANDLE bus = INVALID_HANDLE_VALUE;
+    SP_DEVICE_INTERFACE_DATA di = {};
+    di.cbSize = sizeof(di);
+    for (DWORD i = 0; bus == INVALID_HANDLE_VALUE && enum_if(set, nullptr, &VG_GUID, i, &di); ++i)
+    {
+        DWORD need = 0;
+        detail(set, &di, nullptr, 0, &need, nullptr);
+        if (need < sizeof(SP_DEVICE_INTERFACE_DETAIL_DATA_W))
+            continue;
+        std::vector<unsigned char> buf(need);
+        auto *d = (PSP_DEVICE_INTERFACE_DETAIL_DATA_W)buf.data();
+        d->cbSize = sizeof(SP_DEVICE_INTERFACE_DETAIL_DATA_W);
+        if (!detail(set, &di, d, need, &need, nullptr))
+            continue;
+        HANDLE h = CreateFileW(d->DevicePath, GENERIC_READ | GENERIC_WRITE, FILE_SHARE_READ | FILE_SHARE_WRITE, nullptr,
+                               OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL | FILE_FLAG_NO_BUFFERING | FILE_FLAG_WRITE_THROUGH |
+                                                  FILE_FLAG_OVERLAPPED,
+                               nullptr);
+        if (h == INVALID_HANDLE_VALUE)
+            continue;
+        VgSerial ver = {sizeof(VgSerial), 1}; // VIGEM_CHECK_VERSION: grootte + versie 1
+        if (vg_ioctl(h, VG_CHECK_VERSION, &ver, sizeof(ver)))
+            bus = h;
+        else
+            CloseHandle(h);
+    }
+    destroy(set);
+    return bus;
+}
+
+DWORD WINAPI pad_thread(LPVOID)
+{
+    HANDLE bus = vg_open_bus();
+    if (bus == INVALID_HANDLE_VALUE)
+    {
+        InterlockedExchange(&g_pad_state, -1);
+        return 0;
+    }
+    ULONG serial = 0;
+    for (ULONG s = 1; s <= 16 && !serial; ++s)
+    {
+        VgPlugin pl = {sizeof(VgPlugin), s, 0 /* Xbox360Wired */, 0x045E, 0x028E};
+        if (!vg_ioctl(bus, VG_PLUGIN, &pl, sizeof(pl)))
+            continue;
+        VgSerial w = {sizeof(VgSerial), s};
+        if (vg_ioctl(bus, VG_WAIT_READY, &w, sizeof(w)) || GetLastError() == ERROR_INVALID_PARAMETER)
+            serial = s; // ERROR_INVALID_PARAMETER = bus ouder dan 1.17 zonder 'wacht tot klaar'
+    }
+    if (!serial)
+    {
+        CloseHandle(bus);
+        InterlockedExchange(&g_pad_state, -2);
+        return 0;
+    }
+    g_pad_ready_at = GetTickCount() + 1500; // Windows/XInput en de game moeten de nieuwe controller nog oppikken
+    InterlockedExchange(&g_pad_state, 2);
+    LONG last_rt = -1, last_lt = -1;
+    DWORD last_send = 0;
+    for (;;) // blijft lopen tot het proces stopt; de bus-handle sluit dan vanzelf en de controller verdwijnt
+    {
+        LONG rt = g_pad_rt, lt = g_pad_lt;
+        DWORD now = GetTickCount();
+        if (rt != last_rt || lt != last_lt || now - last_send > 500)
+        {
+            VgReport r = {};
+            r.size = sizeof(r), r.serial = serial, r.rt = (BYTE)rt, r.lt = (BYTE)lt;
+            vg_ioctl(bus, VG_XUSB_REPORT, &r, sizeof(r));
+            last_rt = rt, last_lt = lt, last_send = now;
+        }
+        Sleep(8);
+    }
+}
+#endif
+
+// Start het aansluiten (één keer, op een eigen thread: het wachten op de driver mag het beeld niet ophouden).
+void pad_connect()
+{
+    static bool started = false;
+    if (started)
+        return;
+    started = true;
+    InterlockedExchange(&g_pad_state, 1);
+#ifdef _WIN32
+    HANDLE t = CreateThread(nullptr, 0, pad_thread, nullptr, 0, nullptr);
+    if (t)
+        CloseHandle(t);
+    else
+        InterlockedExchange(&g_pad_state, -2);
+#endif
+}
+// 0 = nog niet klaar, 1 = klaar, -1 = gaat niet (geen driver / aansluiten mislukt)
+int pad_status_real()
+{
+    LONG s = g_pad_state;
+    if (s < 0)
+        return -1;
+    if (s == 2 && (LONG)(GetTickCount() - g_pad_ready_at) >= 0)
+        return 1;
+    return 0;
+}
+int (*g_pad_status)() = pad_status_real;
+void pad_send(uint16_t sc, bool down)
+{
+    pad_connect();
+    InterlockedExchange(sc == PAD_RT ? &g_pad_rt : &g_pad_lt, down ? 255 : 0);
+}
+const char *pad_error()
+{
+    return g_pad_state == -1 ? tr("ViGEmBus niet gevonden: installeer de driver (zie Kaart-pagina in ModLab)",
+                                  "ViGEmBus not found: install the driver (see the Map page in ModLab)")
+                             : tr("virtuele controller aansluiten mislukt", "could not plug in the virtual controller");
+}
+
 void (*g_key_send)(uint16_t, bool, bool) = key_send_real;
 
 // richting: 0 = vooruit, 1 = achteruit, 2 = links, 3 = rechts
@@ -2608,7 +2785,7 @@ struct KeyCand
     uint16_t sc;
     bool ext;
 };
-const KeyCand UP_CANDS[] = {{"E", 0x12, false},     {"Q (AZERTY: A)", 0x10, false}, {"R", 0x13, false},
+const KeyCand UP_CANDS[] = {{"controller RT (ViGEmBus)", 0xF101, false}, {"E", 0x12, false},     {"Q (AZERTY: A)", 0x10, false}, {"R", 0x13, false},
                             {"F", 0x21, false},     {"C", 0x2E, false},             {"Z (AZERTY: W)", 0x2C, false},
                             {"X", 0x2D, false},     {"Shift", 0x2A, false},         {"Ctrl", 0x1D, false},
                             {"PageUp", 0x49, true}, {"PageDown", 0x51, true},       {"T", 0x14, false},
@@ -2850,6 +3027,18 @@ void dr_findup_tick(reshade::api::effect_runtime *runtime)
         if (g_dr.cand >= UP_N)
             return dr_stop(runtime, "Geen stijgtoets gevonden: wijs in FH6 een toets toe aan drone omhoog",
                            "No ascend key found: bind a key to drone up in FH6");
+        if (is_pad(UP_CANDS[g_dr.cand].sc)) // virtuele controller: eerst aansluiten; geen driver = overslaan
+        {
+            pad_connect();
+            int ps = g_pad_status();
+            if (ps < 0)
+            {
+                g_dr.cand++, g_dr.wait = 0;
+                return;
+            }
+            if (ps == 0)
+                return;
+        }
         if (!g_dr_grab(runtime, px, w, h))
             return dr_stop(runtime, "Gestopt: geen screenshot", "Stopped: no screenshot");
         grey_small(px.data(), w, h, g_dr.base);
@@ -2902,6 +3091,20 @@ void dr_tick(reshade::api::effect_runtime *runtime)
         g_key_send(g_dr.held, false, true); // wiel: elke beeld een klik zolang "ingedrukt"
     if (g_dr.st == DR_CLIMB)
     {
+        if (is_pad(g_dr.held)) // stijgtijd pas tellen als de game de virtuele controller ziet
+        {
+            int ps = g_pad_status();
+            if (ps < 0)
+            {
+                const char *e = pad_error();
+                return dr_stop(runtime, e, e);
+            }
+            if (ps == 0)
+            {
+                g_dr.frame = 0;
+                return;
+            }
+        }
         if (g_dr.frame >= g_dcfg.climb)
         {
             dr_release();
@@ -3010,6 +3213,21 @@ void drone_ui(reshade::api::effect_runtime *runtime)
     if (ImGui::SmallButton(tr("Stijgtoets zoeken", "Find ascend key")))
         dr_findup_start(runtime);
     ImGui::EndDisabled();
+    ImGui::BeginDisabled(g_dr.st != DR_IDLE);
+    if (ImGui::SmallButton(tr("Stijgen met virtuele controller (RT)", "Ascend with virtual controller (RT)")))
+    {
+        c.up_sc = PAD_RT, c.up_ext = false;
+        pad_connect();
+    }
+    ImGui::EndDisabled();
+    if (g_pad_state != 0)
+    {
+        ImGui::SameLine();
+        int ps = g_pad_status();
+        ImGui::TextUnformatted(ps > 0    ? tr("controller klaar", "controller ready")
+                               : ps == 0 ? tr("controller aansluiten...", "plugging in controller...")
+                                         : pad_error());
+    }
     ImGui::SetNextItemWidth(120);
     ImGui::InputInt(tr("eerst stijgen (beelden, 30 = ~1 s)", "climb first (frames, 30 = ~1 s)"), &c.climb, 30);
     c.climb = std::max(0, std::min(1800, c.climb));

@@ -262,6 +262,7 @@ int main(){
         int wx=600+(int)(((int)x-96)*alt), wy=600+(int)(((int)y-54)*alt);
         uint8_t v=(*g_test_world)[wy*1200+wx]; unsigned char*p=&px[(y*w+x)*4]; p[0]=p[1]=p[2]=v; }
       return true; };
+    g_pad_status=[](){ return -1; }; // geen ViGEmBus: controller-kandidaat overslaan
     g_dcfg=DroneCfg(); dr_findup_start(nullptr); CHECK(g_dr.st==DR_FINDUP);
     for (int f=0; f<2000 && g_dr.st!=DR_IDLE; ++f){ dr_tick(nullptr); if (hk==0x13) alt*=1.02f; }
     printf("  %s\n", g_dr_msg.c_str());
@@ -281,6 +282,35 @@ int main(){
     for (int f=0; f<4000 && g_dr.st!=DR_IDLE; ++f) dr_tick(nullptr);
     printf("  %s\n", g_dr_msg.c_str());
     CHECK(g_dcfg.up_sc==0xF001);
+  }
+  // virtuele controller: eerst een paar beelden "aansluiten", dan stijgt RT; zoeken vindt RT als eerste kandidaat
+  {
+    static float alt3=1.0f; static bool rt=false; static int calls=0;
+    g_pad_status=[](){ return ++calls < 20 ? 0 : 1; };
+    g_key_send=[](uint16_t sc, bool, bool down){ if(sc==0xF101) rt=down; };
+    g_dr_grab=[](reshade::api::effect_runtime*, std::vector<unsigned char>&px, uint32_t&w, uint32_t&h){
+      w=192; h=108; px.assign(w*h*4,255);
+      for (uint32_t y=0;y<h;++y) for (uint32_t x=0;x<w;++x){
+        int wx=600+(int)(((int)x-96)*alt3), wy=600+(int)(((int)y-54)*alt3);
+        uint8_t v=(*g_test_world)[wy*1200+wx]; unsigned char*p=&px[(y*w+x)*4]; p[0]=p[1]=p[2]=v; }
+      return true; };
+    g_dcfg=DroneCfg(); dr_findup_start(nullptr);
+    int f=0; for (; f<2000 && g_dr.st!=DR_IDLE; ++f){ dr_tick(nullptr); if (rt) alt3*=1.02f; }
+    printf("  %s (%d beelden)\n", g_dr_msg.c_str(), f);
+    CHECK(g_dcfg.up_sc==0xF101 && !rt && calls>=20);
+    // opname: stijgen telt pas na het aansluiten, daarna los
+    calls=0; float a0=alt3; g_dcfg.climb=30; g_dcfg.rows=1; g_dcfg.cols=1;
+    dr_start(nullptr); CHECK(g_dr.st==DR_CLIMB && rt);
+    for (int i=0;i<25;++i){ dr_tick(nullptr); if (rt) alt3*=1.01f; }
+    CHECK(g_dr.st==DR_CLIMB); // nog bezig: 19 beelden wachten + 30 stijgen
+    for (int i=0;i<40;++i){ dr_tick(nullptr); if (rt) alt3*=1.01f; }
+    CHECK(g_dr.st!=DR_CLIMB && !rt && alt3>a0*1.2f);
+    // zonder driver: opname stopt met een duidelijke melding
+    g_pad_status=[](){ return -1; }; g_pad_state=-1;
+    if (g_dr.st!=DR_IDLE) dr_stop(nullptr,"x","x");
+    dr_start(nullptr); dr_tick(nullptr);
+    CHECK(g_dr.st==DR_IDLE && g_dr_msg.find("ViGEmBus")!=std::string::npos);
+    printf("  %s\n", g_dr_msg.c_str());
   }
   printf("ALLES OK\n"); return 0;
 }

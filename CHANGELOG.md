@@ -55,6 +55,12 @@ All notable changes to ModLab are listed here. Versions follow [Semantic Version
   *Find ascend key* tries the usual keys, the mouse wheel and mouse buttons one by one and detects the one that makes the view zoom out; the recording
   then climbs first for a set number of frames. The FH6 key hints are hidden with Backspace during the recording.
   Tracking now searches coarse-to-fine, so faster drone moves are followed.
+- **FH6 Menu: ascend with a virtual controller.** FH6 has no keyboard or mouse binding to make the drone climb. With
+  the open-source [ViGEmBus](https://github.com/nefarius/ViGEmBus/releases) driver installed, *Ascend with virtual
+  controller (RT)* plugs in a virtual Xbox 360 controller and holds the right trigger during the climb. The menu talks
+  to the bus directly (same protocol as ViGEmClient, MIT), loads `setupapi.dll` only on first use and keeps the
+  controller plugged in until the game exits. Without the driver the recording stops with a clear message, and
+  *Find ascend key* skips it.
 - **FH6 Menu: the camera is kept per game version.** *Use as camera* now starts the pointer scan, so the camera address
   is saved with the other addresses and works again after a restart.
 
