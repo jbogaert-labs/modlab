@@ -28,6 +28,7 @@ code{background:#0d0b12;padding:1px 5px;border-radius:4px}
  <div class="note" data-i18n-html="what"></div>
  <div id="state" class="muted"></div>
  <div id="rsBox" style="margin-top:8px"></div>
+ <div id="vgBox" style="margin-top:8px"></div>
 </div>
 
 <div class="section">
@@ -56,6 +57,11 @@ I18N.add({
  banT:{nl:'⚠️ Banrisico: alleen offline',en:'⚠️ Ban risk: offline only'},
  what:{nl:'Het menu is een <b>ReShade-add-on</b> van ModLab (<code>modlab_fh6_menu.addon64</code>, broncode in <code>addons/fh6-menu</code>) en heeft <b>ReShade with full add-on support</b> in FH6 nodig. In de game opent de toets het menu met <b>Live</b> (telemetrie via Data Out → ModLab), <b>Zoeker</b> (vindt zelf positie, RPM en snelheid in het geheugen, test de positie en zoekt een pointerketen; plus een eigen zoekopdracht voor bv. tijd van de dag), <b>Teleport</b> en <b>Waarden</b> (lezen, schrijven, bevriezen). <b>Niet</b> in het menu: credits, wheelspins, skillpunten, auto\'s/garage, en niets dat anti-cheat omzeilt. Zet <b>Data Out</b> in FH6 aan naar het IP van ModLab.',
   en:'The menu is a <b>ReShade add-on</b> by ModLab (<code>modlab_fh6_menu.addon64</code>, source in <code>addons/fh6-menu</code>) and needs <b>ReShade with full add-on support</b> in FH6. In the game the key opens the menu with <b>Live</b> (telemetry via Data Out → ModLab), <b>Finder</b> (finds position, RPM and speed in memory by itself, tests the position and looks for a pointer chain; plus a custom search for e.g. time of day), <b>Teleport</b> and <b>Values</b> (read, write, freeze). <b>Not</b> in the menu: credits, wheelspins, skill points, cars/garage, and nothing that bypasses anti-cheat. Turn on <b>Data Out</b> in FH6 to ModLab\'s IP.'},
+ vgOk:{nl:'ViGEmBus (virtuele controller): geïnstalleerd',en:'ViGEmBus (virtual controller): installed'},
+ vgNo:{nl:'ViGEmBus (virtuele controller): niet gevonden op de game-pc',en:'ViGEmBus (virtual controller): not found on the game PC'},
+ vgUnknown:{nl:'ViGEmBus (virtuele controller): niet te controleren via deze share',en:'ViGEmBus (virtual controller): cannot be checked through this share'},
+ vgDl:{nl:'Installer downloaden (officiële release, op de game-pc uitvoeren)',en:'Download the installer (official release, run it on the game PC)'},
+ vgWhy:{nl:'Nodig voor de drone-opname van de kaart: FH6 heeft geen toets om de drone te laten stijgen, dus het menu drukt RT op een virtuele Xbox-controller. Verwijderen kan via Windows > Apps.',en:'Needed for the drone map recording: FH6 has no key to make the drone climb, so the menu presses RT on a virtual Xbox controller. Remove it via Windows > Apps.'},
  instT:{nl:'Installeren',en:'Install'},key:{nl:'Toets',en:'Key'},mlang:{nl:'Taal in het menu',en:'Menu language'},
  url:{nl:'ModLab-adres voor de game-pc',en:'ModLab address for the game PC'},
  urlD:{nl:'Het menu haalt de telemetrie bij ModLab op. Leeg = het adres waarmee je deze pagina opende.',en:'The menu fetches telemetry from ModLab. Empty = the address you opened this page with.'},
@@ -97,6 +103,9 @@ function render(){
  const rb=g&&g.reshade_build;
  $('rsBox').innerHTML=!g||rb==='absent'?'':rb==='full'?`<span class="ok">${T('rsFull')}</span> <button class="mini" id="btnRsBack">${T('rsRestore')}</button>`:
   `<span class="${rb==='limited'?'warn':'muted'}">${T(rb==='limited'?'rsLimited':'rsUnknown')}</span> <button id="btnRs" ${g.running?'disabled':''}>${T('rsBtn')}</button>`;
+ const vg=g&&g.vigembus;
+ $('vgBox').innerHTML=!g?'':(vg===true?`<span class="ok">${T('vgOk')}</span>`:`<span class="${vg===false?'warn':'muted'}">${T(vg===false?'vgNo':'vgUnknown')}</span>`)+
+  (vg===true?'':` <a href="${esc(S.vigem_url)}" target="_blank" rel="noopener">${T('vgDl')}</a>`)+`<div class="muted">${T('vgWhy')}</div>`;
  $('toggles').innerHTML=g&&g.installed?`<button data-en="${g.enabled?0:1}">${g.enabled?T('disable'):T('enable')}</button> <button id="btnUn">${T('uninstall')}</button>`:'';
  $('btnInstall').disabled=!$('ack').checked||!S.addon||!!S.error;
  if(!S.addon)msg(T('noAddon'),'warn');
