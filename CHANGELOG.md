@@ -60,7 +60,9 @@ All notable changes to ModLab are listed here. Versions follow [Semantic Version
   controller (RT)* plugs in a virtual Xbox 360 controller and holds the right trigger during the climb. The menu talks
   to the bus directly (same protocol as ViGEmClient, MIT), loads `setupapi.dll` only on first use and keeps the
   controller plugged in until the game exits. Without the driver the recording stops with a clear message, and
-  *Find ascend key* skips it.
+  *Find ascend key* skips it. While a trigger is held the controller keeps reporting small changes, so the game does
+  not switch back to keyboard input after the menu's own key presses; the climb starts after the HUD key is released
+  and now lasts 600 frames (~20 s) by default.
 - **FH6 Menu page: ViGEmBus check.** The page shows whether the ViGEmBus driver is present on the game PC (read through
   the share) and links the official installer when it is missing.
 - **FH6 Menu: the camera is kept per game version.** *Use as camera* now starts the pointer scan, so the camera address

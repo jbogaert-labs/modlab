@@ -2486,7 +2486,7 @@ struct DroneCfg
     bool hide_hud = true;  // bij start en einde Backspace (interface verbergen/weergeven)
     uint16_t up_sc = 0;    // stijgtoets (gevonden met 'Stijgtoets zoeken')
     bool up_ext = false;
-    int climb = 90;        // beelden stijgen voor de opname
+    int climb = 600;       // beelden stijgen voor de opname (~20 s)
 };
 DroneCfg g_dcfg;
 enum DrState { DR_IDLE = 0, DR_SETTLE, DR_MOVE, DR_STEP, DR_CLIMB, DR_FINDUP };
@@ -2672,18 +2672,25 @@ DWORD WINAPI pad_thread(LPVOID)
     InterlockedExchange(&g_pad_state, 2);
     LONG last_rt = -1, last_lt = -1;
     DWORD last_send = 0;
+    bool wiggle = false;
     for (;;) // blijft lopen tot het proces stopt; de bus-handle sluit dan vanzelf en de controller verdwijnt
     {
         LONG rt = g_pad_rt, lt = g_pad_lt;
         DWORD now = GetTickCount();
-        if (rt != last_rt || lt != last_lt || now - last_send > 500)
+        // Een ingedrukte trigger wisselt elke ~16 ms tussen 255 en 250. FH6 kiest het apparaat waarvan de laatste
+        // invoer kwam: met een stilstaande stand "verliest" de controller het van elke toetsaanslag van het menu en
+        // stopt de drone met stijgen. Zo blijft de controller actief zolang hij iets indrukt.
+        bool active = rt > 0 || lt > 0;
+        if (rt != last_rt || lt != last_lt || now - last_send > (active ? 16u : 500u))
         {
+            wiggle = active && !wiggle;
             VgReport r = {};
-            r.size = sizeof(r), r.serial = serial, r.rt = (BYTE)rt, r.lt = (BYTE)lt;
+            r.size = sizeof(r), r.serial = serial;
+            r.rt = (BYTE)(rt > 0 && wiggle ? rt - 5 : rt), r.lt = (BYTE)(lt > 0 && wiggle ? lt - 5 : lt);
             vg_ioctl(bus, VG_XUSB_REPORT, &r, sizeof(r));
             last_rt = rt, last_lt = lt, last_send = now;
         }
-        Sleep(8);
+        Sleep(4);
     }
 }
 #endif
@@ -3099,11 +3106,12 @@ void dr_tick(reshade::api::effect_runtime *runtime)
                 const char *e = pad_error();
                 return dr_stop(runtime, e, e);
             }
-            if (ps == 0)
+            if (ps == 0 || g_dr.tap_frames > 0) // ook wachten tot Backspace (interface verbergen) weer los is
             {
                 g_dr.frame = 0;
                 return;
             }
+            g_key_send(g_dr.held, false, true); // (opnieuw) indrukken: na een toetsaanslag weer de controller
         }
         if (g_dr.frame >= g_dcfg.climb)
         {
