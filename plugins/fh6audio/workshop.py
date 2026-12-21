@@ -339,6 +339,7 @@ NOISE_MIN_CYCLES = 3    # een band telt mee vanaf zoveel cycli
 NOISE_TOP_BANDS = 2     # ruisige bovenkant: minstens zoveel banden op rij (een kwart octaaf)
 IDLE_TALK_W = 8.0       # straf per aandeel spraakvensters bij het kiezen van de idle-loop (spread x 20 ~ 0,4..1,6)
 IDLE_TALK_WARN = 0.2    # vanaf dit aandeel spraak in de gekozen loop een waarschuwing
+IDLE_HF_WARN = -30.0    # idle-loop met minder energie boven 1 kHz (dB) klinkt dof: waarschuwing
 
 
 def noise_bands(rpm, q, min_cycles=NOISE_MIN_CYCLES):
@@ -675,6 +676,10 @@ NOTE_EN = [(re.compile(a), b) for a, b in (
      r"or let extra Acc/Dec parts go along."),
     (rf"er wordt gepraat in deze loop \({_NUM} % van de vensters klinkt als spraak\): kies een stuk zonder stemmen",
      r"there is talking in this loop (\1 % of the windows sound like speech): choose a part without voices"),
+    (rf"weinig hoog in deze loop \({_NUM} dB boven 1 kHz\): klinkt dof, als gebrom; een cold start of een opname dichter "
+     r"bij de uitlaat geeft meer karakter",
+     r"little treble in this loop (\1 dB above 1 kHz): sounds dull, like a hum; a cold start or a recording closer to the "
+     r"exhaust gives more character"),
     (rf"{_NUM} rpm ligt buiten het gebruikelijke stationair van dit motortype \({_NUM}-{_NUM} rpm\): controleer de "
      r"selectie, het motortype en de RPM-schaal",
      r"\1 rpm is outside the usual idle of this engine type (\2-\3 rpm): check the selection, the engine type and the "
@@ -1154,10 +1159,20 @@ def register(app, C):
             if best[6] >= IDLE_TALK_WARN:
                 warnings.append(f"er wordt gepraat in deze loop ({best[6] * 100:.0f} % van de vensters klinkt als spraak): "
                                 "kies een stuk zonder stemmen")
+            # in-game opname dec. 2026: een idle met bijna niets boven 1 kHz klinkt als gebrom (aandeel in dB)
+            seg = x[int((best[1] - start) * SR): int((best[2] - start) * SR)]
+            hf = None
+            if len(seg) > 1024:
+                P = np.abs(np.fft.rfft((seg - seg.mean()) * np.hanning(len(seg)))) ** 2
+                fq = np.fft.rfftfreq(len(seg), 1 / SR)
+                hf = round(float(10 * np.log10((P[fq >= 1000].sum() + 1e-20) / (P[fq >= 20].sum() + 1e-20))), 1)
+            if hf is not None and hf < IDLE_HF_WARN:
+                warnings.append(f"weinig hoog in deze loop ({hf:.0f} dB boven 1 kHz): klinkt dof, als gebrom; een cold start "
+                                "of een opname dichter bij de uitlaat geeft meer karakter")
             return {"start": round(best[1], 2), "end": round(best[2], 2), "rpm_median": round(best[3]),
                     "rpm_spread": round(best[4], 3), "seam_db": round(best[5], 1), "length": round(length, 2),
-                    "talk": round(best[6], 2), "warnings": warnings, "warnings_en": [note_en(w) for w in warnings],
-                    "after_start": after}
+                    "talk": round(best[6], 2), "hf_db": hf, "warnings": warnings,
+                    "warnings_en": [note_en(w) for w in warnings], "after_start": after}
         except HTTPException:
             raise
         except Exception as e:

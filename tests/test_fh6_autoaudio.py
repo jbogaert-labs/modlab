@@ -247,8 +247,8 @@ def run_all(cl, app, calls, Hook, region, job):
     check(len(acc["extra"]) == 3 and acc["extra"][0]["path"].endswith("AccX1_clean.wav"), "extra Acc-stukken (AccLow eerst)")
     check(acc["path"].endswith("_clean.wav") and b["ai_clean"]["files"] == len(set(calls["clean_paths"])),
           "bestaande AI-bewerking (/api/ai/audio/clean) op alle knipsels")
-    check(b["sources"]["Dec"]["gain_db"] == 6.0 and all(p["sources"]["Dec"]["gain_db"] == 6.0 for p in b["parts"])
-          and "spectacle" not in b, "gas los +6 dB (bestaand 'Dec luider' per bron), geen spektakel bij wens 'origineel'")
+    check(b["sources"]["Dec"]["gain_db"] == A.DEC_BOOST_DB and all(p["sources"]["Dec"]["gain_db"] == A.DEC_BOOST_DB for p in b["parts"])
+          and "spectacle" not in b, "gas los iets luider (bestaand 'Dec luider' per bron, begrensd tot 4 dB onder gas), geen spektakel bij wens 'origineel'")
     check(j["cuts"]["Idle"]["cold"] and j["cuts"]["Idle"]["measured_rpm"] == 1500 and b["sources"]["Idle"]["rpm"] == 850
           and b["sources"]["Idle"]["gain"] == 4.0, "cold start als idle: hoog koud stationair -> 850 rpm, x4")
     check(j["choices"]["Idle"].startswith("AI:") and j["cold_videos"], "AI koos het idle-stuk, cold start-video bewaard")
@@ -364,7 +364,7 @@ def run_all(cl, app, calls, Hook, region, job):
           f"geen nieuwe videozoektocht, wel cold start opnieuw: {q_new}")
     check(calls["fetch"][nf:] == ["ddddddddddd"], f"alleen de cold start opnieuw opgehaald: {calls['fetch'][nf:]}")
     check(len(j["scores"]) == 1 and j["scores"][0]["title"] == "Skyline onboard", "bewaarde opname gescoord (cold start en ontbrekend bestand overgeslagen)")
-    check(b["spectacle"] == "dec" if j["opts"]["spectacle"] else b["sources"]["Dec"]["gain_db"] == 6.0, "huidige pijplijn: dec +6")
+    check(b["spectacle"] == "dec" if j["opts"]["spectacle"] else b["sources"]["Dec"]["gain_db"] == A.DEC_BOOST_DB, "huidige pijplijn: gas los iets luider")
     check(b["sources"]["Acc"]["path"].endswith("_clean.wav") and j["cuts"]["Idle"]["cold"], "huidige pijplijn: AI-bewerking en cold start")
     check(calls["install"][-1]["dry_run"] is True, "herbouwen installeert niets")
     check(cl.post("/api/autoaudio/start", json={"from_build": "nietbestaand"}).status_code == 400, "ongeldige build-id: 400")

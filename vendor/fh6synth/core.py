@@ -3,6 +3,7 @@
 Formaat: zie ../FORMAT.md.
 """
 import io
+import math
 import os
 import re
 import shutil
@@ -320,9 +321,27 @@ class Channel:
         return out
 
     def build(self):
-        out = self._build_ingame() if self.cfg.get('ingame', True) else self._build_classic()
+        if self.cfg.get('ingame', True):
+            out = self._build_ingame()
+            # volgorde (in-game opname dec. 2026): eerst de Dec-basis onder Acc (finish + gain_db, begrensd), dan pas
+            # de spektakellaag; anders maakt 'Dec luider' ook de crackles mee luider en klinkt gas los als gas
+            self._apply_role_gain(self.cfg.get('gain_db'))
+            self._apply_spectacle()
+            eq = self.cfg.get('eq')
+            if eq:
+                self._apply_eq(eq)
+            return out
+        out = self._build_classic()
         self._apply_role_gain(self.cfg.get('gain_db'))
         return out
+
+    def _apply_spectacle(self):
+        sp = self.cfg.get('spectacle')
+        if sp:
+            import spectacle
+            for i, k in enumerate(sorted(self.pcm)):
+                self.pcm[k] = spectacle.process(k, self.pcm[k], sp, seed=i)
+            self.log(f'  [{self.ch}] spektakel: {sp}')
 
     def _apply_role_gain(self, gains):
         """Extra niveau per rol uit stap 04 ('Dec luider') of 'Herbouwen' (bv. {"Dec": 6} = Dec-loops en Dec-sweep 6 dB luider).
@@ -335,6 +354,15 @@ class Channel:
                 db = float(gains.get(role) or 0.0)
             except (TypeError, ValueError):
                 continue
+            if role == 'Dec' and db > 0 and getattr(self, 'ingame_done', False):
+                # Dec blijft minstens 4 dB onder Acc (gas los moet hoorbaar zachter zijn dan gas)
+                import ingame
+                rel = float((self.ingame_report.get('niveau') or {}).get('dec_t.o.v._acc_db', -5.0))
+                cap = max(0.0, max(ingame.DEC_MAX_REL_DB, rel) - rel)
+                if db > cap + 0.05:
+                    self.log(f'  [{self.ch}] Dec luider {db:+.1f} dB begrensd tot {cap:+.1f} dB: gas los blijft '
+                             f'{-ingame.DEC_MAX_REL_DB:g} dB onder gas (basis {rel:+.1f} dB)')
+                    db = cap
             if abs(db) < 0.05:
                 continue
             g = 10 ** (db / 20)
@@ -386,6 +414,11 @@ class Channel:
         if idle:
             rpm = int(idle['rpm'])
             cyc = int(idle.get('cycles', 32))
+            need = int(math.ceil(ingame.IDLE_MIN_S * rpm / 120.0))
+            if cyc < need:
+                self.log(f'  [{ch} Idle] {cyc} cycli = {cyc * 120 / rpm:.2f} s, verlengd tot {need} cycli '
+                         f'(minstens {ingame.IDLE_MIN_S:g} s)')
+                cyc = need
             sx, so, sc = self._steady(idle['file'], rpm, idle.get('start_s'), idle.get('end_s'))
             k = min(8, len(so) - 3)
             best = max(range(1, len(sc) - k), key=lambda i: np.mean(sc[i:i + k]))
@@ -433,15 +466,6 @@ class Channel:
         self.dec_sweep_lo = int(res['Dec']['rpms'][0])
         self.ingame_report = res['report']
         self.ingame_done = True
-        sp = self.cfg.get('spectacle')
-        if sp:
-            import spectacle
-            for i, k in enumerate(sorted(self.pcm)):
-                self.pcm[k] = spectacle.process(k, self.pcm[k], sp, seed=i)
-            self.log(f'  [{self.ch}] spektakel: {sp}')
-        eq = self.cfg.get('eq')
-        if eq:
-            self._apply_eq(eq)
         return self
 
     def _build_classic(self):
