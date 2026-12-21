@@ -26,12 +26,13 @@ label.f{display:flex;flex-direction:column;font-size:12px;color:var(--muted);gap
 
 <div class="section">
  <h2 data-i18n="cfgT"></h2>
+ <small data-i18n-html="fixedD"></small>
  <div class="row" style="align-items:flex-end">
-  <label class="f"><span data-i18n="image"></span><input id="image"></label>
-  <label class="f"><span data-i18n="editor"></span><input id="editor"></label>
+  <label class="f"><span data-i18n="image"></span><input id="image" readonly></label>
+  <label class="f"><span data-i18n="editor"></span><input id="editor" readonly></label>
  </div>
  <div class="row" style="align-items:flex-end;margin-top:8px">
-  <label class="f"><span data-i18n="hostWork"></span><input id="hostWork" data-i18n-ph="auto"></label>
+  <label class="f"><span data-i18n="hostWork"></span><input id="hostWork" readonly data-i18n-ph="auto"></label>
   <label class="row"><input type="checkbox" id="gpu"> <span data-i18n="gpu"></span></label>
   <button id="save" data-i18n="save"></button>
  </div>
@@ -62,11 +63,14 @@ label.f{display:flex;flex-direction:column;font-size:12px;color:var(--muted);gap
 I18N.add({
  back:{nl:'← ModLab',en:'← ModLab'},optional:{nl:'(optioneel)',en:'(optional)'},
  sub:{nl:'Een aparte container met de Unreal Editor, die ModLab zelf opzet om modellen te cooken',en:'A separate container with the Unreal Editor that ModLab sets up itself to cook models'},
- what:{nl:'De Unreal Editor zit <b>niet</b> in ModLab: hij is groot en valt onder de licentie van Epic. ModLab start hier een aparte container met een image dat je zelf bouwt of downloadt. GTA Trilogy DE gebruikt <b>UE 4.26</b>; officiële images van Epic bestaan pas vanaf 4.27, dus voor 4.26 bouw je er zelf een (stappenplan onderaan). ModLab heeft daarvoor de Docker-socket nodig: start met <code>docker compose -f compose.yaml -f compose.unreal.yaml up -d</code>. Wie de Docker-socket heeft, heeft in feite root op de host: zet dit alleen aan op een machine die je vertrouwt.',
-  en:'The Unreal Editor is <b>not</b> part of ModLab: it is large and falls under Epic\'s license. Here ModLab starts a separate container with an image you build or download yourself. GTA Trilogy DE uses <b>UE 4.26</b>; official images from Epic only exist from 4.27, so for 4.26 you build one yourself (steps below). ModLab needs the Docker socket for this: start with <code>docker compose -f compose.yaml -f compose.unreal.yaml up -d</code>. Whoever has the Docker socket effectively has root on the host: only enable this on a machine you trust.'},
+ what:{nl:'De Unreal Editor zit <b>niet</b> in ModLab: hij is groot en valt onder de licentie van Epic. ModLab start hier een aparte container met een image dat je zelf bouwt of downloadt. GTA Trilogy DE gebruikt <b>UE 4.26</b>; officiële images van Epic bestaan pas vanaf 4.27, dus voor 4.26 bouw je er zelf een (stappenplan onderaan). ModLab heeft daarvoor de Docker-socket nodig: start met <code>docker compose -f compose.yaml -f compose.unreal.yaml up -d</code> (dat zet ook <code>MODLAB_UNREAL=1</code>). Wie de Docker-socket heeft, heeft in feite root op de host: zet dit alleen aan op een machine die je vertrouwt.',
+  en:'The Unreal Editor is <b>not</b> part of ModLab: it is large and falls under Epic\'s license. Here ModLab starts a separate container with an image you build or download yourself. GTA Trilogy DE uses <b>UE 4.26</b>; official images from Epic only exist from 4.27, so for 4.26 you build one yourself (steps below). ModLab needs the Docker socket for this: start with <code>docker compose -f compose.yaml -f compose.unreal.yaml up -d</code> (which also sets <code>MODLAB_UNREAL=1</code>). Whoever has the Docker socket effectively has root on the host: only enable this on a machine you trust.'},
  cfgT:{nl:'Instellingen',en:'Settings'},image:{nl:'Image',en:'Image'},editor:{nl:'Pad naar UE4Editor-Cmd in het image',en:'Path to UE4Editor-Cmd in the image'},
  hostWork:{nl:'Werkmap op de host (data/unreal/work)',en:'Work folder on the host (data/unreal/work)'},auto:{nl:'leeg = automatisch',en:'empty = automatic'},
- gpu:{nl:'NVIDIA-GPU doorgeven',en:'Pass through NVIDIA GPU'},save:{nl:'Opslaan',en:'Save'},
+ gpu:{nl:'NVIDIA-GPU doorgeven',en:'Pass through NVIDIA GPU'},
+ fixedD:{nl:'Image, editor en werkmap staan vast in <code>compose.unreal.yaml</code> (<code>MODLAB_UNREAL_IMAGE</code>, <code>MODLAB_UNREAL_EDITOR</code>, <code>MODLAB_UNREAL_HOST_WORK</code>) en zijn hier niet te wijzigen: wat Docker start, bepaalt alleen wie de server beheert. De container draait zonder root, zonder extra rechten en zonder netwerk.',
+  en:'Image, editor and work folder are fixed in <code>compose.unreal.yaml</code> (<code>MODLAB_UNREAL_IMAGE</code>, <code>MODLAB_UNREAL_EDITOR</code>, <code>MODLAB_UNREAL_HOST_WORK</code>) and cannot be changed here: only whoever manages the server decides what Docker starts. The container runs without root, without extra privileges and without network.'},
+ off:{nl:'uit: start ModLab met compose.unreal.yaml (MODLAB_UNREAL=1)',en:'off: start ModLab with compose.unreal.yaml (MODLAB_UNREAL=1)'},save:{nl:'Opslaan',en:'Save'},
  ctlT:{nl:'Container',en:'Container'},start:{nl:'Container starten',en:'Start container'},test:{nl:'Testen',en:'Test'},stop:{nl:'Stoppen',en:'Stop'},remove:{nl:'Verwijderen',en:'Remove'},logs:{nl:'Logs',en:'Logs'},
  user:{nl:'GitHub-gebruiker',en:'GitHub user'},token:{nl:'GitHub-token (read:packages)',en:'GitHub token (read:packages)'},pull:{nl:'Image downloaden',en:'Download image'},
  tokenD:{nl:'Alleen nodig voor ghcr.io. Het token wordt één keer gebruikt voor deze download en niet bewaard.',en:'Only needed for ghcr.io. The token is used once for this download and not stored.'},
@@ -83,7 +87,7 @@ const post=(u,b)=>api(u,{method:'POST',headers:{'Content-Type':'application/json
 const msg=(t,c)=>{$('msg').innerHTML=`<span class="${c||'muted'}">${esc(t)}</span>`};
 let S=null,poll=null;
 function render(){const s=S,c=s.config;
- const kv=[[T('s_socket'),s.socket?`<span class="ok">${T('yes')}</span>`:`<span class="warn">${T('noSock')}</span>`]];
+ const kv=[[T('s_socket'),s.socket?`<span class="ok">${T('yes')}</span>`:`<span class="warn">${T(s.enabled===false?'off':'noSock')}</span>`]];
  if(s.socket){kv.push([T('s_docker'),s.docker?esc(`${s.docker.version} (${s.docker.os}/${s.docker.arch})`):'–'],
   [T('s_gpu'),s.gpu_runtime?T('yes'):T('no')],
   [T('s_image'),s.image?`<span class="ok">${esc(c.image)}</span> <small>${(s.image.size/1e9).toFixed(1)} GB</small>`:`<span class="warn">${esc(c.image)}: ${T('missing')}</span>`],
@@ -92,7 +96,7 @@ function render(){const s=S,c=s.config;
  if(s.error)kv.push(['',`<span class="bad">${esc(I18N.err(s.error))}</span>`]);
  const j=s.job;if(j&&j.state!=='idle')kv.push([T('s_job'),esc(`${j.kind}: ${j.state}`)+(j.error?` <span class="bad">${esc(I18N.err(j.error))}</span>`:'')]);
  $('stat').innerHTML=kv.map(([k,v])=>`<div class="muted">${k}</div><div>${v}</div>`).join('');
- if(document.activeElement.tagName!=='INPUT'){$('image').value=c.image;$('editor').value=c.editor;$('hostWork').value=c.host_work||'';$('gpu').checked=!!c.gpu}
+ $('image').value=c.image;$('editor').value=c.editor;$('hostWork').value=c.host_work||s.host_work||'';if(document.activeElement!==$('gpu'))$('gpu').checked=!!c.gpu;
  $('steps').innerHTML=s.steps.map(x=>`<li>${esc(I18N.pick(x.nl,x.en))}</li>`).join('');
  const dis=!s.socket;['btnStart','btnTest','btnStop','btnRemove','btnLogs','btnPull'].forEach(id=>$(id).disabled=dis);
  if(j&&j.lines&&j.lines.length)$('out').textContent=j.lines.join('\n');
@@ -100,7 +104,7 @@ function render(){const s=S,c=s.config;
 }
 async function refresh(){try{S=await api('/api/unreal/status');render()}catch(e){msg(e.message,'bad')}}
 const act=(id,url,body,ok)=>$(id).onclick=async()=>{try{msg(T('busy'));await post(url,typeof body==='function'?body():body);msg(ok?T(ok):'','ok');refresh()}catch(e){msg(e.message,'bad')}};
-$('save').onclick=async()=>{try{await post('/api/unreal/config',{image:$('image').value,editor:$('editor').value,host_work:$('hostWork').value,gpu:$('gpu').checked});msg(T('saved'),'ok');refresh()}catch(e){msg(e.message,'bad')}};
+$('save').onclick=async()=>{try{await post('/api/unreal/config',{gpu:$('gpu').checked});msg(T('saved'),'ok');refresh()}catch(e){msg(e.message,'bad')}};
 act('btnStart','/api/unreal/start',{},'started');act('btnTest','/api/unreal/test',{});act('btnStop','/api/unreal/stop',{});act('btnRemove','/api/unreal/remove',{});
 act('btnPull','/api/unreal/pull',()=>{const b={username:$('user').value,token:$('token').value};$('token').value='';return b});
 $('btnLogs').onclick=async()=>{try{$('out').textContent=(await api('/api/unreal/logs')).logs||'–'}catch(e){msg(e.message,'bad')}};

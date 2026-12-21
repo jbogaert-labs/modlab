@@ -12,6 +12,10 @@ services:
       args:
         MODLAB_VERSION: ${MODLAB_VERSION:-}
     restart: unless-stopped
+    # least privilege: the entrypoint only needs to fix the owner of ./data and drop to user app (10001)
+    security_opt: ["no-new-privileges:true"]
+    cap_drop: [ALL]
+    cap_add: [CHOWN, DAC_OVERRIDE, FOWNER, SETUID, SETGID]
     ports:
       # web UI with its own login (password + authenticator app); see MODLAB_AUTH below
       - "${MODLAB_PORT:-8000}:8000"

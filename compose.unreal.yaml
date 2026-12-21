@@ -2,12 +2,23 @@
 # Use together with compose.yaml:
 #   docker compose -f compose.yaml -f compose.unreal.yaml up -d
 # This gives ModLab access to the Docker socket of the host so it can start its own Unreal container
-# (name modlab-unreal). WARNING: whoever controls the Docker socket effectively has root on the host. ModLab only
-# starts the image set on the Unreal page with fixed commands, but only enable this on a machine you trust and never
-# expose ModLab to the internet without authentication in front of it.
+# (name modlab-unreal). WARNING: whoever controls the Docker socket effectively has root on the host, and a signed-in
+# ModLab session can use the Unreal page. Only enable this on a machine you trust, keep the built-in login (or a login
+# proxy) in front of ModLab, and remove this file from the command when you do not need Unreal.
+#
+# What the Unreal container runs is decided here, not on the web page: the image, the editor path inside the image
+# and the host work folder come from the variables below. The page only shows them. The container is created without
+# capabilities, with no-new-privileges, without network and as a non-root user (MODLAB_UNREAL_USER).
 services:
   modlab:
     volumes:
       - /var/run/docker.sock:/var/run/docker.sock
     environment:
       MODLAB_DOCKER_SOCK: /var/run/docker.sock
+      MODLAB_UNREAL: "1"
+      MODLAB_UNREAL_IMAGE: ${MODLAB_UNREAL_IMAGE:-modlab/ue4-cook:4.26}
+      MODLAB_UNREAL_EDITOR: ${MODLAB_UNREAL_EDITOR:-/home/ue4/UnrealEngine/Engine/Binaries/Linux/UE4Editor-Cmd}
+      # empty = derived from ModLab's own /data mount (recommended)
+      MODLAB_UNREAL_HOST_WORK: ${MODLAB_UNREAL_HOST_WORK:-}
+      # uid:gid inside the Unreal container; 10001 owns ModLab's data folder
+      MODLAB_UNREAL_USER: ${MODLAB_UNREAL_USER:-10001:10001}
