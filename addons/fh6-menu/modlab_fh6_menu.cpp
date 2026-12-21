@@ -2516,24 +2516,69 @@ void nt_keep_as_position(uintptr_t a)
 }
 
 // Kopie van de positie als referentie: positie (lezen) voor camera en kaart, pseudo-telemetrie voor de zoeker.
-void nt_use_reference()
+// Niet elke kopie is bruikbaar: sommige zijn werkbuffers die per beeld andere objecten bevatten (de waarden springen).
+// Daarom 2 s lang (stilstaan) elke 50 ms alle kopieën lezen, alleen de kopieën houden die constant en geldig blijven,
+// en daarvan degene kiezen die met de meeste andere overeenkomt.
+uintptr_t nt_pick_reference(const std::vector<uintptr_t> &cands, int samples, DWORD gap_ms)
 {
-    uintptr_t a = 0;
+    std::vector<std::vector<float>> first(cands.size());
+    std::vector<bool> stable(cands.size(), true);
+    for (int k = 0; k < samples; ++k)
+    {
+        for (size_t i = 0; i < cands.size(); ++i)
+        {
+            if (!stable[i])
+                continue;
+            float v[3];
+            if (!rd(cands[i], v, 12) || !nt_plausible(v))
+            {
+                stable[i] = false;
+                continue;
+            }
+            if (first[i].empty())
+                first[i].assign(v, v + 3);
+            else if (fabsf(v[0] - first[i][0]) > 0.05f || fabsf(v[1] - first[i][1]) > 0.05f || fabsf(v[2] - first[i][2]) > 0.05f)
+                stable[i] = false;
+        }
+        if (k + 1 < samples)
+            Sleep(gap_ms);
+    }
+    uintptr_t best = 0;
+    int best_n = 0;
+    for (size_t i = 0; i < cands.size(); ++i)
+    {
+        if (!stable[i])
+            continue;
+        int n = 0;
+        for (size_t j = 0; j < cands.size(); ++j)
+            if (stable[j] && fabsf(first[i][0] - first[j][0]) < 0.5f && fabsf(first[i][2] - first[j][2]) < 0.5f)
+                n++;
+        if (n > best_n)
+            best_n = n, best = cands[i];
+    }
+    return best;
+}
+
+DWORD WINAPI nt_ref_thread(LPVOID)
+{
+    std::vector<uintptr_t> cands;
     {
         Guard g(g_nt_lock);
         for (auto &c : g_nt_last)
-        {
-            float v[3];
-            if (rd(c.a, v, 12) && nt_plausible(v))
-            {
-                a = c.a;
-                break;
-            }
-        }
+            cands.push_back(c.a);
+    }
+    uintptr_t a = nt_pick_reference(cands, 40, 50);
+    if (!a)
+    {
+        ntmsg(tr("geen enkele kopie bleef stabiel: sta stil en probeer opnieuw, of begin opnieuw met 'Start'",
+                 "no copy stayed stable: stand still and try again, or start again with 'Start'"));
+        InterlockedExchange(&g_nt_busy, 0);
+        return 0;
+    }
+    {
+        Guard g(g_nt_lock);
         g_nt_last.clear();
     }
-    if (!a)
-        return ntmsg(tr("de kopieën werken niet meer: begin opnieuw", "the copies no longer work: start again"));
     g_ref_addr = a;
     {
         Guard g(g_data_lock);
@@ -2545,10 +2590,20 @@ void nt_use_reference()
                         g_entries.end());
         g_entries.push_back(e);
     }
-    ntmsg(tr("referentie ingesteld. Camera en kaart kunnen nu. Voor het echte adres (auto verplaatsen): sta stil en "
-             "klik 'Positie automatisch zoeken' bovenaan.",
-             "reference set. Camera and map work now. For the real address (moving the car): stand still and click 'Find "
-             "position automatically' at the top."));
+    ntmsg(tr("referentie ingesteld (stabiele kopie). Rij even: 'auto nu' in Kaart moet rustig meetellen. Daarna camera "
+             "en kaart. Voor het echte adres: sta stil en klik 'Positie automatisch zoeken' bovenaan.",
+             "reference set (stable copy). Drive a bit: 'car now' in Map should count along smoothly. Then camera and map. "
+             "For the real address: stand still and click 'Find position automatically' at the top."));
+    InterlockedExchange(&g_nt_busy, 0);
+    return 0;
+}
+
+void nt_use_reference()
+{
+    if (InterlockedExchange(&g_nt_busy, 1) != 0)
+        return;
+    ntmsg(tr("kopieën controleren (2 s): blijf stilstaan...", "checking copies (2 s): stay still..."));
+    CreateThread(nullptr, 0, nt_ref_thread, nullptr, 0, nullptr);
 }
 
 // Antwoord van de speler na een test: ging de auto omhoog?
@@ -2634,7 +2689,7 @@ void notele_ui()
         Guard g(g_nt_lock);
         can_ref = !g_nt_last.empty() && g_nt.empty() && !g_nt_asking;
     }
-    if (can_ref && ImGui::Button(tr("Als referentie gebruiken", "Use as reference")))
+    if (can_ref && !busy && ImGui::Button(tr("Als referentie gebruiken (stilstaan)", "Use as reference (stand still)")))
         nt_use_reference();
     if (asking && !testing)
     {
