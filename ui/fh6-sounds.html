@@ -145,18 +145,18 @@ function cell(c,k){const t=c.target[k]||'',n=c.current[k]||'';
 function render(){
  if(!S)return;const list=filtered(),pages=Math.max(1,Math.ceil(list.length/PER));page=Math.min(page,pages);
  $('pager').innerHTML=`<button onclick="page=Math.max(1,page-1);render()">‹</button> ${page}/${pages} (${list.length}) <button onclick="page=Math.min(${pages},page+1);render()">›</button>`;
- $('rows').innerHTML=list.slice((page-1)*PER,page*PER).map(c=>`<tr onclick="edit('${c.code}')" class="${c.code===cur?'sel':''}"><td><b>${esc(c.code)}</b>${c.source==='media'?' <small>(media)</small>':''}</td><td>${esc(c.type||'?')}</td>${COLS.map(k=>cell(c,k)).join('')}<td>${c.locked?'🔒':''}</td></tr>`).join('')||'<tr><td colspan="14" class="muted">geen auto\'s</td></tr>'}
+ $('rows').innerHTML=list.slice((page-1)*PER,page*PER).map(c=>`<tr onclick="edit(${jsArg(c.code)})" class="${c.code===cur?'sel':''}"><td><b>${esc(c.code)}</b>${c.source==='media'?' <small>(media)</small>':''}</td><td>${esc(c.type||'?')}</td>${COLS.map(k=>cell(c,k)).join('')}<td>${c.locked?'🔒':''}</td></tr>`).join('')||'<tr><td colspan="14" class="muted">geen auto\'s</td></tr>'}
 function opts(c,k){
  const ch=k.split('_')[0],pool=((S.pools[c.type]||{})[PROPS.includes(k)||PROFILES.includes(k)?k:ch])||[];const t=c.target[k]||'',n=c.current[k]||'';
  const vals=[...new Set([n,t,...pool].filter(Boolean))];
  return vals.map(v=>`<option value="${esc(v)}" ${v===t?'selected':''}>${esc(v)}${v===n?' (nu)':''}</option>`).join('')}
 function edit(code){
  cur=code;const c=S.cars.find(x=>x.code===code);if(!c)return;render();
- const sel=k=>`<label>${k.replace('_',' ')}<select class="${c.changed.includes(k)?'chg':''}" onchange="setVal('${c.code}','${k}',this.value)">${opts(c,k)}</select></label>`;
+ const sel=k=>`<label>${k.replace('_',' ')}<select class="${c.changed.includes(k)?'chg':''}" onchange="setVal(${jsArg(c.code)},${jsArg(k)},this.value)">${opts(c,k)}</select></label>`;
  $('edit').style.display='block';
  $('edit').innerHTML=`<div class="row" style="justify-content:space-between"><h2>${esc(c.code)} <small>${esc(c.type||'onbekend type')} · xml uit ${esc(c.source||'?')}</small></h2>
-  <div class="row"><label class="chk"><input type="checkbox" ${c.locked?'checked':''} onchange="lockCar('${c.code}',this.checked)">vast (niet wijzigen bij 'Uniek toewijzen')</label>
-  <button onclick="resetCar('${c.code}')">Terug naar huidige game-waarden</button><button onclick="preview(['${c.code}'])">Preview diff</button><button onclick="$('edit').style.display='none';cur=null;render()">Sluiten</button></div></div>
+  <div class="row"><label class="chk"><input type="checkbox" ${c.locked?'checked':''} onchange="lockCar(${jsArg(c.code)},this.checked)">vast (niet wijzigen bij 'Uniek toewijzen')</label>
+  <button onclick="resetCar(${jsArg(c.code)})">Terug naar huidige game-waarden</button><button onclick="preview([${jsArg(c.code)}])">Preview diff</button><button onclick="$('edit').style.display='none';cur=null;render()">Sluiten</button></div></div>
   ${CH.map(ch=>`<h3>${ch}</h3><div class="grid">${LV.map(lv=>sel(ch+'_'+lv)).join('')}</div>`).join('')}
   <h3>Overig</h3><div class="grid">${PROPS.map(sel).join('')}</div>
   <h3>Turbo, compressor en transmissie</h3>${profBlock(c,sel)}
@@ -208,7 +208,7 @@ async function backups(){
  try{const l=await api('/api/sounds/backups');
   $('bak').innerHTML=l.map(b=>`<tr><td>${esc(b.id)}</td><td>${esc(b.label)}</td><td>${b.written}</td><td>${b.added}</td>
    <td>${b.error?`<span class="bad">${esc(b.error)}</span>`:b.restored?'<span class="muted">teruggezet</span>':'<span class="ok">ok</span>'}</td>
-   <td><button onclick="restoreBak('${b.id}')">Terugzetten</button></td></tr>`).join('')||'<tr><td colspan="6" class="muted">nog niets toegepast</td></tr>'}
+   <td><button onclick="restoreBak(${jsArg(b.id)})">Terugzetten</button></td></tr>`).join('')||'<tr><td colspan="6" class="muted">nog niets toegepast</td></tr>'}
  catch(e){$('bak').innerHTML=`<tr><td colspan="6" class="bad">${esc(e.message)}</td></tr>`}}
 async function restoreBak(id){
  if(!confirm(`De auto-xml's van back-up ${id} terugzetten in de game?`))return;
@@ -260,7 +260,7 @@ async function ocPoll(){try{const s=await api('/api/owncopy/status');
   ocBackups();load()}catch(e){msg('ocOut',esc(e.message),'bad')}}
 async function ocCancel(){try{await api('/api/owncopy/cancel',{})}catch(e){}}
 async function ocBackups(){try{const l=(await api('/api/game/backups')).filter(b=>String(b.label||'').startsWith('eigen kopie'));
-  $('ocBak').innerHTML=l.map(b=>`<tr><td>${esc(b.id)}</td><td>${esc(P(b.label,String(b.label).replace(/^eigen kopie per auto: (\d+) auto's$/,'own copy per car: $1 cars')))}</td><td>${b.overwritten}</td><td>${b.added}</td><td>${b.error?`<span class="bad">${esc(b.error)}</span>`:b.restored?'<span class="muted">teruggezet</span>':'<span class="ok">ok</span>'}</td><td><button onclick="ocRestore('${b.id}')">Terugzetten</button></td></tr>`).join('')||`<tr><td colspan="6" class="muted">${P('nog geen eigen kopieën gemaakt','no own copies made yet')}</td></tr>`}
+  $('ocBak').innerHTML=l.map(b=>`<tr><td>${esc(b.id)}</td><td>${esc(P(b.label,String(b.label).replace(/^eigen kopie per auto: (\d+) auto's$/,'own copy per car: $1 cars')))}</td><td>${b.overwritten}</td><td>${b.added}</td><td>${b.error?`<span class="bad">${esc(b.error)}</span>`:b.restored?'<span class="muted">teruggezet</span>':'<span class="ok">ok</span>'}</td><td><button onclick="ocRestore(${jsArg(b.id)})">Terugzetten</button></td></tr>`).join('')||`<tr><td colspan="6" class="muted">${P('nog geen eigen kopieën gemaakt','no own copies made yet')}</td></tr>`}
  catch(e){$('ocBak').innerHTML=`<tr><td colspan="6" class="bad">${esc(e.message)}</td></tr>`}}
 async function ocRestore(id){if(!confirm(P(`Eigen kopieën van ${id} verwijderen en de auto-xml's terugzetten?`,`Remove the own copies of ${id} and restore the car xmls?`)))return;
  try{const r=await api('/api/game/restore',{id});await rescan(`Teruggezet: ${r.summary}.`);ocBackups()}catch(e){alert(e.message)}}

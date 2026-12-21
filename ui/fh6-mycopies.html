@@ -70,7 +70,7 @@ I18N.add({
  done:{nl:'Klaar.',en:'Done.'},log:{nl:'Verslag',en:'Report'},loadErr:{nl:'Kon {k} niet lezen: {e}',en:'Could not read {k}: {e}'},
 });
 const $=id=>document.getElementById(id);
-const esc=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const t=(k,v)=>I18N.t(k,v);
 // serverteksten: per stuk tussen ': ' vertalen (bv. 'texturen: 2 bestand(en)', 'verwijderd: mediapc/...')
 const tr=s=>{if(s==null||I18N.lang!=='en'||!I18N.tr)return s;const w=I18N.tr(String(s)),p=String(s).split(': ');if(w!=null&&w!==String(s))return w;return p.length>1?p.map(x=>I18N.tr(x)??x).join(': '):(w??s)};

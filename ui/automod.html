@@ -249,9 +249,9 @@ window.addEventListener('resize',()=>{drawWave();drawRpm()});
 const SEGS=['idle','acc','dec'], SEGCOL={idle:'#5db0ff',acc:'#ff7a3c',dec:'#6cc24a'};
 function buildSegTable(){
   $('segtab').innerHTML=SEGS.map(k=>`<tr><td style="color:${SEGCOL[k]};font-weight:600">${k[0].toUpperCase()+k.slice(1)}</td>
-   <td><input type="number" step="0.01" min="0" id="t_${k}_s" onchange="onSec('${k}_s')"></td>
-   <td><input type="number" step="0.01" min="0" id="t_${k}_e" onchange="onSec('${k}_e')"></td>
-   <td id="d_${k}"></td><td><button id="b_${k}" onclick="playSeg('${k}')">▶ ${k[0].toUpperCase()+k.slice(1)}</button></td></tr>`).join('');
+   <td><input type="number" step="0.01" min="0" id="t_${k}_s" onchange="onSec(${jsArg(k+'_s')})"></td>
+   <td><input type="number" step="0.01" min="0" id="t_${k}_e" onchange="onSec(${jsArg(k+'_e')})"></td>
+   <td id="d_${k}"></td><td><button id="b_${k}" onclick="playSeg(${jsArg(k)})">▶ ${k[0].toUpperCase()+k.slice(1)}</button></td></tr>`).join('');
 }
 function syncInputs(){
   if(!DUR)return;

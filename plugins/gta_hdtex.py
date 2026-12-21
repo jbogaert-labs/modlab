@@ -477,7 +477,8 @@ def register(app, C):
     @app.get("/api/gta/hdtex/status")
     def status():
         out = {"packs": [], "job": dict(job)}
-        for pid, pk in PACKS.items():
+        order = {"sa": 0, "vc": 1, "gta3": 2}   # San Andreas first, then Vice City and GTA III
+        for pid, pk in sorted(PACKS.items(), key=lambda kv: (order.get(kv[1]["game"], 9), kv[0])):
             s = state(pid)
             out["packs"].append({"id": pid, "game": pk["game"], "name": pk.get("name"),
                                  "description": pk.get("description"), "scale": pk["scale"], "model": pk.get("model"),

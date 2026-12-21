@@ -4,6 +4,17 @@ All notable changes to ModLab are listed here. Versions follow [Semantic Version
 
 ## [Unreleased]
 
+### Changed
+- **GTA HD textures: San Andreas HD 3 is split into four packs** of about one night of AI work each, by theme:
+  buildings, walls/roofs/roads, street props/vehicles/nature and interiors (`sa-hd-3-1` to `sa-hd-3-4`, paks 962 to
+  965). Each part can be made and installed on its own.
+
+### Added
+- **GTA HD textures for Vice City and GTA III**, cut into parts of at most about one night of AI work: small
+  textures (256 px or less, x4), 512 px (x4) and 1024 px (x2; Vice City in two themed parts). Same rules as San
+  Andreas: colour textures only, no normal maps, masks or signs with text. Packs are listed per game, San Andreas
+  first.
+
 ### Fixed
 - Game PC installers: files no longer end up unreadable (even for administrators) after setting rights; existing installs are repaired on reinstall.
 - **Game PC AI worker installer on a non-English Windows.** The scheduled task's account (LOCAL SERVICE) is now given
