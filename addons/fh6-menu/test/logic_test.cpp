@@ -152,6 +152,24 @@ int main(){
   nt_test_start(5000); nt_test_tick(5000+NT_TEST_MS); nt_answer(true);
   CHECK(g_nt.empty() && pos_addr()==second && g_cmd==C_PSCAN && g_s.target==second);
   g_cmd=C_NONE;
+  // geen kandidaat verplaatst de auto (kopieen) -> als referentie gebruiken -> pseudo-telemetrie
+  {
+    g_entries.clear();
+    float r1[3]={3001.5f, 12.5f, -2001.25f}; uintptr_t c1=(uintptr_t)B+0xF00, c2=(uintptr_t)A+0xF000;
+    memcpy((void*)c1,r1,12); memcpy((void*)c2,r1,12);
+    g_nt.clear(); g_nt.push_back({c1,r1[0],r1[2]}); g_nt.push_back({c2,r1[0],r1[2]});
+    nt_test_start(100); nt_test_tick(100+NT_TEST_MS); nt_answer(false);
+    nt_test_start(200); nt_test_tick(200+NT_TEST_MS); nt_answer(false);
+    CHECK(g_nt.empty() && g_nt_last.size()==2);
+    nt_use_reference();
+    CHECK(g_ref_addr==g_nt_last.size()*0+c1 || g_ref_addr==c2);
+    CHECK(pos_addr()==g_ref_addr);
+    g_tele.ok=false; Tele t=tele(); CHECK(t.ok && t.x==r1[0] && t.y==r1[1] && t.status=="ref");
+    first_scan(K_POS);                                  // exacte zoekopdracht met de referentie: de andere kopie, niet de referentie zelf
+    bool self=false, other=false; for (auto a:g_s.cand){ self|=a==g_ref_addr; other|=a==(g_ref_addr==c1?c2:c1); }
+    CHECK(!self && other);
+    g_ref_addr=0; g_entries.clear();
+  }
   // groepsfilter: de auto + kopie verplaatsen samen, een andere auto (verkeer) anders
   {
     std::vector<NtCand> k; std::vector<float> d;

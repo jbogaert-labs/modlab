@@ -22,6 +22,10 @@ All notable changes to ModLab are listed here. Versions follow [Semantic Version
   fewer left, *Test* holds half of them 15 m higher for 1.5 s and you answer
   whether the car went up; the last one is saved as the position and the pointer scan starts. The Camera and Map tabs
   use this position as well.
+  If no candidate moves the car (they are copies that follow the position), *Use as reference* keeps one of them:
+  the position can then be read by the Camera and Map tabs, and without Data Out the menu feeds that copy to the
+  automatic position search as stand-in telemetry, so *Find position automatically* can still look for the real
+  address.
 - **FH6 Menu: find the drone camera automatically.** *Find automatically* in the Camera tab needs no flying: with the
   drone hovering, the menu runs the first search and a few *Same* rounds by itself, then closes for a moment and lifts
   half of the candidates 30 m for a few frames while comparing a small greyscale screenshot before and after. Whichever

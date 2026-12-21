@@ -308,10 +308,37 @@ DWORD WINAPI tele_thread(LPVOID)
     }
 }
 
+// Referentie zonder Data Out: een adres dat de positie van de auto volgt (bv. een kopie gevonden met 'Positie zonder
+// telemetrie'). Zonder verse telemetrie leest tele() x/y/z daaruit en berekent de snelheid uit de verplaatsing, zodat
+// 'Positie automatisch zoeken' (exacte vergelijking, test met de auto 15 m omhoog) ook zonder Data Out werkt.
+volatile uintptr_t g_ref_addr = 0;
+bool rd(uintptr_t a, void *out, size_t n);
+
 Tele tele()
 {
     Guard g(g_tele_lock);
-    return g_tele;
+    if (g_tele.ok || !g_ref_addr)
+        return g_tele;
+    static float lx, ly, lz, lspeed;
+    static DWORD lt = 0;
+    float v[3];
+    Tele t;
+    if (!rd(g_ref_addr, v, 12) || !std::isfinite(v[0]) || !std::isfinite(v[1]) || !std::isfinite(v[2]))
+        return g_tele;
+    DWORD now = GetTickCount();
+    if (lt && now - lt >= 100)
+    {
+        lspeed = std::hypot(std::hypot(v[0] - lx, v[1] - ly), v[2] - lz) / ((now - lt) / 1000.0f);
+        lx = v[0], ly = v[1], lz = v[2], lt = now;
+    }
+    else if (!lt)
+        lx = v[0], ly = v[1], lz = v[2], lt = now, lspeed = 0;
+    t.ok = true;
+    t.x = v[0], t.y = v[1], t.z = v[2];
+    t.speed = lspeed;
+    t.status = "ref";
+    t.at = now;
+    return t;
 }
 
 // ------------------------------------------------------------------------------------------------ gevonden adressen
@@ -623,7 +650,8 @@ void first_scan(int kind)
             size_t n = std::min(buf.size(), r.size - off);
             if (rd(r.base + off, buf.data(), n))
                 for (size_t i = 0; i + need <= n; i += 4)
-                    if (match1(kind, buf.data() + i, t, cval, ctol, ctype))
+                    if (match1(kind, buf.data() + i, t, cval, ctol, ctype) &&
+                        !(kind == K_POS && r.base + off + i == g_ref_addr))
                     {
                         out.push_back(r.base + off + i);
                         if (out.size() >= MAX_CAND)
@@ -1559,6 +1587,7 @@ std::vector<uintptr_t> g_nt_test;
 std::vector<float> g_nt_test_old; // 3 floats per adres
 DWORD g_nt_test_until = 0;
 bool g_nt_asking = false; // wacht op 'ja'/'nee' van de speler
+std::vector<NtCand> g_nt_last; // kandidaten bij het begin van de test (kopieën van de positie)
 
 void ntmsg(const std::string &m)
 {
@@ -1619,6 +1648,7 @@ DWORD WINAPI nt_first_thread(LPVOID)
         g_nt.swap(out);
         g_nt_rounds = 1;
         g_nt_asking = false;
+        g_nt_last.clear();
         g_nt_msg = b;
     }
     g_nt_progress = -1;
@@ -1728,6 +1758,8 @@ void nt_test_start(DWORD now)
     Guard g(g_nt_lock);
     if (g_nt.empty() || g_nt.size() > NT_TEST || !g_nt_test.empty())
         return;
+    if (g_nt_last.empty() || g_nt.size() > g_nt_last.size())
+        g_nt_last = g_nt;
     size_t half = (g_nt.size() + 1) / 2;
     g_nt_test.clear();
     g_nt_test_old.clear();
@@ -1787,6 +1819,42 @@ void nt_keep_as_position(uintptr_t a)
     InterlockedExchange(&g_cmd, C_PSCAN);
 }
 
+// Kopie van de positie als referentie: positie (lezen) voor camera en kaart, pseudo-telemetrie voor de zoeker.
+void nt_use_reference()
+{
+    uintptr_t a = 0;
+    {
+        Guard g(g_nt_lock);
+        for (auto &c : g_nt_last)
+        {
+            float v[3];
+            if (rd(c.a, v, 12) && nt_plausible(v))
+            {
+                a = c.a;
+                break;
+            }
+        }
+        g_nt_last.clear();
+    }
+    if (!a)
+        return ntmsg(tr("de kopieën werken niet meer: begin opnieuw", "the copies no longer work: start again"));
+    g_ref_addr = a;
+    {
+        Guard g(g_data_lock);
+        Entry e;
+        e.name = tr("Positie (referentie)", "Position (reference)");
+        e.kind = K_POS;
+        e.addr = a;
+        g_entries.erase(std::remove_if(g_entries.begin(), g_entries.end(), [](const Entry &x) { return x.kind == K_POS; }),
+                        g_entries.end());
+        g_entries.push_back(e);
+    }
+    ntmsg(tr("referentie ingesteld. Camera en kaart kunnen nu. Voor het echte adres (auto verplaatsen): sta stil en "
+             "klik 'Positie automatisch zoeken' bovenaan.",
+             "reference set. Camera and map work now. For the real address (moving the car): stand still and click 'Find "
+             "position automatically' at the top."));
+}
+
 // Antwoord van de speler na een test: ging de auto omhoog?
 void nt_answer(bool up)
 {
@@ -1805,12 +1873,17 @@ void nt_answer(bool up)
         {
             found = g_nt[0].a;
             g_nt.clear();
+            g_nt_last.clear();
             g_nt_msg = tr("positie gevonden en opgeslagen. De pointerscan loopt nu (zie hierboven).",
                           "position found and saved. The pointer scan is running now (see above).");
         }
         else if (g_nt.empty())
-            g_nt_msg = tr("geen kandidaat verplaatste de auto: rij een stukje, stop en begin opnieuw",
-                          "no candidate moved the car: drive a bit, stop and start again");
+            g_nt_msg = tr("geen kandidaat verplaatste de auto: dit zijn kopieën die de positie wel volgen. Klik 'Als "
+                          "referentie gebruiken': de positie is dan bekend (camera en kaart werken) en 'Positie automatisch "
+                          "zoeken' zoekt het echte adres zonder Data Out.",
+                          "no candidate moved the car: these are copies that do follow the position. Click 'Use as "
+                          "reference': the position is then known (camera and map work) and 'Find position automatically' "
+                          "looks for the real address without Data Out.");
         else
         {
             char b[160];
@@ -1860,6 +1933,13 @@ void notele_ui()
             nt_test_start(GetTickCount());
     }
     ImGui::EndDisabled();
+    bool can_ref;
+    {
+        Guard g(g_nt_lock);
+        can_ref = !g_nt_last.empty() && g_nt.empty() && !g_nt_asking;
+    }
+    if (can_ref && ImGui::Button(tr("Als referentie gebruiken", "Use as reference")))
+        nt_use_reference();
     if (asking && !testing)
     {
         ImGui::Text("%s", tr("Ging de auto omhoog?", "Did the car go up?"));
