@@ -15,6 +15,10 @@ All notable changes to ModLab are listed here. Versions follow [Semantic Version
   Andreas: colour textures only, no normal maps, masks or signs with text. Packs are listed per game, San Andreas
   first.
 
+### Fixed
+- **GTA HD textures:** the job line now says *finished* once the last job is done, instead of looking as if it is
+  still creating.
+
 ## [1.22.0] - 2026-12-20
 
 ### Added
