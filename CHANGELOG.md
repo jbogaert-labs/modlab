@@ -13,6 +13,8 @@ All notable changes to ModLab are listed here. Versions follow [Semantic Version
   by its SID instead of its English name, which does not exist on, for example, a Dutch or French Windows; there the
   installer stopped after placing the worker and the task was never created. Unexpected errors now keep the window
   open with the message instead of closing it.
+- **GTA HD textures:** the job line now says *finished* once the last job is done, instead of looking as if it is
+  still creating.
 
 ## [1.23.0] - 2026-12-21
 
