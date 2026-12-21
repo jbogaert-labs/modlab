@@ -58,8 +58,22 @@ def test_compare():
     assert any(row["dec"]["db"] < -4 for row in c["bands"] if "dec" in row)
 
 
+def test_gta_throttle():
+    """GTA-CSV: gas/rem uit de knoppen, alleen in een auto telt als rijden."""
+    wav, _ = recording()
+    rows = ["t,bridge,x,y,z,heading,in_car,speed,model,car_health,throttle,brake,acc_long"]
+    for tt in np.arange(0, 20, 0.05):
+        sp = 4 * tt if tt < 10 else 40 - 4 * (tt - 10)
+        rows.append(f"{tt:.3f},1,0,0,0,0,1,{sp:.3f},411,1000,{255 if tt < 10 else 0},0,0")
+    r = R.analyze(wav, "\n".join(rows) + "\n")
+    assert r["ok"] and r["axis"] == "speed_kmh"
+    assert any("acc" in b for b in r["bands"]) and any("dec" in b for b in r["bands"])
+    assert not r["findings"], r["findings"]
+
+
 if __name__ == "__main__":
     test_clean()
     test_problems()
     test_compare()
+    test_gta_throttle()
     print("alle in-game-opnametests geslaagd")

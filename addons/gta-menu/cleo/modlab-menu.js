@@ -33,8 +33,9 @@ const STAT_DRIVING = [160, 223, 229, 230];          // auto, vliegen, motor, fie
 const STAT_WEAPONS = [69, 70, 71, 72, 73, 74, 75, 76, 77, 78, 79];
 const STAT = {
   TICK: 0, HOST: 1, X: 2, Y: 3, Z: 4, HEADING: 5, IN_CAR: 6, HEALTH: 7, WANTED: 8, RESULT: 9, ERROR: 10,
-  VERSION: 11, SAT: 12,
+  VERSION: 11, SAT: 12, SPEED: 13, MODEL: 14, CAR_HEALTH: 15, THROTTLE: 16, BRAKE: 17,
 };
+const BTN_CROSS = 16, BTN_SQUARE = 14;   // in een auto: gas geven en remmen/achteruit
 const ERR = { OK: 0, UNSUPPORTED: 1, FAILED: 2, NO_CAR: 3, MODEL: 4, DEAD: 5 };
 const NO_Z = -100000000;   // teleport zonder hoogte: de grond zoeken
 
@@ -372,6 +373,12 @@ function makeGame(host) {
     }
   }
 
+  // Knop 0-255; Vice City kent GET_PAD_STATE niet, daar alleen ingedrukt (255) of niet (0).
+  function pad(btn) {
+    if (host === 2) return native("IS_BUTTON_PRESSED", 0, btn) ? 255 : 0;
+    return native("GET_PAD_STATE", 0, btn) | 0;
+  }
+
   function report(addon, tick) {
     addon.status(STAT.TICK, tick);
     if (frozen && tick % 20 === 0) {    // tijd stil: elke seconde terugzetten
@@ -385,7 +392,14 @@ function makeGame(host) {
       addon.status(STAT.Y, Math.round(p.y * 100));
       addon.status(STAT.Z, Math.round(p.z * 100));
       addon.status(STAT.HEADING, Math.round(native("GET_CHAR_HEADING", c) * 100));
-      addon.status(STAT.IN_CAR, inCar(c) ? 1 : 0);
+      const v = car(c);
+      addon.status(STAT.IN_CAR, v ? 1 : 0);
+      // telemetrie voor de geluidsopname (audiomods): snelheid, model, schade, gas en rem
+      addon.status(STAT.SPEED, v ? Math.round(native("GET_CAR_SPEED", v) * 100) : 0);
+      addon.status(STAT.MODEL, v ? native("GET_CAR_MODEL", v) : 0);
+      addon.status(STAT.CAR_HEALTH, v ? native("GET_CAR_HEALTH", v) : 0);
+      addon.status(STAT.THROTTLE, v ? pad(BTN_CROSS) : 0);
+      addon.status(STAT.BRAKE, v ? pad(BTN_SQUARE) : 0);
       addon.status(STAT.HEALTH, native("GET_CHAR_HEALTH", c));
       addon.status(STAT.WANTED, native("STORE_WANTED_LEVEL", P));
     } catch (e) {

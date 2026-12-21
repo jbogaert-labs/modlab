@@ -28,7 +28,11 @@
 // vtable-volgorde), en omdat we geen ImGui-functies gebruiken die een struct (ImVec2) teruggeven.
 
 #include <windows.h>
-#include <objbase.h>  // MinGW: __uuidof (gebruikt in ReShade-templates die deze add-on niet aanroept)
+#include <objbase.h>
+#ifdef _WIN32
+#include <mmdeviceapi.h>
+#include <audioclient.h>
+#endif  // MinGW: __uuidof (gebruikt in ReShade-templates die deze add-on niet aanroept)
 #define ImTextureID ImU64
 #include <imgui.h>
 #include <reshade.hpp>
@@ -351,7 +355,9 @@ enum Cmd
 };
 enum Stat
 {
-    S_TICK = 0, S_HOST, S_X, S_Y, S_Z, S_HEADING, S_IN_CAR, S_HEALTH, S_WANTED, S_RESULT, S_ERROR, S_VERSION, S_SAT, S_COUNT
+    S_TICK = 0, S_HOST, S_X, S_Y, S_Z, S_HEADING, S_IN_CAR, S_HEALTH, S_WANTED, S_RESULT, S_ERROR, S_VERSION, S_SAT,
+    S_SPEED, S_MODEL, S_CAR_HEALTH, S_THROTTLE, S_BRAKE, // in een auto: snelheid x100, model, schade, gas/rem 0-255
+    S_COUNT
 };
 
 struct Order
@@ -1179,6 +1185,29 @@ void mod_keys(reshade::api::effect_runtime *runtime)
 }
 
 // ------------------------------------------------------------------------------------------------ tekenen
+// ------------------------------------------------------------------------------------------------ geluid opnemen
+// Gedeeld met het FH6-menu: ../common/modlab_audio_rec.h. De telemetrie komt van de CLEO Redux-brug (g_stat).
+#include "../common/modlab_audio_rec.h"
+
+std::string gta_rec_row(double t)
+{
+    static double last_t = -1, last_speed = 0, acc = 0;
+    double speed = g_stat[S_SPEED] / 100.0;
+    if (t < last_t) // nieuwe opname
+        last_t = -1, acc = 0;
+    if (last_t >= 0 && t - last_t > 0.01)
+        acc += 0.3 * ((speed - last_speed) / (t - last_t) - acc);
+    last_t = t;
+    last_speed = speed;
+    char b[200];
+    snprintf(b, sizeof(b), "%d,%.2f,%.2f,%.2f,%.2f,%d,%.3f,%d,%d,%d,%d,%.3f", bridge_ok() ? 1 : 0, g_stat[S_X] / 100.0,
+             g_stat[S_Y] / 100.0, g_stat[S_Z] / 100.0, g_stat[S_HEADING] / 100.0, (int)g_stat[S_IN_CAR], speed,
+             (int)g_stat[S_MODEL], (int)g_stat[S_CAR_HEALTH], (int)g_stat[S_THROTTLE], (int)g_stat[S_BRAKE], acc);
+    return b;
+}
+const bool g_gta_rec_init = (g_rec_csv_header = "bridge,x,y,z,heading,in_car,speed,model,car_health,throttle,brake,acc_long",
+                             g_rec_row = gta_rec_row, true);
+
 void draw_mod_menu(reshade::api::effect_runtime *runtime)
 {
     if (!g_mod_open)
@@ -1213,6 +1242,8 @@ void draw_mod_menu(reshade::api::effect_runtime *runtime)
         ImGui::TextWrapped("%s", g_toast.c_str());
     else
         ImGui::TextDisabled("%s", tr("klikken of pijltjes + Enter   Backspace: terug", "click, or arrows + Enter   Backspace: back"));
+    if (ImGui::CollapsingHeader(tr("Geluid opnemen (audiomods)", "Record sound (audio mods)")))
+        rec_ui();
     if (g_stack.size() > 1)
     {
         if (ImGui::Button(tr("< Terug", "< Back")))

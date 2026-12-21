@@ -212,63 +212,25 @@ def register(app, C):
         return (parse_found(text), source) if text is not None else (None, None)
 
     # ---------------------------------------------------------------- geluidsopnames van het menu
-    REC_DIR = "modlab-audio"
-    REC_RE = re.compile(r"rec_\d{8}_\d{6}")
-    REC_MAX = 400 * 1024 * 1024        # ~35 min stereo 48 kHz 16 bit; het menu stopt zelf na 10 min
     RECS = base / "recordings"
 
-    def rec_name(name):
-        name = str(name or "").removesuffix(".wav")
-        if not REC_RE.fullmatch(name):
-            raise HTTPException(400, {"nl": "ongeldige opname", "en": "invalid recording"})
-        return name
-
-    def rec_report(f, name):
-        """Analyse (gecachet in data/fh6menu/recordings/<naam>.json)."""
-        from plugins.fh6audio import ingame_rec
-        RECS.mkdir(parents=True, exist_ok=True)
-        cached = RECS / f"{name}.json"
-        if cached.is_file():
-            return json.loads(cached.read_text())
-        d = G.join(target_dir(f), REC_DIR)
-        wav, csvp = G.join(d, f"{name}.wav"), G.join(d, f"{name}.csv")
-        if f.find(wav) is None or f.find(csvp) is None:
-            raise HTTPException(404, {"nl": "opname niet gevonden", "en": "recording not found"})
-        if (f.size(wav) or 0) > REC_MAX:
-            raise HTTPException(413, {"nl": "opname te groot", "en": "recording too large"})
-        rep = ingame_rec.analyze(f.read_bytes(wav), f.read_bytes(csvp).decode("utf-8", "replace"))
-        rep["name"] = name
-        if rep.get("ok"):
-            cached.write_text(json.dumps(rep))
-        return rep
+    def rec_call(fn, *args):
+        from plugins.fh6audio import ingame_rec as IR
+        try:
+            return getattr(IR, fn)(*args)
+        except IR.RecError as e:
+            raise HTTPException(e.status, e.detail) from None
 
     @app.get("/api/fh6/menu/recordings")
     def recordings():
         f = game()
-        try:
-            ents = f.listdir(G.join(target_dir(f), REC_DIR))
-        except Exception:
-            ents = []
-        names = {e.name for e in ents}
-        out = []
-        for e in ents:
-            n = e.name.removesuffix(".wav")
-            if e.name.endswith(".wav") and REC_RE.fullmatch(n):
-                out.append({"name": n, "csv": f"{n}.csv" in names, "analyzed": (RECS / f"{n}.json").is_file()})
-        return {"dir": REC_DIR, "recordings": sorted(out, key=lambda r: r["name"], reverse=True)}
+        return {"dir": "modlab-audio", "recordings": rec_call("list_recordings", f, target_dir(f), RECS)}
 
     @app.post("/api/fh6/menu/recordings/analyze")
     def recordings_analyze(body: dict):
         """{"name": "rec_..."} -> analyse; met "ref": "rec_..." ook de vergelijking (ref = bv. origineel geluid)."""
-        from plugins.fh6audio import ingame_rec
         f = game()
-        rep = rec_report(f, rec_name(body.get("name")))
-        out = {"report": rep}
-        if body.get("ref") and rep.get("ok"):
-            ref = rec_report(f, rec_name(body.get("ref")))
-            out["ref"] = ref
-            out["compare"] = ingame_rec.compare(ref, rep) if ref.get("ok") else None
-        return out
+        return rec_call("analyze_request", f, target_dir(f), body, RECS)
 
     @app.get("/api/fh6/menu/status")
     def status(request: Request):
