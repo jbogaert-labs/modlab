@@ -50,6 +50,37 @@ from plugins import auth  # noqa: E402  ingebouwde login met MFA
 SAFE = re.compile(r"[^A-Za-z0-9._-]")
 # Controleronde 20-12: bovengrens voor /api/uploads (opnames, video's, game-zips); standaard 4 GB
 MAX_UPLOAD = int(float(os.environ.get("MODLAB_MAX_UPLOAD_MB", "4096")) * (1 << 20))
+# project-zip: grenzen voor het uitgepakte geheel (een kleine zip kan heel groot uitpakken)
+PROJECT_MAX_BYTES = int(float(os.environ.get("MODLAB_PROJECT_MAX_MB", "4096")) * (1 << 20))
+PROJECT_MAX_FILES = 5000
+# mappen en bestanden in de datamap met geheimen (login, SSH-sleutel game-pc, AI-sleutels, SMB-wachtwoord,
+# GitHub-gegevens van de mod-catalogus): nooit invoer voor een tool of een kopie naar een job
+SECRET_DIRS = {"auth", "gamepc", "ai", "update", "secrets"}
+SECRET_FILES = {"source.json", "modlab.db", "modlab.db-wal", "modlab.db-shm"}
+# omgeving voor externe tools: alleen wat ze nodig hebben, nooit de geheimen van ModLab (MODLAB_SECRET_KEY, tokens)
+TOOL_ENV_KEEP = ("PATH", "HOME", "LANG", "LC_ALL", "LC_CTYPE", "TZ", "TMPDIR", "PYTHONPATH", "PYTHONUNBUFFERED",
+                 "PYTHONDONTWRITEBYTECODE", "PYTHONIOENCODING", "FH6SYNTH_JOBS", "MODLAB_AUDIOCORE",
+                 "MODLAB_ANALYSIS_MB", "FREESOUND_API_KEY", "OMP_NUM_THREADS", "OPENBLAS_NUM_THREADS")
+
+
+def tool_env():
+    return {k: os.environ[k] for k in TOOL_ENV_KEEP if k in os.environ}
+
+
+def secret_path(q: Path) -> bool:
+    """True als q (al opgelost met resolve(), zoals in safe_path) in de datamap een bestand of map met geheimen is
+    (zie SECRET_DIRS / SECRET_FILES). Rekent alleen met de padnaam; raakt het bestandssysteem niet aan."""
+    try:
+        rel = q.relative_to(DATA.resolve())
+    except ValueError:
+        return False
+    parts = rel.parts
+    if not parts:
+        return False
+    name = parts[-1].lower()
+    return (parts[0] in SECRET_DIRS or (len(parts) == 1 and name in SECRET_FILES)
+            or (parts[0] == "catalog" and name == "settings.json")
+            or name.endswith((".key", ".pem")) or name.startswith("id_ed25519") or name.startswith("id_rsa"))
 
 
 class Ctx:
@@ -88,6 +119,8 @@ class Ctx:
             q.relative_to(b)
         except ValueError:
             raise HTTPException(400, f"pad moet onder {b} liggen")
+        if secret_path(q):
+            raise HTTPException(400, "dit pad bevat geheimen van ModLab en is nooit een geldige invoer")
         if must_be_dir and not q.is_dir():
             raise HTTPException(400, "geen map")
         if not must_be_dir and not q.is_file():
@@ -134,7 +167,7 @@ class Ctx:
                 with (JOBS / jid / "log.txt").open(mode) as f:
                     f.write(f"\n=== {script} {' '.join(args)} ===\n"); f.flush()
                     p = await asyncio.create_subprocess_exec(
-                        sys.executable, str(script), *args, cwd=str(cwd),
+                        sys.executable, str(script), *args, cwd=str(cwd), env=tool_env(),
                         stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.STDOUT)
                     async for line in p.stdout:
                         f.write(line.decode(errors="replace")); f.flush()
@@ -158,6 +191,11 @@ class Ctx:
             _sh.rmtree(cfg, ignore_errors=True); cfg.mkdir(parents=True)
             try:
                 with zipfile.ZipFile(argv[0]) as z:
+                    infos = z.infolist()
+                    unpacked = sum(i.file_size for i in infos)
+                    if len(infos) > PROJECT_MAX_FILES or unpacked > PROJECT_MAX_BYTES:
+                        raise OSError(f"te groot uitgepakt ({len(infos)} bestanden, {unpacked // 2**20} MB; "
+                                      f"max {PROJECT_MAX_FILES} en {PROJECT_MAX_BYTES // 2**20} MB)")
                     z.extractall(cfg)
             except (zipfile.BadZipFile, OSError) as e:
                 (d / "log.txt").write_text(f"[modlab] project-zip niet uit te pakken: {e}\n")
@@ -167,7 +205,8 @@ class Ctx:
                 (d / "log.txt").write_text("[modlab] project-zip bevat geen config.json in de hoofdmap\n")
                 self.setstatus(jid, "failed", -1)
                 return
-            cwd, args = cfg, ["build", "config.json", "--wav-preview"]
+            # project van iemand anders: paden uit config.json blijven in de projectmap, uitvoer alleen naar cfg/out
+            cwd, args = cfg, ["build", "config.json", "--wav-preview", "--confine", "--out", str(cfg / "out")]
             post = getattr(plugin, "post_install", None)
         elif op.get("cwd") == "out":
             cwd = d / "out"; cwd.mkdir(exist_ok=True)

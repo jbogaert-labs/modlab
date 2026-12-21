@@ -320,6 +320,11 @@ def register(app, C):
                                  allow_redirects=False)
             except Exception as e:
                 raise HTTPException(502, f"downloaden mislukt: {type(e).__name__}")
+            from plugins.netsafe import peer_ip, _public
+            ip = peer_ip(r)
+            if ip is not None and not _public(ip):    # DNS gaf na de controle een ander (intern) adres
+                r.close()
+                raise HTTPException(400, "links naar het eigen netwerk zijn niet toegestaan")
             if r.status_code in (301, 302, 303, 307, 308) and r.headers.get("location"):
                 from urllib.parse import urljoin
                 url = urljoin(url, r.headers["location"])

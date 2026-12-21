@@ -1,7 +1,8 @@
 """ModLab-AI-worker (ex-upscaler): kleine GPU-service voor een AI-server met NVIDIA-GPU, beheerd vanuit ModLab (/ai.html).
 
-Configuratie (env): WORKER_PORT (7860), AI_WORKER_TOKEN (leeg = geen sleutel; anders vereist op alles behalve
-/health, als 'Authorization: Bearer <token>'), UPSCALE_TILE, UPSCALE_MODEL, DEMUCS_MODEL, CUDA_VISIBLE_DEVICES.
+Configuratie (env): WORKER_PORT (7860), AI_WORKER_TOKEN (vereist op alles, als 'Authorization: Bearer <token>';
+zonder sleutel start de worker alleen met AI_WORKER_ALLOW_NO_KEY=1), AI_WORKER_MAX_MB (grootste upload, 200),
+UPSCALE_TILE, UPSCALE_MODEL, DEMUCS_MODEL, CUDA_VISIBLE_DEVICES. /health zonder sleutel geeft alleen ok/versie.
 
 Contract met ModLab (plugins/fh6_textures.py):
   GET  /health                       -> 200 {"ok": true, "model": ..., "device": ...}
@@ -26,7 +27,7 @@ import threading
 
 import numpy as np
 import torch
-from fastapi import FastAPI, File, Form, HTTPException, UploadFile
+from fastapi import FastAPI, File, Form, HTTPException, Request, UploadFile
 from fastapi.responses import Response
 from PIL import Image
 from spandrel import ModelLoader
@@ -42,20 +43,44 @@ DEVICE = "cuda" if torch.cuda.is_available() else "cpu"
 
 VERSION = os.environ.get("WORKER_VERSION", "dev")
 TOKEN = os.environ.get("AI_WORKER_TOKEN", "").strip()
+MAX_BYTES = int(float(os.environ.get("AI_WORKER_MAX_MB", "200")) * 2**20)
+MAX_SIDE = 2048
+Image.MAX_IMAGE_PIXELS = 8192 * 8192    # decompressiebom: Pillow weigert grotere beelden al bij het openen
+if not TOKEN and os.environ.get("AI_WORKER_ALLOW_NO_KEY", "") != "1":
+    raise SystemExit("AI_WORKER_TOKEN is not set. Set a key (ModLab sends it as 'Authorization: Bearer <key>'), or "
+                     "set AI_WORKER_ALLOW_NO_KEY=1 for a worker that nothing but ModLab can reach.")
 
 app = FastAPI(title="ModLab AI-worker", version=VERSION)
 
 
+def _authorized(request) -> bool:
+    if not TOKEN:
+        return True
+    import hmac
+    got = request.headers.get("authorization", "")
+    return hmac.compare_digest(got.encode(), ("Bearer " + TOKEN).encode())
+
+
 @app.middleware("http")
 async def _auth(request, call_next):
-    """Met AI_WORKER_TOKEN: alles behalve /health vraagt de sleutel (vergelijking in constante tijd)."""
-    if TOKEN and request.url.path != "/health":
-        import hmac
-        from fastapi.responses import JSONResponse
-        got = request.headers.get("authorization", "")
-        if not hmac.compare_digest(got.encode(), ("Bearer " + TOKEN).encode()):
-            return JSONResponse({"detail": "sleutel ontbreekt of klopt niet (AI_WORKER_TOKEN)"}, status_code=401)
+    """Alles behalve /health vraagt de sleutel (constante tijd); te grote verzoeken worden vóór het lezen geweigerd."""
+    from fastapi.responses import JSONResponse
+    if request.url.path != "/health" and not _authorized(request):
+        return JSONResponse({"detail": "sleutel ontbreekt of klopt niet (AI_WORKER_TOKEN)"}, status_code=401)
+    try:
+        n = int(request.headers.get("content-length") or 0)
+    except ValueError:
+        n = 0
+    if n > MAX_BYTES + 2**20:
+        return JSONResponse({"detail": f"verzoek groter dan {MAX_BYTES >> 20} MB (AI_WORKER_MAX_MB)"}, status_code=413)
     return await call_next(request)
+
+
+def _read_limited(f) -> bytes:
+    data = f.read(MAX_BYTES + 1)
+    if len(data) > MAX_BYTES:
+        raise HTTPException(413, f"bestand groter dan {MAX_BYTES >> 20} MB (AI_WORKER_MAX_MB)")
+    return data
 _model = None
 _lock = threading.Lock()   # één taak tegelijk op de GPU
 _busy = False
@@ -104,8 +129,10 @@ def unload():
 
 
 @app.get("/health")
-def health():
+def health(request: Request):
     ok = os.path.isfile(MODEL_PATH)
+    if not _authorized(request):   # zonder sleutel: geen details over GPU, model of lopende taken
+        return {"ok": ok, "version": VERSION, "auth": True}
     out = {"ok": ok, "version": VERSION, "auth": bool(TOKEN), "model": os.path.relpath(MODEL_PATH, MODEL_DIR),
            "device": DEVICE, "loaded": _model is not None,
            "busy": _busy, "gpu": torch.cuda.get_device_name(0) if DEVICE == "cuda" else None,
@@ -132,7 +159,12 @@ def audio_clean(audio: UploadFile = File(...), voice: int = Form(1), denoise: fl
     import json
     import soundfile as sf
     try:
-        data, sr = sf.read(io.BytesIO(audio.file.read()), dtype="float32", always_2d=False)
+        info = sf.info(io.BytesIO(raw := _read_limited(audio.file)))
+        if info.frames > info.samplerate * 900:      # vóór het decoderen
+            raise HTTPException(400, "maximaal 15 minuten per opname")
+        data, sr = sf.read(io.BytesIO(raw), dtype="float32", always_2d=False)
+    except HTTPException:
+        raise
     except Exception:
         raise HTTPException(400, "geen leesbaar audiobestand (wav/flac)")
     if len(data) > sr * 900:
@@ -192,13 +224,17 @@ def do_unload():
 def upscale(image: UploadFile = File(...), scale: int = Form(2)):  # sync: draait in een thread, /health blijft vrij
     if scale not in (2, 4):
         raise HTTPException(400, "scale moet 2 of 4 zijn")
+    data = _read_limited(image.file)
     try:
-        img = Image.open(io.BytesIO(image.file.read()))
+        img = Image.open(io.BytesIO(data))      # leest alleen de kop: afmetingen controleren vóór het decoderen
+    except Exception:
+        raise HTTPException(400, "geen geldige afbeelding")
+    if max(img.size) > MAX_SIDE:
+        raise HTTPException(400, "maximaal 2048 px per zijde aan de invoer")
+    try:
         img.load()
     except Exception:
         raise HTTPException(400, "geen geldige afbeelding")
-    if max(img.size) > 2048:
-        raise HTTPException(400, "maximaal 2048 px per zijde aan de invoer")
     global _busy
     with _lock:
         _busy = True
