@@ -275,7 +275,7 @@ function mv(i,d){const j=i+d;if(j<0||j>=ACTIVE.length)return;
  [ACTIVE[i],ACTIVE[j]]=[ACTIVE[j],ACTIVE[i]];renderActive();regen();process()}
 function parRow(i,u){
  const v=ACTIVE[i].params[u.name];
- const set=`oninput="setPar(${i},'${u.name}',this)"`;
+ const set=`oninput="setPar(${i},${jsArg(u.name)},this)"`;
  const lbl=esc(u.label);
  if(u.type==='bool')return `<div class="par"><label title="${u.name}">${lbl}</label>
   <input type="checkbox" ${v?'checked':''} ${set}><span></span></div>`;
@@ -283,7 +283,7 @@ function parRow(i,u){
   <select ${set}>${u.items.map((it,k)=>`<option value="${k}" ${k===(v|0)?'selected':''}>${esc(it)}</option>`).join('')}</select><span></span></div>`;
  if(Array.isArray(v))
   return v.map((x,k)=>`<div class="par"><label title="${u.name}">${lbl}${v.length>1?' '+['R','G','B','A'][k]:''}</label>
-   <input type="number" step="0.01" value="${x}" oninput="setParVec(${i},'${u.name}',${k},this)"><span></span></div>`).join('');
+   <input type="number" step="0.01" value="${x}" oninput="setParVec(${i},${jsArg(u.name)},${k},this)"><span></span></div>`).join('');
  const mn=u.min??0,mx=u.max??(u.type==='int'?10:1),st=u.step??(u.type==='int'?1:0.01);
  return `<div class="par"><label title="${u.name}">${lbl}</label>
   <input type="range" min="${mn}" max="${mx}" step="${st}" value="${v}" ${set}>
@@ -501,7 +501,7 @@ function showExample(e){
   (e.missing===null?`<small class="warn">Er staan nog geen effecten op de server: download de pakketten om de preset hier te bewerken.</small>`:
    miss.length?`<small class="warn"><span>Nog niet op de server:</span> <span data-no-i18n>${esc(miss.join(', '))}</span></small>`:
    `<small class="ok">Alle effecten van deze preset staan op de server.</small>`)+
-  `<div class="row" style="margin-top:.3rem"><button onclick="openPacksFor('${esc(e.id)}')">📦 Pakketten van deze preset downloaden</button></div>`;
+  `<div class="row" style="margin-top:.3rem"><button onclick="openPacksFor(${jsArg(e.id)})">📦 Pakketten van deze preset downloaden</button></div>`;
 }
 async function openPacksFor(id){
  const e=EXAMPLES.find(x=>x.id===id);if(!e)return;
@@ -547,12 +547,12 @@ function renderPacks(){
  const row=(p,inList)=>{const repo=httpsUrl(p.repository),safe=/^[A-Za-z0-9._-]+$/.test(p.id);
   if(!safe)return '';
   return `<div class="pk">
-   ${inList?`<input type="checkbox" id="pk_${p.id}" ${PACKSEL.has(p.id)?'checked':''} ${p.blocked?'disabled':''} onchange="tickPack('${p.id}',this.checked)">`:'<span></span>'}
+   ${inList?`<input type="checkbox" id="pk_${p.id}" ${PACKSEL.has(p.id)?'checked':''} ${p.blocked?'disabled':''} onchange="tickPack(${jsArg(p.id)},this.checked)">`:'<span></span>'}
    <div><label for="pk_${p.id}" data-no-i18n><b>${esc(p.name)}</b></label>
     ${repo?` <a href="${esc(repo)}" target="_blank" rel="noopener noreferrer" data-no-i18n>GitHub ↗</a>`:''}
     <small data-no-i18n>${esc(p.description||'')}</small>${inList?'':'<small class="warn">staat niet meer in de lijst van de installer</small>'}</div>
    <div class="st">${packStatus(p,last[p.id])}</div>
-   <span>${p.downloaded?`<button title="Verwijder dit pakket van de server" onclick="removePack('${p.id}')">🗑</button>`:''}</span></div>`};
+   <span>${p.downloaded?`<button title="Verwijder dit pakket van de server" onclick="removePack(${jsArg(p.id)})">🗑</button>`:''}</span></div>`};
  $('packlist').innerHTML=j.packages.map(p=>row(p,true)).join('')+(j.orphans||[]).map(p=>row(p,false)).join('');
  const d=j.duplicates||[];
  $('packnote').innerHTML=d.length?`<details><summary><span>${plural(d.length,'effect staat','effecten staan')} in meer dan één map op de server</span></summary>

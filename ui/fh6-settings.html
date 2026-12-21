@@ -197,7 +197,7 @@ I18N.add({
  noHist:{nl:'nog geen vragen',en:'no questions yet'},scaleBy:{nl:'× {v}',en:'× {v}'},
 });
 const $=id=>document.getElementById(id);
-const esc=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const T=(k,v)=>I18N.t(k,v), P=(a,b)=>I18N.pick(a,b);
 async function api(u,o){const r=await fetch(u,o);const t=await r.text();let j;try{j=JSON.parse(t)}catch{j=t}if(!r.ok)throw new Error(I18N.err((j&&j.detail)||t||r.status));return j}
 const post=(u,b)=>api(u,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(b)});
@@ -231,7 +231,7 @@ const ED={};
 const isNum=f=>f.kind==='int'||f.kind==='float';
 function fieldInput(scope,f,info){
  const cur=ED[scope].edits[f.key]??f.value;
- const on=`onchange="setEdit('${scope}','${f.key}',this.value)"`;
+ const on=`onchange="setEdit(${jsArg(scope)},${jsArg(f.key)},this.value)"`;
  const ch=info&&info.choices;
  if(ch){
   const opts=Object.entries(ch).map(([v,l])=>{const lab=I18N.split(l);return `<option value="${esc(v)}"${String(cur)===v?' selected':''}>${esc(v===lab?lab:v+' · '+lab)}</option>`});
@@ -242,7 +242,7 @@ function fieldInput(scope,f,info){
  let h=`<input type="text" inputmode="${isNum(f)?'decimal':'text'}" value="${esc(cur)}" ${on} id="in-${scope}-${f.key}">`;
  if(info&&isNum(f)&&info.min!=null&&info.max!=null&&!isNaN(+cur)){
   const lo=Math.min(info.min,+cur),hi=Math.max(info.max,+cur),step=f.kind==='int'?1:+((hi-lo)/200).toPrecision(2);
-  h+=` <input type="range" min="${lo}" max="${hi}" step="${step}" value="${esc(cur)}" oninput="document.getElementById('in-${scope}-${f.key}').value=this.value" onchange="setEdit('${scope}','${f.key}',this.value)">`;
+  h+=` <input type="range" min="${lo}" max="${hi}" step="${step}" value="${esc(cur)}" oninput="document.getElementById(${jsArg('in-'+scope+'-'+f.key)}).value=this.value" onchange="setEdit(${jsArg(scope)},${jsArg(f.key)},this.value)">`;
  }
  return h;
 }
@@ -278,7 +278,7 @@ async function save(scope){
 }
 function row(scope,f,label,help,tech,info,guess,withOrig){
  const chg=f.key in ED[scope].edits, modded=f.orig!=null&&f.orig!==f.value;
- const back=modded?` <button class="mini" title="${T('toOrig')}" onclick="toOrig('${scope}','${f.key}')">↺</button>`:'';
+ const back=modded?` <button class="mini" title="${T('toOrig')}" onclick="toOrig(${jsArg(scope)},${jsArg(f.key)})">↺</button>`:'';
  const now=info&&info.choices&&info.choices[f.value]?`${esc(f.value)} · ${esc(I18N.split(info.choices[f.value]))}`:esc(f.value);
  const origCell=!withOrig?'':`<td class="val">${f.orig!=null?esc(f.orig):'<span class="muted">–</span>'}</td>`;
  return `<tr class="${chg?'chg':''} ${modded?'modded':''}"><td><span class="lab">${esc(label)}</span>${guess?` <span class="warn" title="${T('guess')}">(?)</span>`:''}${help?`<div class="help">${esc(help)}</div>`:''}<div class="tech">${esc(tech)}</div></td>
@@ -398,7 +398,7 @@ let BAK=null;
 async function loadBackups(cached){
  try{if(!cached||!BAK)BAK=await api('/api/settings/backups');
   $('bakBody').innerHTML=BAK.map(b=>`<tr><td>${I18N.date(b.created)}</td><td>${esc(b.label)}${b.restores.length?` <small>(${T('restored',{n:b.restores.length})})</small>`:''}</td>
-   <td><small>${b.files.map(esc).join('<br>')}${b.absent.length?'<br>'+T('newFile')+': '+b.absent.map(esc).join('<br>'):''}</small></td><td><button onclick="restore('${esc(b.id)}')">${T('restore')}</button></td></tr>`).join('')||`<tr><td colspan="4" class="muted">${T('noBackups')}</td></tr>`;
+   <td><small>${b.files.map(esc).join('<br>')}${b.absent.length?'<br>'+T('newFile')+': '+b.absent.map(esc).join('<br>'):''}</small></td><td><button onclick="restore(${jsArg(b.id)})">${T('restore')}</button></td></tr>`).join('')||`<tr><td colspan="4" class="muted">${T('noBackups')}</td></tr>`;
  }catch(e){alertMsg('bakMsg',e)}
 }
 async function restore(id){
@@ -422,13 +422,13 @@ function renderPlan(scope){
   h.push(`<table><thead><tr><th></th><th>${T('setting')}</th><th>${T('colFromTo')}</th>${ai?`<th>${T('colWhy')}</th>`:''}</tr></thead><tbody>`);
   for(const r of p.rows){const id=rowId(r);
    const tgt=r.origin==='media'?` <span class="pill">${T('newCopy')}</span>`:'';
-   h.push(`<tr><td><input type="checkbox" style="width:auto" ${p.off.has(id)?'':'checked'} onchange="togRow('${scope}','${esc(id)}',this.checked)"></td>
+   h.push(`<tr><td><input type="checkbox" style="width:auto" ${p.off.has(id)?'':'checked'} onchange="togRow(${jsArg(scope)},${jsArg(id)},this.checked)"></td>
     <td><span class="lab">${esc(P(r.nl,r.en))}</span><div class="tech">${esc(r.file)} · ${esc(r.name)}</div><div class="tech">→ ${esc(r.target)}${tgt}</div></td>
     <td class="val">${esc(r.old)}<span class="arrow">→</span><b>${esc(r.new)}</b></td>${ai?`<td class="why">${esc(P(r.why_nl,r.why_en))}</td>`:''}</tr>`)}
   h.push('</tbody></table>');
  }
  h.push(p.extra.foot||'');
- if(p.rows.length)h.push(`<div class="sticky row"><span class="psel muted">${T('nSelected',{n:p.rows.length-p.off.size,t:p.rows.length})}</span><button onclick="planPreview('${scope}')">${T('previewDiff')}</button><button class="pri" onclick="planApply('${scope}')">${T('applyBtn')}</button>${ai?`<button onclick="aiToPreset()">${T('saveAsPreset')}</button>`:''}<span class="pmsg"></span></div><pre class="pdiff hidden"></pre>`);
+ if(p.rows.length)h.push(`<div class="sticky row"><span class="psel muted">${T('nSelected',{n:p.rows.length-p.off.size,t:p.rows.length})}</span><button onclick="planPreview(${jsArg(scope)})">${T('previewDiff')}</button><button class="pri" onclick="planApply(${jsArg(scope)})">${T('applyBtn')}</button>${ai?`<button onclick="aiToPreset()">${T('saveAsPreset')}</button>`:''}<span class="pmsg"></span></div><pre class="pdiff hidden"></pre>`);
  p.box.innerHTML=h.join('');p.box.classList.remove('hidden');
 }
 async function planPreview(scope){
@@ -456,7 +456,7 @@ async function loadPresets(){try{PRESETS=(await api('/api/settings/presets')).pr
 function renderPresets(){
  if(!PRESETS.length)return;
  $('presetCards').innerHTML=PRESETS.map(p=>`<div class="card${CUR_PRESET===p.id?' on':''}"><h3>${esc(p.icon||'')} ${esc(P(p.nl,p.en))}${p.own?` <span class="pill">${T('own')}</span>`:''}</h3>
-  <p>${esc(P(p.about_nl,p.about_en))}</p><div class="row"><button onclick="presetPreview('${esc(p.id)}')">${T('viewChanges')}</button>${p.own?`<button class="mini" onclick="presetDelete('${esc(p.id)}')">${T('del')}</button>`:''}</div></div>`).join('');
+  <p>${esc(P(p.about_nl,p.about_en))}</p><div class="row"><button onclick="presetPreview(${jsArg(p.id)})">${T('viewChanges')}</button>${p.own?`<button class="mini" onclick="presetDelete(${jsArg(p.id)})">${T('del')}</button>`:''}</div></div>`).join('');
 }
 async function loadIdx(){try{IDX=await api('/api/settings/index')}catch(e){IDX=null}renderIdx()}
 function renderIdx(){$('idxInfo').textContent=IDX&&IDX.built?T('idxInfo',{f:IDX.files,n:IDX.fields,t:I18N.date(IDX.built)}):T('idxNone')}
@@ -531,7 +531,7 @@ async function aiToPreset(){
 }
 async function loadHist(){
  try{const h=await api('/api/settings/ai/history');
-  $('aiHist').innerHTML=h.map(j=>`<div onclick="openHist('${esc(j.id)}')">${I18N.date(j.created)} · ${esc(j.label.replace(/^Game-instellingen: /,''))} <small class="muted">(${esc(j.status)})</small></div>`).join('')||`<span class="muted">${T('noHist')}</span>`;
+  $('aiHist').innerHTML=h.map(j=>`<div onclick="openHist(${jsArg(j.id)})">${I18N.date(j.created)} · ${esc(j.label.replace(/^Game-instellingen: /,''))} <small class="muted">(${esc(j.status)})</small></div>`).join('')||`<span class="muted">${T('noHist')}</span>`;
  }catch(e){}
 }
 function openHist(id){clearTimeout(AI_TIMER);AI={problem:'',cands:[],job:{id,status:'queued'},res:null};$('aiOut').classList.add('hidden');aiPoll();document.querySelector('.tabs button[data-tab=ai]').click()}

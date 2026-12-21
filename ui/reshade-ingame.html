@@ -223,7 +223,7 @@ const SCENES=[
 ];
 const $=i=>document.getElementById(i), T=(k,v)=>I18N.t(k,v);
 const say=t=>{$('msg').textContent=t||''};
-const esc=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 async function api(url,opt){const r=await fetch(url,opt);let j=null;try{j=await r.json()}catch(e){}
  if(!r.ok)throw new Error(I18N.err((j&&j.detail)||r.statusText));return j}
 const post=(u,b)=>api(u,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(b||{})});
@@ -263,7 +263,7 @@ async function shotSetup(){if(!confirm(T('confirmShot')))return;try{const j=awai
 /* ---------- 2. presets ---------- */
 let SELP=null;
 function renderPresets(){const l=(ST&&ST.presets)||[];const act=(ST&&ST.preset_path||'').split('/').pop().toLowerCase();
- $('presets').innerHTML=l.length?l.map(n=>`<div class="it ${n===SELP?'on':''}" onclick="pickPreset('${esc(n).replace(/'/g,"\\'")}')">${esc(n)}${n.toLowerCase()===act?` <small class="ok">(${T('active')})</small>`:''}</div>`).join('')
+ $('presets').innerHTML=l.length?l.map(n=>`<div class="it ${n===SELP?'on':''}" onclick="pickPreset(${jsArg(n)})">${esc(n)}${n.toLowerCase()===act?` <small class="ok">(${T('active')})</small>`:''}</div>`).join('')
   :`<div class="it mut">${T('noPresets')}</div>`;}
 function lintHtml(j){const col={error:'bad',warn:'warn',info:'mut'};
  return `<div class="mut">${T('lintSum',{t:j.techniques,f:j.files.length})}${j.checked_against?'':' · '+T('notChecked')}</div>`+

@@ -4,6 +4,17 @@ All notable changes to ModLab are listed here. Versions follow [Semantic Version
 
 ## [Unreleased]
 
+### Changed
+- **GTA HD textures: San Andreas HD 3 is split into four packs** of about one night of AI work each, by theme:
+  buildings, walls/roofs/roads, street props/vehicles/nature and interiors (`sa-hd-3-1` to `sa-hd-3-4`, paks 962 to
+  965). Each part can be made and installed on its own.
+
+### Added
+- **GTA HD textures for Vice City and GTA III**, cut into parts of at most about one night of AI work: small
+  textures (256 px or less, x4), 512 px (x4) and 1024 px (x2; Vice City in two themed parts). Same rules as San
+  Andreas: colour textures only, no normal maps, masks or signs with text. Packs are listed per game, San Andreas
+  first.
+
 ### Fixed
 - **FH6 Menu: the game closed itself right after start.** With the add-on loaded, Forza Horizon 6 exited within a second,
   without a crash dump. The add-on now does nothing at load time except register its ReShade events: its threads,

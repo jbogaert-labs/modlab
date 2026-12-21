@@ -4146,4 +4146,6 @@ I18N.phrases({
 "{}{} niet gevonden in de paks van de game": "{}{} not found in the game's paks",
 "geen kaartbeeld van ModLab voor deze game": "no ModLab map picture for this game",
 "onbekende opbouw van het materiaal": "unknown material layout",
+"manifest-id klopt niet": "manifest id does not match",
+"ongewone bestandsnaam, genegeerd: {}": "unusual file name, ignored: {}",
 });

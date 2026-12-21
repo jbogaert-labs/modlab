@@ -204,12 +204,28 @@ def register(app, C):
 
     C.backup_to_game = do_paths_backup  # voor fh6_handling: back-up op de game-pc vóór elke schrijfactie
 
-    def summary(m):
-        return {"id": m["id"], "label": m.get("label", ""), "auto": m.get("auto", False), "created": m.get("created"),
-                "sections": m.get("sections", []), "files": len(m.get("files", [])),
-                "size": sum(f["size"] for f in m.get("files", [])), "complete": m.get("complete", False),
-                "restores": m.get("restores", []), "kind": m.get("kind", "full"),
-                "paths": m.get("paths", [])[:20], "absent": len(m.get("absent", []))}
+    def summary(m, dir_id=None):
+        """Overzicht van een manifest. Een manifest kan op de game-pc liggen: elk veld wordt gecontroleerd en
+        omgezet naar het verwachte type, zodat een gewijzigd manifest geen HTML, script of vreemde id meebrengt."""
+        mid = str(m.get("id", ""))
+        if not ID_RE.fullmatch(mid) or (dir_id is not None and mid != dir_id):
+            raise ValueError("manifest-id klopt niet")
+        files = [f for f in m.get("files", []) if isinstance(f, dict)] if isinstance(m.get("files"), list) else []
+
+        def num(v):
+            return v if isinstance(v, (int, float)) and not isinstance(v, bool) and v >= 0 else 0
+        lst = lambda v: v if isinstance(v, list) else []  # noqa: E731
+        return {"id": mid, "label": str(m.get("label", ""))[:200], "auto": bool(m.get("auto", False)),
+                "created": num(m.get("created")),
+                "sections": [s for s in lst(m.get("sections")) if isinstance(s, str) and s in SECTIONS],
+                "files": len(files), "size": sum(num(f.get("size")) for f in files),
+                "complete": bool(m.get("complete", False)),
+                "restores": [{"at": num(r.get("at")), "written": num(r.get("written")), "removed": num(r.get("removed")),
+                              "auto_backup": str(r.get("auto_backup", "")) if ID_RE.fullmatch(
+                                  str(r.get("auto_backup", ""))) else ""}
+                             for r in lst(m.get("restores"))[-100:] if isinstance(r, dict)],
+                "kind": "partial" if m.get("kind") == "partial" else "full",
+                "paths": [str(p)[:300] for p in lst(m.get("paths"))[:20]], "absent": len(lst(m.get("absent")))}
 
     def run(kind, fn):
         def go():
@@ -278,7 +294,7 @@ def register(app, C):
                 if not (e.is_dir and ID_RE.fullmatch(e.name)):
                     continue
                 try:
-                    out.append(summary(read_json(tfs, G.join(root, e.name, "manifest.json"))))
+                    out.append(summary(read_json(tfs, G.join(root, e.name, "manifest.json")), e.name))
                 except Exception:
                     out.append({"id": e.name, "complete": False, "broken": True})
         except HTTPException:
