@@ -117,11 +117,12 @@ check(r.status_code == 401 and "klopt niet" in r.json()["detail"], "login: wrong
 r = c.post("/api/auth/login", json={"username": "nobody", "password": PW, "totp": code_at(secret, 1)})
 check(r.status_code == 401 and r.json()["detail"] == auth.MSG["bad"][0], "login: unknown user gets the same message")
 modlab.C.auth.fails.clear()
-r = c.post("/api/auth/login", json={"username": "jonas", "password": PW, "totp": code_at(secret, 1)})
+fresh = code_at(secret, 1)    # one code for both requests: a step change in between must not make it 'fresh' again
+r = c.post("/api/auth/login", json={"username": "jonas", "password": PW, "totp": fresh})
 check(r.status_code == 200 and c.get("/api/jobs").status_code == 200, "login: password + fresh code works")
 r = TestClient(modlab.app, base_url="http://testserver").post(
     "/api/auth/login", headers={"X-Forwarded-Proto": "https"},
-    json={"username": "jonas", "password": PW, "totp": code_at(secret, 1)})
+    json={"username": "jonas", "password": PW, "totp": fresh})
 check(r.status_code == 401, "login: the same code cannot be used twice")
 
 # ---------------------------------------------------------------- brute-force brake
