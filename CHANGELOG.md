@@ -5,6 +5,15 @@ All notable changes to ModLab are listed here. Versions follow [Semantic Version
 ## [Unreleased]
 
 ### Added
+- **FH6 Menu: record in-game sound for audio mods** *(experimental, not yet tested in the game)*. *Start recording* in the
+  *Live* tab records the sound of FH6 only (WASAPI process loopback; falls back to all PC sound on older Windows) to
+  `modlab-audio\rec_<date_time>.wav`, with a `.csv` next to it holding the telemetry every 33 ms on the same clock
+  (position, speed, RPM when found, acceleration, and the game's Data Out when it sends it). Silence is padded so the
+  sound and telemetry stay in sync; recordings stop after 10 minutes. ModLab lists them
+  (`GET /api/fh6/menu/recordings`) and analyses one (`POST /api/fh6/menu/recordings/analyze`): loudness and spectral
+  centroid per RPM band (or speed band without RPM), separately for on-throttle and off-throttle, plus findings for
+  silences while driving, clipping, loudness jumps between neighbouring bands and the off-throttle level. With `ref`
+  it compares two recordings band by band, for example the stock sound against an audio mod.
 - **FH6 Menu: ModLab telemetry** *(experimental, not yet tested in the game)*. When the game sends no Data Out, the
   menu now builds Data Out packets itself from the addresses found in the Finder and sends them over UDP to ModLab
   (about 30 per second, same port as Data Out, 5685 by default). Position comes from the found position address; speed

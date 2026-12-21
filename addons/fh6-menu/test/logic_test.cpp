@@ -210,7 +210,12 @@ int main(){
     uint8_t pk[DO_SIZE]; dataout_pack(f, pk);
     int32_t on; float rpm, pz, sp; memcpy(&on,pk,4); memcpy(&rpm,pk+16,4); memcpy(&pz,pk+252,4); memcpy(&sp,pk+256,4);
     CHECK(on==1 && rpm==6500 && pz==f.z && sp==33 && pk[323]=='M');
-    CHECK(url_host("http://192.168.10.130:8443/x")=="192.168.10.130" && url_host("modlab.lan")=="modlab.lan");
+    CHECK(url_host("http://192.0.2.10:8443/x")=="192.0.2.10" && url_host("modlab.lan")=="modlab.lan");
+    // audio-opname: WAV-header en stilte aanvullen
+    uint8_t fmt[16]={1,0,2,0}; std::string h=wav_header(fmt,16,4000);
+    uint32_t riff, fl, dl; memcpy(&riff,h.data()+4,4); memcpy(&fl,h.data()+16,4); memcpy(&dl,h.data()+40,4);
+    CHECK(h.size()==44 && h.compare(0,4,"RIFF")==0 && h.compare(8,8,"WAVEfmt ")==0 && riff==36+4000 && fl==16 && dl==4000);
+    CHECK(rec_gap_frames(1.0,48000,48000)==0 && rec_gap_frames(1.0,47000,48000)==0 && rec_gap_frames(2.0,48000,48000)==48000);
   }
   printf("ALLES OK\n"); return 0;
 }

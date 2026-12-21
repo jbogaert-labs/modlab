@@ -168,6 +168,23 @@ with tempfile.TemporaryDirectory() as t:
     check(r.status_code == 200 and (game / "dxgi.dll").read_bytes() == b"MZ-gewone-reshade", "terugzetten werkt")
     check(cl.get("/api/fh6/menu/status").json()["game"]["reshade_build"] == "limited", "na terugzetten weer gewoon")
 
+    # geluidsopnames van het menu
+    sys.path.insert(0, str(ROOT / "tests"))
+    from test_fh6_ingame_rec import recording
+    wav, csvt = recording()
+    (game / "modlab-audio").mkdir()
+    (game / "modlab-audio" / "rec_20261221_150000.wav").write_bytes(wav)
+    (game / "modlab-audio" / "rec_20261221_150000.csv").write_text(csvt)
+    (game / "modlab-audio" / "rec_20261221_150500.wav").write_bytes(recording(gap=True)[0])
+    (game / "modlab-audio" / "rec_20261221_150500.csv").write_text(csvt)
+    lst = cl.get("/api/fh6/menu/recordings").json()["recordings"]
+    check([x["name"] for x in lst] == ["rec_20261221_150500", "rec_20261221_150000"] and lst[0]["csv"], "opnames gelijst")
+    r = cl.post("/api/fh6/menu/recordings/analyze", json={"name": "rec_20261221_150500", "ref": "rec_20261221_150000"}).json()
+    check(r["report"]["ok"] and any(x["kind"] == "gap" for x in r["report"]["findings"]) and r["compare"]["ok"],
+          "opname geanalyseerd en vergeleken")
+    check((data / "fh6menu" / "recordings" / "rec_20261221_150500.json").is_file(), "analyse bewaard")
+    check(cl.post("/api/fh6/menu/recordings/analyze", json={"name": "../x"}).status_code == 400, "foute naam geweigerd")
+
 print()
 print("ALLES OK" if not fails else f"{len(fails)} FOUT(EN)")
 sys.exit(1 if fails else 0)
