@@ -43,7 +43,7 @@ open it with **Set up** or **Change** on the start page.
    ModLab then reads the car list right away.
 
 All tools use this one setting, and make a backup on the game PC before they write anything. The same
-settings are in **FH6 Audio → 01**, with the extra choice *Local folder* for a game folder mounted under `/data`.
+settings are in **FH6 Audio → More → Connection to the gaming PC**, with the extra choice *Local folder* for a game folder mounted under `/data`.
 
 ## What the game folder needs
 

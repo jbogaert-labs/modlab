@@ -51,8 +51,7 @@ const JOB = {
   // ------------------------------------------------------------ Bewaarde mods: versies
   const p = await ctx.newPage();
   p.on('pageerror', e => errors.push('fh6-audio: ' + e));
-  await p.goto(BASE + '/fh6-audio.html');
-  await p.click('.tabs button[data-tab="saved"]');
+  await p.goto(BASE + '/fh6-audio.html?view=all');
   await p.waitForFunction(() => document.querySelectorAll('#savedList .savedCard').length >= 6, null, { timeout: 15000 });
   const tree = await p.evaluate(() => [...document.querySelectorAll('#savedList details.savedGroup')].map(g => ({
     title: g.querySelector('summary').textContent,
@@ -81,7 +80,6 @@ const JOB = {
   await p.dispatchEvent('#savedFilter', 'input');
   await p.evaluate(() => localStorage.setItem('modlab-lang', 'en'));
   await p.reload();
-  await p.click('.tabs button[data-tab="saved"]');
   await p.waitForFunction(() => document.querySelectorAll('#savedList .savedCard').length >= 6, null, { timeout: 15000 });
   await p.waitForTimeout(400);
   const en = await p.textContent('#savedList');

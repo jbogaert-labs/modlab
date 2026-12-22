@@ -81,6 +81,14 @@ All notable changes to ModLab are listed here. Versions follow [Semantic Version
   catalog waits a minute before it tries again.
 
 ### Added
+- **Adjust existing mods from My cars.** Tick one or more cars to remove the jumps at slow acceleration from mods that
+  are already in the game. ModLab checks every car first, asks for the limiter where it is unknown and remembers it, and
+  makes one backup per car before writing.
+- **FH6 Audio: My cars, with one page per car.** A list shows every car with its own engine sound: whether it is in the
+  game, with which upgrades you hear it, how far the acceleration sound reaches and whether the build needs attention.
+  Several cars can be restored at once. Each car has its own page with five steps (Recording, Cut, Build, Listen, In
+  the game) that show one at a time, with the checks and backups of that car only. `GET /api/fh6audio/cars` and
+  `GET /api/fh6audio/cars/{code}` return the same overview without reading the gaming PC.
 - **Own engine sound for cars in San Andreas** *(experimental; tried in the game with two cars, traffic not yet)*.
   The new page *Engine synth* makes a sound per car from YouTube or your own recording, plays a preview in the browser and
   puts it in the game: with a warning first about what goes silent, a backup, on/off and one button that restores
@@ -206,6 +214,11 @@ All notable changes to ModLab are listed here. Versions follow [Semantic Version
   Markdown. Read only; voices and radio are marked as staying original.
 
 ### Changed
+- **FH6 Audio menu**: *My cars*, *New mod* and *More* instead of ten links, also on phones. Rare settings on the car
+  page are folded in, the connection to the gaming PC has its own screen, and *All steps on one page* keeps the old
+  long page.
+- **ReShade example presets renamed** to *ModLab Clean* and *ModLab RT*, with matching file names. The effects and values
+  are the same, and a preset you already put in a game keeps working.
 - **AI: the minutes of the GPU window start empty** instead of an example that looked like a setting. A window you saved
   stays as it is.
 - **Form fields have names for screen readers**, clicking the text in front of a field focuses it, and every browser tab
@@ -219,7 +232,7 @@ All notable changes to ModLab are listed here. Versions follow [Semantic Version
 - **Admin** shows a short message when GitHub cannot be reached, and the ClusterForge warning only on a ClusterForge
   install. The last texts that stayed Dutch in English are translated.
 - **ModLab works on a phone.** Every page fits the screen, form fields no longer make an iPhone zoom in, the audio menu
-  is one line that opens on a tap, and wide tables (Sound per car, Backup all, AI, Review, FH6 Addon, Weather God and
+  is one line, and wide tables (Sound per car, Backup all, AI, Review, FH6 Addon, Weather God and
   others) show one card per row. On Sound per car a tap on a car scrolls to its editor. FH6 Audio no longer lists the
   internal names of all plugins.
 - **GTA HD textures skip textures that another mod replaces** (for example a car from a GTA V automod), both when
@@ -412,9 +425,9 @@ updating: proxy mode (`MODLAB_AUTH=off`) and the AI worker now refuse to start o
   effect packages of the ReShade installer it needs and which of its effects are not on the server yet, and
   *Download this preset's packages* ticks exactly those packages in *Download all effects*. *→ game PC* suggests the
   preset's own file name. Only `.ini` files ship; the effects still come from the installer list.
-- **ReShade: GTA San Andreas – Definitive Edition presets**: *Jonas Clean* (recommended; the FH6 look with Unreal
+- **ReShade: GTA San Andreas – Definitive Edition presets**: *ModLab Clean* (recommended; the FH6 look with Unreal
   Engine 4 depth settings, weaker sand-coloured fog and lower saturation, as SA already has blue distance fog) and
-  *Jonas RT* (experimental), a heavy variant with subtle ray-marched global illumination, screen-space shadows and a
+  *ModLab RT* (experimental), a heavy variant with subtle ray-marched global illumination, screen-space shadows and a
   faint floor sheen from Barbatos' MIT-licensed shaders. See `reshade/README.md` for the packages per preset.
 
 - **GTA HD textures** *(San Andreas, experimental)*: texture packs that make game textures four times larger and sharper
@@ -435,7 +448,7 @@ updating: proxy mode (`MODLAB_AUTH=off`) and the AI worker now refuse to start o
   longer, the doors turn around their own hinges and the driver sits in the cab of the new model.
 
 ### Changed
-- **ReShade: `FH6_Jonas_Clean.ini` updated to the current version** of the maintainer's FH6 preset (same effects and
+- **ReShade: `FH6_ModLab_Clean.ini` updated to the current version** of the maintainer's FH6 preset (same effects and
   values; Lightroom is no longer active), with `TechniqueSorting` reduced to the 16 active effects and settings of
   disabled effects removed.
 

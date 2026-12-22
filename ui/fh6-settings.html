@@ -217,7 +217,7 @@ let STATUS=null;
 async function loadStatus(){try{STATUS=await api('/api/settings/status')}catch(e){STATUS={error:e.message}}renderStatus()}
 function renderStatus(){
  const s=STATUS;if(!s)return;let h=[];
- if(s.error)h.push(`<span class="bad">${esc(I18N.err(s.error))}</span> <a href="/fh6-audio.html">${T('setSource')}</a>`);
+ if(s.error)h.push(`<span class="bad">${esc(I18N.err(s.error))}</span> <a href="/fh6-audio.html?step=link">${T('setSource')}</a>`);
  else h.push(`${T('source')}: <b>${esc(s.source)}</b>`);
  h.push(s.game_running===true?`<span class="bad">${T('running')}</span>`:s.game_running===false?`<span class="ok">${T('closed')}</span>`:`<span class="warn">${T('unknownRun')}</span>`);
  h.push(s.userconfig?`${T('ucFound')}: <code>${esc(s.userconfig)}</code>`:`<span class="warn">${T('ucMissing')}: ${esc(s.userconfig_note||'')}</span>`);

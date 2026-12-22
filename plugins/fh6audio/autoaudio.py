@@ -31,7 +31,7 @@ Opties (zoals vanavond met de hand bij de Supra en de Porsche):
                   zoeken (ander model of getuned valt af; variant/aftermarket alleen als niets anders overblijft).
                   Met research=true ("Opnieuw zoeken + herbouwen") wordt er wel opnieuw gezocht. Beide maken een nieuwe
                   versie onder de bewaarde build, met de wens van de oorspronkelijke audiomod, en installeren niets.
-Installeren doet de gebruiker zelf in FH6 Audio → Installeren (met back-up, game dicht).
+Installeren doet de gebruiker zelf in FH6 Audio → In de game (met back-up, game dicht).
 
 Ronde 9 (13 auto's gebouwd en in-game beluisterd):
   - motortype-check (1.1): uitvoeringen van dezelfde modellijn (Skyline GT-R tegen GT-T/RB25, WRX STI tegen WRX,
@@ -1402,7 +1402,7 @@ def ai_rank(ask, model, results, wish, engine="", trim=""):
 def ai_summary(ask, facts):
     sys_ = ("Write a short summary of an automatically built engine sound mod for the user. Answer ONLY with JSON: "
             "{\"nl\": 2-4 Dutch sentences, \"en\": the same in English}. Mention the recording used, what is good and "
-            "the weak point (rpm range or loops corrected), and that installing is one click in FH6 Audio → Install. "
+            "the weak point (rpm range or loops corrected), and that installing is one click in FH6 Audio → In the game. "
             "Use ONLY the facts given: no horsepower, exhaust brands, history, sound character or numbers that are "
             "not in the facts. When unsure, leave it out. If 'warnings' are given, mention them.")
     raw = json.dumps(facts, ensure_ascii=False)
@@ -1442,7 +1442,7 @@ def template_summary(f):
           + (rng.get("nl", "") + " " if (rng := f.get("range") or {}) else "")
           + checks_text(f.get("checks")) + source_text(f.get("source_checks"))
           + (lv.get("nl", "") + " " if (lv := f.get("levels") or {}) else "")
-          + "Installeren: FH6 Audio → Installeren (met back-up, game dicht).")
+          + "Installeren: FH6 Audio → In de game (met back-up, game dicht).")
     en = (f"Built for {f['car']} from '{f['acc_title']}'. "
           + (f"Acc: {acc['n']}/{acc['of']} granules usable ({acc['lo']}-{acc['hi']} rpm). " if acc else "")
           + (f"Dec: {dec['n']}/{dec['of']} ({dec['lo']}-{dec['hi']} rpm). " if dec else "")
@@ -1454,7 +1454,7 @@ def template_summary(f):
           + (rng.get("en", "") + " " if rng else "")
           + checks_text(f.get("checks"), en=True) + source_text(f.get("source_checks"), en=True)
           + (lv.get("en", "") + " " if lv else "")
-          + "Install: FH6 Audio → Install (with backup, game closed).")
+          + "Install: FH6 Audio → In the game (with backup, game closed).")
     return with_warnings({"nl": nl, "en": en}, f.get("warnings"))
 
 
@@ -2270,9 +2270,9 @@ def register(app, C):
                 got_idle = beaty
                 bt = beaty[1].get("beat") or (0, 0)
                 warn(f"idle: ook het beste stuk heeft een herhaald patroon of beat (om de {bt[0]} s, sterkte {bt[1]}) of is "
-                     f"korter dan {IDLE_MIN_S:g} s: mogelijk muziek; kies in stap 04 een ander stuk",
+                     f"korter dan {IDLE_MIN_S:g} s: mogelijk muziek; kies in stap Knippen een ander stuk",
                      f"idle: even the best part has a repeating pattern or beat (every {bt[0]} s, strength {bt[1]}) or is "
-                     f"shorter than {IDLE_MIN_S:g} s: possibly music; pick another part in step 04")
+                     f"shorter than {IDLE_MIN_S:g} s: possibly music; pick another part in the Cut step")
             if got_idle is None and talky is not None:
                 got_idle = talky
             if got_idle:
@@ -2302,10 +2302,10 @@ def register(app, C):
                          f"idle RPM measured {measured}: half scale (octave error), corrected to {rpm} RPM"
                          + (f" (game bank: {round(float(bank_min))})" if bank_min else ""))
                 if talk_ > IDLE_TALK_MAX:
-                    warn(f"idle: ook de stilste loop heeft spraak ({round(talk_ * 100)} % van de vensters): kies in stap 04 "
+                    warn(f"idle: ook de stilste loop heeft spraak ({round(talk_ * 100)} % van de vensters): kies in stap Knippen "
                          "zelf een stuk zonder stemmen of een andere idle-video",
                          f"idle: even the quietest loop has speech ({round(talk_ * 100)} % of the windows): pick a part "
-                         "without voices in step 04 or another idle video")
+                         "without voices in the Cut step or another idle video")
             # 1.14: welke stukken korter zijn gemaakt (ruisige rand weg) en welke nog ruisig zijn
             j["noise_cut"] = []
             for role in ("Acc", "Dec"):
@@ -2499,7 +2499,7 @@ def register(app, C):
                 summ = {k: (v + " " + checks_text(j["checks"], en=(k == "en"))
                             + source_text(j.get("source_checks"), en=(k == "en"))).strip() for k, v in summ.items()}
             j["summary"] = with_warnings(summ or template_summary(facts), j["warnings"])
-            step("uitleg", "klaar: installeren kan in FH6 Audio → Installeren", "done: install in FH6 Audio → Install",
+            step("uitleg", "klaar: installeren kan in FH6 Audio → In de game", "done: install in FH6 Audio → In the game",
                  done=True)
             j["state"] = "done"
         except Stop:

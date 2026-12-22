@@ -59,7 +59,7 @@ const DUTCH = /\b(niet|wordt|worden|bestanden|blijft|blijven|alleen|eerst|gaat|s
 
   // ---- 4: load AI proposal in FH6 Audio
   for (const lang of ['nl', 'en']) {
-    page = await open(lang, 'fh6-audio.html');
+    page = await open(lang, 'fh6-audio.html?view=all');
     check(`4: ${lang}: AI proposal box visible when there is a plan`, await page.isVisible('#aiPlanBox'));
     await page.evaluate(() => {
       const mk = (p, l) => { const d = document.createElement('div'); d.innerHTML = '<input id="idleGain" value="2">'; return { path: p, label: l, root: d }; };

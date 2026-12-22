@@ -37,7 +37,9 @@ const ctx2 = { ...ctx };
 ctx2.globalThis = ctx2;
 vm.runInNewContext(src, ctx2);
 const { SLOT, OTHERS, seen, frame: frame2 } = ctx2.MODLAB_ENGINE, cars = new Map();
-for (let i = 0; i < 9; i++) cars.set(100 + i, { model: 445, x: 5 + i * 4, driver: 1 });
+// The other three are well past the sixth: a car with a slot counts as 20% closer, so one just behind it could keep a slot
+// it got before the sixth was found.
+for (let i = 0; i < 9; i++) cars.set(100 + i, { model: 445, x: 5 + i * 4 + (i > 5 ? 8 : 0), driver: 1 });
 cars.set(200, { model: 445, x: 3, driver: -1 });
 cars.set(201, { model: 400, x: 3, driver: 1 });
 let next = 0;

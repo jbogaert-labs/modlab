@@ -21,10 +21,10 @@ h2.more{font-size:1.1rem;color:var(--ac);margin:1.8rem 0 .3rem}.plugin-card.old{
 <div class="top"><h1>🏁 Forza Horizon 6 modding tool</h1><div style="display:flex;gap:1rem;align-items:center"><a href="/" data-i18n="back"></a><span id="langsw"></span></div></div>
 <p class="sub" data-i18n="sub"></p>
 <div class="plugin-grid">
- <div class="plugin-card audio-hub"><a class="hub-title" href="/fh6-audio.html"><h3>🎵 <span data-i18n="audioT"></span></h3><p data-i18n="audioD"></p></a>
-  <div class="hub-parts"><b data-i18n="amMake"></b> <a href="/fh6-audio.html" data-i18n="amStep"></a> <a href="/fh6-autoaudio.html" data-i18n="amAuto"></a> <a href="/fh6-audiosim.html" data-i18n="amSim"></a><br>
-  <b data-i18n="amCars"></b> <a href="/fh6-sounds.html" data-i18n="amSounds"></a> <a href="/fh6-fxsounds.html" data-i18n="amFx"></a> <a href="/fh6-radio.html" data-i18n="amRadio"></a><br>
-  <b data-i18n="amBanks"></b> <a href="/engine-workbench.html" data-i18n="amWb"></a> <a href="/review.html" data-i18n="amRev"></a> <a href="/automod.html" data-i18n="amOld"></a> <a href="/audio-library.html" data-i18n="amLib"></a></div></div>
+ <div class="plugin-card audio-hub"><a class="hub-title" href="/fh6-mycars.html"><h3>🎵 <span data-i18n="audioT"></span></h3><p data-i18n="audioD"></p></a>
+  <div class="hub-parts"><b data-i18n="amMake"></b> <a href="/fh6-mycars.html" data-i18n="amMine"></a> <a href="/fh6-audio.html?new=1" data-i18n="amNew"></a> <a href="/fh6-autoaudio.html" data-i18n="amAuto"></a> <a href="/fh6-audiosim.html" data-i18n="amSim"></a><br>
+  <b data-i18n="amCars"></b> <a href="/fh6-sounds.html" data-i18n="amSounds"></a> <a href="/fh6-fxsounds.html" data-i18n="amFx"></a> <a href="/fh6-radio.html" data-i18n="amRadio"></a> <a href="/fh6-audio.html?step=link" data-i18n="amLink"></a><br>
+  <b data-i18n="amBanks"></b> <a href="/engine-workbench.html" data-i18n="amWb"></a> <a href="/review.html" data-i18n="amRev"></a> <a href="/automod.html" data-i18n="amOld"></a> <a href="/audio-library.html" data-i18n="amLib"></a> <a href="/fh6-audio.html?view=all" data-i18n="amAll"></a></div></div>
  <a class="plugin-card" href="/fh6-handling.html"><h3>🏎️ <span data-i18n="handlingT"></span></h3><p data-i18n="handlingD"></p></a>
  <a class="plugin-card" href="/fh6-settings.html"><h3>⚙️ <span data-i18n="settingsT"></span></h3><p data-i18n="settingsD"></p></a>
  <a class="plugin-card" href="/fh6-textures.html"><h3>🖼️ <span data-i18n="texT"></span></h3><p data-i18n="texD"></p></a>
@@ -49,12 +49,12 @@ h2.more{font-size:1.1rem;color:var(--ac);margin:1.8rem 0 .3rem}.plugin-card.old{
 </div>
 <script>
 I18N.add({
- amMake:{nl:'Mod maken',en:'Make a mod'},amStep:{nl:'Stap voor stap',en:'Step by step'},amAuto:{nl:'Automatisch',en:'Automatic'},amSim:{nl:'Simulator',en:'Simulator'},
+ amMake:{nl:'Mod maken',en:'Make a mod'},amMine:{nl:"Mijn auto's",en:'My cars'},amNew:{nl:'Nieuwe mod',en:'New mod'},amLink:{nl:'Koppeling met de game-pc',en:'Connection to the gaming PC'},amAll:{nl:'Alle stappen onder elkaar',en:'All steps on one page'},amAuto:{nl:'Automatisch',en:'Automatic'},amSim:{nl:'Simulator',en:'Simulator'},
  amCars:{nl:'Per auto & effecten',en:'Per car & effects'},amSounds:{nl:'Geluid per auto',en:'Sound per car'},amFx:{nl:'Effectgeluiden',en:'Effect sounds'},amRadio:{nl:'Radio',en:'Radio'},
  amBanks:{nl:'Banken & bestanden',en:'Banks & files'},amWb:{nl:'Werkbank',en:'Workbench'},amRev:{nl:'Review',en:'Review'},amOld:{nl:'Automod (oud)',en:'Automod (old)'},amLib:{nl:'Bibliotheek',en:'Library'},
  back:{nl:'← ModLab',en:'← ModLab'},new:{nl:'nieuw',en:'new'},
  sub:{nl:'Alle Forza Horizon 6-tools. Ze delen dezelfde game-bron (ingesteld bij FH6 Audio → Bron) en maken een back-up op de game-pc voordat ze iets schrijven.',en:'All Forza Horizon 6 tools. They share the same game source (set in FH6 Audio → Source) and make a backup on the game PC before writing anything.'},
- audioT:{nl:'FH6 Audio',en:'FH6 Audio'},audioD:{nl:'Alles voor geluid in één plugin: motorgeluid maken uit opnames (stap voor stap, automatisch of met hersynthese), nakijken in de simulator, geluid per auto, effectgeluiden, radio en je banken en bestanden. Bovenaan elke audiopagina staat hetzelfde menu.',en:'Everything for sound in one plugin: make engine sound from recordings (step by step, automatic or with resynthesis), check it in the simulator, sound per car, effect sounds, radio and your banks and files. Every audio page has the same menu at the top.'},
+ audioT:{nl:'FH6 Audio',en:'FH6 Audio'},audioD:{nl:'Een lijst van je auto\'s met eigen motorgeluid en per auto vijf stappen: opname, knippen, bouwen, luisteren en in de game. Ook geluid per auto, effectgeluiden en radio.',en:'A list of your cars with their own engine sound and five steps per car: recording, cut, build, listen and in the game. Also sound per car, effect sounds and radio.'},
  handlingT:{nl:'FH6 Handling',en:'FH6 Handling'},handlingD:{nl:'Live telemetrie (Data Out) met tuning-advies, grip per ondergrond en force feedback',en:'Live telemetry (Data Out) with tuning advice, grip per surface and force feedback'},
  settingsT:{nl:'FH6 Game-instellingen',en:'FH6 Game settings'},settingsD:{nl:'Grafisch menu en verborgen waarden (FOV, spiegels), weer, tijd en rendering aanpassen, met back-up op de game-pc',en:'Graphics menu and hidden values (FOV, mirrors), weather, time and rendering, with backup on the game PC'},
  texT:{nl:'FH6 Textures',en:'FH6 Textures'},texD:{nl:'Texturen van auto\'s bekijken, als PNG exporteren, vervangen door een eigen PNG of 2x/4x opschalen (Lanczos, of AI via een GPU-container), en in mediapc zetten',en:'View car textures, export as PNG, replace with your own PNG or upscale 2x/4x (Lanczos, or AI via a GPU container), and put them in mediapc'},

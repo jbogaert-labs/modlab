@@ -9,7 +9,7 @@ Twee dingen:
 
 Waar: UI-texturen in media/UI/Textures/**/*.zip (Anthem.zip, Data_Bound/*, HiRes/...), platte swatchbin. Welke
 texturen knoppen of HUD zijn, herkent ModLab aan pad en naam (de indeling is niet gedocumenteerd); in de lijst kan
-Jonas per texture zelf kiezen welk icoon erop komt. Klaarzetten en installeren lopen via FH6 Textures/Logo's
+de gebruiker per texture zelf kiezen welk icoon erop komt. Klaarzetten en installeren lopen via FH6 Textures/Logo's
 (zelfde back-up, HiRes-versie mee, bewaard origineel, eigen kopie in mediapc, 'Mijn eigen kopieën' soort texture).
 """
 from __future__ import annotations

@@ -1,15 +1,15 @@
 # GTA San Andreas – Definitive Edition presets
 
-Two presets for the Unreal Engine 4 remaster of San Andreas. **`GTASA_DE_Jonas_Clean.ini` is the recommended one.**
-`GTASA_DE_Jonas_RT.ini` is experimental: in-game testing in the desert and at night/dawn showed that screen-space GI
+Two presets for the Unreal Engine 4 remaster of San Andreas. **`GTASA_DE_ModLab_Clean.ini` is the recommended one.**
+`GTASA_DE_ModLab_RT.ini` is experimental: in-game testing in the desert and at night/dawn showed that screen-space GI
 and reflections add a glassy sheen and extra brightness that San Andreas' art style does not need. It ships as a starting
 point for people who want to experiment with these effects. Both use the effect packages listed in
 [`../README.md`](../README.md); the heavy one also needs **reshade-shaders by Barbatos**.
 
 | Preset | Look | Cost |
 |---|---|---|
-| `GTASA_DE_Jonas_Clean.ini` | The effects of `FH6_Jonas_Clean.ini`: colour correction, MXAO, haze, bloom with eye adaptation, colour grading, CMAA 2 and sharpening. San Andreas already has strong blue distance fog, so AdaptiveFog is weaker, starts further away and is sand-coloured (0.22 → 0.08, start 0.30 → 0.60), and DPX saturation is lower (2.0 → 1.6) to keep the sky and horizon from turning cyan. | Moderate |
-| `GTASA_DE_Jonas_RT.ini` *(experimental)* | *Jonas Clean* with three effects in front: global illumination, screen-space shadows and reflections. | Heavy |
+| `GTASA_DE_ModLab_Clean.ini` | The effects of `FH6_ModLab_Clean.ini`: colour correction, MXAO, haze, bloom with eye adaptation, colour grading, CMAA 2 and sharpening. San Andreas already has strong blue distance fog, so AdaptiveFog is weaker, starts further away and is sand-coloured (0.22 → 0.08, start 0.30 → 0.60), and DPX saturation is lower (2.0 → 1.6) to keep the sky and horizon from turning cyan. | Moderate |
+| `GTASA_DE_ModLab_RT.ini` *(experimental)* | *ModLab Clean* with three effects in front: global illumination, screen-space shadows and reflections. | Heavy |
 
 ## Installing
 

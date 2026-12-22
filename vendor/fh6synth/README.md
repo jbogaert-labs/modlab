@@ -86,7 +86,7 @@ Tips: houd rijwind, muziek en praten weg. Een vaste microfoonpositie (achter de 
 |---|---|---|
 | `build <config> [--dry-run] [--wav-preview] [--out MAP]` | bouwt zip(s), xml en optioneel een auto-xml | `PY fh6synth/fh6synth.py build mijnv8/config.json --dry-run` |
 | `analyze <audio> --cyl N --rpm-start R [--rpm-end R] [--start s] [--end s]` | toont het gedetecteerde toerental door de opname heen. Gebruik dit eerst om je opname te controleren | `PY fh6synth/fh6synth.py analyze mijnv8/acc.wav --cyl 8 --rpm-start 1500 --rpm-end 7000` |
-| `inspect <zip>` | toont de inhoud van een motorzip (bestanden, .txt, rpm-bereik) | `PY fh6synth/fh6synth.py inspect mijnv8/out/mediapc/Audio/EngineSynth/G_V8NM_Jonas_Race_1_Exh.zip` |
+| `inspect <zip>` | toont de inhoud van een motorzip (bestanden, .txt, rpm-bereik) | `PY fh6synth/fh6synth.py inspect mijnv8/out/mediapc/Audio/EngineSynth/G_V8NM_Custom_Race_1_Exh.zip` |
 | `extract <zip> <map>` | pakt een (Deflate-)motorzip uit en zet de wav's om naar gewone PCM om te beluisteren | `PY fh6synth/fh6synth.py extract samples/zips/G_V8RST_FOR_Coyote_Race_1_Exh.zip coyote_wavs` |
 | `synth-test <map> [--cyl N] [--template xml]` | maakt een synthetische testmotor + config | zie hierboven |
 | `roundtrip <zip> --cyl N [--out MAP]` | herbouwt een bestaande motor uit zijn eigen sweeps en vergelijkt (zelftest) | `PY fh6synth/fh6synth.py roundtrip samples/zips/G_V8RST_FOR_Coyote_Race_1_Exh.zip --cyl 8` |
@@ -102,7 +102,7 @@ Begin met een kopie van `config_voorbeeld.json`, in een eigen map naast je opnam
 
 ```json
 {
-  "name": "G_V8NM_Jonas_Race_1",
+  "name": "G_V8NM_Custom_Race_1",
   "cylinders": 8,
   "peak_db": -3.0,
   "template_xml": "../samples/zips/G_V8RST_FOR_Coyote_Race_1_Exh.xml",

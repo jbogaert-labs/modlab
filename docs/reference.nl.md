@@ -12,19 +12,23 @@ De pagina's zijn NL/EN (`ui/i18n.js`).
 
 
 - **FH6 Audio** is één plugin (`plugins/fh6audio/`) met één menu bovenaan elke audiopagina (`ui/fh6-audio-menu.js`,
-  `/api/fh6audio/menu`): *Mod maken* (stap voor stap, automatisch, simulator), *Per auto & effecten* (geluid per auto,
-  effectgeluiden, radio) en *Banken & bestanden* (werkbank, review, automod (oud), bibliotheek). Het rekenwerk dat
+  `/api/fh6audio/menu`): *Mijn auto's*, *Nieuwe mod* en *Meer* (geluid per auto, effectgeluiden, radio, automatische
+  audiomod, simulator, werkbank, bank nakijken, bibliotheek, automod (oud) en de koppeling met de game-pc). Het rekenwerk dat
   niet aan FH6 vastzit (toerental, cyclusanalyse, hersynthese, granules, wav, MS-ADPCM, FMOD-banks, Freesound) staat in
   `audiocore/` (zie `audiocore/README.md`, brug `plugins/audio_core.py`), zodat andere games (bv. GTA) het kunnen
   hergebruiken. De oude modulenamen (`plugins/fh6_audio.py`, ...) verwijzen door. Onderdelen:
+- **Mijn auto's** (`plugins/fh6audio/mycars.py`, `ui/fh6-mycars.html`, `ui/fh6-audio-steps.js`): de lijst van auto's met
+  een eigen motorgeluid en per auto een pagina met vijf stappen: Opname, Knippen, Bouwen, Luisteren, In de game.
+  `GET /api/fh6audio/cars` en `/api/fh6audio/cars/{code}` brengen de builds, de installaties met hun back-ups, de
+  autolijst en de bewaarde controles (`jobs/<id>/cfg/checks.json`) samen, zonder de game-pc te lezen.
 - **FH6 Engine Audio** (`plugins/fh6audio/workshop.py`, `plugins/fh6audio/workbench.py`, `plugins/fh6_cars.py`):
   eigen motorgeluid maken voor Forza Horizon 6. Opname kiezen (eigen wav, Freesound of YouTube), toerentalcurve
   analyseren, Idle/Acc/Dec-stukken knippen, loops en granules bouwen, MS-ADPCM-zip + EngineSynth-xml maken,
   vergelijken met het origineel en (met back-up) in de game-map zetten inclusief `zipmanifest.user.xml`.
-  Onder de motorkap draait de CLI-tool `vendor/fh6synth`. "Dec luider (dB)" in stap 04 (standaard +6) zet gas los
+  Onder de motorkap draait de CLI-tool `vendor/fh6synth`. "Dec luider (dB)" in stap Knippen (standaard +6) zet gas los
   luider dan de in-game maatstaf (Dec ~3 dB onder Acc), omdat Dec in-game anders nauwelijks hoorbaar was; 0 = maatstaf.
   Een bestaande build kan dat ook via "Herbouwen met nieuwe instellingen" (Dec-niveau dB).
-- **FH6 Opname zoeken** (`plugins/fh6audio/recsearch.py`, stap 03 van FH6 Audio): zoektermen per rol (Acc/Idle/Dec)
+- **FH6 Opname zoeken** (`plugins/fh6audio/recsearch.py`, stap Opname van FH6 Audio): zoektermen per rol (Acc/Idle/Dec)
   met het model van de auto (standaard met "stock"), een voor-score op titel, kanaal en duur met badges (onboard,
   muziek, praten, aftermarket-uitlaat, Doppler), de kaart "Aanbevolen voor deze auto" (startlijst
   `plugins/fh6audio/recsearch_known.json` met beoordeelde video's, alleen metadata, plus de opnames uit eerdere builds) met
@@ -402,6 +406,7 @@ Gewone zip-methodes (Stored, Deflate, Deflate64, BZip2, LZMA, Zstandard) worden 
 │   │   ├── workshop.py     # stap voor stap: opname, toerentalcurve, knippen/hersynthese, bouwen, installeren
 │   │   ├── workbench.py    # werkbank, review, automod (oud), bibliotheek
 │   │   ├── recsearch.py    # opname zoeken: zoektermen, voor-score, aanbevolen opnames, score per rol
+│   │   ├── mycars.py       # mijn auto's: per auto de builds, wat in de game staat, controles en back-ups
 │   │   ├── autoaudio.py    # automatische audiomod;  audiosim.py: simulator
 │   │   ├── sounds.py       # geluid per auto: overzicht, uniek toewijzen, toepassen met back-up, csv
 │   │   ├── fxsounds.py     # effectgeluiden (FMOD-banks)

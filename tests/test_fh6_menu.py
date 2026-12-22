@@ -43,10 +43,10 @@ check([r["chain"] for r in f["versions"]["6650aaaa-00010000"]] ==
       ["forzahorizon6.exe+2000 > +80 > +30", "forzahorizon6.exe+3000 > +10"], "ketens als tekst, onbekende soort genegeerd")
 check(f["locations"] == [{"name": "Thuis", "x": 1.5, "y": 2.0, "z": -3.0}], "locaties, kapotte regel genegeerd")
 
-d = M.build_data("en", 0x71, "http://10.0.0.5:8080\tack\t1", True).decode()
+d = M.build_data("en", 0x71, "http://192.0.2.5:8080\tack\t1", True).decode()
 lines = [x.split("\t") for x in d.splitlines() if not x.startswith("#")]
 check(["lang", "en"] in lines and ["key", "113"] in lines and ["ack", "1"] in lines, "gegevensbestand: taal, toets, ack")
-check(["url", "http://10.0.0.5:8080 ack 1"] in lines, "tab in het adres kan geen extra regel maken")
+check(["url", "http://192.0.2.5:8080 ack 1"] in lines, "tab in het adres kan geen extra regel maken")
 check(["dataout", "1"] in lines and ["dataout_port", "5685"] in lines, "ModLab-telemetrie standaard aan op poort 5685")
 check(["dataout", "0"] in [x.split("\t") for x in M.build_data("nl", 0x71, "", True, dataout=False).decode().splitlines()],
       "ModLab-telemetrie uit te zetten")

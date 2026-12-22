@@ -14,14 +14,13 @@
   <a href="LICENSE"><img src="https://img.shields.io/github/license/jbogaert-labs/modlab" alt="License"></a>
   <!-- Activated after the security test round:
   <a href="https://scorecard.dev/viewer/?uri=github.com/jbogaert-labs/modlab"><img src="https://api.scorecard.dev/projects/github.com/jbogaert-labs/modlab/badge" alt="OpenSSF Scorecard"></a>
-  <a href="https://github.com/jbogaert-labs/modlab/actions/workflows/codeql.yml"><img src="https://github.com/jbogaert-labs/modlab/actions/workflows/codeql.yml/badge.svg" alt="CodeQL"></a>
-  <a href="https://www.bestpractices.dev/projects/PROJECT_ID"><img src="https://www.bestpractices.dev/projects/PROJECT_ID/badge" alt="OpenSSF Best Practices"></a>
+  <a href="https://github.com/jbogaert-labs/modlab/actions/workflows/security.yml"><img src="https://github.com/jbogaert-labs/modlab/actions/workflows/security.yml/badge.svg" alt="CodeQL"></a>
   -->
 </p>
 
 <p align="center">
   <a href="https://docs.jbogaert.be/modlab/"><b>📖 Documentatie</b></a> ·
-  <a href="https://github.com/orgs/jbogaert-labs/discussions">💬 Vragen &amp; ideeën</a> ·
+  <a href="https://github.com/jbogaert-labs/modlab/issues">💬 Vragen &amp; ideeën</a> ·
   <a href="https://github.com/sponsors/Jonasz1996">💖 Sponsor</a> ·
   <a href="https://buymeacoffee.com/jbogaertlabs">☕ Trakteer op een koffie</a>
 </p>

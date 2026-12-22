@@ -23,11 +23,11 @@ pre .a{color:var(--ok)}pre .d{color:var(--bad)}pre .h{color:var(--muted)}
 .pill{font-size:12px;border:1px solid var(--line);border-radius:20px;padding:3px 9px;color:var(--muted);background:var(--panel2)}
 </style></head><body><main>
 <div class="top"><div><h1>🔊 FH6 Geluid per auto</h1><div class="muted">Welk motorgeluid elke auto gebruikt, en elke auto een eigen combinatie geven</div></div>
-<div class="row"><a href="/fh6-backup.html">💾 Back-up alles</a><a href="/fh6-audio.html">🎵 FH6 Audio</a><a href="/fh6.html">← Forza Horizon 6</a></div></div>
+<div class="row"><a href="/fh6-backup.html">💾 Back-up alles</a><a href="/fh6.html">← Forza Horizon 6</a></div></div>
 
 <div class="section">
  <div id="info" class="muted">laden…</div>
- <div class="tip">De lijst komt uit <a href="/fh6-audio.html">FH6 Audio → Scan autolijst</a>. Na een game-update: opnieuw scannen, dan je toewijzing via <b>CSV importeren</b> en opnieuw toepassen. Tip: maak vóór het toepassen een <a href="/fh6-backup.html">volledige back-up</a>.</div>
+ <div class="tip">De lijst komt uit <a href="/fh6-audio.html?step=link">FH6 Audio → Koppeling met de game-pc</a>. Na een game-update: opnieuw scannen, dan je toewijzing via <b>CSV importeren</b> en opnieuw toepassen. Tip: maak vóór het toepassen een <a href="/fh6-backup.html">volledige back-up</a>.</div>
 </div>
 
 <div class="section">
@@ -165,7 +165,7 @@ function edit(code,go){
  if(go&&matchMedia('(max-width:760px)').matches)$('edit').scrollIntoView()}
 function profBlock(c,sel){
  const have=PROFILES.filter(k=>c.current[k]||c.target[k]);
- if(!c.profiles_known)return '<p class="muted">Profielen onbekend: scan de autolijst opnieuw bij <a href="/fh6-audio.html">FH6 Audio</a>.</p>';
+ if(!c.profiles_known)return '<p class="muted">Profielen onbekend: scan de autolijst opnieuw bij <a href="/fh6-audio.html?step=link">FH6 Audio</a>.</p>';
  if(!have.length)return '<p class="muted">Deze auto heeft geen turbo-, compressor- of transmissieprofiel in de xml (een kanaal toevoegen kan niet).</p>';
  return `<div class="grid">${have.map(sel).join('')}</div><p class="muted">Kies het profiel van een andere auto met hetzelfde motortype: de turbo-, compressor- en transmissiegeluiden zelf zitten in versleutelde banken van de game, dus een eigen opname kan hier niet. Eigen blow-off- en knalgeluid: <a href="/fh6-fxsounds.html">Effectgeluiden</a>.</p>`}
 async function setVal(code,slot,value){

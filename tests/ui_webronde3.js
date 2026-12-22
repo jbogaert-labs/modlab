@@ -57,7 +57,7 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
   // ------------------------------------------------------------ punt 8: FH6 Audio op 1400 px, sessie alleen bij een wijziging
   const a = await ctx.newPage();
   a.on('pageerror', e => errors.push('fh6-audio: ' + e));
-  await a.goto(BASE + '/fh6-audio.html');
+  await a.goto(BASE + '/fh6-audio.html?view=all');
   await a.waitForFunction(() => typeof sessReady !== 'undefined' && sessReady, null, { timeout: 20000 });
   check('5: FH6 Audio kiest de bewaarde bank', await a.evaluate(() => activeId) === bid, await a.evaluate(() => activeId));
   const up = await (await a.request.post(BASE + '/api/uploads', { multipart: { file: { name: path.basename(WAV), mimeType: 'audio/wav', buffer: fs.readFileSync(WAV) } } })).json();
@@ -76,7 +76,7 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
   const puts = [];
   b.on('request', q => { if (q.method() === 'PUT' && q.url().includes('/api/workbench/session')) puts.push(q.url()); });
   b.on('pageerror', e => errors.push('fh6-audio 2: ' + e));
-  await b.goto(BASE + '/fh6-audio.html');
+  await b.goto(BASE + '/fh6-audio.html?view=all');
   await b.waitForFunction(() => typeof sessReady !== 'undefined' && sessReady && recordings.length > 0, null, { timeout: 30000 });
   await sleep(1500);
   await b.mouse.click(700, 120);

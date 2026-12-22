@@ -75,29 +75,29 @@ check(stat.S_IMODE((DATA / "auth").stat().st_mode) == 0o700, "auth folder readab
 r = c.post("/api/auth/setup/begin", json={"code": "nope"})
 check(r.status_code == 403, f"setup: wrong setup code refused ({r.status_code})")
 modlab.C.auth.fails.clear()
-r = c.post("/api/auth/setup", json={"code": code, "username": "jonas", "password": "x" * 20, "totp": "000000"})
+r = c.post("/api/auth/setup", json={"code": code, "username": "alex", "password": "x" * 20, "totp": "000000"})
 check(r.status_code == 400, "setup: no account without step 1 (secret for the app)")
-r = c.post("/api/auth/setup/begin", json={"code": code.upper(), "username": "jonas"})
+r = c.post("/api/auth/setup/begin", json={"code": code.upper(), "username": "alex"})
 j = r.json()
 secret = j.get("secret", "")
-check(r.status_code == 200 and len(secret) >= 32 and j["uri"].startswith("otpauth://totp/ModLab%3Ajonas?secret=")
+check(r.status_code == 200 and len(secret) >= 32 and j["uri"].startswith("otpauth://totp/ModLab%3Aalex?secret=")
       and "<svg" in (j.get("qr_svg") or ""),
       "setup step 1: secret, otpauth URI and QR code")
-check(c.post("/api/auth/setup", json={"code": code, "username": "jonas", "password": "short", "totp": code_at(secret)}
+check(c.post("/api/auth/setup", json={"code": code, "username": "alex", "password": "short", "totp": code_at(secret)}
              ).status_code == 400, "setup: password under 12 characters refused")
 check(c.post("/api/auth/setup", json={"code": code, "username": "jo nas<", "password": "x" * 20,
                                       "totp": code_at(secret)}).status_code == 400, "setup: odd user name refused")
-check(c.post("/api/auth/setup", json={"code": code, "username": "jonas", "password": "x" * 20, "totp": "123456"}
+check(c.post("/api/auth/setup", json={"code": code, "username": "alex", "password": "x" * 20, "totp": "123456"}
              ).status_code == 400, "setup: wrong app code refused")
 modlab.C.auth.fails.clear()
 PW = "a long pass phrase 1"
-r = c.post("/api/auth/setup", json={"code": code, "username": "jonas", "password": PW, "totp": code_at(secret)})
+r = c.post("/api/auth/setup", json={"code": code, "username": "alex", "password": PW, "totp": code_at(secret)})
 sc = r.headers.get("set-cookie", "")
 check(r.status_code == 200 and "modlab_session=" in sc and "HttpOnly" in sc and "samesite=lax" in sc.lower()
       and "Secure" not in sc, f"setup: account made, signed in, HttpOnly + SameSite=Lax cookie ({r.status_code})")
 check(not cf.exists(), "setup code removed after use")
 check(c.get("/api/jobs").status_code == 200 and c.get("/").status_code == 200, "signed in: API and pages work")
-check(c.get("/api/auth/status").json()["user"] == "jonas", "status: shows the user")
+check(c.get("/api/auth/status").json()["user"] == "alex", "status: shows the user")
 statef = DATA / "auth" / "state.json"
 raw = statef.read_text()
 token = c.cookies.get("modlab_session")
@@ -110,27 +110,27 @@ check(c2.post("/api/auth/setup/begin", json={"code": code}).status_code == 409, 
 check(c.post("/api/auth/logout").status_code == 200 and c.get("/api/jobs").status_code == 401, "logout ends the session")
 check(TestClient(modlab.app).get("/api/jobs", cookies={"modlab_session": token}).status_code == 401,
       "old session token no longer works after logout")
-r = c.post("/api/auth/login", json={"username": "jonas", "password": PW, "totp": code_at(secret)})
+r = c.post("/api/auth/login", json={"username": "alex", "password": PW, "totp": code_at(secret)})
 check(r.status_code == 401, "login: the code already used for the setup is refused (replay)")
-r = c.post("/api/auth/login", json={"username": "jonas", "password": "wrong password!!", "totp": code_at(secret, 1)})
+r = c.post("/api/auth/login", json={"username": "alex", "password": "wrong password!!", "totp": code_at(secret, 1)})
 check(r.status_code == 401 and "klopt niet" in r.json()["detail"], "login: wrong password refused, generic message")
 r = c.post("/api/auth/login", json={"username": "nobody", "password": PW, "totp": code_at(secret, 1)})
 check(r.status_code == 401 and r.json()["detail"] == auth.MSG["bad"][0], "login: unknown user gets the same message")
 modlab.C.auth.fails.clear()
 fresh = code_at(secret, 1)    # one code for both requests: a step change in between must not make it 'fresh' again
-r = c.post("/api/auth/login", json={"username": "jonas", "password": PW, "totp": fresh})
+r = c.post("/api/auth/login", json={"username": "alex", "password": PW, "totp": fresh})
 check(r.status_code == 200 and c.get("/api/jobs").status_code == 200, "login: password + fresh code works")
 r = TestClient(modlab.app, base_url="http://testserver").post(
     "/api/auth/login", headers={"X-Forwarded-Proto": "https"},
-    json={"username": "jonas", "password": PW, "totp": fresh})
+    json={"username": "alex", "password": PW, "totp": fresh})
 check(r.status_code == 401, "login: the same code cannot be used twice")
 
 # ---------------------------------------------------------------- brute-force brake
 modlab.C.auth.fails.clear()
 b = TestClient(modlab.app)
 for _ in range(5):
-    b.post("/api/auth/login", json={"username": "jonas", "password": "guess guess guess", "totp": "000000"})
-r = b.post("/api/auth/login", json={"username": "jonas", "password": PW, "totp": code_at(secret, -1)})
+    b.post("/api/auth/login", json={"username": "alex", "password": "guess guess guess", "totp": "000000"})
+r = b.post("/api/auth/login", json={"username": "alex", "password": PW, "totp": code_at(secret, -1)})
 check(r.status_code == 429 and "seconden" in r.json()["detail"], f"after 5 failures: blocked, even with the right data ({r.status_code})")
 modlab.C.auth.fails.clear()
 
@@ -138,7 +138,7 @@ modlab.C.auth.fails.clear()
 time.sleep(max(0.0, auth.STEP - time.time() % auth.STEP) + 0.2)      # next 30 s step: a fresh, unused code
 s = TestClient(modlab.app)
 r = s.post("/api/auth/login", headers={"X-Forwarded-Proto": "https"},
-           json={"username": "jonas", "password": PW, "totp": code_at(secret, 1)})
+           json={"username": "alex", "password": PW, "totp": code_at(secret, 1)})
 check(r.status_code == 200 and "Secure" in r.headers.get("set-cookie", ""), "behind HTTPS (X-Forwarded-Proto): cookie is Secure")
 
 # ---------------------------------------------------------------- password change

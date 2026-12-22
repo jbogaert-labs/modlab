@@ -98,7 +98,7 @@ function msg(t,cls){$('msg').className=cls||'muted';$('msg').textContent=t}
 function out(lines){$('out').classList.toggle('hidden',!lines);$('out').textContent=(lines||[]).join('\n')}
 function render(){
  if(!S)return;const h=[];
- if(S.error){h.push(`<span class="bad">${esc(I18N.err(S.error))}</span> <a href="/fh6-audio.html">${T('setSource')}</a>`)}
+ if(S.error){h.push(`<span class="bad">${esc(I18N.err(S.error))}</span> <a href="/fh6-audio.html?step=link">${T('setSource')}</a>`)}
  else{
   const g=S.game;h.push(`<div>${T('src')}: <code>${esc(S.source_desc)}</code> · ${S.game_running===true?`<span class="bad">${T('running')}</span>`:S.game_running===false?`<span class="ok">${T('notRunning')}</span>`:`<span class="warn">${T('runUnknown')}</span>`}</div>`);
   const v=(g.installed&&g.installed.version)||T('unknown');

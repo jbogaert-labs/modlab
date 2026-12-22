@@ -24,7 +24,7 @@ const FAKE = { query: 'x', count: 3, results: [
     { id: 'tuned000001', title: 'BMW M3 G80 750 HP Stage 2 acceleration onboard', channel: 'X', dur: 200, url: 'https://www.youtube.com/watch?v=tuned000001' },
     { id: 'stock000001', title: 'BMW M3 G80 acceleration onboard', channel: 'X', dur: 200, url: 'https://www.youtube.com/watch?v=stock000001' }] };
   await page.route('**/api/youtube/search**', r => { const q = new URL(r.request().url()).searchParams.get('q'); searches.push(q); r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(/tuningtest/.test(q) ? FAKE_TUNE : FAKE) }); });
-  await page.goto(BASE + '/fh6-audio.html');
+  await page.goto(BASE + '/fh6-audio.html?view=all');
   await page.waitForFunction(() => typeof RS !== 'undefined' && RS.terms && document.querySelectorAll('#ytTerms button').length, null, { timeout: 20000 });
   check('zoektermen: 10 knoppen (Acc 5, Idle 2, Dec 3)', await page.locator('#ytTerms button').count() === 10);
   check('fly-by heeft een Doppler-waarschuwing', /Doppler/.test(await page.getAttribute('#ytTerms button[data-term-role="Dec"][data-term-i="2"]', 'title') || ''));
@@ -129,7 +129,7 @@ const FAKE = { query: 'x', count: 3, results: [
   const p2 = await ctx2.newPage();
   const err2 = [];
   p2.on('pageerror', e => err2.push(String(e)));
-  await p2.goto(BASE + '/fh6-audio.html');
+  await p2.goto(BASE + '/fh6-audio.html?view=all');
   await p2.waitForFunction(() => typeof RS !== 'undefined' && RS.terms && document.getElementById('recoCard').textContent.length > 10, null, { timeout: 20000 }).catch(() => {});
   const txt = await p2.textContent('#source');
   check('EN: kaart, model, aftermarket en zoektermen vertaald', /Recommended for this car/.test(txt) && /Model name \(per car\)/.test(txt) && /Factory power \(hp\)/.test(txt)
@@ -170,7 +170,7 @@ const FAKE = { query: 'x', count: 3, results: [
   const LOW = { results: [yt('launch00001', 'Mercedes-AMG C63 S launch control 0-300 km/h', 'X', 200), yt('lowrpm00001', 'Mercedes-AMG C63 S Coupe low rpm acceleration sound', 'X', 240)] };
   const POV = { results: [yt('povdrive001', 'Mercedes-AMG C63 S Coupe POV drive | pure sound', 'Y', 620), yt('lowrpm00001', 'Mercedes-AMG C63 S Coupe low rpm acceleration sound', 'X', 240)] };
   await p3.route('**/api/youtube/search**', r => { const q = new URL(r.request().url()).searchParams.get('q'); s3.push(q); r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(/POV drive/.test(q) ? POV : LOW) }); });
-  await p3.goto(BASE + '/fh6-audio.html');
+  await p3.goto(BASE + '/fh6-audio.html?view=all');
   await p3.waitForFunction(() => typeof RS !== 'undefined' && RS.terms && document.querySelectorAll('#ytTerms button').length, null, { timeout: 20000 });
   const lowSel = '#ytTerms button[data-term-role="Acc"][data-term-i="4"]';
   check('R5-9: knop "rustig optrekken 1000–3500 rpm" bij Acc', /rustig optrekken 1000–3500 rpm/.test(await p3.textContent(lowSel)));
@@ -246,7 +246,7 @@ const FAKE = { query: 'x', count: 3, results: [
   const p4 = await ctx4.newPage();
   const err4 = [];
   p4.on('pageerror', e => err4.push(String(e)));
-  await p4.goto(BASE + '/fh6-audio.html');
+  await p4.goto(BASE + '/fh6-audio.html?view=all');
   await p4.waitForFunction(() => typeof sessReady !== 'undefined' && sessReady && typeof RS !== 'undefined' && RS.terms, null, { timeout: 20000 }).catch(() => {});
   const pl = (await (await p4.request.post(BASE + '/api/uploads', { multipart: { file: { name: 'lang.wav', mimeType: 'audio/wav', buffer: fs.readFileSync(WAV_LONG) } } })).json()).path;
   await p4.evaluate(p => loadSource(p, 'Lange opname', { kind: 'upload', title: 'Lange opname' }), pl);
@@ -287,7 +287,7 @@ const FAKE = { query: 'x', count: 3, results: [
     e.value = ''; const c = sourcesFor('Exh').Dec.gain_db; e.value = '6'; return [a, b, c]; });
   check('T8: Dec luider standaard +6 dB, aanpasbaar, leeg = maatstaf', JSON.stringify(g4) === '[6,3,null]', JSON.stringify(g4));
   // R6-8 rest: in het Engels geen 'cycli' of 'van' meer in de bronmatrix en 'Klaar om te bouwen?' (Idle: '· 32 cycles')
-  await p4.evaluate(() => { I18N.set('en'); renderMatrix(); renderSourceList(); renderReady(); });
+  await p4.evaluate(async () => { I18N.set('en'); await I18N.ready; renderMatrix(); renderSourceList(); renderReady(); });
   await sleep(300);
   const m4 = (await p4.textContent('#srcMatrix')) + ' | ' + (await p4.textContent('#readyCheck'));
   check('R6-8: bronmatrix en "Ready to build?" in het Engels', !/(^|[^A-Za-zÀ-ÿ])(cycli|van|gebruikt|nieuwste|gekozen|het|knipsel)([^A-Za-zÀ-ÿ]|$)/.test(m4)
