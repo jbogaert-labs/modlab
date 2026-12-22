@@ -1,0 +1,37 @@
+# Known vulnerabilities in the Python packages of requirements.txt. Runs every day, so a new advisory shows up without a
+# code change, and on changes to the package lists. Fails when a package has a known vulnerability.
+name: pip-audit
+
+on:
+  push:
+    branches: [main]
+    paths: ["requirements.*", "vendor/fh6synth/requirements.txt", ".github/workflows/pip-audit.yml"]
+  pull_request:
+    paths: ["requirements.*", "vendor/fh6synth/requirements.txt", ".github/workflows/pip-audit.yml"]
+  schedule:
+    - cron: "23 5 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pip-audit-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  pip-audit:
+    name: pip-audit
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6.3.0
+        with:
+          python-version: "3.12"
+      - run: pip install pip-audit==2.10.1
+      # Ignored, with the reason; remove a line as soon as a fixed version exists:
+      #   CVE-2026-137940 (Pillow 13.0.0, no fixed version yet): only in ImageMath, which ModLab does not use
+      - run: pip-audit --require-hashes --disable-pip -r requirements.txt --ignore-vuln CVE-2026-137940
+      - run: pip-audit -r vendor/fh6synth/requirements.txt

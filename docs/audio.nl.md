@@ -13,7 +13,8 @@ Stel eerst de game-bron in (SMB-share of lokale map): zie [Windows & SMB](window
 
 ## FH6 Audio (stap voor stap)
 
-1. **Game, bestanden & auto's**: koppel de gamemap en scan de autolijst.
+1. **Game, bestanden & auto's**: koppel de gamemap. ModLab leest de autolijst zodra je opslaat; klik na een game-update op
+   **Scan autolijst**.
 2. **Auto & basis-mod**: kies de auto waarvan je de motor wil veranderen, of begin van een bestaande mod-zip.
 3. **Audio zoeken**: upload eigen opnames, of zoek op Freesound en YouTube. *Opname zoeken* geeft de resultaten een score.
 4. **Analyseren & knippen**: ModLab herkent de toerentalcurve en knipt Idle-, Acc- (gas) en Dec-stukken (gas los).
@@ -23,6 +24,8 @@ Stel eerst de game-bron in (SMB-share of lokale map): zie [Windows & SMB](window
 
 Gebouwde mods blijven bewaard onder *Bewaarde mods & bronnen*: vergelijken, herbouwen met andere instellingen of
 opnieuw installeren zonder opnieuw te knippen.
+
+![Toerentalcurve van een opname met de stukken stationair, optrekken en gas los](assets/screenshots/rpm-curve.png)
 
 ## De andere onderdelen
 
@@ -35,6 +38,8 @@ opnieuw installeren zonder opnieuw te knippen.
 - **AI-bewerking** (optioneel): haalt stemmen en achtergrondruis uit opnames via de AI-worker.
 
 ModLab weigert te installeren zolang de game draait. Sluit eerst de game.
+
+![Geluid per auto met het motorgeluid van elke auto](assets/screenshots/sound-per-car.png)
 
 ## GTA San Andreas
 

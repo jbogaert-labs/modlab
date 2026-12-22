@@ -67,5 +67,9 @@ services:
       MODLAB_GAMEPC_PORT: ${MODLAB_GAMEPC_PORT:-}
       MODLAB_GAMEPC_USER: ${MODLAB_GAMEPC_USER:-}
       MODLAB_GAMEPC_ALLOW_FROM: ${MODLAB_GAMEPC_ALLOW_FROM:-}
+      # space on the server: limit in GB for uploads and jobs together (0 = none), and after how many days unused
+      # uploads and failed jobs are removed by themselves (0 = only with the button on the Admin page)
+      MODLAB_MAX_STORAGE_GB: ${MODLAB_MAX_STORAGE_GB:-200}
+      MODLAB_CLEANUP_DAYS: ${MODLAB_CLEANUP_DAYS:-0}
       # local time for the GPU window
       TZ: ${TZ:-Europe/Brussels}

@@ -12,8 +12,10 @@ Op een host met een NVIDIA-GPU, NVIDIA-driver en `nvidia-container-toolkit`:
 
 ```
 cd upscaler
+echo "AI_WORKER_TOKEN=$(openssl rand -hex 32)" >> .env      # dezelfde waarde als MODLAB_AI_WORKER_TOKEN in ModLab
+echo "WORKER_BIND=<LAN-adres van deze host>" >> .env       # alleen als ModLab op een andere machine draait
 docker compose up -d --build
-curl http://localhost:7860/health
+curl http://<host>:7860/health
 ```
 
 Zet daarna in ModLab op de pagina *AI-assistent → Beheer* het worker-adres `http://<host>:7860` (of
