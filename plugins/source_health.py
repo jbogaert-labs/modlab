@@ -4,9 +4,13 @@ De SMB-share is de basis van alle mods: ModLab leest en schrijft daarmee de game
 zelf (server, share, gebruiker, wachtwoord, FH6-map) staan bij fh6_cars (/api/source); het pad naar GTA Trilogy DE bij
 gta_trilogy (/api/gta/config). Hier:
   GET  /api/source/health  -> verbinding ok? FH6 gevonden? GTA Trilogy gevonden?
-  POST /api/source/detect  -> zoekt op de share (tot 3 mappen diep) naar de FH6-map en de Trilogy-map.
+  POST /api/source/detect  -> zoekt op de share (tot 3 mappen diep) naar de FH6-map en de Trilogy-map;
+                              GET /api/source/detect/status = hoeveel mappen al doorzocht zijn.
 """
 from __future__ import annotations
+
+import heapq
+import re
 
 from fastapi import HTTPException
 
@@ -22,6 +26,61 @@ GTA_DIRS = ("gta iii - the definitive edition", "gta vice city - the definitive 
 SKIP = {"windows", "program files", "program files (x86)", "programdata", "$recycle.bin", "system volume information",
         "users", "recovery", "perflogs", "msocache", "intel", "amd", "nvidia", "drivers"}
 MAX_DIRS = 1500
+MAX_DEPTH = 3
+# folders where games usually are: searched first, and the only ones still searched once a game is found
+LIKELY = re.compile(r"game|steam|common|epic|xbox|rockstar|forza|gta|grand theft|trilogy", re.I)
+# default library folders that are too deep, or inside a skipped system folder: looked up directly
+LIBRARIES = {"program files (x86)": "Steam/steamapps/common", "program files": "Epic Games",
+             "steamlibrary": "steamapps/common", "steam": "steamapps/common"}
+PROGRESS = {"running": False, "searched": 0, "found": 0}
+
+
+def search(f, full=False, progress=None):
+    """Looks for the FH6 folder and the GTA Trilogy folder, likely folders first and then level by level. Every folder costs
+    a few round trips to the game PC, so without full=True it stops when both are found, and after the first find it
+    only looks in likely folders. Never looks inside a game. stopped = folders were left out because of that."""
+    fh6, gta, seen, order, stopped = [], [], 0, 0, False
+    todo, queued = [(0, 0, 0, "")], {""}  # heap of (unlikely, depth, order, folder)
+
+    def add(rel, depth, unlikely):
+        nonlocal order
+        if rel.lower() not in queued:
+            queued.add(rel.lower())
+            order += 1
+            heapq.heappush(todo, (unlikely, depth, order, rel))
+
+    while todo and seen < MAX_DIRS:
+        if not full and fh6 and gta:
+            stopped = True
+            break
+        unlikely, depth, _, rel = heapq.heappop(todo)
+        if not full and unlikely and (fh6 or gta):
+            stopped = True
+            continue
+        try:
+            ents = f.listdir(rel)
+        except Exception:  # noqa: BLE001 - no access or gone: the rest of the share still counts
+            continue
+        seen += 1
+        low = {e.name.lower(): e for e in ents}
+        is_fh6 = "forzahorizon6.exe" in low and ("media" in low or "mediapc" in low)
+        if is_fh6:
+            fh6.append(rel)
+        if any(d in low and low[d].is_dir for d in GTA_DIRS):
+            gta.append(rel)
+        if progress is not None:
+            progress.update(searched=seen, found=len(fh6) + len(gta))
+        if is_fh6:
+            continue
+        for e in ents:
+            name = e.name.lower()
+            if not e.is_dir or name.startswith(("$", ".")) or name in GTA_DIRS:
+                continue
+            if name in LIBRARIES:
+                add(G.join(rel, e.name, LIBRARIES[name]), min(depth + 1, MAX_DEPTH - 1), 0)
+            if depth < MAX_DEPTH and name not in SKIP:
+                add(G.join(rel, e.name), depth + 1, 0 if LIKELY.search(name) else 1)
+    return {"fh6": fh6, "gta": gta, "searched": seen, "complete": not todo or seen < MAX_DIRS, "stopped": stopped}
 
 
 def register(app, C):
@@ -71,10 +130,15 @@ def register(app, C):
                 out["gta"]["error"] = e.detail
         return out
 
+    @app.get("/api/source/detect/status")
+    def detect_status():
+        """Progress of the running search, for the setup dialog."""
+        return dict(PROGRESS)
+
     @app.post("/api/source/detect")
-    def detect():
+    def detect(body: dict | None = None):
         """Zoekt vanaf de root van de share naar de FH6-map (met forzahorizon6.exe en media/mediapc) en de Trilogy-
-        map (met de mappen van de drie games). Tot 3 niveaus diep, systeemmappen overgeslagen."""
+        map (met de mappen van de drie games), zie search(). {"full": true} = niet stoppen bij de eerste vondst."""
         try:
             f = C.share_fs()
         except HTTPException:
@@ -82,22 +146,8 @@ def register(app, C):
         except Exception as e:  # noqa: BLE001
             from plugins.fh6_cars import fs_error
             raise fs_error(e)
-        fh6, gta, seen = [], [], 0
-        todo = [("", 0)]
-        while todo and seen < MAX_DIRS:
-            rel, depth = todo.pop(0)
-            try:
-                ents = f.listdir(rel)
-            except Exception:
-                continue
-            seen += 1
-            low = {e.name.lower(): e for e in ents}
-            if "forzahorizon6.exe" in low and ("media" in low or "mediapc" in low):
-                fh6.append(rel)
-            if any(d in low and low[d].is_dir for d in GTA_DIRS):
-                gta.append(rel)
-            if depth < 3:
-                for e in ents:
-                    if e.is_dir and e.name.lower() not in SKIP and not e.name.startswith(("$", ".")):
-                        todo.append((G.join(rel, e.name), depth + 1))
-        return {"fh6": fh6, "gta": gta, "searched": seen, "complete": not todo}
+        PROGRESS.update(running=True, searched=0, found=0)
+        try:
+            return search(f, full=bool((body or {}).get("full")), progress=PROGRESS)
+        finally:
+            PROGRESS["running"] = False

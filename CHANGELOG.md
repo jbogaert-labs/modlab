@@ -21,6 +21,10 @@ All notable changes to ModLab are listed here. Versions follow [Semantic Version
   container or machine has left next to ModLab itself (at most 2000 MB, as before), so on a small server long
   recordings wait for each other instead of running out of memory. The length of MP3, FLAC, video and other formats is
   now known up front, so short ones no longer reserve the whole budget.
+- **"Connect and find games" stops once your games are found.** It looks in likely folders first (Games, Steam, Epic,
+  Forza, GTA), also finds games in the default Steam and Epic library folders, and shows how many folders it has
+  searched. On a shared drive with 1600 other folders that takes a handful of folders instead of 1500. *Search all
+  folders* continues when a game is missing from the list.
 
 ### Added
 - **GTA Menu: record in-game sound for audio mods** *(experimental; tested in San Andreas)*. The F2 mod menu of
