@@ -1,11 +1,12 @@
 """Sound packs for the ModLab engine synth of GTA San Andreas (addons/gta-engine): recordings cut into engine cycles.
 
 One pack holds one car: layers of engine, exhaust or intake, each on throttle, off throttle or idling, and the settings of
-the engine and gearbox. Three sources give the same pack:
+the engine and gearbox. These sources give the same pack:
   * from_layers    the engine recordings of a GTA V mod (plugins.gta5.dlc.Package.engine_layers);
   * from_recording parts of a recording of a real car, already cut into cycles (plugins.gta_bankrec.layers_from_clips);
+  * from_takes     the best parts of several recordings (plugins.gta_engine_pick.choose);
   * from_fh6       a sound bank that ModLab built for Forza Horizon 6 (vendor/fh6synth/sim.load_bank).
-The last two already consist of separate engine cycles, so nothing has to be measured again.
+All of them already consist of separate engine cycles, so nothing has to be measured again.
 """
 from __future__ import annotations
 
@@ -80,20 +81,37 @@ def even_out(x: np.ndarray, amount: float, rate: int = RATE) -> np.ndarray:
     return (x * np.clip((env / env.mean()) ** -amount, .25, 6)).astype(np.float32)
 
 
-def from_recording(src: dict, tone=None, part: str = "exhaust") -> list:
-    """{'accel': [Layer], 'decel': [Layer], 'idle': [Layer]} of plugins.gta_bankrec. Without a part off throttle, a dull copy
-    of the part on throttle stands in for it."""
+def from_takes(takes: dict, tone=None) -> list:
+    """{(part, load): [take]} of plugins.gta_engine_pick.choose; a take has x at 48 kHz and pos, len and rpm of its cycles.
+    The takes of one layer get the same level and half a second of silence in between, so the synth stays in one take instead
+    of running from one recording into the other. Without a part off throttle, a dull copy of the pull stands in for it."""
     out = []
-    for load in LOADS:
-        for lay in src.get(load) or []:
-            x = tone(lay.x, lay.rate) if tone else lay.x
-            if load != "idle":
-                x = even_out(x, .7 if load == "decel" else .4, lay.rate)
-            out.append(make_layer(part, load, x, lay.rate, lay.pos, lay.len, lay.hz * 120.0))
-            if load == "accel" and not src.get("decel"):
-                dull = signal.sosfiltfilt(signal.butter(2, 900, fs=lay.rate, output="sos"), x)
-                out.append(make_layer(part, "decel", dull, lay.rate, lay.pos, lay.len, lay.hz * 120.0))
+    takes = dict(takes)
+    if not any(load == "decel" for _part, load in takes):
+        for part, load in list(takes):
+            if load == "accel" and part == "exhaust":
+                takes[part, "decel"] = [{**t, "dull": True} for t in takes[part, load]]
+    for (part, load), rows in takes.items():
+        xs, pos, n = [], [], 0
+        for t in rows:
+            x = tone(t["x"], RATE) if tone else np.asarray(t["x"], dtype=np.float32)
+            if load != "idle" and part == "exhaust":
+                x = even_out(x, .7 if load == "decel" and not t.get("dull") else .4)
+            if t.get("dull"):
+                x = signal.sosfiltfilt(signal.butter(2, 900, fs=RATE, output="sos"), x)
+            x = np.asarray(x * 10 ** ((TARGET_DB - level(x, RATE)) / 20), dtype=np.float32)
+            xs += [x, np.zeros(RATE // 2, np.float32)]
+            pos.append(np.asarray(t["pos"], float) + n)
+            n += len(x) + RATE // 2
+        out.append(make_layer(part, load, np.concatenate(xs[:-1]), RATE, np.concatenate(pos),
+                              np.concatenate([t["len"] for t in rows]), np.concatenate([t["rpm"] for t in rows])))
     return check(out)
+
+
+def from_recording(src: dict, tone=None, part: str = "exhaust") -> list:
+    """{'accel': [Layer], 'decel': [Layer], 'idle': [Layer]} of plugins.gta_bankrec, recordings at 48 kHz."""
+    return from_takes({(part, load): [{"x": la.x, "pos": la.pos, "len": la.len, "rpm": la.hz * 120.0} for la in src[load]]
+                       for load in LOADS if src.get(load)}, tone)
 
 
 def from_fh6(banks: dict) -> list:

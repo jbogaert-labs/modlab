@@ -621,6 +621,13 @@ def generation_conflict(title, ctx):
     return None
 
 
+def title_engine(title, ctx):
+    """Motorfamilie van de generatie die de titel noemt (S55 bij een BMW M4 F82), of None als er geen of meer in staan."""
+    t = _fold(title)
+    named = {g[4] for ln in (ctx or {}).get("lines") or [] for g in ln.get("gens") or [] if g[1].search(t)}
+    return named.pop() if len(named) == 1 else None
+
+
 def saved_check(r, ctx, stock=True):
     """1.16: title_check voor een bewaarde ruwe opname ("Herbouwen met huidige versie"). Alleen YouTube-opnames: die
     zijn met zoektermen gevonden en kunnen een ander model of een getunede auto zijn. Eigen bestanden, Freesound en

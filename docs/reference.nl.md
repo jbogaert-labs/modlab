@@ -276,8 +276,13 @@ De pagina's zijn NL/EN (`ui/i18n.js`).
   vervangt het motorgeluid van een auto in San Andreas zelf, niet de samples ervan. In de game geprobeerd met twee auto's;
   het geluid van andere auto's in het verkeer is alleen buiten de game getest. De pagina heeft drie stappen:
   1. *Geluid maken*: kies een auto van de game en geef de naam van de echte auto. ModLab zoekt op YouTube met dezelfde
-     regels als *Bank uit opname*, of gebruikt een opname die je uploadt. Stationair, gas erop en gas los worden in
-     motorcycli geknipt. Is er geen stuk met gas los, dan komt er een doffe kopie van gas erop voor in de plaats.
+     regels als *Bank uit opname*, of gebruikt een opname die je uploadt. Het haalt zes video's op, en hoogstens tien zolang
+     er een stuk ontbreekt, knipt elk stuk optrekken, gas los en stationair daarin in motorcycli en meet die
+     (`plugins/gta_engine_pick.py`): hoe goed opeenvolgende cycli op elkaar lijken, sprongen in niveau, bereik, clipping en
+     of het toerental bij de vuurlijn past. De rustigste en langste stukken winnen: één lange trek, een tweede trek uit een
+     andere opname als motorlaag, een stuk gas los en meerdere stukjes van hetzelfde stationair. Generaties met een andere
+     motor worden niet gemengd als de titels ze onderscheiden. Het logboek noemt de gekozen stukken. Reken op enkele
+     minuten. Is er geen stuk met gas los, dan komt er een doffe kopie van gas erop voor in de plaats.
   2. *Luisteren en bijstellen*: een voorbeeld van een korte rit in de browser, en per auto stationair en maximaal
      toerental, topsnelheid, versnellingen, volume en plofjes. Pakketten staan in `data/gta/engine`; wat alleen in de game
      staat, wordt overgenomen.

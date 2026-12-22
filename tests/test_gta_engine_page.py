@@ -92,20 +92,35 @@ def test_app():
     layers, _s = EP.read_pack((tmp / "data/gta/engine/445.mle").read_bytes())
     assert {(la["part"], la["load"]) for la in layers} == {("exhaust", x) for x in EP.LOADS}, layers
 
-    # from YouTube: only the search is replaced, it has its own test in test_gta_bankrec.py
-    def clips(j, step):
+    # from YouTube: only the search and the download are replaced, they have their own test in test_gta_bankrec.py
+    rng = np.random.default_rng(5)
+    good = engine_recording(3)
+    rec = {"good": good, "noisy": good + .5 * good.std() * rng.standard_normal(len(good)).astype(np.float32)}
+    fetched = []
+
+    def videos(j, step, count):
         step("zoekt", "searching")
-        j["videos"] = [{"id": "abc", "title": "Test", "used": True}]
-        x = engine_recording(3)
-        return {"idle": {"x": x[:3 * EP.RATE], "start": 0, "end": 3}, "accel": {"x": x[3 * EP.RATE:8 * EP.RATE], "start": 3, "end": 8}}
-    real, modlab.C.gta_bankrec.youtube_clips = modlab.C.gta_bankrec.youtube_clips, clips
+        return [{"id": k, "title": f"Test {k}", "generation": None, "total": 8} for k in ("noisy", "gone", "good")]
+
+    def fetch(r, step):
+        fetched.append(r["id"])
+        if r["id"] not in rec:
+            return None
+        p = tmp / f"{r['id']}.wav"
+        p.write_bytes(wav_bytes(rec[r["id"]]))
+        return {"path": str(p), "title": r["title"]}
+    br = modlab.C.gta_bankrec
+    real, br.youtube_videos, br.youtube_fetch = (br.youtube_videos, br.youtube_fetch), videos, fetch
     try:
         assert post("/make", model=411, name="Test supercar", cylinders=4).status_code == 200
         j = wait(c)
     finally:
-        modlab.C.gta_bankrec.youtube_clips = real
+        br.youtube_videos, br.youtube_fetch = real
+    assert j["state"] == "done" and fetched == ["noisy", "gone", "good"], (j, fetched)
+    assert {p["source"] for p in j["roles"] if p["load"] == "accel" and p["part"] == "exhaust"} == {"Test good"}, j["roles"]
+    assert {"id": "good", "title": "Test good"} in next(x for x in c.get(url).json()["cars"] if x["model"] == 411)["videos"]
     assert j["state"] == "done", j
-    assert {la["load"] for la in EP.read_pack((tmp / "data/gta/engine/411.mle").read_bytes())[0]} == set(EP.LOADS)      # without a part off throttle
+    assert {la["load"] for la in EP.read_pack((tmp / "data/gta/engine/411.mle").read_bytes())[0]} == set(EP.LOADS)
     print("OK   sound from an own recording and from YouTube")
 
     w = wave.open(io.BytesIO(c.get(url + "/demo.wav", params={"model": 445}).content))

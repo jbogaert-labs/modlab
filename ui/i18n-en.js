@@ -1720,6 +1720,8 @@ I18N.phrases({
 "render niet gevonden": "render not found",
 "geen bruikbare bewaarde opnames": "no usable saved recordings",
 "geen enkele video kon worden opgehaald en gescoord": "no video could be fetched and scored",
+"geen enkele video kon worden opgehaald en gemeten": "no video could be fetched and measured",
+"geen bruikbaar stuk met gas erop in de gevonden video's: geef de naam preciezer op of gebruik een eigen opname": "no usable part on throttle in the videos found: give a more precise name or use your own recording",
 "geen bruikbaar": "no usable",
 "-stuk gevonden (minder dan": " piece found (fewer than",
 "ongeldige build-id": "invalid build id",
