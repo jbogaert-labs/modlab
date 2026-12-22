@@ -25,6 +25,7 @@ All notable changes to ModLab are listed here. Versions follow [Semantic Version
   and ignores the menu's. A checkbox in the *Live* tab turns it off; `dataout 0` in `modlab-fh6-menu.txt` does the
   same.
 - **FH6 Menu: record your own satellite map** *(experimental, not yet tested in the game)*. Two new tabs:
+- **FH6 Menu: record your own satellite map** *(experimental)*. Two new tabs:
   - **Camera** finds the free camera of Drone mode in memory: a first search takes every float triple within 250 m of
     the car, then you refine by flying up (*Higher*), down (*Lower*) or hovering (*Same*). *Test +30 m* lifts a
     candidate for two seconds so you can see which one moves the view; *Use as camera* keeps it for this session.
@@ -88,7 +89,10 @@ All notable changes to ModLab are listed here. Versions follow [Semantic Version
   the share) and links the official installer when it is missing.
 - **FH6 Menu: the camera is kept per game version.** *Use as camera* now starts the pointer scan, so the camera address
   is saved with the other addresses and works again after a restart.
-### Added
+- **Audio mods, wrong source recording**: search results that name another generation of the same model (an RS5 B9 V6
+  for the 2011 V8, for example) now rank lower and get a warning badge. Audi RS3, RS4, RS5 and RS6 generations were added.
+- **Audio mods, rpm estimated too low**: a build now warns when the recording stops far below the rev range of the
+  car's bank, which usually means the rpm scale is off by a factor of 2 or 3.
 - **GTA HD textures: one texture at a time.** Search the game's colour textures, see the original next to the
   upscaled result and upscale a single texture 2x or 4x whenever you like, also while a pack is being made. Picks go
   into a per-game pack *your own picks* (`969-ModLab-HDTextures-Own_P.pak`), installed like any other pack.
@@ -101,6 +105,10 @@ All notable changes to ModLab are listed here. Versions follow [Semantic Version
 ### Fixed
 - **FH6 Menu: false colours in map photos.** The 10-bit back buffer is now detected by comparing how smooth
   neighbouring pixels are in both readings instead of by the alpha channel, which FH6 fills with arbitrary values.
+- **Is the game running?** ModLab reported Forza Horizon 6 and the GTA games as closed while they were running,
+  because Windows lets a running `.exe` be opened for reading. The check now asks for write access (without
+  writing anything), so the "close the game first" protection works.
+- **Automatic audio mod**: a job could be missing from the list for a moment while its file was being saved.
 
 ## [1.23.0] - 2026-12-21
 
