@@ -30,13 +30,19 @@
   <img src="docs/assets/screenshots/home.png" alt="ModLab home" width="900">
 </p>
 
-<details>
-<summary>More screenshots</summary>
+<details open>
+<summary>More screenshots (made with example data)</summary>
 
 | | |
 |---|---|
-| ![Audio](docs/assets/screenshots/audio.png) | ![Engine sound workbench](docs/assets/screenshots/engine-sound-workbench.png) |
-| ![Handling](docs/assets/screenshots/handling.png) | ![Mod health](docs/assets/screenshots/mod-health.png) |
+| ![Sound per car](docs/assets/screenshots/sound-per-car.png)<br>**Sound per car**: which engine sound every car uses, and a unique one for each | ![RPM curve of a recording](docs/assets/screenshots/rpm-curve.png)<br>**Recording to engine sound**: the RPM curve, and the idle, acceleration and deceleration parts |
+| ![Handling](docs/assets/screenshots/handling.png)<br>**Handling**: live telemetry, and understeer and oversteer over time | ![Textures](docs/assets/screenshots/textures.png)<br>**Textures**: original and new version side by side |
+| ![Backup](docs/assets/screenshots/backup.png)<br>**Backup all**: full copies with a checksum, and restore | ![Mod health](docs/assets/screenshots/mod-health.png)<br>**Health check**: what is wrong in the mod folder, with repair |
+
+<p align="center">
+  <img src="docs/assets/screenshots/phone.png" alt="ModLab on a phone" width="900"><br>
+  <b>On a phone</b>: sound per car, the live dashboard and backups
+</p>
 
 </details>
 

@@ -30,13 +30,19 @@
   <img src="docs/assets/screenshots/home.png" alt="ModLab-startpagina" width="900">
 </p>
 
-<details>
-<summary>Meer screenshots</summary>
+<details open>
+<summary>Meer screenshots (gemaakt met voorbeeldgegevens)</summary>
 
 | | |
 |---|---|
-| ![Audio](docs/assets/screenshots/audio.png) | ![Motorgeluid-werkbank](docs/assets/screenshots/engine-sound-workbench.png) |
-| ![Handling](docs/assets/screenshots/handling.png) | ![Modgezondheid](docs/assets/screenshots/mod-health.png) |
+| ![Geluid per auto](docs/assets/screenshots/sound-per-car.png)<br>**Geluid per auto**: welk motorgeluid elke auto gebruikt, en een uniek geluid voor elke auto | ![Toerentalcurve van een opname](docs/assets/screenshots/rpm-curve.png)<br>**Van opname naar motorgeluid**: de toerentalcurve en de stukken stationair, optrekken en gas los |
+| ![Handling](docs/assets/screenshots/handling.png)<br>**Handling**: live telemetrie, en onderstuur en overstuur in de tijd | ![Textures](docs/assets/screenshots/textures.png)<br>**Textures**: origineel en nieuwe versie naast elkaar |
+| ![Back-up](docs/assets/screenshots/backup.png)<br>**Back-up alles**: volledige kopieën met controlegetal, en herstellen | ![Modgezondheid](docs/assets/screenshots/mod-health.png)<br>**Gezondheidscheck**: wat er mis is in de modmap, met herstel |
+
+<p align="center">
+  <img src="docs/assets/screenshots/phone.png" alt="ModLab op een telefoon" width="900"><br>
+  <b>Op een telefoon</b>: geluid per auto, het live dashboard en back-ups
+</p>
 
 </details>
 

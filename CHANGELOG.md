@@ -18,6 +18,9 @@ All notable changes to ModLab are listed here. Versions follow [Semantic Version
 - **Start page: warning when Forza Horizon 6 has no mod loader** (`wevtapi.dll` and `zipmanifest.user.xml`), because
   engine sounds and other zip mods do not load without it, with a link to where to get it.
 - **Requirements**: 512 MB RAM is meant for everything except audio analysis; 2 GB is recommended for engine sounds.
+- **New screenshots** with example data in the READMEs and the guide: sound per car, the RPM curve of a recording,
+  handling, textures, backups and the phone view.
+- **English interface**: words that were still Dutch on the Handling, Backup and FH6 Audio pages are translated.
 
 ### Performance
 - **Audio analysis needs up to 70 % less memory.** Every recording is now read in blocks and converted while streaming,

@@ -24,6 +24,8 @@ First set the game source (SMB share or local folder): see [Windows & SMB](windo
 Built mods stay under *Saved mods & sources*: compare, rebuild with other settings or install again without cutting
 again.
 
+![RPM curve of a recording with the idle, acceleration and deceleration parts](assets/screenshots/rpm-curve.png)
+
 ## The other parts
 
 - **Sound per car**: give each car its own engine sound, with CSV export/import.
@@ -35,6 +37,8 @@ again.
 - **AI processing** (optional): removes voices and background noise from recordings through the AI worker.
 
 ModLab refuses to install while the game is running. Close the game first.
+
+![Sound per car with the engine sound of every car](assets/screenshots/sound-per-car.png)
 
 ## GTA San Andreas
 
