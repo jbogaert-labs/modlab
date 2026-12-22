@@ -52,4 +52,24 @@ jobs:
           npx playwright install --with-deps chromium
           echo "NODE_PATH=$(npm root -g)" >> "$GITHUB_ENV"
       - name: All tests
+        env:
+          MODLAB_SCREEN_TEXTS: ${{ runner.temp }}/english-screens
         run: .github/scripts/run-tests.sh
+      - name: Text of the English screens, for the repository checks
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: english-screens
+          path: ${{ runner.temp }}/english-screens
+          retention-days: 7
+
+  # Dutch text in the English version, dead links, own names and private addresses. Shared by all projects:
+  # https://github.com/jbogaert-labs/.github/blob/main/checks/README.md
+  repository:
+    name: Repository checks
+    needs: tests
+    uses: jbogaert-labs/.github/.github/workflows/repo-checks.yml@1e585b5cb4b92852327dcaa595e0d3e1081cce32 # main, 2026-12-22
+    with:
+      checks_ref: 1e585b5cb4b92852327dcaa595e0d3e1081cce32 # same commit as above
+      screen_texts: english-screens
+    secrets:
+      OWN_NAMES: ${{ secrets.OWN_NAMES }}
