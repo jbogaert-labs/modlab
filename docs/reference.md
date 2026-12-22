@@ -301,9 +301,9 @@ Code: `plugins/ai_*.py`, `ui/ai.html`; test: `tests/test_ai_assistant.py`.
   container from ModLab's own image pulls the new image, recreates the container with the same settings and rolls
   back if the new one does not keep running. Built yourself, no socket or ClusterForge (`MODLAB_INSTALL=clusterforge`
   or a `clusterforge` label): the page shows the commands and the button stays off. *Crash log* (`plugins/crashlog.py`):
-  unexpected server errors, 500 responses and JavaScript errors of the pages in `data/crashlog/crashlog.jsonl`
-  (secrets masked, no query strings), view, export, clear, switch off, and a pre-filled bug report on GitHub. Test:
-  `python tests/test_admin.py`.
+  unexpected server errors, 500 responses (not 502-504: the game PC is off or the AI is busy) and JavaScript errors of
+  the pages in `data/crashlog/crashlog.jsonl` (secrets masked, no query strings), view, export, clear, switch off, and
+  a pre-filled bug report on GitHub. Test: `python tests/test_admin.py`.
 - **House style** (on the Admin page; `plugins/appearance.py`): an accent colour, a background picture and a logo, the
   same for every visitor and also on the login page. ModLab has one account, so whoever is signed in can change it; with
   `MODLAB_AUTH=off` that is everyone the proxy lets through. Pictures are PNG, JPEG or WebP (recognised by their first
@@ -381,10 +381,16 @@ MODLAB_DATA=./data .venv/bin/uvicorn app:app --port 8000
 ## Behind Nginx Proxy Manager + Authentik
 
 ModLab has a built-in login (`MODLAB_AUTH=local`, the default: password plus authenticator code, sessions of 7 days,
-`MODLAB_SESSION_HOURS` changes that). Behind NPM with Authentik you can keep both, or let Authentik do the login alone
-with `MODLAB_AUTH=off`. The in-game FH6 menu reads `/api/tele/live` without a login (only live telemetry);
-`MODLAB_AUTH_PUBLIC` (comma-separated paths) changes that list. Over HTTPS the session cookie is marked `Secure`
-automatically (also via `X-Forwarded-Proto`); `MODLAB_COOKIE_SECURE=1` forces it.
+`MODLAB_SESSION_HOURS` changes that). A session that is not used for 48 hours also ends (`MODLAB_SESSION_IDLE_HOURS`,
+0 = no limit). Behind NPM with Authentik you can keep both, or let Authentik do the login alone with `MODLAB_AUTH=off`.
+
+The in-game FH6 menu reads `/api/tele/live` without a login (only live telemetry), and only the game PC gets an answer.
+As long as ModLab does not know the game PC, that is the machine ModLab runs on and the local address the telemetry
+comes from. `MODLAB_AUTH_PUBLIC` (comma-separated paths) changes which paths are open.
+
+Over HTTPS the session cookie is marked `Secure`, also behind a proxy. `MODLAB_COOKIE_SECURE=1` does that too when
+neither the browser nor the proxy says how the page was opened; the installer sets it with `MODLAB_HTTPS=1`. A page
+opened over plain `http://` on your own network never gets a `Secure` cookie, because signing in would then fail.
 
 The container listens on port 8000 on all interfaces, so NPM can reach it from another CT or VM. That also means every
 device that can reach port 8000 reaches ModLab without passing NPM. With the built-in login that is fine; with

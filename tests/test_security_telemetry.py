@@ -148,6 +148,28 @@ hdr = getattr(__import__("plugins.auth", fromlist=["x"]), "PROXY_HEADER", None)
 if hdr:   # proxy mode with a shared secret: a request through the proxy counts as signed in
     r3 = anon.get("/api/tele/live", headers={hdr: "test-proxy-secret"})
     check("live telemetry through the proxy (shared secret) is allowed", r3.status_code == 200, r3.status_code)
+# no game PC known yet: strangers get nothing, the menu in the game keeps working
+os.environ.pop("MODLAB_TELEMETRY_FROM")
+T = modlab.C.telemetry
+T.allow = Allow(TMP / "data")
+lan = TestClient(modlab.app, client=("192.0.2.50", 1234))
+here = TestClient(modlab.app, client=("127.0.0.1", 1234))
+codes = lambda: [x.get("/api/tele/live").status_code for x in (anon, lan, here)]  # noqa: E731
+check("no game PC known, no telemetry yet: only this machine", T.allow.source == "none" and codes() == [403, 403, 200], codes())
+T.feed(raw_ok, "192.0.2.50")
+check("no game PC known: also the address that the telemetry comes from", codes() == [403, 200, 200], codes())
+T.feed(raw_ok, "8.8.8.8")
+wan = TestClient(modlab.app, client=("8.8.8.8", 1234))
+check("a sender on the internet cannot read", wan.get("/api/tele/live").status_code == 403)
+T.feed(raw_ok, "::ffff:192.0.2.50")
+check("the same address written as IPv6 counts too", lan.get("/api/tele/live").status_code == 200)
+(TMP / "data" / "source.json").write_text(json.dumps({"server": "gone.example"}))
+T.allow = Allow(TMP / "data")
+check("name of the game PC not found: only this machine", codes() == [403, 403, 200], codes())
+(TMP / "data" / "source.json").unlink()
+os.environ["MODLAB_TELEMETRY_FROM"] = "*"
+T.allow = Allow(TMP / "data")
+check("MODLAB_TELEMETRY_FROM=*: open for everyone, by choice", codes() == [200, 200, 200], codes())
 check("live telemetry never shows the game PC address", "from" not in r2.json()["status"], r2.json()["status"])
 
 tx.close()

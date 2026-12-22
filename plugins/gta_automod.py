@@ -35,6 +35,7 @@ import numpy as np
 from fastapi import File, HTTPException, UploadFile
 from fastapi.responses import FileResponse, Response
 
+from plugins import datafiles
 from plugins import gta_handling as GH
 from plugins import gta_names
 from plugins import gta_trilogy as T
@@ -46,6 +47,7 @@ from plugins import ue4de
 from plugins import ue4pak
 from plugins import ue4pkg
 from plugins.gta5 import awc, dlc, export, meta, rpf, rsc, texture
+from plugins.inputs import number
 
 ID = "gta_automod"
 NAME = "GTA V-automod"
@@ -228,7 +230,7 @@ def register(app, C):
         return name
 
     @app.post("/api/gta/automod/upload")
-    async def upload(file: UploadFile = File(...)):
+    def upload(file: UploadFile = File(...)):
         """Een dlc.rpf, een zip met één of meer .rpf-bestanden erin (elke dlc.rpf wordt een pakket), of een los
         .awc-geluid (bv. met OpenIV uit de game gehaald): dat wordt een pakket met alleen dat geluid."""
         fname = (file.filename or "").replace("\\", "/").rsplit("/", 1)[-1]
@@ -240,7 +242,7 @@ def register(app, C):
         n = 0
         with open(tmp, "wb") as out:
             while True:
-                b = await file.read(1 << 20)
+                b = file.file.read(1 << 20)
                 if not b:
                     break
                 n += len(b)
@@ -549,7 +551,7 @@ def register(app, C):
             for s in awc.parse(pkg.read(pkg.archive.find(ap))):
                 if s.playable:
                     (dest / "audio" / f"{slug(s.name, 'kanaal')}.wav").write_bytes(s.wav())
-        (dest / "manifest.json").write_text(json.dumps(man, indent=1, ensure_ascii=False))
+        datafiles.write_text(dest / "manifest.json", json.dumps(man, indent=1, ensure_ascii=False))
         return man
 
     def zip_dir(src, target):
@@ -970,7 +972,7 @@ def register(app, C):
         target = str(body.get("target") or "").lower()
         if not MODEL_RE.fullmatch(target):
             raise HTTPException(400, "kies de auto van de game die vervangen wordt")
-        yaw = float(body.get("yaw") or 0)
+        yaw = number(body.get("yaw") or 0, "yaw")
         if yaw not in (0, 90, 180, 270):
             raise HTTPException(400, "draaiing moet 0, 90, 180 of 270 graden zijn")
         paint = None                            # '#rrggbb' = fixed colour, empty = the paint of the game

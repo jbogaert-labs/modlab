@@ -111,6 +111,8 @@ I18N.add({
  instRule:{nl:'Installeren: {f} → {t} als {n}',en:'Install: {f} → {t} as {n}'},noInst:{nl:'Geen installatieregel: de catalogus kan deze mod niet zelf installeren (download kan wel).',en:'No install rule: the catalog cannot install this mod itself (download still works).'},
  checkT:{nl:'Controle en publiceren',en:'Check and publish'},allOk:{nl:'Alles in orde. Release: {t} in {r}.',en:'All good. Release: {t} in {r}.'},
  dlBundle:{nl:'Bundel downloaden (om zelf te uploaden)',en:'Download bundle (to upload yourself)'},delDraft:{nl:'Concept verwijderen',en:'Delete draft'},
+ qOver:{nl:'Dit concept bestaat al. Opnieuw maken wist alle bestanden en screenshots die erin staan. Doorgaan?',en:'This draft already exists. Creating it again deletes all files and screenshots in it. Continue?'},
+ qForget:{nl:'De back-up van vóór deze mod is weg, dus terugzetten kan niet. De mod vergeten? De bestanden in de game blijven staan; je kunt hem daarna opnieuw installeren.',en:'The backup from before this mod is gone, so it cannot be restored. Forget the mod? The files in the game stay; you can then install it again.'},
  qDel:{nl:'Dit concept verwijderen? Wat al op GitHub staat blijft staan.',en:'Delete this draft? What is already on GitHub stays.'},
  rights:{nl:'Ik mag alles in deze mod delen (eigen werk, licenties van de bronnen, game-bestanden).',en:'I may share everything in this mod (own work, licences of the sources, game files).'},
  publish:{nl:'Publiceren op GitHub',en:'Publish on GitHub'},noAuth:{nl:'Geen GitHub-inlog: stel hem hieronder in, of download de bundel.',en:'No GitHub login: set it up below, or download the bundle.'},
@@ -125,7 +127,7 @@ const T=(k,v)=>I18N.t(k,v);const $=id=>document.getElementById(id);
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const tr=s=>I18N.err(s);
 const safeUrl=u=>/^https:\/\/github\.com\//.test(u||'')?u:'';
-async function api(u,o){const r=await fetch(u,o);const t=await r.text();let j;try{j=JSON.parse(t)}catch{j=t}if(!r.ok)throw new Error(tr((j&&j.detail)||t||r.status));return j}
+async function api(u,o){const r=await fetch(u,o);const t=await r.text();let j;try{j=JSON.parse(t)}catch{j=t}if(!r.ok)throw Object.assign(new Error(tr((j&&j.detail)||t||r.status)),{status:r.status});return j}
 const post=(u,b)=>api(u,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(b||{})});
 const sz=n=>n<1e6?Math.max(1,Math.round(n/1e3))+' kB':(n/1e6).toFixed(1)+' MB';
 const GN={'gta-sa':'GTA San Andreas DE','gta-vc':'GTA Vice City DE','gta3':'GTA III DE','fh6':'Forza Horizon 6'};
@@ -157,7 +159,8 @@ async function doInstall(m){
  try{const r=await post('/api/catalog/install',{id:m.id,version:m.version,dry_run:false});$('catSt').innerHTML=`<span class="ok">${esc(T('doneInstall',{b:r.targets.map(t=>t.backup).join(', ')}))}</span>`;await loadCat()}
  catch(e){$('catSt').innerHTML=`<span class="bad">${esc(e.message)}</span>`}}
 async function doRemove(m){
- try{const p=await post('/api/catalog/uninstall',{id:m.id});
+ try{let p;try{p=await post('/api/catalog/uninstall',{id:m.id})}catch(e){if(e.status!==410)throw e;
+   if(!confirm(T('qForget')))return;await post('/api/catalog/uninstall',{id:m.id,forget:true});return await loadCat()}
   let force=false;
   if(p.changed.length){if(!confirm(T('qForce',{f:p.changed.join(', ')})))return;force=true}
   else if(!confirm(T('qRemove',{n:m.name||m.id})))return;
@@ -188,11 +191,14 @@ async function check(){
  if(!D)return;try{CHK=await api('/api/catalog/drafts/'+encodeURIComponent(D.id)+'/check')}catch(e){$('probs').innerHTML=`<span class="bad">${esc(e.message)}</span>`;return}
  $('probs').innerHTML=CHK.problems.length?CHK.problems.map(p=>`<div class="warn">• ${esc(tr(p))}</div>`).join(''):`<div class="ok">${esc(T('allOk',{t:CHK.tag,r:CHK.repo}))}</div>`;
  $('pubSt').textContent=CHK.auth?'':T('noAuth')}
+// bestaat het concept al (409): eerst vragen, want opnieuw maken wist wat erin staat
+async function mkDraft(b){try{return await post('/api/catalog/drafts',b)}catch(e){if(e.status!==409||!/bestaat al|already exists/.test(e.message))throw e;
+ if(!confirm(T('qOver')))return null;return post('/api/catalog/drafts',{...b,overwrite:true})}}
 $('drafts').onchange=()=>openDraft().catch(e=>msg(e.message,'bad'));
 $('fromMap').onclick=async()=>{msg(T('making'));$('fromMap').disabled=true;
- try{const d=await post('/api/catalog/drafts',{source:'gta_map',game:$('mapGame').value});msg(d.warning?tr(d.warning):'',d.warning?'warn':'');await loadDrafts(d.id)}
+ try{const d=await mkDraft({source:'gta_map',game:$('mapGame').value});if(!d)return msg('');msg(d.warning?tr(d.warning):'',d.warning?'warn':'');await loadDrafts(d.id)}
  catch(e){msg(e.message,'bad')}finally{$('fromMap').disabled=false}};
-$('mkEmpty').onclick=async()=>{try{const d=await post('/api/catalog/drafts',{source:'empty',id:$('newId').value.trim(),game:$('newGame').value});msg('');await loadDrafts(d.id)}catch(e){msg(e.message,'bad')}};
+$('mkEmpty').onclick=async()=>{try{const d=await mkDraft({source:'empty',id:$('newId').value.trim(),game:$('newGame').value});if(!d)return;msg('');await loadDrafts(d.id)}catch(e){msg(e.message,'bad')}};
 const aiMapHref=()=>{$('aiMap').href='/api/catalog/ai/gta_map/'+$('mapGame').value+'.zip?lang='+I18N.lang};
 $('mapGame').onchange=aiMapHref;
 $('save').onclick=async()=>{

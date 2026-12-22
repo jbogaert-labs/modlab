@@ -192,7 +192,9 @@ I18N.add({
 const T=(k,v)=>I18N.t(k,v);const $=id=>document.getElementById(id);
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 function errText(d){if(d&&typeof d==='object'&&(d.nl||d.en))return I18N.pick(d.nl,d.en);if(Array.isArray(d))return d.map(x=>x.msg||JSON.stringify(x)).join('; ');return I18N.err(String(d))}
-async function api(u,o){const r=await fetch(u,o);const t=await r.text();let j;try{j=JSON.parse(t)}catch{j=t}if(!r.ok)throw new Error(errText((j&&j.detail)||t||String(r.status)));return j}
+// back-up van vóór de mod weg: de mod alleen laten vergeten (bestanden blijven staan)
+async function unzipMod(){const u='/api/lights/modzip/uninstall';try{return await post(u)}catch(e){if(e.status===410&&confirm(e.message+'\n\n'+I18N.pick('De mod laten vergeten?','Forget the mod?')))return post(u,{forget:true});throw e}}
+async function api(u,o){const r=await fetch(u,o);const t=await r.text();let j;try{j=JSON.parse(t)}catch{j=t}if(!r.ok)throw Object.assign(new Error(errText((j&&j.detail)||t||String(r.status))),{status:r.status});return j}
 const post=(u,b)=>api(u,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(b||{})});
 $('langsw').innerHTML=I18N.switcher();
 let META=null,CFG=null,STAT=null;
@@ -261,7 +263,7 @@ $('bzinsp').onclick=async()=>{try{const r=await zipCall('/api/lights/modzip/insp
  ${r.problems.length?`<div class="bad">${esc(T('problems'))}: ${r.problems.map(esc).join('<br>')}</div>`:''}
  ${(r.notes||[]).map(n=>`<h3>${esc(n.name)}</h3><pre>${esc(n.text)}</pre>`).join('')}`;$('bzinst').disabled=!!r.problems.length}catch(e){$('zout').innerHTML=`<span class="bad">${esc(e.message)}</span>`}};
 $('bzinst').onclick=async()=>{if(!confirm(T('confirmInst')))return;try{const r=await zipCall('/api/lights/modzip/install');$('zout').innerHTML=`<span class="ok">${esc(T('done',{b:r.backup}))}</span>`;refresh()}catch(e){$('zout').innerHTML=`<span class="bad">${esc(e.message)}</span>`}};
-$('bzun').onclick=async()=>{if(!confirm(T('confirmRestore')))return;try{const r=await post('/api/lights/modzip/uninstall');$('zout').innerHTML=`<span class="ok">${esc(T('done',{b:r.auto_backup}))}</span>`;refresh()}catch(e){$('zout').innerHTML=`<span class="bad">${esc(e.message)}</span>`}};
+$('bzun').onclick=async()=>{if(!confirm(T('confirmRestore')))return;try{const r=await unzipMod();$('zout').innerHTML=`<span class="ok">${esc(T('done',{b:r.auto_backup}))}</span>`;refresh()}catch(e){$('zout').innerHTML=`<span class="bad">${esc(e.message)}</span>`}};
 async function loadBackups(){try{const l=await api('/api/lights/backups');$('bak').innerHTML=l.map(b=>`<tr><td>${esc(I18N.date(b.created))}</td><td>${esc(b.label)}<br><small>${b.files.concat(b.absent.map(a=>a+' (–)')).map(esc).join(', ')}</small></td><td><button class="mini" data-rest="${esc(b.id)}">${esc(T('restore'))}</button></td></tr>`).join('')||'<tr><td colspan="3" class="muted">—</td></tr>'}catch(e){$('bak').innerHTML=`<tr><td colspan="3" class="bad">${esc(e.message)}</td></tr>`}}
 $('bak').addEventListener('click',async e=>{const b=e.target.closest('[data-rest]');if(!b||!confirm(T('confirmRestore')))return;try{await post('/api/lights/restore',{id:b.dataset.rest});refresh()}catch(err){alert(err.message)}});
 

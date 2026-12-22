@@ -408,7 +408,7 @@ def register(app, C):
         if not call(container, d):
             return {"logs": ""}
         raw = call(d.request, "GET", f"/containers/{CONTAINER}/logs?stdout=1&stderr=1&tail=300")
-        return {"logs": demux(raw if isinstance(raw, bytes) else json.dumps(raw).encode())}
+        return {"logs": "" if raw is None else demux(raw if isinstance(raw, bytes) else json.dumps(raw).encode())}
 
     def exec_fixed(d, argv, timeout=1800):
         """Vaste opdracht in de container; geeft (exitcode, uitvoer)."""

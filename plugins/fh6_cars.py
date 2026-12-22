@@ -24,9 +24,11 @@ from pathlib import Path
 from fastapi import HTTPException
 from fastapi.responses import Response, StreamingResponse
 
+from plugins import datafiles
 from plugins import dircache
 from plugins import fh6_gamefiles as G
 from plugins import fh6_owncopy as OC
+from plugins.inputs import whole
 
 LEVELS = ("Stock", "Street", "Sport", "Race")
 CHANNELS = ("Engine", "Exhaust", "Intake")
@@ -404,6 +406,12 @@ def register(app, C, carindex, fsmod):
             eff.pop("password", None)
         return eff
 
+    def port_of(cfg):
+        p = whole(cfg.get("port") or 445, "port")
+        if not 1 <= p <= 65535:
+            raise HTTPException(400, "ongeldige poort")
+        return p
+
     def make_fs(cfg, base=None):
         mode = cfg.get("mode") or ("local" if (C.GAME_REF or (C.DATA / "ref").is_dir()) else "smb")
         if mode == "local":
@@ -417,7 +425,22 @@ def register(app, C, carindex, fsmod):
             return LocalFS(q)
         gp = cfg.get("game_path", "") if base is None else base
         return SmbFS(cfg.get("server"), cfg.get("share"), cfg.get("username"), cfg.get("password"),
-                     gp, cfg.get("port") or 445)
+                     gp, port_of(cfg))
+
+    def source_ready():
+        """False when no shared folder and no local folder is set up yet. Reads the settings only, never the game PC.
+        With a car list from before, pages still have something to show and ask as usual."""
+        if IDX_FILE.is_file():
+            return True
+        try:
+            make_fs(load_cfg())
+        except HTTPException as e:
+            return (e.headers or {}).get("X-ModLab-Error") != "no-source"
+        except Exception:
+            return True  # set up, but not right: let the page ask and show the real error
+        return True
+
+    C.source_ready = source_ready  # for the pages (webfiles)
 
     def is_game(fs):
         return bool(fs.find("media/Audio") or fs.find("mediapc/Audio"))
@@ -437,7 +460,7 @@ def register(app, C, carindex, fsmod):
         cfg = merged(body)
         if cfg.get("mode") not in ("smb", "local"):
             cfg["mode"] = "smb"
-        cfg["port"] = int(cfg.get("port") or 445)
+        cfg["port"] = port_of(cfg)
         cfg["game_path"] = "/".join(_parts(cfg.get("game_path", "")))
         save_cfg(cfg)
         reset_smb_sessions()
@@ -584,9 +607,8 @@ def register(app, C, carindex, fsmod):
                     errs.append(f"{code}: {type(e).__name__}: {str(e)[:120]}")
             cars = [recs[c] for c in sorted(recs)]
             data = {"scanned": time.time(), "source": fs.desc, "reader": READER, "dirs": dirs, "cars": cars, "engsynth": eng}
-            tmp = IDX_FILE.with_suffix(".tmp")
-            tmp.write_text(json.dumps(data))
-            os.replace(tmp, IDX_FILE)
+            with datafiles.car_index_lock:
+                datafiles.write_text(IDX_FILE, json.dumps(data))
             with lock:
                 SCAN.update(state="done", finished=time.time(), errors=errs[:20],
                             message=f"{len(cars)} auto's, {len(eng)} motorbestanden"
@@ -884,7 +906,7 @@ def register(app, C, carindex, fsmod):
             hits = fsmod.search_group(group, key, log=lambda *a, **k: None)
         except Exception as e:
             raise HTTPException(502, f"{type(e).__name__}: {e}")
-        top = max(1, min(int(body.get("top") or 15), 40))
+        top = max(1, min(whole(body.get("top") or 15, "top"), 40))
         return {"queries": queries, "results": [
             {"id": s["id"], "name": s.get("name"), "license": fsmod.license_short(s.get("license")),
              "user": s.get("username"), "url": s.get("url"), "dur": round(s.get("duration") or 0, 2),
@@ -1056,12 +1078,20 @@ def register(app, C, carindex, fsmod):
             return f"{'all' if en else 'alle'} 4 levels ({', '.join(levels)})"
         return ("level " if len(levels) == 1 else "levels ") + ", ".join(levels)
 
+    def job_config(jid):
+        """config.json van een build, of clone.json van een kloon (zelfde vorm); {} als er geen van beide is."""
+        for name in ("config.json", "clone.json"):
+            try:
+                return json.loads((C.JOBS / jid / "cfg" / name).read_text())
+            except (OSError, ValueError):
+                continue
+        return {}
+
     def install_effect(jid, fs=None, mg=None, replace_race=False):
         """Wat de build in de auto-xml verandert, in gewone woorden (welk kanaal, welke levels, welke motor).
         1.16: per kanaal; eigen Race-banken die blijven staan worden genoemd."""
-        try:
-            cfg = json.loads((C.JOBS / jid / "cfg" / "config.json").read_text())
-        except (OSError, ValueError):
+        cfg = job_config(jid)
+        if not cfg:
             return None
         if mg is None:
             try:
@@ -1114,6 +1144,10 @@ def register(app, C, carindex, fsmod):
                 "merged": bool(mg.get("rel"))}
 
     def reindex_paths(fs, rels):
+        with datafiles.car_index_lock:      # lezen, wijzigen, schrijven: niet door een scan of andere installatie heen
+            return _reindex_paths(fs, rels)
+
+    def _reindex_paths(fs, rels):
         """Autolijst bijwerken voor gewijzigde game-bestanden (na installeren of terugzetten): auto-records van
         gewijzigde ModularCars-xml's en de mediapc-bestanden in EngineSynth. Zo tonen FH6 Audio, Geluid per auto en
         Eigen kopie per auto meteen de echte toestand, zonder 'Scan autolijst'."""
@@ -1160,10 +1194,7 @@ def register(app, C, carindex, fsmod):
                     break
         if changed:
             d["updated"] = time.time()  # webronde 3: 'bijgewerkt' naast 'gescand' tonen
-            with lock:
-                tmp = IDX_FILE.with_suffix(".tmp")
-                tmp.write_text(json.dumps(d))
-                os.replace(tmp, IDX_FILE)
+            datafiles.write_text(IDX_FILE, json.dumps(d))
         return changed
 
     C.reindex_paths = reindex_paths
@@ -1252,10 +1283,7 @@ def register(app, C, carindex, fsmod):
         # 1.16: de auto-xml van de build is een kopie van toen. Niet die schrijven, maar alleen de levels van deze build
         # toepassen op de huidige auto-xml in de game: wat sindsdien veranderde (een eigen Race-motor, Geluid per
         # auto, een andere mod) blijft staan, en een eigen Race-bank alleen vervangen als dat gekozen is.
-        try:
-            cfg = json.loads((C.JOBS / jid / "cfg" / "config.json").read_text())
-        except (OSError, ValueError):
-            cfg = {}
+        cfg = job_config(jid)
         try:
             mg = car_merge(cfg, fs, body.get("replace_own_race"))
         except HTTPException:
@@ -1336,7 +1364,7 @@ def register(app, C, carindex, fsmod):
                 if fs.size(p["target"]) != len(data):
                     raise HTTPException(502, f"controle mislukt: {p['target']} heeft na het schrijven een andere grootte")
                 (manifest["written"] if p["exists"] else manifest["added"]).append(p["target"])
-                (bdir / "manifest.json").write_text(json.dumps(manifest, indent=1))
+                datafiles.write_text(bdir / "manifest.json", json.dumps(manifest, indent=1))
             if mf and (mf["added"] or mf["changed"]):
                 dst = bdir / "files" / mf["target"]
                 dst.parent.mkdir(parents=True, exist_ok=True)
@@ -1347,9 +1375,9 @@ def register(app, C, carindex, fsmod):
                     raise HTTPException(502, f"controle mislukt: {mf['target']} heeft na het schrijven een andere grootte")
                 manifest["written"].append(mf["target"])
         except Exception as e:
-            (bdir / "manifest.json").write_text(json.dumps({**manifest, "error": str(e)[:300]}, indent=1))
+            datafiles.write_text(bdir / "manifest.json", json.dumps({**manifest, "error": str(e)[:300]}, indent=1))
             raise fs_error(e)
-        (bdir / "manifest.json").write_text(json.dumps(manifest, indent=1))
+        datafiles.write_text(bdir / "manifest.json", json.dumps(manifest, indent=1))
         try:
             reindex_paths(fs, manifest["written"] + manifest["added"])
         except Exception:
@@ -1505,7 +1533,7 @@ def register(app, C, carindex, fsmod):
         bdir, man = read_manifest(str(body.get("id") or ""))
         fs = game_fs()
         G.refuse_if_running(fs)
-        done = []
+        done, skipped = [], []
         try:
             for rel in man.get("backed_up", []):
                 if rel.lower() == MANIFEST.lower():
@@ -1527,19 +1555,22 @@ def register(app, C, carindex, fsmod):
                         done.append(f"zipmanifest: {len(ch)} regel(s) van deze installatie teruggezet, de rest ongemoeid")
                     continue
                 if rel.rsplit("/", 1)[0] not in ALLOWED_REAL(man):
+                    skipped.append(rel)     # buiten de mappen die ModLab mag terugzetten
                     continue
                 fs.write_bytes(rel, (bdir / "files" / rel).read_bytes())
                 done.append("terug: " + rel)
             for rel in man.get("added", []):
                 if rel.rsplit("/", 1)[0] not in ALLOWED_REAL(man):
+                    skipped.append(rel)     # buiten de mappen die ModLab mag terugzetten
                     continue
                 if fs.find(rel):
                     fs.remove(fs.find(rel))
                     done.append("verwijderd: " + rel)
         except Exception as e:
             raise fs_error(e)
-        man["restored"] = time.time()
-        (bdir / "manifest.json").write_text(json.dumps(man, indent=1))
+        if not skipped:
+            man["restored"] = time.time()
+            datafiles.write_text(bdir / "manifest.json", json.dumps(man, indent=1))
         try:
             reindex_paths(fs, [a.split(": ", 1)[1] for a in done if not a.startswith("zipmanifest:")])
         except Exception:
@@ -1548,8 +1579,11 @@ def register(app, C, carindex, fsmod):
             [MANIFEST for a in done if a.startswith("zipmanifest:")]
         gone = [a[len("verwijderd: "):] for a in done if a.startswith("verwijderd: ")]
         baks = [g for g in gone if g.lower().endswith(".bak")]
-        return {"restored": True, "actions": done, "files_restored": len(back),
-                "files_removed": len(gone) - len(baks), "bak_removed": len(baks), "summary": restore_summary(back, gone)}
+        summary = restore_summary(back, gone)
+        if skipped:
+            summary += f"; overgeslagen, valt buiten de audiomappen: {', '.join(skipped[:3])}"
+        return {"restored": not skipped, "skipped": skipped, "actions": done, "files_restored": len(back),
+                "files_removed": len(gone) - len(baks), "bak_removed": len(baks), "summary": summary}
 
     def restore_summary(back, gone):
         """'1 bestand teruggezet (…-Engine.xml), .bak opgeruimd' i.p.v. '2 acties'."""

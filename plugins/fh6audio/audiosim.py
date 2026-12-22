@@ -21,6 +21,9 @@ from pathlib import Path
 import numpy as np
 from fastapi import HTTPException, Request
 
+from plugins import datafiles
+from plugins.inputs import whole
+
 ID = "fh6_audiosim"
 NAME = "Audiomod-simulator"
 OPS = []
@@ -74,6 +77,7 @@ def register(app, C):
 
     root = C.DATA / "audiosim"
     root.mkdir(parents=True, exist_ok=True)
+    datafiles.interrupt_running(root)     # liep nog toen ModLab stopte: komt nooit meer klaar
     jobs: dict = {}
     lock = threading.Lock()
     state = {"loop": None}
@@ -94,7 +98,7 @@ def register(app, C):
         raise HTTPException(503, f"{path} niet beschikbaar")
 
     def save(j):
-        (root / f"{j['id']}.json").write_text(json.dumps(j, indent=1, ensure_ascii=False, default=float))
+        datafiles.write_text(root / f"{j['id']}.json", json.dumps(j, indent=1, ensure_ascii=False, default=float))
 
     def load_job(jid):
         if jid in jobs:
@@ -328,8 +332,8 @@ def register(app, C):
             jid = uuid.uuid4().hex[:12]
             j = {"id": jid, "build_job": bid, "part": part, "state": "running", "created": time.time(),
                  "rebuild": bool(body.get("rebuild", True)), "use_ai": bool(body.get("use_ai", True)),
-                 "max_rounds": max(1, min(int(body.get("rounds") or 2), MAX_ROUNDS)),
-                 "max_evals": max(20, min(int(body.get("max_evals") or 60), 150)),
+                 "max_rounds": max(1, min(whole(body.get("rounds") or 2, "rounds"), MAX_ROUNDS)),
+                 "max_evals": max(20, min(whole(body.get("max_evals") or 60, "max_evals"), 150)),
                  "min_gain": 1.0, "engine": str(body.get("engine") or "petrol"),
                  "autoaudio": str(body.get("autoaudio") or "")[:12] or None,
                  "step": None, "done_steps": [], "log": [], "steps": STEPS}

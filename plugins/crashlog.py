@@ -39,6 +39,7 @@ REPO = "jbogaert-labs/modlab"
 MAX_BYTES = 512 * 1024
 MAX_FIELD = 8000
 MAX_BODY = 4096
+EXPECTED = (502, 503, 504)      # bewuste antwoorden (game-pc uit, plugin uit, worker bezig): geen fout van ModLab
 MAX_CLIENT_PER_MIN = 30
 OFF = "uit"
 _lock = threading.Lock()
@@ -214,7 +215,7 @@ class CrashCatcher:
         except Exception as exc:
             self.log.record_exception(exc, scope.get("method"), scope.get("path"))
             raise
-        if st["status"] >= 500:
+        if st["status"] >= 500 and st["status"] not in EXPECTED:
             detail = st["body"].decode("utf-8", "replace")
             try:
                 detail = str(json.loads(detail).get("detail", detail))

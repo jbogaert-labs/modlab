@@ -21,6 +21,7 @@ from pathlib import Path
 from fastapi import HTTPException
 from fastapi.responses import Response
 
+from plugins import datafiles
 from plugins import fh6_gamefiles as G
 
 ID = "reshade_ingame"
@@ -322,7 +323,7 @@ def register(app, C):
     def cfg_set(body: dict):
         cfg = load_cfg()
         cfg["dir"] = "/".join(p for p in re.split(r"[\\/]+", body.get("dir", "")) if p and p not in (".", ".."))
-        CFG.write_text(json.dumps(cfg))
+        datafiles.write_text(CFG, json.dumps(cfg))
         return cfg
 
     @app.get("/api/reshade/game/status")

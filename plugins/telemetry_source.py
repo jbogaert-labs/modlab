@@ -7,7 +7,8 @@ The game's protocol has no authentication, so ModLab only accepts packets from t
   resolved in the background, every minute. When a name cannot be resolved, its last known addresses keep counting;
   without those only loopback is accepted, and the page says so.
 - loopback is always allowed. When nothing is known (a new installation, or a local game folder) every sender is
-  accepted, as before, and the page says so.
+  accepted, as before, and the page says so. Reading is stricter: then only loopback and the local address that the
+  telemetry itself comes from (the game PC, where the in-game menu runs) get an answer without a login.
 """
 from __future__ import annotations
 
@@ -119,6 +120,18 @@ class Allow:
         if getattr(a, "ipv4_mapped", None):
             a = a.ipv4_mapped
         return any(a in n for n in nets)
+
+    def may_read(self, ip: str, sender: str | None) -> bool:
+        """May this address read the live telemetry without a login? sender = where the last telemetry came from."""
+        self._maybe_refresh()
+        if self.source != "none":
+            return self.allowed(ip)
+        try:
+            a, b = (ipaddress.ip_address(str(x or "").split("%")[0]) for x in (ip, sender or "127.0.0.1"))
+        except ValueError:
+            return False
+        a, b = (getattr(x, "ipv4_mapped", None) or x for x in (a, b))
+        return a.is_loopback or (a == b and not a.is_global)
 
     def describe(self):
         return {"filter": self.source, "addresses": None if self.nets is None else len(self.nets),

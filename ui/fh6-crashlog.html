@@ -64,6 +64,7 @@ I18N.add({
  running:{nl:'Let op: de game draait. Sluit hem eerst af.',en:'Note: the game is running. Close it first.'},
  confirm:{nl:'{n} ModLab-wijziging(en) sinds {s} terugzetten? Elke stap maakt eerst een back-up.',en:'Revert {n} ModLab change(s) since {s}? Every step makes a backup first.'},
  jobRun:{nl:'Bezig: {d}/{t}…',en:'Working: {d}/{t}…'},jobDone:{nl:'Klaar: {t} wijziging(en) teruggezet.',en:'Done: {t} change(s) reverted.'},jobErr:{nl:'Gestopt: {e}',en:'Stopped: {e}'},
+ errs:{nl:'Niet alles op de game-pc kon gelezen worden, dus deze lijst is mogelijk niet volledig. Staat de pc aan?',en:'Not everything on the game PC could be read, so this list may be incomplete. Is the PC on?'},
  crT:{nl:'Crashes',en:'Crashes'},noCrash:{nl:'Geen crashdumps of Windows-foutrapporten van FH6 gevonden.',en:'No FH6 crash dumps or Windows error reports found.'},
  kWhen:{nl:'Crash',en:'Crash'},kUp:{nl:'Speeltijd',en:'Play time'},kExc:{nl:'Fout',en:'Error'},kMod:{nl:'Waar',en:'Where'},
  kLoaded:{nl:'Mods in het proces',en:'Mods in the process'},kSys:{nl:'Systeem',en:'System'},kFile:{nl:'Dump',en:'Dump'},
@@ -97,8 +98,9 @@ function render(){
  if(!S)return;
  $('status').innerHTML=esc(t('st',{n:S.count,l:fmt(S.last_crash),r:S.game_running==null?t('unk'):S.game_running?t('yes'):t('no')}))+(S.game_running?` · <span class="warn">${esc(t('running'))}</span>`:'');
  $('crashes').className='';
- if(!S.crashes.length){$('crashes').innerHTML=`<p class="muted">${esc(t('noCrash'))}</p>`}
- else $('crashes').innerHTML=S.crashes.map((c,i)=>{const d=c.dump||{},r=(c.report||{}).info||{},w=c.wer;
+ const errs=(S.errors||[]).length?`<p class="warn">${esc(t('errs'))}</p><pre>${esc(S.errors.join('\n'))}</pre>`:'';
+ if(!S.crashes.length){$('crashes').innerHTML=errs||`<p class="muted">${esc(t('noCrash'))}</p>`}
+ else $('crashes').innerHTML=errs+S.crashes.map((c,i)=>{const d=c.dump||{},r=(c.report||{}).info||{},w=c.wer;
   const mods=(d.modules_of_interest||[]).map(m=>m.name).join(', ')||t('none');
   return `<div class="crash"><h3>💥 ${esc(fmt(c.time))}${w?` <span class="badge">${esc(t('wer'))}</span>`:''}</h3>
   <div><span class="k">${esc(t('kUp'))}</span>${esc(dur(c.uptime))}${c.started?` <span class="muted">(start ${esc(fmt(c.started))})</span>`:''}</div>

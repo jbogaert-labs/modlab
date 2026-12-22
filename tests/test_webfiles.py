@@ -89,6 +89,31 @@ def test_scripts():
     print("OK   scripts kept with the version in their address, pages checked on every visit")
 
 
+def test_no_source():
+    (TMP / "ui" / "game.html").write_text('<script src="/i18n.js" data-auto></script><script src="/a.js"></script>')
+    ready = [False]
+    a = FastAPI()
+    a.mount("/", UiFiles(str(TMP / "ui"), source_ready=lambda: ready[0]))
+    t = TestClient(a)
+    r = t.get("/game.html")
+    assert re.fullmatch(r'<script src="/i18n\.js\?v=\w{12}" data-auto data-no-source></script>'
+                        r'<script src="/a\.js\?v=\w{12}"></script>', r.text), r.text
+    ready[0] = True
+    r2 = t.get("/game.html", headers={"if-none-match": r.headers["etag"]})
+    assert r2.status_code == 200 and "data-no-source" not in r2.text, "set up: the page is sent again"
+    print("OK   pages say that no game PC is set up yet")
+
+
+def test_head():
+    """A theme added by a reverse proxy goes in front of </head>: each page has one, right after what belongs in it."""
+    for p in sorted((ROOT / "ui").glob("*.html")):
+        head, *rest = re.split(r"</head>", re.sub(r"(?s)<(script|style|title)\b.*?</\1>", "", p.read_text("utf-8")))
+        assert len(rest) == 1, f"{p.name}: {len(rest)} closing head tags"
+        other = set(re.findall(r"<([a-z][\w-]*)", head.lower())) - {"html", "head", "meta", "link", "base"}
+        assert not other, f"{p.name}: {other} before </head>"
+    print("OK   every page closes its head")
+
+
 def test_app():
     os.environ.update(MODLAB_DATA=str(TMP / "data"), MODLAB_AUTH="off", MODLAB_AUTH_INSECURE="1", MODLAB_TELEMETRY_PORT="0",
                       MODLAB_TOOL=str(ROOT / "vendor" / "fh6synth"))
@@ -97,7 +122,7 @@ def test_app():
     for p in sorted((ROOT / "ui").glob("*.html")):
         r = m.get("/" + p.name)
         assert r.status_code == 200 and not re.search(r'<script[^>]*src="/[^"?]*\.js"', r.text), p.name
-        assert re.sub(r"(\.js)\?v=\w{12}", r"\1", r.text).replace(THEME, "", 1) == p.read_text("utf-8"), p.name
+        assert re.sub(r"(\.js)\?v=\w{12}", r"\1", r.text.replace(THEME, "", 1).replace(" data-no-source>", ">")) == p.read_text("utf-8"), p.name
     r = m.get("/i18n-en.js")
     assert r.headers["content-encoding"] == "gzip" and r.num_bytes_downloaded * 2 < len(r.content)
     print("OK   every page of ModLab")
@@ -121,5 +146,7 @@ def test_app():
 if __name__ == "__main__":
     test_gzip()
     test_scripts()
+    test_no_source()
+    test_head()
     test_app()
     print("all OK")

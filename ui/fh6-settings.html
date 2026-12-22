@@ -220,8 +220,8 @@ function renderStatus(){
  if(s.error)h.push(`<span class="bad">${esc(I18N.err(s.error))}</span> <a href="/fh6-audio.html?step=link">${T('setSource')}</a>`);
  else h.push(`${T('source')}: <b>${esc(s.source)}</b>`);
  h.push(s.game_running===true?`<span class="bad">${T('running')}</span>`:s.game_running===false?`<span class="ok">${T('closed')}</span>`:`<span class="warn">${T('unknownRun')}</span>`);
- h.push(s.userconfig?`${T('ucFound')}: <code>${esc(s.userconfig)}</code>`:`<span class="warn">${T('ucMissing')}: ${esc(s.userconfig_note||'')}</span>`);
- $('stat').innerHTML=h.join('<br>');$('ucPath').value=s.userconfig_setting||'';
+ h.push(s.userconfig?`${T('ucFound')}: <code>${esc(s.userconfig)}</code>`:`<span class="warn">${T('ucMissing')}: ${esc(I18N.err(s.userconfig_note||''))}</span>`+(s.userconfig_choices||[]).map(p=>`<br><button data-uc="${esc(p)}">${esc(p)}</button>`).join(''));
+ $('stat').innerHTML=h.join('<br>');$('ucPath').value=s.userconfig_setting||'';$('stat').querySelectorAll('[data-uc]').forEach(b=>b.onclick=()=>{$('ucPath').value=b.dataset.uc;setUcPath()});
 }
 async function setUcPath(){try{await post('/api/settings/userconfig_path',{path:$('ucPath').value});await loadStatus();loadGfx()}catch(e){alertMsg('gfxMsg',e)}}
 function alertMsg(id,e){const el=typeof id==='string'?$(id):id;el.innerHTML=`<span class="bad">${esc(e.message||e)}</span>`}

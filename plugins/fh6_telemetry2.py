@@ -413,12 +413,12 @@ def register(app, C):
     @app.get("/api/tele/live")
     def live(request: Request, tail: int = 0, raw: int = 0):
         """Openbaar (MODLAB_AUTH_PUBLIC) voor het FH6-menu in de game. Zonder sessie: alleen vanaf de game-pc
-        (zelfde lijst als voor de UDP-pakketten) en zonder het adres van de game-pc in het antwoord."""
+        (zelfde lijst als voor de UDP-pakketten; is die er nog niet, dan het adres waar de telemetrie vandaan komt) en zonder het adres van de game-pc in het antwoord."""
         state = request.scope.get("state") or {}
         trusted = bool(state.get("user") or state.get("proxy_ok"))
         t = tel()
         if not trusted and getattr(t, "allow", None) is not None and request.client and \
-                not t.allow.allowed(request.client.host):
+                not t.allow.may_read(request.client.host, t.last_from):
             raise HTTPException(403, {"nl": "alleen de game-pc mag de live telemetrie zonder login lezen",
                                       "en": "only the game PC may read live telemetry without signing in"})
         st = dict(t.status())
@@ -448,12 +448,16 @@ def register(app, C):
                 s = json.loads(f.read_text())
             except (OSError, ValueError):
                 continue
-            laps = s.get("laps", [])
-            out.append({"id": s["id"], "start": s["start"], "end": s["end"], "dist_km": r(s["dist_m"] / 1000, 2),
+            try:
+                laps = s.get("laps", [])
+                row = {"id": s["id"], "start": s["start"], "end": s["end"], "dist_km": r(s["dist_m"] / 1000, 2),
                         "drive_s": r(s.get("drive_s", 0), 0), "max_kmh": r(s["max_kmh"], 0), "car": s["car"],
                         "car_name": names.get(s["car"]["ordinal"]), "points": len(s.get("points", [])),
                         "laps": len(laps), "best_lap": min((l["time"] for l in laps), default=None),
-                        "active": bool(tr.s and tr.s["id"] == s["id"])})
+                        "active": bool(tr.s and tr.s["id"] == s["id"])}
+            except (KeyError, TypeError, ValueError, AttributeError):   # onvolledig ritbestand: alleen deze rit overslaan
+                continue
+            out.append(row)
         return out
 
     @app.get("/api/tele/sessions/{sid}")

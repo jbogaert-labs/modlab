@@ -108,6 +108,7 @@ function render(j){$('jobBox').hidden=false;const L=I18N.lang==='en';
  $('log').textContent=j.log.map(x=>new Date(x.t*1000).toLocaleTimeString()+'  ['+x.step+'] '+(L?x.en:x.nl)).join('\n');
  let h='';
  if(j.state==='error')h+=`<p class="bad">${esc(t('error',{e:errOf(j)}))}</p>`;
+ if(j.state==='interrupted')h+=`<p class="warn">${esc(errOf(j))}</p>`;
  if(j.state==='cancelled')h+=`<p class="warn">${esc(t('cancelled'))}</p>`;
  if(j.warnings&&j.warnings.length)h+=`<div class="tip warnbox"><b class="warn">⚠ ${esc(t('warnT'))}</b><ul>`+j.warnings.map(w=>`<li>${esc(L?w.en:w.nl)}</li>`).join('')+'</ul></div>';
  if(j.state==='done'){h+=`<h3 class="ok">✓ ${esc(t('resT'))}</h3>`;

@@ -132,7 +132,9 @@ I18N.add({
 });
 const T=(k,v)=>I18N.t(k,v);const $=id=>document.getElementById(id);
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-async function api(u,o){const r=await fetch(u,o);const t=await r.text();let j;try{j=JSON.parse(t)}catch{j=t}if(!r.ok)throw new Error(I18N.err((j&&j.detail)||t||String(r.status)));return j}
+// back-up van vóór de mod weg: de mod alleen laten vergeten (bestanden blijven staan)
+async function unzipMod(){const u='/api/addon/modzip/uninstall';try{return await post(u)}catch(e){if(e.status===410&&confirm(e.message+'\n\n'+I18N.pick('De mod laten vergeten?','Forget the mod?')))return post(u,{forget:true});throw e}}
+async function api(u,o){const r=await fetch(u,o);const t=await r.text();let j;try{j=JSON.parse(t)}catch{j=t}if(!r.ok)throw Object.assign(new Error(I18N.err((j&&j.detail)||t||String(r.status))),{status:r.status});return j}
 const post=(u,b)=>api(u,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(b||{})});
 let CFG=null,META=null,ST=null;
 $('langsw').innerHTML=I18N.switcher();
@@ -217,7 +219,7 @@ $('mzCheck').onclick=async()=>{try{const r=await api('/api/addon/modzip/inspect'
  (r.skipped.length?`<div class="muted">${T('mzSkip')} ${r.skipped.map(esc).join(', ')}</div>`:'')+
  `<pre>${r.files.map(x=>esc(x.rel)+'  '+(x.exists?T('mzOver'):T('mzNew'))).join('\n')}</pre>`}catch(e){$('mzOut').innerHTML=`<span class="bad">${esc(e.message)}</span>`}};
 $('mzInstall').onclick=async()=>{try{msg('…');const r=await api('/api/addon/modzip/install',{method:'POST',body:mzForm()});msg(T('mzDone',{b:r.backup}),'ok');await refresh()}catch(e){msg(e.message,'bad')}};
-$('mzRemove').onclick=async()=>{if(!MZ||!confirm(T('mzConfirm',{n:MZ.name})))return;try{const r=await post('/api/addon/modzip/uninstall');msg(T('mzGone',{n:r.name}),'ok');await refresh()}catch(e){msg(e.message,'bad')}};
+$('mzRemove').onclick=async()=>{if(!MZ||!confirm(T('mzConfirm',{n:MZ.name})))return;try{const r=await unzipMod();msg(T('mzGone',{n:r.name}),'ok');await refresh()}catch(e){msg(e.message,'bad')}};
 I18N.onchange(()=>{document.title='ModLab · '+T('title');renderStatus();if(CFG){readForm();render()}loadBackups()});
 (async()=>{const c=await api('/api/addon/config?lang='+I18N.lang);META=c;CFG=c.config;I18N.apply();render();refresh()})();
 // nog niets bewaard: bij een taalwissel de standaardindeling in die taal tonen (in-game teksten)

@@ -729,7 +729,7 @@ def register(app, C):
         return out
 
     @app.post("/api/gta/map/{k}/carrier")
-    async def carrier_upload(k: str, file: UploadFile = File(...)):
+    def carrier_upload(k: str, file: UploadFile = File(...)):
         """Kaart-pak uploaden als drager."""
         T.game_key(k)
         busy(k)
@@ -740,7 +740,7 @@ def register(app, C):
         n = 0
         with open(tmp, "wb") as out:
             while True:
-                b = await file.read(1 << 20)
+                b = file.file.read(1 << 20)
                 if not b:
                     break
                 n += len(b)
@@ -749,9 +749,7 @@ def register(app, C):
                     tmp.unlink()
                     raise HTTPException(400, "pak is groter dan 2 GB")
                 out.write(b)
-        # de pak doorzoeken (alle textures lezen) buiten de event loop, zodat andere verzoeken doorlopen
-        c = await asyncio.get_running_loop().run_in_executor(None, set_carrier, k, tmp, name)
-        return carrier_view(c)
+        return carrier_view(set_carrier(k, tmp, name))
 
     @app.post("/api/gta/map/{k}/carrier/from-mod")
     def carrier_from_mod(k: str, body: dict):
@@ -1236,13 +1234,13 @@ def register(app, C):
         OWN.TILE_ROOT.mkdir(parents=True, exist_ok=True)
 
     @app.post("/api/gta/map/{k}/own/sharp/import")
-    async def sharp_import(k: str, file: UploadFile = File(...)):
+    def sharp_import(k: str, file: UploadFile = File(...)):
         """Vlakken uit een zip (zoals de export) overnemen, bv. van een andere ModLab of eigen opslag."""
         sharp_free(k)
         tmp = OWN.TILE_ROOT / f"{k}-upload.zip"
         n = 0
         with open(tmp, "wb") as out:
-            while b := await file.read(1 << 20):
+            while b := file.file.read(1 << 20):
                 n += len(b)
                 if n > SHARP_MAX_ZIP:
                     out.close()

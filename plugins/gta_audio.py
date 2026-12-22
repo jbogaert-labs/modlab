@@ -565,13 +565,13 @@ def register(app, C):
         return ogg_response((gdir(k) / "repl" / (r["id"] + ".ogg")).read_bytes())
 
     @app.post("/api/gta/audio/{k}/replace")
-    async def replace(k: str, path: str = Form(...), file: UploadFile = File(...), start: float = Form(0.0),
+    def replace(k: str, path: str = Form(...), file: UploadFile = File(...), start: float = Form(0.0),
                       end: float = Form(0.0), loop_ms: float = Form(0.0), match: bool = Form(True),
                       gain_db: float = Form(0.0)):
         """Eigen geluid voor één sample: knippen (start/end in s), optioneel naadloze loop (loop_ms crossfade),
         volume gelijk aan het origineel (match), extra gain; codering past binnen de originele grootte."""
         T.game_key(k)
-        data = await file.read(MAX_UPLOAD + 1)
+        data = file.file.read(MAX_UPLOAD + 1)
         if len(data) > MAX_UPLOAD:
             raise HTTPException(400, "bestand is groter dan 100 MB")
         if not 0 <= loop_ms <= 500 or not -24 <= gain_db <= 24:
