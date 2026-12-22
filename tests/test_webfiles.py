@@ -123,7 +123,7 @@ def test_app():
     for p in sorted((ROOT / "ui").glob("*.html")):
         r = m.get("/" + p.name)
         assert r.status_code == 200 and not re.search(r'<script[^>]*src="/[^"?]*\.js"', r.text), p.name
-        assert re.sub(r"(\.js)\?v=\w{12}", r"\1", r.text.replace(THEME, "", 1).replace(" data-no-source>", ">")) == p.read_text("utf-8"), p.name
+        assert re.sub(r"(\.js)\?v=\w{12}", r"\1", r.text.replace(" data-no-source>", ">")).replace(THEME, "", 1) == p.read_text("utf-8"), p.name
     r = m.get("/i18n-en.js")
     assert r.headers["content-encoding"] == "gzip" and r.num_bytes_downloaded * 2 < len(r.content)
     print("OK   every page of ModLab")
