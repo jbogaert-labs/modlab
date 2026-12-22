@@ -75,17 +75,17 @@ from plugins import auth
 store = app.C.auth
 sec = auth.new_totp_secret()
 # plain TOTP secret = an account from an older version (still accepted, encrypted at the next sign-in)
-st = {"users": {"jonas": {"pw": auth.hash_password("a long pass phrase 1"), "totp": sec,
+st = {"users": {"alex": {"pw": auth.hash_password("a long pass phrase 1"), "totp": sec,
                           "last_step": -1, "created": 0}}, "sessions": {}}
 store.save(st)
 auth.FAIL_DELAY_S = 0
 code = lambda off=0: auth.totp_at(sec, int(time.time() // auth.STEP) + off)
 attacker = T(client=("198.51.100.7", 5000))
 for _ in range(12):
-    attacker.post('/api/auth/login', json={"username": "JONAS", "password": "guess guess guess", "totp": "000000"})
-blocked = attacker.post('/api/auth/login', json={"username": "jonas", "password": "x", "totp": "1"}).status_code
+    attacker.post('/api/auth/login', json={"username": "ALEX", "password": "guess guess guess", "totp": "000000"})
+blocked = attacker.post('/api/auth/login', json={"username": "alex", "password": "x", "totp": "1"}).status_code
 owner = T(client=("192.0.2.10", 5000)).post('/api/auth/login',
-            json={"username": "jonas", "password": "a long pass phrase 1", "totp": code()}).status_code
+            json={"username": "alex", "password": "a long pass phrase 1", "totp": code()}).status_code
 print(blocked, owner)
 # the counter goes down by one every FORGET_S after the wait, not during it
 k, now = "pair:x|ip:192.0.2.77", time.time()
@@ -103,7 +103,7 @@ def counting(*a, **kw):
     return orig(*a, **kw)
 hashlib.scrypt = counting
 store.fails.clear()
-T(client=("192.0.2.20", 1)).post('/api/auth/login', json={"username": "jonas", "password": "wrong wrong", "totp": "000000"})
+T(client=("192.0.2.20", 1)).post('/api/auth/login', json={"username": "alex", "password": "wrong wrong", "totp": "000000"})
 known = n["c"]; n["c"] = 0
 T(client=("192.0.2.21", 1)).post('/api/auth/login', json={"username": "nobody", "password": "wrong wrong", "totp": "000000"})
 print(known, n["c"])
@@ -120,10 +120,10 @@ import time, threading
 from concurrent.futures import ThreadPoolExecutor
 from plugins import auth
 store = app.C.auth
-store.save({"users": {"jonas": {"pw": auth.hash_password("a long pass phrase 1"), "totp": auth.new_totp_secret(),
+store.save({"users": {"alex": {"pw": auth.hash_password("a long pass phrase 1"), "totp": auth.new_totp_secret(),
                                 "last_step": -1, "created": 0}}, "sessions": {}})
 auth.FAIL_DELAY_S = 0
-def login(ip, xff=None, user="jonas"):
+def login(ip, xff=None, user="alex"):
     return T(client=(ip, 5000)).post('/api/auth/login', json={"username": user, "password": "guess guess", "totp": "000000"},
                                      headers={"X-Forwarded-For": xff} if xff else {}).status_code
 with ThreadPoolExecutor(12) as ex:

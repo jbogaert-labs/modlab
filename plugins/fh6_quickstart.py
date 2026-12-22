@@ -5,7 +5,7 @@ video's (.bk2) in media/UI/Videos (+ hires/). Net als bij FH6 Logo's & laadscher
 video als los bestand in mediapc/UI/Videos (en hires/); media/ blijft origineel.
 
 Vervanging:
-  - 'leeg filmpje': een heel korte .bk2 (1 frame, zwart) die Jonas één keer maakt met RAD Video Tools (Bink kan niet
+  - 'leeg filmpje': een heel korte .bk2 (1 frame, zwart) die de gebruiker één keer maakt met RAD Video Tools (Bink kan niet
     op Linux/ffmpeg gemaakt worden) en hier uploadt; ModLab bewaart hem en gebruikt hem voor alle intro's.
   - of de kortste video uit de game zelf (geen upload nodig; een paar seconden in plaats van een halve minuut).
 Een kapot of leeg (0 byte) bestand gebruikt ModLab bewust niet: dan kan de game vastlopen.
@@ -14,7 +14,7 @@ Installeren/terugzetten loopt via fh6_branding (zelfde back-up, bewaarde communi
 draait) en verschijnt op 'Mijn eigen kopieën' als soort video.
 
 Welke video's intro's zijn, herkent ModLab aan de naam (T10_MS_Combined = studio-logo's, logo/legal/intro/...);
-de lijst toont alle video's met lengte, dus Jonas kan zelf bijkiezen.
+de lijst toont alle video's met lengte, dus de gebruiker kan zelf bijkiezen.
 """
 from __future__ import annotations
 

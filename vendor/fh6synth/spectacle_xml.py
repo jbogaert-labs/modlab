@@ -2,7 +2,7 @@
 
 Raakt geen gedeelde motor: alleen de profielnamen in de xml van die ene auto veranderen.
 Alle profielen bestaan al in mediapc/Audio/cars/ModularCarConfig.xml (RST-pack) of in de game.
-Dezelfde tabel staat in Tweak-SpectacleSounds.ps1, zodat Jonas hem daar kan bijregelen.
+Dezelfde tabel staat in Tweak-SpectacleSounds.ps1, zodat je hem daar kunt bijregelen.
 """
 import re
 

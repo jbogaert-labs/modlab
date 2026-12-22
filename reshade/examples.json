@@ -2,13 +2,13 @@
   "_comment": "Example presets that ship with ModLab. Only .ini files: shaders are downloaded from the effect package list of the ReShade installer. 'packages' uses the package names from that list (EffectPackages.ini).",
   "examples": [
     {
-      "id": "fh6-jonas-clean",
-      "file": "fh6/FH6_Jonas_Clean.ini",
+      "id": "fh6-modlab-clean",
+      "file": "fh6/FH6_ModLab_Clean.ini",
       "game": "fh6",
-      "title": {"nl": "FH6 · Jonas Clean", "en": "FH6 · Jonas Clean"},
+      "title": {"nl": "FH6 · ModLab Clean", "en": "FH6 · ModLab Clean"},
       "description": {
-        "nl": "Jonas' eigen FH6-look: kleurcorrectie, MXAO-schaduw, lichte nevel, bloom met oog-adaptatie, rijke maar natuurlijke kleuren en scherp beeld. 4K, SDR.",
-        "en": "Jonas' own FH6 look: colour correction, MXAO shadows, light haze, bloom with eye adaptation, rich but natural colours and a sharp image. 4K, SDR."
+        "nl": "De eigen FH6-look van ModLab: kleurcorrectie, MXAO-schaduw, lichte nevel, bloom met oog-adaptatie, rijke maar natuurlijke kleuren en scherp beeld. 4K, SDR.",
+        "en": "ModLab's own FH6 look: colour correction, MXAO shadows, light haze, bloom with eye adaptation, rich but natural colours and a sharp image. 4K, SDR."
       },
       "packages": ["Standard effects", "SweetFX by CeeJay.dk", "Legacy effects", "OtisFX by Otis_Inf",
                    "qUINT by Marty McFly", "Color effects by prod80", "Insane-Shaders by Lord of Lunacy",
@@ -26,26 +26,26 @@
       "packages": ["Standard effects", "SweetFX by CeeJay.dk", "OtisFX by Otis_Inf", "qUINT by Marty McFly"]
     },
     {
-      "id": "gtasa-de-jonas-clean",
-      "file": "gta-sa-de/GTASA_DE_Jonas_Clean.ini",
+      "id": "gtasa-de-modlab-clean",
+      "file": "gta-sa-de/GTASA_DE_ModLab_Clean.ini",
       "game": "gta-sa-de",
-      "title": {"nl": "GTA SA DE · Jonas Clean (aanbevolen)", "en": "GTA SA DE · Jonas Clean (recommended)"},
+      "title": {"nl": "GTA SA DE · ModLab Clean (aanbevolen)", "en": "GTA SA DE · ModLab Clean (recommended)"},
       "description": {
-        "nl": "De look van FH6 · Jonas Clean met Unreal Engine 4-diepte, minder en warmere nevel en iets minder verzadiging (SA heeft zelf al blauwe nevel).",
-        "en": "The FH6 · Jonas Clean look with Unreal Engine 4 depth, less and warmer fog and slightly lower saturation (SA already has blue distance fog)."
+        "nl": "De look van FH6 · ModLab Clean met Unreal Engine 4-diepte, minder en warmere nevel en iets minder verzadiging (SA heeft zelf al blauwe nevel).",
+        "en": "The FH6 · ModLab Clean look with Unreal Engine 4 depth, less and warmer fog and slightly lower saturation (SA already has blue distance fog)."
       },
       "packages": ["Standard effects", "SweetFX by CeeJay.dk", "Legacy effects", "OtisFX by Otis_Inf",
                    "qUINT by Marty McFly", "Color effects by prod80", "Insane-Shaders by Lord of Lunacy",
                    "GShade-Shaders by Marot", "potatoFX by PotatoFury"]
     },
     {
-      "id": "gtasa-de-jonas-rt",
-      "file": "gta-sa-de/GTASA_DE_Jonas_RT.ini",
+      "id": "gtasa-de-modlab-rt",
+      "file": "gta-sa-de/GTASA_DE_ModLab_RT.ini",
       "game": "gta-sa-de",
-      "title": {"nl": "GTA SA DE · Jonas RT (experimenteel, zwaar)", "en": "GTA SA DE · Jonas RT (experimental, heavy)"},
+      "title": {"nl": "GTA SA DE · ModLab RT (experimenteel, zwaar)", "en": "GTA SA DE · ModLab RT (experimental, heavy)"},
       "description": {
-        "nl": "Experimenteel. Jonas Clean plus subtiele ray-marched global illumination, schaduwen in beeld en een lichte glans op de grond. In de test zag SA er zonder deze effecten beter uit: kies Jonas Clean als standaard. Zwaar: richt op een RTX 3080 of beter.",
-        "en": "Experimental. Jonas Clean plus subtle ray-marched global illumination, screen-space shadows and a faint sheen on the ground. In testing SA looked better without these effects: use Jonas Clean as the default. Heavy: aim for an RTX 3080 or better."
+        "nl": "Experimenteel. ModLab Clean plus subtiele ray-marched global illumination, schaduwen in beeld en een lichte glans op de grond. In de test zag SA er zonder deze effecten beter uit: kies ModLab Clean als standaard. Zwaar: richt op een RTX 3080 of beter.",
+        "en": "Experimental. ModLab Clean plus subtle ray-marched global illumination, screen-space shadows and a faint sheen on the ground. In testing SA looked better without these effects: use ModLab Clean as the default. Heavy: aim for an RTX 3080 or better."
       },
       "packages": ["Standard effects", "SweetFX by CeeJay.dk", "Legacy effects", "OtisFX by Otis_Inf",
                    "qUINT by Marty McFly", "Color effects by prod80", "Insane-Shaders by Lord of Lunacy",

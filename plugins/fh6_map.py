@@ -1079,7 +1079,7 @@ def register(app, C):
             done = set(st.get("orig_backup_srcs", []))
             todo = [s for s in srcs if s not in done]
             if todo:
-                # media/ wordt nooit aangepast, maar Jonas wil de originele kaart apart bewaard: kopie op de server
+                # media/ wordt nooit aangepast, maar de originele kaart wordt apart bewaard: kopie op de server
                 # (de back-up op de game-pc neemt alleen mediapc-bestanden)
                 orig_backup = time.strftime("%Y%m%d_%H%M%S")
                 for src in todo:

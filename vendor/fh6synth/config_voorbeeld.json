@@ -1,6 +1,6 @@
 {
   "_beschrijving": "Voorbeeld: eigen V8-uitlaat voor de 370Z. Kopieer deze map, zet je opnames ernaast en pas paden/rpm aan.",
-  "name": "G_V8NM_Jonas_Race_1",
+  "name": "G_V8NM_Custom_Race_1",
   "_name": "Motornaam zonder kanaal. Opbouw: G=benzine, V8, N=atmosferisch/T=turbo/TT=biturbo/SC=compressor, M=modern, regio, klasse, nummer.",
   "cylinders": 8,
   "_cylinders": "Nodig om de cyclus (720 graden) te onderscheiden van de vuurfrequentie.",
