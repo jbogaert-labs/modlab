@@ -5,6 +5,10 @@ All notable changes to ModLab are listed here. Versions follow [Semantic Version
 ## [Unreleased]
 
 ### Added
+- **Audio mods, wrong source recording**: search results that name another generation of the same model (an RS5 B9 V6
+  for the 2011 V8, for example) now rank lower and get a warning badge. Audi RS3, RS4, RS5 and RS6 generations were added.
+- **Audio mods, rpm estimated too low**: a build now warns when the recording stops far below the rev range of the
+  car's bank, which usually means the rpm scale is off by a factor of 2 or 3.
 - **GTA HD textures: one texture at a time.** Search the game's colour textures, see the original next to the
   upscaled result and upscale a single texture 2x or 4x whenever you like, also while a pack is being made. Picks go
   into a per-game pack *your own picks* (`969-ModLab-HDTextures-Own_P.pak`), installed like any other pack.
@@ -13,6 +17,12 @@ All notable changes to ModLab are listed here. Versions follow [Semantic Version
 - **GTA HD textures skip textures that another mod replaces** (for example a car from a GTA V automod), both when
   making and when installing a pack, so no GPU time goes into textures the game never shows. Search marks them with
   the mod's name and can show the mod's version next to the original.
+
+### Fixed
+- **Is the game running?** ModLab reported Forza Horizon 6 and the GTA games as closed while they were running,
+  because Windows lets a running `.exe` be opened for reading. The check now asks for write access (without
+  writing anything), so the "close the game first" protection works.
+- **Automatic audio mod**: a job could be missing from the list for a moment while its file was being saved.
 
 ## [1.23.0] - 2026-12-21
 

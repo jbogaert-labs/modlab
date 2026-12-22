@@ -2625,6 +2625,7 @@ I18N.phrases({
 "Ongeldige {} {}-parameters": "Invalid {} {} parameters",
 "{}: idle op {} dB t.o.v. de laagste Acc-loops{}": "{}: idle at {} dB relative to the lowest Acc loops{}",
 "{}: dezelfde knipsels als {}; klankprofiel '{}' toegepast (benadering). Een eigen opname ({}) klinkt echter": "{}: the same clips as {}; sound profile '{}' applied (approximation). A recording of its own ({}) sounds more real",
+"WAARSCHUWING {} {}: de opname komt maar tot {} rpm, de bank van deze auto tot {} rpm. Is het toerental te laag geschat? Controleer in stap # de RPM-schaal en het aantal cilinders, of kies een stuk dat tot de begrenzer doortrekt": "WARNING {} {}: the recording only reaches {} rpm, the bank of this car goes up to {} rpm. Is the rpm estimated too low? In step #, check the RPM scale and the number of cylinders, or choose a piece that revs up to the limiter",
 "{}: eigen EngineSynth-xml uit '{}' (MinRPM/MaxRPM, volumecurves); de {}-zip is versleuteld, dus RPM-punten van {}{}": "{}: own EngineSynth xml from '{}' (MinRPM/MaxRPM, volume curves); the {} zip is encrypted, so RPM points from {}{}",
 "{}: eigen bank '{}' en eigen EngineSynth-xml gebruikt{}": "{}: own bank '{}' and own EngineSynth xml used{}",
 "te groot ({} bestanden, {} bytes": "too large ({} files, {} bytes",
