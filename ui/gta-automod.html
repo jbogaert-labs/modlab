@@ -75,7 +75,7 @@ progress{width:220px}
      <label><span data-i18n="sndEng"></span> <input type="number" id="sEng" value="35" min="0" max="100" step="5" style="width:64px"> %</label>
      <label><span data-i18n="sndBass"></span> <input type="number" id="sBass" value="8" min="0" max="12" step="1" style="width:56px"> dB</label>
      <label><span data-i18n="sndTame"></span> <input type="number" id="sTame" value="10" min="0" max="18" step="1" style="width:56px"> dB</label>
-     <label><span data-i18n="sndQuiet"></span> <input type="number" id="sQuiet" value="3" min="0" max="12" step="1" style="width:56px"> dB</label>
+     <label><span data-i18n="sndQuiet"></span> <input type="number" id="sQuiet" value="0" min="0" max="12" step="1" style="width:56px"> dB</label>
      <label><span data-i18n="sndCrackle"></span> <input type="number" id="sCrackle" value="80" min="0" max="100" step="10" style="width:64px"> %</label></div>
     <div class="muted" style="margin-top:4px" data-i18n="sndHelp"></div>
     <div class="muted" style="margin-top:6px" data-i18n="audioHelp"></div><div id="fit" style="margin-top:8px"></div></div></div></div>
@@ -316,7 +316,7 @@ async function run(apply){if(!sel)return;if(!$('target').value){msg(esc(T('needT
   msg(h);await loadTargets(true).catch(()=>{})}
  catch(e){msg(esc(e.message),'bad')}finally{$('btnPlan').disabled=$('btnApply').disabled=false}}
 $('btnPlan').onclick=()=>run(false);$('btnApply').onclick=()=>run(true);
-const SPRE={plain:[100,0,0,0,0],clean:[35,4,8,2,0],fh6:[35,8,10,3,80]};
+const SPRE={plain:[100,0,0,0,0],clean:[35,4,8,0,0],fh6:[35,8,10,0,80]};
 $('sPreset').onchange=()=>{const v=SPRE[$('sPreset').value];['sEng','sBass','sTame','sQuiet','sCrackle'].forEach((id,n)=>$(id).value=v[n])};
 $('btnMeasure').onclick=async()=>{if(!$('target').value){msg(esc(T('needTarget')),'warn');return}
  msg(esc(T('busy')));try{const p=await post(A+'/plan',body({analyse:true}));msg(showPlan(p))}catch(e){msg(esc(e.message),'bad')}};
