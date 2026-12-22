@@ -4248,6 +4248,8 @@ I18N.phrases({
 "ModLab · Mod-catalogus": "ModLab · Mod catalog",
 "ModLab · FH# Bandenrook & spray": "ModLab · FH# Tyre smoke & spray",
 "ModLab · FH# Crashlog": "ModLab · FH# Crash log",
+"FH# Crashlog": "FH# Crash log",
+"FH# Bandenrook & spray": "FH# Tyre smoke & spray",
 "ModLab · GTA HD-texturen": "ModLab · GTA HD textures",
 "ModLab · ReShade-editor": "ModLab · ReShade editor",
 "ModLab · ReShade in-game testen": "ModLab · ReShade in-game testing",
