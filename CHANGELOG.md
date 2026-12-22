@@ -4,6 +4,13 @@ All notable changes to ModLab are listed here. Versions follow [Semantic Version
 
 ## [Unreleased]
 
+### Changed
+- **Documentation** is published more reliably with a release: a deployment that fails at first is tried once more.
+- **Checks on GitHub** run less often for the same change. A new push or merge stops the older run of a pull request, a
+  run that has started on `main` always finishes, every job has a time limit, and dependency updates come as one pull
+  request per kind.
+- **README**: the local AI project is now called HomeNeuron.
+
 ## [1.24.0] - 2026-12-22
 
 ### FH6 Audio

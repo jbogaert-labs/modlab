@@ -12,6 +12,7 @@ on:
   push:
     branches: [main]
   pull_request:
+    types: [opened, synchronize, reopened, ready_for_review, closed]
   schedule:
     - cron: "17 4 * * 1"
   workflow_dispatch:
@@ -19,14 +20,17 @@ on:
 permissions:
   contents: read
 
+# A new push, a merge or closing the pull request stops its older run. A run that has started on main always finishes.
 concurrency:
-  group: security-${{ github.ref }}
-  cancel-in-progress: true
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   codeql:
     name: CodeQL (${{ matrix.language }})
+    if: github.event.action != 'closed'
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     permissions:
       contents: read
       security-events: write
@@ -64,7 +68,9 @@ jobs:
 
   semgrep:
     name: Semgrep
+    if: github.event.action != 'closed'
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     permissions:
       contents: read
       security-events: write
@@ -100,7 +106,9 @@ jobs:
 
   trivy:
     name: Trivy (image and config)
+    if: github.event.action != 'closed'
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     permissions:
       contents: read
       security-events: write
