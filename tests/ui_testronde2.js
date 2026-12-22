@@ -116,7 +116,7 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
   });
   check('R5-4: knipsels en matrixkeuze weg na verwijderen', r54.before === 'k54' && r54.left === 0 && r54.mx === null && r54.picked === null, JSON.stringify(r54));
   // EN: nieuwe teksten vertaald
-  await page.evaluate(() => I18N.set('en'));
+  await page.evaluate(async () => { I18N.set('en'); await I18N.ready; });
   await page.evaluate(() => pollJob('abcabcabcabc'));
   await page.waitForFunction(() => /Done · build/.test(document.getElementById('buildState').textContent), null, { timeout: 5000 }).catch(() => {});
   const en = await page.evaluate(() => ({ bs: document.getElementById('buildState').textContent, btn: document.querySelector('button[data-rec-unused]').textContent, bulk: document.querySelector('button[data-rec-delunused]').textContent }));

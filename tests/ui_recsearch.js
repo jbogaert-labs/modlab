@@ -287,7 +287,7 @@ const FAKE = { query: 'x', count: 3, results: [
     e.value = ''; const c = sourcesFor('Exh').Dec.gain_db; e.value = '6'; return [a, b, c]; });
   check('T8: Dec luider standaard +6 dB, aanpasbaar, leeg = maatstaf', JSON.stringify(g4) === '[6,3,null]', JSON.stringify(g4));
   // R6-8 rest: in het Engels geen 'cycli' of 'van' meer in de bronmatrix en 'Klaar om te bouwen?' (Idle: '· 32 cycles')
-  await p4.evaluate(() => { I18N.set('en'); renderMatrix(); renderSourceList(); renderReady(); });
+  await p4.evaluate(async () => { I18N.set('en'); await I18N.ready; renderMatrix(); renderSourceList(); renderReady(); });
   await sleep(300);
   const m4 = (await p4.textContent('#srcMatrix')) + ' | ' + (await p4.textContent('#readyCheck'));
   check('R6-8: bronmatrix en "Ready to build?" in het Engels', !/(^|[^A-Za-zÀ-ÿ])(cycli|van|gebruikt|nieuwste|gekozen|het|knipsel)([^A-Za-zÀ-ÿ]|$)/.test(m4)

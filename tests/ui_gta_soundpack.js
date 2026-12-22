@@ -59,6 +59,8 @@ const check = (name, ok, extra = '') => { console.log((ok ? 'OK   ' : 'FAIL ') +
   await shot(p, 'desktop-nl');
 
   await p.click('.i18n-sw [data-lang=en]');
+  // the dictionary is loaded on the first switch to English; errors that are already shown are translated after that
+  await p.waitForFunction(() => !/onbekende|geen Ogg/.test((document.querySelector('[data-g=weapons] tr.sub td.bad') || { textContent: 'onbekende' }).textContent), null, { timeout: 15000 }).catch(() => {});
   check('English: page and server error', (await text('h1')).includes('San Andreas sound pack') && !/onbekende|geen Ogg/.test(await text('[data-g=weapons] tr.sub td.bad')), await text('[data-g=weapons] tr.sub td.bad'));
   check('report links follow the language', (await p.getAttribute('#repMd', 'href')).endsWith('lang=en'));
 
