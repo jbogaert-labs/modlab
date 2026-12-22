@@ -4,10 +4,6 @@ All notable changes to ModLab are listed here. Versions follow [Semantic Version
 
 ## [Unreleased]
 
-### Fixed
-- **FH6 Menu: false colours in map photos.** The 10-bit back buffer is now detected by comparing how smooth
-  neighbouring pixels are in both readings instead of by the alpha channel, which FH6 fills with arbitrary values.
-
 ### Added
 - **FH6 Menu: record your own satellite map** *(experimental, not yet tested in the game)*. Two new tabs:
   - **Camera** finds the free camera of Drone mode in memory: a first search takes every float triple within 250 m of
@@ -46,7 +42,8 @@ All notable changes to ModLab are listed here. Versions follow [Semantic Version
   moved/stood-still search on the drone itself (fly sideways, hover) and hands the candidates to the automatic
   screenshot test. With only the camera known, *Test around me* records around the drone and leaves the car where it
   is, so a map can be made even when no position address can be found.
-- **FH6 Menu: record with the drone, without touching memory.** *Record with the drone* in the Map tab flies the
+- **FH6 Menu: record with the drone, without touching memory** *(experimental: in testing the FH6 drone stopped climbing
+  a few metres above the ground, too low for a usable map)*. *Record with the drone* in the Map tab flies the
   drone by itself from a fixed start point: it holds the movement keys (by scancode, so the same physical keys on
   QWERTY and AZERTY; arrows optional) in rows back and forth, tracks how far the view moved by comparing small
   greyscale frames, and takes a photo each time it moved far enough. `dronemap.txt` stores the measured pixel offset
@@ -72,6 +69,19 @@ All notable changes to ModLab are listed here. Versions follow [Semantic Version
   the share) and links the official installer when it is missing.
 - **FH6 Menu: the camera is kept per game version.** *Use as camera* now starts the pointer scan, so the camera address
   is saved with the other addresses and works again after a restart.
+### Added
+- **GTA HD textures: one texture at a time.** Search the game's colour textures, see the original next to the
+  upscaled result and upscale a single texture 2x or 4x whenever you like, also while a pack is being made. Picks go
+  into a per-game pack *your own picks* (`969-ModLab-HDTextures-Own_P.pak`), installed like any other pack.
+
+### Changed
+- **GTA HD textures skip textures that another mod replaces** (for example a car from a GTA V automod), both when
+  making and when installing a pack, so no GPU time goes into textures the game never shows. Search marks them with
+  the mod's name and can show the mod's version next to the original.
+
+### Fixed
+- **FH6 Menu: false colours in map photos.** The 10-bit back buffer is now detected by comparing how smooth
+  neighbouring pixels are in both readings instead of by the alpha channel, which FH6 fills with arbitrary values.
 
 ## [1.23.0] - 2026-12-21
 
