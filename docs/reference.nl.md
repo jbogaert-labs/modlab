@@ -278,7 +278,9 @@ modding tool** (`ui/fh6.html`, alle FH6-tools hieronder) en **ReShade**. De pagi
     Zolang de geluidsuitvoer werkt, wijst hij de auto's in `modlab-engine-mute.txt` naar een stille motorbank, in
     dezelfde tabel in het geheugen als *GTA Eigen geluid per auto*. Werkt de uitvoer niet of drukt de speler op F10, dan
     komen de oude banken terug voor auto's die daarna verschijnen. Stopt de game vlak na het starten van de DLL, dan
-    slaat de volgende start hem één keer over. Logbestand: `modlab-gta-engine.log`.
+    slaat de volgende start hem één keer over. Logbestand: `modlab-gta-engine.log`. Gas en rem komen uit de game,
+    het toetsenbord en de triggers van de controller (XInput). Ziet geen daarvan gas terwijl de auto blijft versnellen,
+    dan leidt de geluidsmotor het gas af uit de snelheid.
   - `cleo/modlab-gta-engine.js`, het CLEO Redux-script: geeft elk beeld snelheid, model, gas, rem, schade, camera en "in
     de lucht" door. Het leest alleen. Opdrachten die de gameversie niet kent, slaat het over.
   `test/render.cpp` maakt van een rit (`.csv`) geluid op een pc zonder de game. `tests/test_gta_engine.py` test

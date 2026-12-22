@@ -139,7 +139,7 @@ inline bool read_pack(const std::vector<uint8_t> &b, Pack &out, std::string &err
 struct Input {
     bool in_car = false, interior = false, air = false;
     float speed = 0;            // m/s
-    float throttle = 0, brake = 0;
+    float throttle = 0, brake = 0;  // 0..1; throttle -1: the game does not tell, work both out from the speed
     float rpm = 0;              // engine speed, for games that report it (0: work it out from the road speed)
     int gear = 0;
     float health = 1000;
@@ -148,7 +148,7 @@ struct Input {
 };
 
 struct Drivetrain {
-    float rpm = 0, load = 0, v = 0, clutch = 0, since = 9, still = 0;
+    float rpm = 0, load = 0, v = 0, clutch = 0, since = 9, still = 0, acc = 0, guess = 0, pulls = 0;
     int gear = 1;
     bool reverse = false, on = false, shifting = false;
     float shift_left = 0;
@@ -165,14 +165,30 @@ struct Drivetrain {
             rpm = std::max(0.f, rpm - 1500 * dt);
             return;
         }
-        if (!on) { on = true; gear = 1; reverse = false; shifting = false; rpm = std::max(rpm, 250.f); v = std::fabs(in.speed); since = 0; starting = .55f; }
+        if (!on) { on = true; gear = 1; reverse = false; shifting = false; rpm = std::max(rpm, 250.f); v = v_acc = std::fabs(in.speed); acc = guess = 0; since = 0; starting = .55f; }
         float target_v = std::fabs(in.speed);
         v += (target_v - v) * (1 - std::exp(-dt / .035f));      // frames arrive 30-60 times a second
+        float before = v_acc;
+        v_acc += (target_v - v_acc) * (1 - std::exp(-dt / .05f));
+        acc += ((v_acc - before) / dt - acc) * (1 - std::exp(-dt / .10f));
+        float throttle = in.throttle, brake = in.brake;
+        // Pulling hard takes throttle, holding a speed takes a little, losing speed takes none.
+        // The faster the car, the less it still accelerates at full throttle.
+        float fast = ramp(v, 8, 30);
+        float aim_t = std::max(ramp(acc, mixf(.4f, .05f, fast), mixf(1.4f, .5f, fast)), v > 3 ? .3f * ramp(acc, -.7f, -.3f) : 0.f);
+        guess += (aim_t - guess) * (1 - std::exp(-dt / (aim_t < guess && acc > -.3f ? .35f : .08f)));
+        pulls = guess > .9f && throttle < .05f && brake < .05f ? pulls + dt : 0;
+        if (throttle < 0) {
+            throttle = guess < .05f ? 0 : guess;
+            brake = 0;
+        } else if (pulls > .4f) {   // no throttle seen, yet the car keeps pulling: a button that the game does not report
+            throttle = guess;
+        }
         still = v < .6f ? still + dt : 0;
-        if (still > .15f && in.brake > .3f && in.throttle < .1f) reverse = true;
-        if (reverse && in.throttle > .1f) reverse = false;
-        float want = clamp01(reverse ? in.brake : in.throttle);
-        if (!reverse && in.brake > .3f && v > .6f) want = 0;
+        if (still > .15f && brake > .3f && throttle < .1f) reverse = true;
+        if (reverse && throttle > .1f) reverse = false;
+        float want = clamp01(reverse ? brake : throttle);
+        if (!reverse && brake > .3f && v > .6f) want = 0;
 
         if (starting > 0) {         // the starter catches, the revs flare and settle
             starting -= dt;
@@ -221,7 +237,7 @@ struct Drivetrain {
     }
 
 private:
-    float starting = 0;
+    float starting = 0, v_acc = 0;
     bool up_shift = false;
     void change(const Config &c, int g, float want)
     {

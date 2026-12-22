@@ -82,6 +82,18 @@ int main(int, char **argv)
     float near_ = run(s, in, 1); in.distance = 60; run(s, in, .3f);
     assert(run(s, in, 1) < near_ * .3f);
     in.distance = 6;
+    // throttle unknown, or a button the game does not report: worked out from the speed
+    for (float t : {-1.f, 0.f}) {
+        Synth u(pack);
+        Input q;
+        q.in_car = true; q.throttle = t;
+        run(u, q, 2);
+        float pull = 0;
+        for (int i = 0; i < 400; ++i) { q.speed += .05f; run(u, q, .01f); pull += u.drive.load > .9f; }
+        assert(pull > 280 && u.drive.gear >= 2);
+        for (int i = 0; i < 100; ++i) { q.speed -= .02f; run(u, q, .01f); }
+        assert(u.drive.load < .1f);
+    }
     // a game that reports its own engine speed
     in.rpm = 4000; in.gear = 3; run(s, in, .5f);
     assert(std::fabs(s.drive.rpm - 4000) < 80 && s.drive.gear == 3);

@@ -101,6 +101,24 @@ bool held(const int (&k)[2])
     return (k[0] && (GetAsyncKeyState(k[0]) & 0x8000)) || (k[1] && (GetAsyncKeyState(k[1]) & 0x8000));
 }
 
+// Triggers of the first controllers, 0..1. The game reports throttle and brake as buttons, which stay 0 with some layouts.
+void triggers(float &gas, float &brake)
+{
+    struct Pad { DWORD n; WORD buttons; BYTE lt, rt; SHORT axes[4]; };      // XINPUT_STATE
+    static DWORD (WINAPI *get)(DWORD, Pad *) = [] {
+        HMODULE m = LoadLibraryExW(L"xinput1_4.dll", nullptr, LOAD_LIBRARY_SEARCH_SYSTEM32);
+        return m ? (DWORD (WINAPI *)(DWORD, Pad *))(void *)GetProcAddress(m, "XInputGetState") : nullptr;
+    }();
+    static ULONGLONG again[4] = {};         // asking for a controller that is not there is slow: once in 3 s
+    for (DWORD i = 0; get && i < 4; ++i) {
+        Pad p = {};
+        if (GetTickCount64() < again[i]) continue;
+        if (get(i, &p) != ERROR_SUCCESS) { again[i] = GetTickCount64() + 3000; continue; }
+        gas = std::max(gas, p.rt > 20 ? p.rt / 255.f : 0.f);
+        brake = std::max(brake, p.lt > 20 ? p.lt / 255.f : 0.f);
+    }
+}
+
 std::wstring pack_path(int model) { return beside(L"modlab-engine\\") + std::to_wstring(model) + L".mle"; }
 
 bool load_pack(int model, mle::Pack &p)
@@ -188,6 +206,7 @@ struct Player {
     mle::Pack pack;
     std::unique_ptr<mle::Synth> synth;
     float fade = 0;
+    const char *source = nullptr;   // where throttle and brake were seen first
 
     // One buffer of stereo at 48 kHz.
     void render(float *out, int n)
@@ -209,8 +228,15 @@ struct Player {
         mle::Input in;
         in.in_car = want == model;
         in.speed = f[SPEED] / 1000.f;
-        in.throttle = std::max(f[THROTTLE] / 255.f, front && held(g_gas) ? 1.f : 0.f);
-        in.brake = std::max(f[BRAKE] / 255.f, front && held(g_brake) ? 1.f : 0.f);
+        float pad = std::max(f[THROTTLE], f[BRAKE]) / 255.f, keys = 0, rt = 0, lt = 0;
+        if (front) { triggers(rt, lt); keys = held(g_gas) || held(g_brake) ? 1.f : 0.f; }
+        if (!source && in.in_car && std::max({pad, keys, rt, lt}) > 0) {
+            source = pad > 0 ? "the game" : keys > 0 ? "the keyboard" : "the controller";
+            note("throttle and brake come from %s", source);
+        }
+        in.throttle = std::max({f[THROTTLE] / 255.f, rt, front && held(g_gas) ? 1.f : 0.f});
+        in.brake = std::max({f[BRAKE] / 255.f, lt, front && held(g_brake) ? 1.f : 0.f});
+        if (!source) in.throttle = -1;          // nothing seen yet: the synth works it out from the speed
         in.health = (float)f[HEALTH];
         in.distance = f[DISTANCE] / 100.f;
         in.pan = std::max(-1.f, std::min(1.f, f[PAN] / 1000.f));

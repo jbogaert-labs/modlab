@@ -100,7 +100,8 @@ The detailed feature descriptions are in the [Dutch reference](reference.nl.md#w
     While its sound output works, it points the cars in `modlab-engine-mute.txt` at a silent engine bank, in the same
     table in memory as *GTA own sound per car*. When the output fails or the player presses F10, the old banks return for
     cars that appear from then on. If the game ends right after the DLL starts working, the next start skips it once.
-    Log: `modlab-gta-engine.log`.
+    Log: `modlab-gta-engine.log`. Throttle and brake come from the game, the keyboard and the controller's triggers
+    (XInput). When none of them shows throttle although the car keeps accelerating, the synth works it out from the speed.
   - `cleo/modlab-gta-engine.js`, the CLEO Redux script: passes speed, model, throttle, brake, health, camera and
     "in the air" every frame. It only reads. Commands that the game version does not know are skipped.
   `test/render.cpp` renders a drive (`.csv`) to sound on a PC without the game. `tests/test_gta_engine.py` tests packs,
