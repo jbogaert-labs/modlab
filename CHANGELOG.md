@@ -4,6 +4,15 @@ All notable changes to ModLab are listed here. Versions follow [Semantic Version
 
 ## [Unreleased]
 
+### Installation
+- **The installers show the setup code** that the first visit asks for, and say that you need an authenticator app. Both
+  installers now also take over the time zone of the machine instead of always writing `Europe/Brussels`.
+- **Clear message when the image cannot be downloaded.** The installed `compose.yaml` no longer has a `build:` section,
+  so Compose does not advise building from source in a folder without source code.
+- **`.env.example`** for installing by hand; the README already linked to it.
+- **Requirements**: 4 GB RAM recommended for audio analysis (was 2 GB), based on measured peaks of 1.8 to 2.9 GB. The
+  Linux installer warns below that.
+
 ### Added
 - **GTA Menu: record in-game sound for audio mods** *(experimental; tested in San Andreas)*. The F2 mod menu of
   GTA III, Vice City and San Andreas (Definitive Edition) gets the same *Record sound* section as the FH6 menu. The

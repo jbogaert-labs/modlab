@@ -42,11 +42,11 @@ check("README: alleen docs.jbogaert.be", all(m.start() >= 5 and readme[m.start()
 
 # vereisten: scripts en tabellen gebruiken dezelfde waarden
 check("install.sh minimum/aanbevolen", all(s in sh for s in ("MIN_CPUS=2", "REC_CPUS=4", "MIN_RAM_MB=512",
-                                                              "REC_RAM_MB=2048", "MIN_DISK_GB=5", "REC_DISK_GB=20")))
+                                                              "REC_RAM_MB=4096", "MIN_DISK_GB=5", "REC_DISK_GB=20")))
 check("install.ps1 minimum/aanbevolen", all(s in ps for s in ("$MinCpus = 2", "$RecCpus = 4", "$MinRamGB = 4",
                                                                "$RecRamGB = 8", "$MinDiskGB = 5", "$RecDiskGB = 20")))
 for name, text in [("install.md", docs_en), ("install.nl.md", docs_nl)]:
-    check(f"{name}: vereistentabel", all(s in text for s in ("| 512 MB | 2 GB", "| 4 GB | 8 GB |", "| 5 GB | 20 GB",
+    check(f"{name}: vereistentabel", all(s in text for s in ("| 512 MB | 4 GB", "| 4 GB | 8 GB |", "| 5 GB | 20 GB",
                                                             "Compose v2", "WSL 2", "| 20 GB (", "| 50 GB |")))
 
 # README-volgorde
@@ -57,8 +57,16 @@ check("README: volgorde", all(p >= 0 for p in pos) and pos == sorted(pos), pos)
 check("README: AI-vermelding", "developed with the help of AI (Claude)" in readme)
 check("README: SMB-stappen", "Advanced Sharing" in readme and "\\\\GAME-PC\\Mods" in readme)
 for name, text in [("README", readme), ("README.nl", (ROOT / "README.nl.md").read_text())]:
-    check(f"{name}: vereisten (gemeten waarden)", all(s in text for s in ("| 512 MB", "| 2 GB", "| 5 GB | 20 GB", "Compose v2", "WSL 2")))
+    check(f"{name}: vereisten (gemeten waarden)", all(s in text for s in ("| 512 MB", "| 4 GB", "| 5 GB | 20 GB", "Compose v2", "WSL 2")))
 check("README.nl: zelfde opbouw", [l for l in readme.splitlines() if l.startswith("## ")].__len__() == [l for l in (ROOT / "README.nl.md").read_text().splitlines() if l.startswith("## ")].__len__())
+# .env.example (link in de README): alleen namen die compose.yaml kent, geen ingevulde geheimen
+example = (ROOT / ".env.example").read_text()
+ex = dict(l.split("=", 1) for l in example.splitlines() if l and not l.startswith("#"))
+check(".env.example: namen uit compose.yaml", all("${%s:-" % k in compose for k in ex), sorted(ex))
+check(".env.example: geheimen leeg", all(ex[k] == "" for k in ("MODLAB_SECRET_KEY", "MODLAB_AI_WORKER_TOKEN", "FREESOUND_API_KEY")))
+for name, text in [("README", readme), ("README.nl", (ROOT / "README.nl.md").read_text())]:
+    dead = [t for t in re.findall(r"\]\(([^)#:]+)\)", text) if not (ROOT / t).exists()]
+    check(f"{name}: links naar bestanden in de repo bestaan", not dead, dead)
 check("LICENSE: AGPL-3.0", "GNU AFFERO GENERAL PUBLIC LICENSE" in (ROOT / "LICENSE").read_text())
 check("screenshots uit de README bestaan", all((ROOT / p).is_file() for p in re.findall(r"docs/assets/[\w/.-]+\.(?:png|svg)", readme)) and "home.png" in readme)
 win_nl = (ROOT / "docs/windows.nl.md").read_text()
@@ -125,13 +133,19 @@ if os.geteuid() == 0 and sys.platform.startswith("linux"):
         fake.mkdir()
         (fake / "docker").write_text("#!/bin/sh\necho \"docker $*\" >> \"$FAKE_LOG\"\n"
                                      "case \"$1 $2\" in \"compose version\") echo 'Docker Compose version v2.30.0';; esac\n"
+                                     "if [ \"$1 $2\" = \"compose pull\" ] && [ -n \"$FAKE_PULL_FAILS\" ]; then exit 18; fi\n"
+                                     "if [ \"$1 $2\" = \"compose up\" ]; then mkdir -p data/auth; "
+                                     "[ -f data/auth/state.json ] || echo ab-cd-ef > data/auth/setup-code.txt; fi\n"
                                      "exit 0\n")
         (fake / "docker").chmod(0o755)
         env = dict(os.environ, PATH=f"{fake}:{os.environ['PATH']}", MODLAB_DIR=str(td / "modlab"),
-                   MODLAB_COMPOSE_URL=(ROOT / "compose.yaml").as_uri(), FAKE_LOG=str(td / "log"), NONINTERACTIVE="1")
+                   MODLAB_COMPOSE_URL=(ROOT / "compose.yaml").as_uri(), FAKE_LOG=str(td / "log"), NONINTERACTIVE="1",
+                   FAKE_PULL_FAILS="", MODLAB_WAIT="2", TZ="America/New_York")
         r1 = subprocess.run(["bash", str(ROOT / "docs/install.sh")], env=env, capture_output=True, text=True,
                             stdin=subprocess.DEVNULL)
         check("install.sh run 1", r1.returncode == 0, r1.stderr[-800:])
+        check("install.sh toont instelcode en authenticator-app", "Setup code: ab-cd-ef" in r1.stdout
+              and "authenticator app" in r1.stdout, r1.stdout[-800:])
         envf = td / "modlab/.env"
         if envf.exists():
             first = envf.read_text()
@@ -145,15 +159,25 @@ if os.geteuid() == 0 and sys.platform.startswith("linux"):
                 print("OVERGESLAGEN Fernet-check (cryptography ontbreekt)")
             except Exception as e:  # noqa: BLE001
                 check(".env: geldige Fernet-sleutel", False, e)
+            check(".env: tijdzone van de machine", "\nTZ=America/New_York\n" in first, first)
+            # account bestaat al: geen instelcode meer in de uitvoer
+            (td / "modlab/data/auth/setup-code.txt").unlink()
+            (td / "modlab/data/auth/state.json").write_text('{\n "users": {\n  "jan": {}\n },\n "sessions": {}\n}')
             r2 = subprocess.run(["bash", str(ROOT / "docs/install.sh")], env=env, capture_output=True, text=True,
                                 stdin=subprocess.DEVNULL)
             check("install.sh run 2 (update)", r2.returncode == 0, r2.stderr[-800:])
+            check("update: geen instelcode als er een account is", "etup code" not in r2.stdout, r2.stdout[-800:])
+            r3 = subprocess.run(["bash", str(ROOT / "docs/install.sh")], env=dict(env, FAKE_PULL_FAILS="1"),
+                                capture_output=True, text=True, stdin=subprocess.DEVNULL)
+            check("image ophalen mislukt: duidelijke melding", r3.returncode == 1 and "ghcr.io" in r3.stderr, r3.stderr[-800:])
             check(".env niet overschreven", envf.read_text() == first)
         else:
             check(".env aangemaakt", False)
         log = (td / "log").read_text() if (td / "log").exists() else ""
         check("compose pull + up -d", "docker compose pull" in log and "docker compose up -d" in log, log)
-        check("compose.yaml geplaatst", (td / "modlab/compose.yaml").read_text() == compose)
+        placed = (td / "modlab/compose.yaml").read_text()
+        check("compose.yaml geplaatst zonder build", placed == re.sub(r"(?m)^    build:\n(?:     .*\n)+", "", compose)
+              and "build:" not in placed and "    restart: unless-stopped" in placed, placed[:900])
 else:
     print("OVERGESLAGEN install.sh-run (niet als root)")
 
