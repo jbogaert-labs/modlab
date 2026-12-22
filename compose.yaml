@@ -22,6 +22,10 @@ services:
       # FH6 Data Out (telemetry) from the game PC
       - "5685:5685/udp"
     volumes: ["./data:/data"]
+    # Docker keeps container logs without a limit by default
+    logging:
+      driver: json-file
+      options: {max-size: "10m", max-file: "3"}
     # lets ModLab reach Ollama on the same machine (Linux and Docker Desktop)
     extra_hosts: ["host.docker.internal:host-gateway"]
     environment:

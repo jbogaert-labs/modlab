@@ -69,6 +69,7 @@ DETAIL = 1024                 # detailuitsnede (op ware grootte)
 AI_SMALL = 2048               # kleinere kaart voor chats met een uploadlimiet
 NOT_AUTO = "niet automatisch te installeren: geen installatieregel"
 CACHE_S = 600                 # catalogus 10 minuten bewaren
+FAIL_S = 60                   # GitHub not reachable: try again after a minute, not on every visit
 
 
 # ------------------------------------------------------------------ hulpjes zonder app (getest los)
@@ -339,7 +340,7 @@ def register(app, C):
     drafts.mkdir(parents=True, exist_ok=True)
     lock = threading.Lock()
     job = {"running": False}
-    cache = {}
+    cache, failed = {}, {}
 
     def load_json(p, default):
         try:
@@ -904,6 +905,20 @@ def register(app, C):
         hit = cache.get(r_)
         if hit and not force and time.time() - hit["at"] < CACHE_S:
             return hit["data"]
+        bad = failed.get(r_)
+        if bad and not force and time.time() - bad["at"] < FAIL_S:
+            raise HTTPException(502, bad["detail"])
+        try:
+            data = download_index(r_)
+        except HTTPException as e:
+            failed[r_] = {"at": time.time(), "detail": e.detail}
+            raise
+        failed.pop(r_, None)
+        cache[r_] = {"at": time.time(), "data": data}
+        save_json(root / "index-cache.json", data)
+        return data
+
+    def download_index(r_):
         s = http()
         hdr = {"User-Agent": "ModLab", "Accept": "application/vnd.github+json"}
         data, err = None, None
@@ -923,10 +938,7 @@ def register(app, C):
                 raise
             except Exception as e:  # noqa: BLE001
                 raise HTTPException(502, f"catalogus niet bereikbaar: {type(e).__name__}") from None
-        data = {"repo": r_, "mods": [x for x in data["mods"] if isinstance(x, dict) and ID_RE.fullmatch(str(x.get("id")))]}
-        cache[r_] = {"at": time.time(), "data": data}
-        save_json(root / "index-cache.json", data)
-        return data
+        return {"repo": r_, "mods": [x for x in data["mods"] if isinstance(x, dict) and ID_RE.fullmatch(str(x.get("id")))]}
 
     @app.get("/api/catalog/list")
     def catalog_list(refresh: int = 0):
