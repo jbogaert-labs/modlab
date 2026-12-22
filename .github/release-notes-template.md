@@ -15,7 +15,7 @@ textures and mod health, with automatic backups. It runs in Docker and opens in 
 - Linux: `curl -fsSL https://docs.jbogaert.be/modlab/install.sh | bash`
 - Windows (PowerShell): `irm https://docs.jbogaert.be/modlab/install.ps1 | iex`
 
-[Documentation](https://docs.jbogaert.be/modlab/) · [What your game folder needs](https://docs.jbogaert.be/modlab/windows/#what-the-game-folder-needs) · [Questions](https://github.com/orgs/jbogaert-labs/discussions)
+[Documentation](https://docs.jbogaert.be/modlab/) · [What your game folder needs](https://docs.jbogaert.be/modlab/windows/#what-the-game-folder-needs) · [Questions](https://github.com/jbogaert-labs/modlab/issues)
 
 ## Highlights
 
