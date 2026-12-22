@@ -230,7 +230,7 @@ const float *noon_levels(uint8_t *tod, int type) {
         for (int i = 0; i < PLACE_COUNT; ++i) {
             const float *c = out + PLACES[i].offset / 4;
             const float v = luma(c) * (PLACES[i].alpha ? c[3] : 1.0f);
-            n.level[i] = v > 0 && v < 1e4f ? v : -1;       // -1: keep what the game has
+            n.level[i] = v > 0 && v < 1e4f ? v : -1;       // -1: nothing to go by, see apply_colours
         }
         n.done = true;
         log("noon of type %d: upper %.3f lower %.3f reflection %.3f fog %.3f ambient %.3f sun %.3f cloud %.3f", type,
@@ -276,20 +276,25 @@ void apply_colours(uint8_t *tod) {
     if (ours <= 0.001f) return;
     for (int i = 0; i < PLACE_COUNT; ++i) {
         const Place &p = PLACES[i];
-        float sum[3] = {};
+        float sum[3] = {}, hue[3] = {};
         bool keep = false;
         for (int k = 0; k < 2; ++k) {
             const int c = class_of(types[k]);
             if (c < 0 || share[k] <= 0) continue;
             const float noon = noon_levels(tod, types[k])[i];
-            if (noon < 0) { keep = true; break; }
             const Colour col = sky_colour(c, p.field, hours, tune);
+            for (int n = 0; n < 3; ++n) hue[n] += col.rgb[n] * share[k] / ours;
+            if (noon < 0) keep = true;
             const float level = noon * day_of(c, p.field) * col.level * share[k] / ours * (p.field == SUN ? g_cfg.sun.load() : 1.0f);
             for (int n = 0; n < 3; ++n) sum[n] += col.rgb[n] * level;
         }
-        if (keep) continue;
         float *c = live + p.offset / 4;
         const float w = strength * ours, a = p.alpha ? c[3] : 1.0f;
+        if (keep) {     // a layer that the game only shows at dawn and dusk, in orange: its brightness, our colour
+            const float now = luma(c) * a;
+            if (!(now > 0 && now < 1e4f)) continue;
+            for (int n = 0; n < 3; ++n) sum[n] = hue[n] * now;
+        }
         for (int n = 0; n < 3; ++n) {
             float &v = g_smooth.v[i][n];
             v += (sum[n] - v) * step;
@@ -318,8 +323,22 @@ void hook_tod_colours(uint8_t *tod) {
     o_tod_colours(tod);
     g_classic = *g.classic != 0;
     g_active = g_cfg.on && !g_classic && tod == current_tod() && g_new >= 0;
+    static int logged = -1;     // once per hour of the game: what the game wanted and what became of it
+    const int hour = (int)g_hours_now;
+    const bool tell = g_active && hour != logged;
+    float before[PLACE_COUNT][4];
+    const float *live = (const float *)(tod + TOD_LIVE);
+    if (tell) for (int i = 0; i < PLACE_COUNT; ++i) memcpy(before[i], live + PLACES[i].offset / 4, sizeof before[i]);
     if (g_active) apply_colours(tod);
     else g_smooth.started = false;
+    if (!tell) return;
+    logged = hour;
+    static const char *const names[PLACE_COUNT] = {"upper", "lower", "reflection", "fog", "ambient", "sun", "cloud"};
+    log("%02d:00 type %d > %d (%.2f)", hour, (int)g_old, (int)g_new, (float)g_blend_now);
+    for (int i = 0; i < PLACE_COUNT; ++i) {
+        const float *a = before[i], *b = live + PLACES[i].offset / 4;
+        log("  %-10s game %.3f %.3f %.3f (%.2f)  ours %.3f %.3f %.3f (%.2f)", names[i], a[0], a[1], a[2], a[3], b[0], b[1], b[2], b[3]);
+    }
 }
 
 // ---- haze -------------------------------------------------------------------------------------------------------------
@@ -379,7 +398,8 @@ uintptr_t hook_weather_update(uintptr_t a, uintptr_t b, uintptr_t c, uintptr_t d
     g_script = *g.forced >= 0;
     const int region = *g.region;
     const int want = g_want.exchange(-1);
-    if (want >= 0 && !g_script && region >= 0 && region < REGIONS) {
+    if (want >= 0 && g_script) { *g.forced = -1; g_script = false; }        // picking a weather yourself lets go of a held one
+    if (want >= 0 && region >= 0 && region < REGIONS) {
         // picked in the overlay: from what is on screen now to the wanted weather in the rest of this hour
         if (t > 0.5f) *g.old_type = *g.new_type;
         *g.new_type = (int16_t)type_of(want, region);

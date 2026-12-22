@@ -58,10 +58,12 @@ inline Colour sky_colour(int cls, int field, float hours, const Tuning &t) {
     return c;
 }
 
-// How bright the middle of the day is, compared with the game. Its own sun bleaches the sky and light ground.
+// How bright the middle of the day is, compared with the game. Its own sun bleaches the sky and light ground. With a closed
+// cloud deck it shows gaps that are far brighter than the clouds, so there the sky behind goes down and the clouds go up.
 inline float day_of(int cls, int field) {
+    if (cls == CLOUDY || cls == RAIN || cls == FOG) return field == ZENITH ? 0.65f : field == CLOUD ? 1.25f : 1;
     if (cls != EXTRASUNNY && cls != SUNNY && cls != SMOG) return 1;
-    return field == SUN ? 0.85f : field == AMBIENT ? 1.0f : 0.75f;
+    return field == SUN ? 0.85f : field == ZENITH || field == HORIZON ? 0.75f : 1;
 }
 
 // How thick the haze of the game is per weather (1 = as the game has it), and how strong the effects of ReShade are.

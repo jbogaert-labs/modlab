@@ -22,7 +22,7 @@ static int32_t sets[23];
 static int dirty;
 
 static int mode(void *) { return 2; }
-static void curves(void *, float, float, void *out) { float *o = (float *)out; for (int i = 0; i < 0x170 / 4; ++i) o[i] = 0.5f; }
+static void curves(void *, float, float, void *out) { float *o = (float *)out; for (int i = 0; i < 0x170 / 4; ++i) o[i] = 0.5f; o[C_LOWER / 4 + 3] = 0; }
 static void game_colours(uint8_t *t) {      // a green sky, as with Classic Lighting
     float *c = (float *)(t + TOD_LIVE);
     for (int i = 0; i < 0x194 / 4; i += 4) { c[i] = 0.1f; c[i + 1] = 0.6f; c[i + 2] = 0.1f; c[i + 3] = 1; }
@@ -104,6 +104,16 @@ int main(int argc, char **argv) {
     type_forced = 19;
     for (int i = 0; i < 180; ++i) hook_weather_update(0, 0, 0, 0);
     CHECK(type_new == 19 && type_old == 19 && g_script, "a mission or the F2 menu wins");
+    g_want = SUNNY;
+    hook_weather_update(0, 0, 0, 0);
+    CHECK(type_forced == -1 && class_of(type_new) == SUNNY, "a pick in the overlay lets go of a held weather");
+    // a layer without a level at noon (the orange glow of the game at dawn and dusk) gets our colour too
+    hour = 9; type_old = type_new = 9; g_old = g_new = 9; g_blend_now = 0; g_hours_now = 9;
+    hook_tod_colours(tod);
+    g_ticks += 60000;
+    for (int i = 0; i < 20; ++i) { g_ticks += 1000; hook_tod_colours(tod); }
+    const float *low = live + C_LOWER / 4;
+    CHECK(low[2] >= low[0] && low[1] < low[2] * 1.05f && std::fabs(luma(low) * low[3] - 0.4576f) < 0.01f, "no glow of the game left in fog");
     type_forced = -1;
     for (int h = 0; h < 24; ++h) for (int k = 0; k < 23; ++k) {        // every weather and hour gives usable numbers
         hour = h; type_old = k; type_new = (k + 5) % 23; g_old = type_old; g_new = type_new; g_blend_now = 0.4f; g_hours_now = h;
