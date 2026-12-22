@@ -10,17 +10,17 @@ with titles and the packages each one needs, is in [`examples.json`](examples.js
 
 | Preset | Game | Effects | What it is |
 |---|---|---|---|
-| [`fh6/FH6_Jonas_Clean.ini`](fh6/FH6_Jonas_Clean.ini) | Forza Horizon 6 | 16 | The maintainer's own FH6 look: colour correction, MXAO contact shadows, light haze, bloom with eye adaptation, rich but natural colours, CMAA 2 and sharpening. 4K, SDR. |
+| [`fh6/FH6_ModLab_Clean.ini`](fh6/FH6_ModLab_Clean.ini) | Forza Horizon 6 | 16 | The maintainer's own FH6 look: colour correction, MXAO contact shadows, light haze, bloom with eye adaptation, rich but natural colours, CMAA 2 and sharpening. 4K, SDR. |
 | [`fh6/FH6_VividPhotoreal.ini`](fh6/FH6_VividPhotoreal.ini) | Forza Horizon 6 | 6 | A lighter look with MXAO, haze, bloom, Lightroom, Vibrance and CAS. See [`fh6/README.md`](fh6/README.md) (Dutch). |
-| [`gta-sa-de/GTASA_DE_Jonas_Clean.ini`](gta-sa-de/GTASA_DE_Jonas_Clean.ini) | GTA San Andreas – Definitive Edition | 16 | The *FH6 · Jonas Clean* effects with Unreal Engine 4 depth settings, weaker sand-coloured fog and slightly lower saturation. |
-| [`gta-sa-de/GTASA_DE_Jonas_RT.ini`](gta-sa-de/GTASA_DE_Jonas_RT.ini) | GTA San Andreas – Definitive Edition | 19 | **Experimental.** *Jonas Clean* plus subtle ray-marched global illumination, screen-space shadows and a faint floor sheen. Heavy. In-game testing preferred *Jonas Clean*, which is the recommended SA preset. See [`gta-sa-de/README.md`](gta-sa-de/README.md). |
+| [`gta-sa-de/GTASA_DE_ModLab_Clean.ini`](gta-sa-de/GTASA_DE_ModLab_Clean.ini) | GTA San Andreas – Definitive Edition | 16 | The *FH6 · ModLab Clean* effects with Unreal Engine 4 depth settings, weaker sand-coloured fog and slightly lower saturation. |
+| [`gta-sa-de/GTASA_DE_ModLab_RT.ini`](gta-sa-de/GTASA_DE_ModLab_RT.ini) | GTA San Andreas – Definitive Edition | 19 | **Experimental.** *ModLab Clean* plus subtle ray-marched global illumination, screen-space shadows and a faint floor sheen. Heavy. In-game testing preferred *ModLab Clean*, which is the recommended SA preset. See [`gta-sa-de/README.md`](gta-sa-de/README.md). |
 | [`acvalhalla/ACV_VividPhotoreal.ini`](acvalhalla/ACV_VividPhotoreal.ini) | Assassin's Creed Valhalla | 5 | Vivid, photorealistic look. See [`acvalhalla/README.md`](acvalhalla/README.md) (Dutch). |
 
 ## Effect packages per preset
 
 Package names are the ones in the ReShade installer under *Select effect packages to install*.
 
-| Package (installer name) | Effects used | License | Jonas Clean (FH6 and SA) | Jonas RT (SA) | Vivid Photoreal (FH6) | Vivid Photoreal (ACV) |
+| Package (installer name) | Effects used | License | ModLab Clean (FH6 and SA) | ModLab RT (SA) | Vivid Photoreal (FH6) | Vivid Photoreal (ACV) |
 |---|---|---|:-:|:-:|:-:|:-:|
 | Standard effects | Deband, DisplayDepth | per shader (Deband: MIT) | ✓ | ✓ | ✓ | ✓ |
 | SweetFX by CeeJay.dk | Vibrance, DPX, Curves, CAS, Vignette | MIT | ✓ | ✓ | ✓ | ✓ |

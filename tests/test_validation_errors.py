@@ -31,7 +31,7 @@ for url, field in (("/api/branding/splash/current.png", "key"), ("/api/branding/
           and d["detail"] == f"Ongeldige aanvraag, parameter ontbreekt: {field}", r.text[:200])
 r = c.get("/api/branding/preview.png?image=x&w=abc&h=10")
 check("ongeldige waarde: leesbaar", r.status_code == 400 and "ongeldige waarde: w" in r.json()["detail"], r.text[:200])
-r = c.post("/api/branding/library/upload", json={"upload": "/home/jonas/logo.png"})
+r = c.post("/api/branding/library/upload", json={"upload": "/home/alex/logo.png"})
 check("B-1: pad buiten /data -> uitleg", r.status_code == 400 and "in de container onder" in r.json()["detail"]
       and "Uploaden" in r.json()["detail"], r.text[:300])
 r = c.post("/api/branding/library/upload", json={})

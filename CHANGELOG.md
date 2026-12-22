@@ -142,6 +142,8 @@ All notable changes to ModLab are listed here. Versions follow [Semantic Version
   Markdown. Read only; voices and radio are marked as staying original.
 
 ### Changed
+- **ReShade example presets renamed** to *ModLab Clean* and *ModLab RT*, with matching file names. The effects and values
+  are the same, and a preset you already put in a game keeps working.
 - **ModLab works on a phone.** Every page fits the screen, form fields no longer make an iPhone zoom in, the audio menu
   is one line that opens on a tap, and wide tables (Sound per car, Backup all, AI, Review, FH6 Addon, Weather God and
   others) show one card per row. On Sound per car a tap on a car scrolls to its editor. FH6 Audio no longer lists the
@@ -319,9 +321,9 @@ updating: proxy mode (`MODLAB_AUTH=off`) and the AI worker now refuse to start o
   effect packages of the ReShade installer it needs and which of its effects are not on the server yet, and
   *Download this preset's packages* ticks exactly those packages in *Download all effects*. *→ game PC* suggests the
   preset's own file name. Only `.ini` files ship; the effects still come from the installer list.
-- **ReShade: GTA San Andreas – Definitive Edition presets**: *Jonas Clean* (recommended; the FH6 look with Unreal
+- **ReShade: GTA San Andreas – Definitive Edition presets**: *ModLab Clean* (recommended; the FH6 look with Unreal
   Engine 4 depth settings, weaker sand-coloured fog and lower saturation, as SA already has blue distance fog) and
-  *Jonas RT* (experimental), a heavy variant with subtle ray-marched global illumination, screen-space shadows and a
+  *ModLab RT* (experimental), a heavy variant with subtle ray-marched global illumination, screen-space shadows and a
   faint floor sheen from Barbatos' MIT-licensed shaders. See `reshade/README.md` for the packages per preset.
 
 - **GTA HD textures** *(San Andreas, experimental)*: texture packs that make game textures four times larger and sharper
@@ -342,7 +344,7 @@ updating: proxy mode (`MODLAB_AUTH=off`) and the AI worker now refuse to start o
   longer, the doors turn around their own hinges and the driver sits in the cab of the new model.
 
 ### Changed
-- **ReShade: `FH6_Jonas_Clean.ini` updated to the current version** of the maintainer's FH6 preset (same effects and
+- **ReShade: `FH6_ModLab_Clean.ini` updated to the current version** of the maintainer's FH6 preset (same effects and
   values; Lightroom is no longer active), with `TechniqueSorting` reduced to the 16 active effects and settings of
   disabled effects removed.
 

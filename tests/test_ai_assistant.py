@@ -332,8 +332,8 @@ check("R2-2: taak met time-out wordt 'mislukt' met melding, niet stil opnieuw", 
 
 # ---------------------------------------------------------------- 5. ReShade bestaande preset aanpassen
 bases = c.get("/api/ai/reshade/bases").json()["bases"]
-base_id = next(b["id"] for b in bases if b["label"].endswith("FH6_Jonas_Clean.ini"))
-orig = ROOT / "reshade" / "fh6" / "FH6_Jonas_Clean.ini"
+base_id = next(b["id"] for b in bases if b["label"].endswith("FH6_ModLab_Clean.ini"))
+orig = ROOT / "reshade" / "fh6" / "FH6_ModLab_Clean.ini"
 h0 = hashlib.sha256(orig.read_bytes()).hexdigest()
 FAKE["chat"] = json.dumps({"name": "Clean_warmer", "effects": [{"technique": "Vibrance", "params": {"Vibrance": 0.35}},
                                                                 {"technique": "LiftGammaGain", "params": {"RGB_Gain": [1.05, 1.0, 0.95]}}],
@@ -353,7 +353,7 @@ check("bewerken: andere effecten en waarden blijven", g["qUINT_mxao.fx"]["MXAO_S
       and "PD80_01B_RT_Correct_Color.fx" in g)
 check("bewerken: geen dubbele technieken", res["lint"]["ok"], res["lint"]["issues"])
 check("bewerken: diff toont - en +", "-Vibrance=" in res["diff"] and "+Vibrance=0.350000" in res["diff"])
-check("bewerken: kopregel met bron", ini.startswith("; ModLab AI-kopie van fh6/FH6_Jonas_Clean.ini"))
+check("bewerken: kopregel met bron", ini.startswith("; ModLab AI-kopie van fh6/FH6_ModLab_Clean.ini"))
 check("origineel onaangeroerd", hashlib.sha256(orig.read_bytes()).hexdigest() == h0)
 check("basis buiten de map geweigerd", c.get("/api/ai/reshade/base", params={"id": "builtin:../app.py"}).status_code in (400, 404))
 

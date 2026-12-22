@@ -75,17 +75,17 @@ from plugins import auth
 store = app.C.auth
 sec = auth.new_totp_secret()
 # plain TOTP secret = an account from an older version (still accepted, encrypted at the next sign-in)
-st = {"users": {"jonas": {"pw": auth.hash_password("a long pass phrase 1"), "totp": sec,
+st = {"users": {"alex": {"pw": auth.hash_password("a long pass phrase 1"), "totp": sec,
                           "last_step": -1, "created": 0}}, "sessions": {}}
 store.save(st)
 auth.FAIL_DELAY_S = 0
 code = lambda off=0: auth.totp_at(sec, int(time.time() // auth.STEP) + off)
 attacker = T(client=("198.51.100.7", 5000))
 for _ in range(12):
-    attacker.post('/api/auth/login', json={"username": "JONAS", "password": "guess guess guess", "totp": "000000"})
-blocked = attacker.post('/api/auth/login', json={"username": "jonas", "password": "x", "totp": "1"}).status_code
+    attacker.post('/api/auth/login', json={"username": "ALEX", "password": "guess guess guess", "totp": "000000"})
+blocked = attacker.post('/api/auth/login', json={"username": "alex", "password": "x", "totp": "1"}).status_code
 owner = T(client=("192.0.2.10", 5000)).post('/api/auth/login',
-            json={"username": "jonas", "password": "a long pass phrase 1", "totp": code()}).status_code
+            json={"username": "alex", "password": "a long pass phrase 1", "totp": code()}).status_code
 print(blocked, owner)
 # decay: an old counter starts again
 k = [k for k in store.fails if k.startswith("pair:")][0]
@@ -100,7 +100,7 @@ def counting(*a, **kw):
     return orig(*a, **kw)
 hashlib.scrypt = counting
 store.fails.clear()
-T(client=("192.0.2.20", 1)).post('/api/auth/login', json={"username": "jonas", "password": "wrong wrong", "totp": "000000"})
+T(client=("192.0.2.20", 1)).post('/api/auth/login', json={"username": "alex", "password": "wrong wrong", "totp": "000000"})
 known = n["c"]; n["c"] = 0
 T(client=("192.0.2.21", 1)).post('/api/auth/login', json={"username": "nobody", "password": "wrong wrong", "totp": "000000"})
 print(known, n["c"])

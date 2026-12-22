@@ -239,7 +239,7 @@ def pick_granules(offs, rpm, k=6, span=0.0, nmax=None):
 
 # ----------------------------------------------------------------------------- kanaal bouwen
 class Channel:
-    """Eén EngineSynth-kanaal (bv. G_V8NM_Jonas_Race_1_Exh)."""
+    """Eén EngineSynth-kanaal (bv. G_V8NM_Custom_Race_1_Exh)."""
 
     def __init__(self, engine, ch, cfg, cylinders, log=print):
         self.engine, self.ch, self.cfg, self.cyl, self.log = engine, ch, cfg, cylinders, log

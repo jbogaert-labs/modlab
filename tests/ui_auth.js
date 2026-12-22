@@ -23,7 +23,7 @@ function totp(secret, off = 0) { const step = Math.floor(Date.now() / 30000) + o
   check('first visit shows the setup form', await page.isVisible('#fSetup1'));
   await page.fill('#sCode', 'wrong-code'); await page.click('#fSetup1 button'); await sleep(500);
   check('wrong setup code: message', (await page.textContent('#msg')).includes('Instelcode klopt niet'), await page.textContent('#msg'));
-  await page.fill('#sCode', CODE); await page.fill('#sUser', 'jonas'); await page.click('#fSetup1 button'); await sleep(800);
+  await page.fill('#sCode', CODE); await page.fill('#sUser', 'alex'); await page.click('#fSetup1 button'); await sleep(800);
   check('step 2: QR code shown', await page.isVisible('#qr svg'));
   const secret = (await page.textContent('#secret')).replace(/\s/g, '');
   check('step 2: key for manual entry shown', secret.length >= 32, secret);
@@ -38,7 +38,7 @@ function totp(secret, off = 0) { const step = Math.floor(Date.now() / 30000) + o
   await out.click(); await page.waitForURL('**/login.html', { timeout: 5000 }).catch(() => {}); await sleep(500);
   check('sign out: back to the login form', await page.isVisible('#fLogin'));
   await page.goto(BASE + '/login.html?next=//evil.example/x'); await sleep(500);
-  await page.fill('#lUser', 'jonas'); await page.fill('#lPw', 'a long pass phrase 1'); await page.fill('#lCode', totp(secret, 1));
+  await page.fill('#lUser', 'alex'); await page.fill('#lPw', 'a long pass phrase 1'); await page.fill('#lCode', totp(secret, 1));
   await page.click('#fLogin button'); await sleep(1200);
   check('sign in works and an outside "next" is ignored (no open redirect)', page.url() === BASE + '/', page.url());
   await page.goto(BASE + '/login.html'); await sleep(800);
@@ -47,7 +47,7 @@ function totp(secret, off = 0) { const step = Math.floor(Date.now() / 30000) + o
   await ctx.clearCookies(); await page.goto(BASE + '/login.html'); await sleep(500);
   await page.click('.i18n-sw button:has-text("EN")'); await sleep(400);
   check('login page in English', (await page.textContent('#fLogin button')) === 'Sign in', await page.textContent('#fLogin button'));
-  await page.fill('#lUser', 'jonas'); await page.fill('#lPw', 'nope nope nope'); await page.fill('#lCode', '000000'); await page.click('#fLogin button');
+  await page.fill('#lUser', 'alex'); await page.fill('#lPw', 'nope nope nope'); await page.fill('#lCode', '000000'); await page.click('#fLogin button');
   await page.waitForFunction(() => document.querySelector('#msg').textContent.includes('wrong'), null, {timeout: 8000}).catch(() => {});   // failed logins are slowed down on purpose
   check('error message in English', (await page.textContent('#msg')).includes('User name, password or code is wrong'), await page.textContent('#msg'));
   check('no script errors', errors.length === 0, errors.join(' | '));

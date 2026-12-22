@@ -1,6 +1,6 @@
 """FH6 'Mijn eigen kopieën' (V3): één gedeelde laag voor alles wat ModLab als eigen kopie in mediapc/ zet.
 
-Principe (Jonas, testronde 5): elke plugin past de game aan via een eigen kopie (media/ blijft origineel, de kopie
+Principe: elke plugin past de game aan via een eigen kopie (media/ blijft origineel, de kopie
 staat in mediapc/ en wint), en nieuwe functies bouwen daarop verder. Deze laag houdt bij welke kopieën er zijn,
 waar ze vandaan komen en laat ze vanaf één pagina terugzetten of verwijderen.
 
