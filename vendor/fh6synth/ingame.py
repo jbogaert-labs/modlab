@@ -101,6 +101,8 @@ DEFAULTS = {
     'dec_rel_db': -5.0,       # Dec-basis hoogstens zoveel dB onder Acc (RST Exh -3,3 was in de game te luid); een
                               # kanaal dat al zachter is (Eng -7,3) blijft zo. Spektakel komt daarna bovenop.
     'idle_hf_min': -30.0,     # idle: minstens zoveel energie boven 1 kHz (dB t.o.v. alles), anders aanvullen
+    'level_match': True,      # bronnen per toerental even luid maken vóór het mengen (LC 500: 8 dB verschil = gekraak)
+    'clip_reject': True,      # granules met clipping (samples op volle schaal) niet gebruiken als er andere zijn
     'idle_hf_target': -24.0,  # ... tot ongeveer dit niveau, met boventonen van de eigen cycli
 }
 DEC_MAX_REL_DB = -4.0     # Dec blijft minstens 4 dB onder Acc, ook met 'Dec luider' (gain_db) erbij
@@ -119,7 +121,9 @@ def _extra_tilt(o, key):
 # Spelonafhankelijk deel (granule-tabel, uitlijning, klankmodel, sweep, loops) staat in audiocore/granular.py.
 from granular import *  # noqa: E402,F401,F403
 from granular import (_shape, _cycle_spectra, _lag_excess, _walk_persistent, _walk_sweeps,  # noqa: E402,F401
-                      GranularError, AS, FS, noisy_granules, octave_jumps, covered, hf_db)
+                      GranularError, AS, FS, noisy_granules, octave_jumps, covered, hf_db, match_levels,
+                      neighbour_jumps)
+DEC_THIN = 60             # gas los met minder bruikbare cycli: melding (weinig materiaal, de game rekt uit)
 
 
 def screen_granules(t, tm, key, o, log=print, tag=''):
@@ -313,6 +317,17 @@ def finish(ch, groups, idle=None, cyl=8, opts=None, log=print):
             if al.get('moved'):
                 log(f'     {key}: {al["moved"]} granules op dezelfde krukashoek gezet (orde {al["kf"]}, '
                     f'mediaan {al["median_shift"] * 100:.0f} % van een cyclus)')
+        if o.get('clip_reject', True) and 'clip' in t:
+            cl = t['use'] & (t['clip'] >= 3)
+            if cl.any() and (t['use'] & ~cl).sum() >= 8:
+                t['use'] = t['use'] & ~cl
+                rep.setdefault('clip', {})[key] = int(cl.sum())
+                log(f'  [{ch} {key}] clipping: {int(cl.sum())} granules met samples op volle schaal weggelaten')
+        if o.get('level_match', True):
+            gm = match_levels(t)
+            if gm:
+                rep.setdefault('niveau_bronnen', {})[key] = {str(k): v for k, v in gm.items()}
+                log(f'  [{ch} {key}] bronnen even luid gemaakt: ' + ', '.join(f'bron {k} {v:+.1f} dB' for k, v in gm.items()))
         mine = t['src'] < len(own)
         tm = {**t, 'use': t['use'] & mine}
         # sweep-bereik uit de sweep-bron zelf; extra sweeps (andere Acc/Dec-stukken) verlengen het bereik zolang
@@ -385,6 +400,9 @@ def finish(ch, groups, idle=None, cyl=8, opts=None, log=print):
             msg = (f'{ch} {key}: ' + '; '.join(why) + ' (rommelige bron, knallen/wind, of verkeerde cilinders/RPM-schaal)')
             rep[key]['waarschuwing'] = msg
             log(f'     ! {msg}')
+        if key == 'Dec' and rep[key]['bruikbaar'] < DEC_THIN:
+            log(f'     ! Dec: maar {rep[key]["bruikbaar"]} bruikbare cycli voor gas los (minder dan {DEC_THIN}): weinig '
+                f'materiaal, de game rekt het uit; een opname met langere afloop (gas los, terugschakelen) helpt')
         thin = [f'{l[0]}({l[3]})' for l in loops if l[3] < min(l[1], 12)]
         if thin:
             log(f'     ! weinig verschillende cycli voor loop(s) {", ".join(thin)}: bron dun bij dat toerental')
@@ -503,6 +521,11 @@ def finish(ch, groups, idle=None, cyl=8, opts=None, log=print):
             l[2], _ = _limit(l[2] * 10 ** (gdb / 20))
         r['sweep'] = granule_env(r['sweep'], r['dat'], r['rpms'], tf)
         r['sweep'], red = _limit(r['sweep'])
+        nj, tot = neighbour_jumps(r['sweep'], r['dat'], r['rpms'])
+        rep[key]['sprongen_6db'] = [nj, tot]
+        if nj:
+            log(f'     ! {key}-sweep: {nj} van {tot} buren-granules vanaf 5000 rpm verschillen meer dan 6 dB '
+                f'(kan in de game kraken: bronnen met ongelijk niveau of een rommelige opname)')
         if red > 3:
             log(f'     ! {key}-sweep: limiter {red:.1f} dB (pieken in de bron)')
     if idle_y is not None:
@@ -541,12 +564,24 @@ def _limit(y):
 
 
 # ----------------------------------------------------------------------------- xml
-def xml_ingame(text, dec_sweep_lo=None, idle_rpm=None, cylinders=None, channel=None, layout=None):
-    """EngineSynth-xml zoals RST: blend-snelheden, NormEngineRPM-curve, granular-balans, MinRPM en (voor Exh en
-    Eng) MasterVolume per motortype. idle_rpm=None laat MinRPM van de template staan."""
+from slowclimb import (LOOP_RATE, GRAN_RATE, SLOW_CLIMB_RATE, UNREST_WARN, UNREST_BAD,  # noqa: E402,F401
+                       cycle_unrest, slow_climb_check, patch_xml as _slow_patch)
+
+
+def xml_ingame(text, dec_sweep_lo=None, idle_rpm=None, cylinders=None, channel=None, layout=None, force_sweep=False):
+    """EngineSynth-xml: blend-snelheden, NormEngineRPM-curve, granular-balans, MinRPM en (voor Exh en Eng)
+    MasterVolume per motortype. idle_rpm=None laat MinRPM van de template staan.
+
+    Granular-balans (december 2026, Porsche 911 GT3 '21): met GranularBalanceMin = 1 boven het begin van de Dec-sweep
+    (zoals veel RST-banken) moet de game ook bij traag optrekken in een hoge versnelling de sweep spelen; die loopt
+    dan veel sneller dan het toerental, dus de game speelt een stukje en springt terug (in de game hoorbaar als
+    'niet rond'). Standaard daarom GranularBalanceMin overal 0 en de sweep pas vanaf GRAN_RATE rpm/s: traag optrekken
+    speelt de lussen. force_sweep=True geeft het oude gedrag (balans 1 vanaf dec_sweep_lo, blend 600/800)."""
     import re
     t = text
-    for attr, val in (('LoopRPMRate', '600'), ('GranularRPMRate', '800'), ('MaxXFadeRPMRange', '2000')):
+    rates = (('LoopRPMRate', '600'), ('GranularRPMRate', '800')) if force_sweep else \
+        (('LoopRPMRate', str(LOOP_RATE)), ('GranularRPMRate', str(GRAN_RATE)))
+    for attr, val in rates + (('MaxXFadeRPMRange', '2000'),):
         t = re.sub(fr'{attr}="[^"]*"', f'{attr}="{val}"', t, count=1)
     mv = master_volume_for(layout, cylinders) if channel in MASTER_VOLUME_CHANNELS else None
     if mv:
@@ -556,10 +591,16 @@ def xml_ingame(text, dec_sweep_lo=None, idle_rpm=None, cylinders=None, channel=N
     t = re.sub(r'(<VolumeCurve InputType="NormEngineRPM">).*?(</VolumeCurve>)',
                lambda m: m.group(1) + '\n      <Point Key="0" Value="1.35" />\n      <Point Key="0.05" Value="1" />'
                                       '\n      <Point Key="1" Value="1" />\n    ' + m.group(2), t, count=1, flags=re.S)
-    if dec_sweep_lo:
+    if force_sweep and dec_sweep_lo:
         k = int(dec_sweep_lo)
         t = re.sub(r'(<GranularBalanceMinCurve>).*?(</GranularBalanceMinCurve>)',
                    lambda m: m.group(1) + f'\n    <Point Key="0" Value="0" />\n    <Point Key="{k - 1}" Value="0" />'
                                           f'\n    <Point Key="{k}" Value="1" />\n    <Point Key="10000" Value="1" />\n  '
                                           + m.group(2), t, count=1, flags=re.S)
+    elif not force_sweep:
+        t = re.sub(r'(<GranularBalanceMinCurve>).*?(</GranularBalanceMinCurve>)',
+                   lambda m: m.group(1) + '\n    <Point Key="0" Value="0" />\n    <Point Key="10000" Value="0" />\n  '
+                                          + m.group(2), t, count=1, flags=re.S)
     return t
+
+

@@ -131,13 +131,14 @@ def granule_table(sources, q_min=0.5, loop_srcs=()):
     if isinstance(sources, tuple):
         sources = [sources]
     xs, S, E, RPM, RS, Q, U, SRC, OK, SH = [], [], [], [], [], [], [], [], [], []
-    FL, HF, DOM = [], [], []
+    FL, HF, DOM, CL, BOUNDS = [], [], [], [], []
     base = 0
     for si, (x, offs) in enumerate(sources):
         offs = np.asarray(offs, dtype=np.int64)
         L = np.diff(offs)
         n = len(L)
         if n < 3:
+            BOUNDS.append((base, base + len(x)))
             base += len(x); xs.append(np.asarray(x, float)); continue
         # echte cyclusperiode per granule (NCC met de volgende cyclus, ±6 %): verkeerd gelabelde of
         # verkeerd geknipte granules krijgen hun echte lengte, anders worden ze niet gebruikt
@@ -180,12 +181,16 @@ def granule_table(sources, q_min=0.5, loop_srcs=()):
         Q.append(q); U.append(use); SRC.append(np.full(n, si)); OK.append(okp)
         feats = np.array([cycle_features(xn, int(offs[i]), int(ends[i]), float(rpm[i])) for i in range(n)])
         FL.append(feats[:, 0]); HF.append(feats[:, 1]); DOM.append(feats[:, 2])
+        full = 32767.0 if np.max(np.abs(xn)) > 1.5 else 1.0
+        CL.append(np.array([int(np.sum(np.abs(xn[int(offs[i]):int(ends[i])]) >= full * 0.998)) for i in range(n)]))
+        BOUNDS.append((base, base + len(x)))
         xs.append(np.asarray(x, float)); base += len(x)
     if not S:
         raise GranularError('te weinig granules in de bron (minstens 3 nodig): klopt het toerentalbereik en het aantal cilinders?')
     t = {'x': np.concatenate(xs), 's': np.concatenate(S), 'e': np.concatenate(E), 'rpm': np.concatenate(RPM),
          'rpm_s': np.concatenate(RS), 'q': np.concatenate(Q), 'use': np.concatenate(U), 'src': np.concatenate(SRC), 'okp': np.concatenate(OK), 'sh': np.concatenate(SH),
-         'flat': np.concatenate(FL), 'hf_db': np.concatenate(HF), 'dom_hz': np.concatenate(DOM)}
+         'flat': np.concatenate(FL), 'hf_db': np.concatenate(HF), 'dom_hz': np.concatenate(DOM),
+         'clip': np.concatenate(CL), 'bounds': BOUNDS}
     return t
 
 
@@ -274,6 +279,71 @@ def covered(t, idx, pool, tol=0.02, need=2):
         near = (np.abs(pr / t['rpm_s'][g] - 1) <= tol) & (ps != t['src'][g])
         out[k] = int(near.sum()) >= need
     return out
+
+
+LEVEL_BAND = 0.04        # toerentalvakken van 4 % om het niveau van twee bronnen te vergelijken
+LEVEL_MIN_DB = 1.0       # kleinere verschillen niet bijstellen
+
+
+def granule_levels(t):
+    """RMS-niveau (dB) per granule."""
+    x = t['x']
+    return np.array([20 * np.log10(np.sqrt(np.mean(x[int(a):int(b)] ** 2)) + 1e-9) for a, b in zip(t['s'], t['e'])])
+
+
+def match_levels(t, ref=None, band=LEVEL_BAND, min_db=LEVEL_MIN_DB):
+    """Bronnen even luid maken per toerental vóór het mengen (in place, op t['x'] per bron).
+
+    December 2026 (LC 500): de optreksweep wisselde cycli af uit twee opnames die 8 dB in niveau verschilden; in de
+    game klonk dat bovenaan als gekraak. Per bron: het mediane verschil met de referentiebron (standaard de
+    hoofdopname, bron 0) in de toerentalvakken die ze allebei hebben; een bron zonder overlap met de referentie
+    wordt via een al bijgestelde bron vergeleken. Geeft {bron: toegepaste dB}."""
+    if 'bounds' not in t:
+        return {}
+    use = t['use']
+    srcs = [int(sid) for sid in np.unique(t['src'][use])]
+    if len(srcs) < 2:
+        return {}
+    lv = granule_levels(t)
+    lr = np.log(t['rpm_s'])
+    bins = np.floor(lr / math.log(1 + band)).astype(int)
+    if ref is None:   # de hoofdopname (bron 0) als die bruikbaar is, anders de bron met de meeste granules
+        ref = 0 if 0 in srcs else max(srcs, key=lambda sid: int(np.sum(use & (t['src'] == sid))))
+    done, gains = {ref}, {}
+    while True:
+        progress = False
+        for sid in srcs:
+            if sid in done:
+                continue
+            m = use & (t['src'] == sid)
+            diffs = []
+            for b in np.unique(bins[m]):
+                mine = lv[m & (bins == b)]
+                theirs = lv[use & (bins == b) & np.isin(t['src'], list(done))]
+                if len(mine) >= 2 and len(theirs) >= 2:
+                    diffs.append(float(np.median(mine) - np.median(theirs)))
+            if len(diffs) >= 2:
+                d = float(np.median(diffs))
+                if abs(d) >= min_db:
+                    a, b = t['bounds'][sid]
+                    t['x'][a:b] = t['x'][a:b] * 10 ** (-d / 20)
+                    lv[t['src'] == sid] -= d
+                    gains[sid] = round(-d, 1)
+                done.add(sid)
+                progress = True
+        if not progress:
+            break
+    return gains
+
+
+def neighbour_jumps(y, dat, rpms, lo_rpm=5000, limit_db=6.0):
+    """(aantal, totaal) buren-granules in een sweep vanaf lo_rpm met meer dan limit_db niveauverschil."""
+    lv = np.array([20 * np.log10(np.sqrt(np.mean(y[int(dat[i]):int(dat[i + 1])] ** 2)) + 1e-9)
+                   for i in range(len(dat) - 1)])
+    r = np.asarray(rpms, float)[:len(lv)]
+    j = np.abs(np.diff(lv))
+    m = r[1:] >= lo_rpm
+    return int(np.sum(j[m] > limit_db)), int(m.sum())
 
 
 def hf_db(y, f_hz=1000.0, sr=SR):

@@ -112,7 +112,19 @@ x6i = ingame.xml_ingame(xml, dec_sweep_lo=2500, idle_rpm=None, cylinders=6, chan
 check("xml: MasterVolume per motortype voor Exh/Eng, Int ongemoeid",
       'MasterVolume="1.69"' in xe and 'MasterVolume="1.69"' in xg and 'MasterVolume="1"' in xi
       and 'MasterVolume="1"' in x6 and 'MasterVolume="1.3"' in x6i)
-check("xml: MinRPM blijft zonder idle_rpm", 'MinRPM="900"' in xe and 'Key="2500" Value="1"' in xe and 'LoopRPMRate="600"' in xe)
+check("xml: MinRPM blijft zonder idle_rpm; standaard geen verplichte sweep (GranularBalanceMin 0, blend 934/1150)",
+      'MinRPM="900"' in xe and 'Key="2500" Value="1"' not in xe and 'Value="1"' not in xe.split("GranularBalanceMinCurve")[1]
+      and 'LoopRPMRate="934"' in xe and 'GranularRPMRate="1150"' in xe)
+xf = ingame.xml_ingame(xml, dec_sweep_lo=2500, idle_rpm=None, cylinders=8, channel="Exh", force_sweep=True)
+check("xml: force_sweep geeft het oude gedrag (balans 1 vanaf de Dec-sweep, blend 600/800)",
+      'Key="2500" Value="1"' in xf and 'LoopRPMRate="600"' in xf)
+sc_new = ingame.slow_climb_check(xe, [2000, 4000, 7000], 7200)
+sc_old = ingame.slow_climb_check(xf, [2000, 4000, 7000], 7200)
+check("trage-klimcontrole: nieuw ok, oud (verplichte sweep) gemeld",
+      sc_new["ok"] and not sc_old["ok"] and sc_old["forced_from"] == 2500, f"{sc_new} {sc_old}")
+sc_r8 = ingame.slow_climb_check(xe, [1850, 2000], 2042, limiter=8700)
+check("trage-klimcontrole toetst tegen de echte begrenzer, niet tegen een te korte sweep",
+      not sc_r8["ok"] and ingame.slow_climb_check(xe, [1850, 2000], 2042)["ok"], str(sc_r8))
 
 # 3. API: review-bank uit zip
 up = client.post("/api/uploads", files={"file": (good.name, good.read_bytes())}).json()

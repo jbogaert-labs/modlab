@@ -99,9 +99,38 @@ def _build_channel(ch, ccfg, tpl, common):
             # min_rpm: null in de config = MinRPM van de template behouden (zoals engine_xml hierboven)
             txt = ingame.xml_ingame(txt, dec_sweep_lo=chan.dec_sweep_lo,
                                     idle_rpm=ccfg.get('min_rpm', chan.idle_rpm), cylinders=cyl, channel=ch,
-                                    layout=ingame.layout_of(name))
+                                    layout=ingame.layout_of(name),
+                                    force_sweep=bool(ccfg.get('force_sweep', common.get('force_sweep', False))))
             if ccfg.get('master_volume'):
                 txt = core.engine_xml(txt, master_volume=ccfg['master_volume'])
+        # vaste controle (december 2026, Porsche 911 GT3 '21): wat speelt de game bij traag optrekken?
+        loops = [int(m.group(1)) for n in chan.files for m in [re.match(r'^Acc_\d+_Acc_(\d+)_ADPCM\.wav$', n)] if m]
+        top = (chan.ingame_report.get('Acc') or {}).get('sweep_rpm', [None, None])[1] \
+            if getattr(chan, 'ingame_report', None) else None
+        sc = ingame.slow_climb_check(txt, loops, top, limiter=common.get('limiter_rpm'))
+        if sc['ok']:
+            print(f'  [{ch}] trage klim ({ingame.SLOW_CLIMB_RATE} rpm/s): lussen tot {sc["loops_top"]} rpm, '
+                  f'sweep-aandeel {sc["sweep_share"]}')
+        else:
+            why = []
+            if sc['forced_from'] is not None:
+                why.append(f'de sweep is verplicht vanaf {sc["forced_from"]} rpm (GranularBalanceMin = 1)')
+            if sc['sweep_share'] >= 0.5:
+                why.append(f'sweep-aandeel {sc["sweep_share"]} (LoopRPMRate/GranularRPMRate te laag)')
+            if sc['loops_top'] and sc['sweep_top'] and sc['loops_top'] < 0.9 * sc['sweep_top']:
+                why.append(f'de lussen reiken maar tot {sc["loops_top"]} rpm (sweep tot {sc["sweep_top"]})')
+            if sc['loops_top'] and sc.get('limiter') and sc['loops_top'] < 0.9 * sc['limiter']:
+                why.append(f'de lussen reiken maar tot {sc["loops_top"]} van ~{sc["limiter"]} rpm (begrenzer)')
+            print(f'  [{ch}] ! trage klim ({ingame.SLOW_CLIMB_RATE} rpm/s): ' + '; '.join(why)
+                  + ': traag optrekken in een hoge versnelling kan in de game onrustig klinken')
+        pcm = getattr(chan, 'pcm', None) or {}
+        lp = [(int(m.group(1)), y) for n, y in pcm.items() for m in [re.match(r'^Acc_\d+_Acc_(\d+)_ADPCM\.wav$', n)] if m]
+        un = ingame.cycle_unrest(lp, top or max([r for r, _ in lp] or [0])) if lp else None
+        if un and (un[0] > ingame.UNREST_WARN[0] or un[1] > ingame.UNREST_WARN[1]):
+            bad = un[0] > ingame.UNREST_BAD[0] or un[1] > ingame.UNREST_BAD[1]
+            print(f'  [{ch}] ! cyclusrust bovenaan: {un[0]} dB (90%), {un[1]}% van de cycli verschilt meer dan 3 dB')
+            if bad:
+                print(f'  [{ch}] ! de lussen zijn onrustig, traag optrekken klinkt in de game niet rond')
         if common['dry_run']:
             print(f'  zou schrijven: {zipname}.xml (template {os.path.basename(tpl)}, MinRPM={chan.idle_rpm})')
         else:
@@ -221,6 +250,7 @@ def cmd_build(a):
         tpl = ccfg.get('template_xml') or cfg.get('template_xml')
         jobs.append((ch, ccfg, rel(tpl) if tpl else None))
     common = {'name': name, 'cyl': cyl, 'peak_db': cfg.get('peak_db', -3.0), 'xml_ingame': cfg.get('xml_ingame', True),
+              'force_sweep': cfg.get('force_sweep', False), 'limiter_rpm': cfg.get('limiter_rpm'),
               'es_dir': es_dir, 'out': out, 'dry_run': bool(a.dry_run), 'wav_preview': bool(getattr(a, 'wav_preview', False))}
     made = dict(_build_all(jobs, common))
     # auto-xml patchen (kopie)
