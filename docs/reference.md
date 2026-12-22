@@ -272,6 +272,27 @@ Code: `plugins/ai_*.py`, `ui/ai.html`; test: `tests/test_ai_assistant.py`.
     volume of `modlab-engine.ini`. It only reads. Commands that the game version does not know are skipped.
   `test/render.cpp` renders a drive (`.csv`) to sound on a PC without the game. `tests/test_gta_engine.py` tests packs,
   synth and script with generated recordings. The repository holds no recordings from games or videos.
+- **GTA weather** (`plugins/gta_weather.py`, `ui/gta-weather.html`, `addons/gta-weather`): replaces the weather of San
+  Andreas with our own. The page installs the ReShade add-on `modlab_gta_weather.addon64` next to
+  `dxgi.dll` after a backup, switches it off and on (`.off` behind the name) and removes it. No file of the game changes.
+  Needs ReShade, CLEO Redux (`GTA Menu` installs it) and *Classic Lighting* off in the graphics options. The standard
+  version of ReShade skips add-ons in the folder, so the script `CLEO/modlab-gta-weather[mem][dll].js` loads this one.
+  - *Colours*: `tools/sky_table.py` calculates daylight scattered in a clear, hazy, foggy, cloudy or dusty atmosphere
+    (air, particles and ozone, with multiple scattering) for every half hour, and writes `sky_table.h`. The add-on writes
+    those colours over the ones the game has just worked out for the sky, fog, sun, clouds and ambient light, at the
+    brightness that the game has at that moment, a little lower in sunny weather. The log `modlab-weather.log` has both,
+    per hour of the game. Everything moves smoothly when the weather changes.
+  - *Order*: at every full hour the add-on chooses the next weather type, by region and hour of the day. Weather that a
+    mission, a cheat or the F2 menu holds is left alone. Rain and lightning are those of the game.
+  - *ReShade*: `AdaptiveFog.fx` follows the haze and `PD80_01B_RT_Correct_Color.fx` stops removing colour casts, only
+    while playing. With the ReShade window open the values of the preset return, so they are never saved in it.
+  - *In the game*: F9 switches it off and on, and a short text on the screen tells which weather you see; *Home > Add-ons > ModLab weather* has the sliders. Settings:
+    `modlab-weather.ini`, log: `modlab-weather.log`, both next to the add-on. Functions of the game are found by byte
+    pattern; when one is missing or not unique, the add-on does nothing and says so.
+  - *After a crash*: when the game ends within a minute after loading, the next start goes without the add-on once.
+  API: `GET /api/gta/weather/sa`, `POST .../install` (`dry_run`, `lang`), `.../toggle`, `.../restore`. Tests:
+  `python tests/test_gta_weather.py`, `python tests/test_ui_gta_weather.py`, `addons/gta-weather/test.sh [SanAndreas.exe]`.
+  Byte patterns and the layout of the colours come from [SkyGfxDE](https://github.com/RAZORRZR0/SkyGfxDE) (MIT).
 - **GTA sound pack** (`plugins/gta_soundpack.py`, `ui/gta-soundpack.html`): inventory of all sounds of San Andreas,
   read only. Banks are grouped by their name from the original game. Sample rate, channels, length and loop come from
   the sound files: a background job, started per group, reads them once from the base pak and keeps them in

@@ -1,0 +1,144 @@
+// Runs the add-on's own code against a made-up game object, on Linux (winstub/ stands in for Windows): ../test.sh
+// With a SanAndreas.exe as argument: also check that every function and address is found in that file (read only).
+#include <fstream>
+#include <iterator>
+#include "../modlab_gta_weather.cpp"
+
+DWORD g_ticks = 1000;
+MH_STATUS WINAPI MH_Initialize() { return MH_OK; }
+MH_STATUS WINAPI MH_Uninitialize() { return MH_OK; }
+MH_STATUS WINAPI MH_CreateHook(LPVOID, LPVOID, LPVOID *) { return MH_OK; }
+MH_STATUS WINAPI MH_EnableHook(LPVOID) { return MH_OK; }
+MH_STATUS WINAPI MH_DisableHook(LPVOID) { return MH_OK; }
+
+static int bad = 0;
+#define CHECK(c, what) do { if (!(c)) { ++bad; printf("FAIL %s\n", what); } } while (0)
+
+static uint8_t tod[0x5000], engine_obj[0x1000], fog_actor[0x400], fog_comp[0x400];
+static uint8_t *engine_ptr = engine_obj, classic_flag, minute, hour;
+static int16_t type_new, type_old, type_forced = -1, region_id;
+static float blend_v;
+static int dirty;
+
+static void game_colours(uint8_t *t) {      // a green sky, as with Classic Lighting
+    float *c = (float *)(t + TOD_LIVE);
+    for (int i = 0; i < 0x194 / 4; i += 4) { c[i] = 0.1f; c[i + 1] = 0.6f; c[i + 2] = 0.1f; c[i + 3] = 1; }
+}
+static float game_fog = 0.02f;
+static uintptr_t game_fog_update(uint8_t *a, float) { uint8_t *c = *(uint8_t **)(a + FOG_COMPONENT); *(float *)(c + FOG_DENSITY) = game_fog; *(float *)(c + FOG_SECOND) = game_fog; return 0; }
+static void game_dirty(uint8_t *) { ++dirty; }
+static uintptr_t game_weather(uintptr_t, uintptr_t, uintptr_t, uintptr_t) {     // one minute of the game's clock
+    if (++minute >= 60) { minute = 0; hour = (hour + 1) % 24; type_old = type_new; type_new = type_forced >= 0 ? type_forced : 8; }
+    blend_v = minute / 60.0f;
+    return 0;
+}
+
+// ReShade with two variables per effect; its other functions stop the test. (Linux: a member function pointer holds the place in
+// the table of virtual functions.)
+using RT = reshade::api::effect_runtime;
+using UV = reshade::api::effect_uniform_variable;
+static float fx[3][4] = {{9}, {0.2f}, {0.7f, 0.8f, 0.9f}};
+static const char *const fx_names[3] = {"MaxFogFactorOld", "MaxFogFactor", "FogColor"};
+static void rt_enumerate(void *self, const char *effect, void (*cb)(RT *, UV, void *), void *user) {
+    if (!strcmp(effect, "AdaptiveFog.fx")) for (uint64_t i = 0; i < 3; ++i) cb((RT *)self, UV{i + 1}, user);
+}
+static void rt_name(void *, UV v, char *name, size_t *size) { snprintf(name, *size, "%s", fx_names[v.handle - 1]); }
+static void rt_get(void *, UV v, float *out, size_t n, size_t) { std::copy_n(fx[v.handle - 1], n, out); }
+static void rt_set(void *, UV v, const float *in, size_t n, size_t) { std::copy_n(in, n, fx[v.handle - 1]); }
+static void rt_none() { printf("FAIL unexpected call to ReShade\n"); exit(1); }
+template <class F> static size_t slot(F f) { uintptr_t v; memcpy(&v, &f, sizeof v); return v / sizeof(void *); }
+
+static void test_effects() {
+    void *table[128];
+    std::fill_n(table, 128, (void *)rt_none);
+    table[slot(static_cast<void (RT::*)(const char *, void (*)(RT *, UV, void *), void *)>(&RT::enumerate_uniform_variables))] = (void *)rt_enumerate;
+    table[slot(static_cast<void (RT::*)(UV, char *, size_t *) const>(&RT::get_uniform_variable_name))] = (void *)rt_name;
+    table[slot(static_cast<void (RT::*)(UV, float *, size_t, size_t) const>(&RT::get_uniform_value_float))] = (void *)rt_get;
+    table[slot(static_cast<void (RT::*)(UV, const float *, size_t, size_t)>(&RT::set_uniform_value_float))] = (void *)rt_set;
+    void **object = table;
+    RT *rt = (RT *)&object;
+    CHECK(g_active, "active for the effects");
+    follow_update(rt);
+    CHECK(fx[1][0] < 0.2f && fx[0][0] == 9 && fx[2][2] >= fx[2][0], "the fog effect follows, a similar name does not");
+    on_open_overlay(rt, true, {});
+    CHECK(fx[1][0] == 0.2f && fx[2][1] == 0.8f, "the preset is back when its window opens");
+    on_open_overlay(rt, false, {});
+}
+
+int main(int argc, char **argv) {
+    static void *vtable[0x400 / 8];
+    *(void ***)engine_obj = vtable;
+    *(uint8_t **)(engine_obj + ENGINE_TOD) = tod;
+    *(uint8_t **)(fog_actor + FOG_COMPONENT) = fog_comp;
+    g.engine = &engine_ptr; g.classic = &classic_flag; g.minutes = &minute; g.hours = &hour;
+    g.new_type = &type_new; g.old_type = &type_old; g.forced = &type_forced; g.region = &region_id; g.blend = &blend_v;
+    g.mark_dirty = (uint8_t *)game_dirty;
+    o_tod_colours = game_colours; o_fog_update = game_fog_update; o_weather_update = game_weather;
+    const float *live = (const float *)(tod + TOD_LIVE), *up = live + C_UPPER / 4, *sky = live + C_SKYLIGHT / 4;
+    const auto frame = [&] { g_ticks += 16; hook_weather_update(0, 0, 0, 0); hook_tod_colours(tod); hook_fog_update(fog_actor, 0.016f); };
+    hour = 12; region_id = SF; type_old = type_new = 6;
+    frame();
+    CHECK(g_active, "active");
+    test_effects();
+    CHECK(up[2] > up[1] && up[1] > up[0], "the green sky became blue");
+    for (int i = 0; i < PLACE_COUNT; ++i) { const float *c = live + PLACES[i].offset / 4; CHECK(!(c[1] > c[0] * 1.03f && c[1] > c[2] * 1.03f), "no green left"); }
+    CHECK(sky[0] <= 1.0001f && sky[1] <= 1.0001f && sky[2] <= 1.0001f, "lamp colours at most 1");
+    CHECK(*(float *)(fog_comp + FOG_DENSITY) < game_fog * 0.5f && dirty == 1, "less haze");
+    const int before = dirty;
+    for (int i = 0; i < 5; ++i) hook_fog_update(fog_actor, 0.016f);
+    CHECK(dirty == before, "haze is only sent again when it changes");
+    // the plan
+    int seen[CLASSES] = {}, jumps = 0;
+    for (int i = 0; i < 60 * 24 * 40; ++i) {
+        const int was = type_new;
+        hook_weather_update(0, 0, 0, 0);
+        if (type_new != was && minute) ++jumps;
+        ++seen[class_of(type_new)];
+    }
+    CHECK(!jumps, "weather changes at the full hour only");
+    CHECK(seen[EXTRASUNNY] && seen[SUNNY] && seen[CLOUDY] && seen[RAIN] && seen[FOG], "variety in 40 days");
+    type_forced = 19;
+    for (int i = 0; i < 180; ++i) hook_weather_update(0, 0, 0, 0);
+    CHECK(type_new == 19 && type_old == 19 && g_script, "a mission or the F2 menu wins");
+    g_want = SUNNY;
+    hook_weather_update(0, 0, 0, 0);
+    CHECK(type_forced == -1 && class_of(type_new) == SUNNY, "a pick in the overlay lets go of a held weather");
+    // fog and cloud: the brightness of the game, our colour
+    hour = 9; type_old = type_new = 9; g_old = g_new = 9; g_blend_now = 0; g_hours_now = 9;
+    hook_tod_colours(tod);
+    g_ticks += 60000;
+    for (int i = 0; i < 20; ++i) { g_ticks += 1000; hook_tod_colours(tod); }
+    const float *low = live + C_LOWER / 4;
+    CHECK(low[2] >= low[0] && low[1] < low[2] * 1.05f && std::fabs(luma(low) * low[3] - 0.4576f) < 0.01f && std::fabs(luma(live + C_CLOUD / 4) - 0.4576f) < 0.01f, "no glow of the game left in fog");
+    type_forced = -1;
+    for (int h = 0; h < 24; ++h) for (int k = 0; k < 23; ++k) {        // every weather and hour gives usable numbers
+        hour = h; type_old = k; type_new = (k + 5) % 23; g_old = type_old; g_new = type_new; g_blend_now = 0.4f; g_hours_now = h;
+        hook_tod_colours(tod);
+        for (const Place &p : PLACES) for (int n = 0; n < 4; ++n) { const float v = live[p.offset / 4 + n]; CHECK(std::isfinite(v) && v >= 0 && v <= 64, "usable colour"); }
+    }
+    // off
+    g_cfg.on = false;
+    hook_tod_colours(tod); hook_fog_update(fog_actor, 0.016f);
+    CHECK(up[1] == 0.6f && *(float *)(fog_comp + FOG_DENSITY) == game_fog, "off = as the game has it");
+    g_cfg.on = true; classic_flag = 1;
+    hook_tod_colours(tod);
+    CHECK(up[1] == 0.6f && !g_active, "does nothing with Classic Lighting on");
+    if (argc > 1) {
+        std::ifstream in(argv[1], std::ios::binary);
+        const std::vector<char> file((std::istreambuf_iterator<char>(in)), {});
+        CHECK(file.size() > 4096, "file read");
+        if (file.size() > 4096) {
+            const auto *nt = (const IMAGE_NT_HEADERS64 *)(file.data() + ((const IMAGE_DOS_HEADER *)file.data())->e_lfanew);
+            const auto *s = IMAGE_FIRST_SECTION(nt);
+            std::vector<char> mapped(256 << 20);
+            memcpy(mapped.data(), file.data(), 4096);
+            for (int i = 0; i < nt->FileHeader.NumberOfSections; ++i)
+                memcpy(mapped.data() + s[i].VirtualAddress, file.data() + s[i].PointerToRawData, std::min(s[i].SizeOfRawData, s[i].Misc.VirtualSize));
+            const char *missing = modlab_weather_check(mapped.data());
+            printf("%s: %s\n", argv[1], missing ? missing : "every address found");
+            CHECK(!missing, "game file");
+        }
+    }
+    printf(bad ? "%d failed\n" : "ok\n", bad);
+    return bad != 0;
+}

@@ -1,0 +1,583 @@
+// ModLab weather for GTA San Andreas - The Definitive Edition: a ReShade add-on that replaces the colours of the sky,
+// sun, ambient light, clouds and fog with physically computed ones (tools/sky_table.py), chooses the weather itself with
+// slow changes, and lets the effects of ReShade follow the weather.
+//
+// How: the game keeps the colours of this moment in one object (AGTATimeOfDay). The add-on lets the game compute them
+// and writes its own over them. Nothing on disk changes; off = the next frame has the colours of the game again.
+// Functions are found by their bytes, not by address. If one is missing or not as expected, the add-on does nothing.
+// Classic Lighting (graphics options) must be off: that mode has its own green sky light and orange sun.
+//
+// Key: F9 = on/off. Settings: Home > Add-ons > ModLab weather, saved in modlab-weather.ini next to this file.
+// The byte patterns and field offsets come from SkyGfxDE (MIT, third_party/SkyGfxDE-LICENSE.txt). Hooks: MinHook (BSD-2).
+#include <windows.h>
+#define ImTextureID ImU64
+#include <imgui.h>
+#include <reshade.hpp>
+
+#include <atomic>
+#include <cstdarg>
+#include <cstdio>
+#include <cstdlib>
+#include <cstring>
+#include <mutex>
+#include <string>
+#include <vector>
+
+#include "third_party/minhook/include/MinHook.h"
+#include "weather_core.h"
+
+extern "C" {
+__declspec(dllexport) extern const char *NAME;
+__declspec(dllexport) extern const char *DESCRIPTION;
+}
+const char *NAME = "ModLab weather";
+const char *DESCRIPTION = "Realistic sky, light, haze and weather for GTA San Andreas DE. F9 = on/off.";
+
+namespace {
+using namespace mlw;
+
+HMODULE g_module;
+std::wstring g_dir;
+bool g_dutch = false;
+
+struct Config {
+    std::atomic<bool> on{true}, plan{true}, effects{true};
+    std::atomic<float> strength{1.0f}, night{1.0f}, haze{1.0f}, sun{1.0f}, rain{1.0f};
+    std::atomic<int> key{VK_F9};
+} g_cfg;
+
+// what the game thread last saw, for the overlay
+std::atomic<int> g_old{-1}, g_new{-1}, g_region_now{-1}, g_want{-1};
+std::atomic<float> g_blend_now{0}, g_hours_now{12};
+std::atomic<bool> g_classic{false}, g_active{false}, g_script{false};
+std::string g_problem;      // why the add-on does nothing, set before the hooks start
+
+const char *tr(const char *nl, const char *en) { return g_dutch ? nl : en; }
+
+void log(const char *fmt, ...) {
+    static std::mutex m;
+    std::lock_guard<std::mutex> lock(m);
+    static FILE *f = _wfopen((g_dir + L"modlab-weather.log").c_str(), L"w");
+    if (!f) return;
+    va_list a;
+    va_start(a, fmt);
+    vfprintf(f, fmt, a);
+    va_end(a);
+    fputc('\n', f);
+    fflush(f);
+}
+
+std::wstring ini() { return g_dir + L"modlab-weather.ini"; }
+
+// A file that exists from loading until the game has run well for a minute. Found at the start: the last session ended right
+// after loading, perhaps because of this add-on, so this session goes without it.
+std::wstring busy_file() { return g_dir + L"modlab-weather.busy"; }
+bool g_busy = false;
+const char *const SKIPPED = "skipped once, because the game ended right after the last start";
+bool crashed_last_time() {
+    if (DeleteFileW(busy_file().c_str())) return true;
+    if (FILE *f = _wfopen(busy_file().c_str(), L"w")) { fclose(f); g_busy = true; }
+    return false;
+}
+void running_well() {
+    if (g_busy) DeleteFileW(busy_file().c_str());
+    g_busy = false;
+}
+
+float ini_float(const wchar_t *key, float def, float lo, float hi) {
+    wchar_t b[32];
+    GetPrivateProfileStringW(L"weather", key, L"", b, 32, ini().c_str());
+    wchar_t *end;
+    const float v = (float)wcstod(b, &end);
+    return end == b || !(v >= lo && v <= hi) ? def : v;
+}
+
+void load_config() {
+    const auto flag = [](const wchar_t *k, int d) { return GetPrivateProfileIntW(L"weather", k, d, ini().c_str()) != 0; };
+    g_cfg.on = flag(L"on", 1);
+    g_cfg.plan = flag(L"plan", 1);
+    g_cfg.effects = flag(L"effects", 1);
+    g_dutch = flag(L"dutch", 0);
+    g_cfg.strength = ini_float(L"strength", 1, 0, 1);
+    g_cfg.night = ini_float(L"night", 1, 0, 5);
+    g_cfg.haze = ini_float(L"haze", 1, 0, 3);
+    g_cfg.sun = ini_float(L"sun", 1, 0, 3);
+    g_cfg.rain = ini_float(L"rain", 1, 0, 3);
+    g_cfg.key = GetPrivateProfileIntW(L"weather", L"key_toggle", VK_F9, ini().c_str()) & 255;
+}
+
+void save_config() {
+    const auto put = [](const wchar_t *k, float v) {
+        wchar_t b[32];
+        swprintf(b, 32, L"%.3g", v);
+        WritePrivateProfileStringW(L"weather", k, b, ini().c_str());
+    };
+    put(L"on", g_cfg.on); put(L"plan", g_cfg.plan); put(L"effects", g_cfg.effects);
+    put(L"strength", g_cfg.strength); put(L"night", g_cfg.night); put(L"haze", g_cfg.haze);
+    put(L"sun", g_cfg.sun); put(L"rain", g_cfg.rain);
+}
+
+// ---- finding the game's functions -------------------------------------------------------------------------------------
+
+struct Game {
+    uint8_t *base = nullptr, *text = nullptr;
+    size_t text_size = 0;
+    // functions
+    uint8_t *tod_colours = nullptr, *weather_update = nullptr, *fog_update = nullptr, *mark_dirty = nullptr;
+    // data
+    uint8_t **engine = nullptr, *classic = nullptr, *minutes = nullptr, *hours = nullptr;
+    int16_t *new_type = nullptr, *old_type = nullptr, *forced = nullptr, *region = nullptr;
+    float *blend = nullptr;
+} g;
+
+uint8_t *find_unique(const Game &x, const char *pattern) {
+    std::vector<int> p;
+    for (const char *s = pattern; *s;) {
+        if (*s == ' ') { ++s; continue; }
+        p.push_back(*s == '?' ? -1 : (int)strtol(std::string(s, 2).c_str(), nullptr, 16));
+        s += 2;
+    }
+    uint8_t *found = nullptr;
+    const uint8_t *end = x.text + x.text_size - p.size();
+    for (uint8_t *c = x.text; c <= end; ++c) {
+        c = (uint8_t *)memchr(c, p[0], end - c + 1);
+        if (!c) break;
+        size_t k = 1;
+        while (k < p.size() && (p[k] < 0 || c[k] == p[k])) ++k;
+        if (k < p.size()) continue;
+        if (found) return nullptr;
+        found = c;
+    }
+    return found;
+}
+
+// The address an instruction points at, if the instruction starts with these bytes.
+uint8_t *target(uint8_t *insn, std::initializer_list<uint8_t> op, int length) {
+    if (memcmp(insn, op.begin(), op.size())) return nullptr;
+    int32_t rel;
+    memcpy(&rel, insn + op.size(), 4);
+    return insn + length + rel;
+}
+
+const char *resolve(Game &x) {
+    auto *nt = (IMAGE_NT_HEADERS64 *)(x.base + ((IMAGE_DOS_HEADER *)x.base)->e_lfanew);
+    auto *s = IMAGE_FIRST_SECTION(nt);
+    for (int i = 0; i < nt->FileHeader.NumberOfSections; ++i, ++s)
+        if (!memcmp(s->Name, ".text", 6)) { x.text = x.base + s->VirtualAddress; x.text_size = s->Misc.VirtualSize; }
+    if (!x.text) return ".text";
+    x.tod_colours = find_unique(x, "40 53 48 81 EC A0 00 00 00 0F 29 74 24 70 48 8B D9 48 8B 0D ?? ?? ?? ?? 44 0F 29 44 24 50 44 0F 29 4C 24 40 44 0F 29 54 24 30 48 8B 01 0F 29 7C 24 60 FF 90 78 03 00 00 0F B6 05");
+    x.weather_update = find_unique(x, "48 8B C4 48 81 EC D8 00 00 00 F6 05 ?? ?? ?? ?? 0F 44 0F 29 64 24 50 48 89 58 10 48 89 70 18 48 89 78 F8 4C 89 78 E8");
+    x.fog_update = find_unique(x, "48 8B C4 55 57 48 8D 68 A1 48 81 EC D8 00 00 00 48 83 B9 B0 02 00 00 00 48 8B F9");
+    x.mark_dirty = find_unique(x, "40 53 48 83 EC 20 48 8B D9 0F B6 89 88 00 00 00 0F B6 C1 24 03 3C 03 0F 85");
+    uint8_t *update = find_unique(x, "4C 8B DC 55 56 49 8D 6B A1 48 81 EC C8 00 00 00 45 0F 29 4B A8 48 8B 05 ?? ?? ?? ?? 48 33 C4 48 89 45 D7");
+    uint8_t *classic = find_unique(x, "4C 8B DC 55 57 49 8D 6B D8 48 81 EC 18 01 00 00 48 8B 05 ?? ?? ?? ?? 48 33 C4 48 89 45 E0 38 15 ?? ?? ?? ?? 48 8B F9 0F 84");
+    uint8_t *region = find_unique(x, "0F BF 0D ?? ?? ?? ?? 85 C9 74 34 83 E9 01 74 27 83 E9 01 74 1A 83 E9 01 74 0D 83 F9 01 75 20");
+    if (!x.tod_colours) return "time of day colours";
+    if (!x.weather_update) return "weather update";
+    if (!x.fog_update || !x.mark_dirty) return "fog update";
+    if (!update || !classic || !region) return "time cycle";
+    uint8_t *w = x.weather_update;
+    x.engine = (uint8_t **)target(update + 0xE2, {0x48, 0x8B, 0x0D}, 7);
+    x.classic = target(classic + 0x1E, {0x38, 0x15}, 6);
+    x.minutes = target(w + 0x5E, {0x0F, 0xB6, 0x05}, 7);
+    x.hours = target(w + 0x5D3, {0x0F, 0xB6, 0x35}, 7);
+    x.new_type = (int16_t *)target(w + 0xAF, {0x0F, 0xB7, 0x15}, 7);
+    x.forced = (int16_t *)target(w + 0xB6, {0x0F, 0xB7, 0x05}, 7);
+    x.old_type = (int16_t *)target(w + 0xC1, {0x66, 0x89, 0x15}, 7);
+    x.blend = (float *)target(w + 0x169, {0xF3, 0x0F, 0x11, 0x3D}, 8);
+    x.region = (int16_t *)target(region, {0x0F, 0xBF, 0x0D}, 7);
+    static const uint8_t tod[] = {0x48, 0x8B, 0xB9, 0x88, 0x06, 0x00, 0x00};
+    if (memcmp(update + 0x2F4, tod, sizeof tod)) return "layout";
+    if (!x.engine || !x.classic || !x.minutes || !x.hours || !x.new_type || !x.forced || !x.old_type || !x.blend || !x.region)
+        return "addresses";
+    return nullptr;
+}
+
+// ---- colours (game thread) --------------------------------------------------------------------------------------------
+
+// AGTATimeOfDay
+constexpr size_t TOD_LIVE = 0x2B8, ENGINE_TOD = 0x688;
+// the colours in it: r, g, b, a
+constexpr size_t C_SKYLIGHT = 0x00, C_LOWER = 0x10, C_UPPER = 0x20, C_REFLECTION = 0x30, C_CLOUD = 0x60, C_FOG = 0x118,
+                 C_MOON = 0x138, C_STARS = 0x148, C_SUN = 0x158;
+// alpha: the game multiplies the colour with it. light: the colour of a lamp, which Unreal cuts off at 1 per channel.
+struct Place { size_t offset; int field; bool alpha, light; };
+const Place PLACES[] = {{C_UPPER, ZENITH, true, false}, {C_LOWER, HORIZON, true, false}, {C_REFLECTION, HORIZON, true, false},
+                        {C_FOG, HORIZON, false, false}, {C_SKYLIGHT, AMBIENT, true, true}, {C_SUN, SUN, false, true},
+                        {C_CLOUD, CLOUD, false, false}};
+constexpr int PLACE_COUNT = sizeof PLACES / sizeof *PLACES;
+
+// Weather can also jump (F2 menu, missions, the buttons in the overlay): everything shown follows within a few seconds.
+struct Smooth {
+    float v[PLACE_COUNT][3] = {}, stars = 1, haze = 1;
+    bool started = false;
+    DWORD at = 0;
+    float step() {      // the part of the way to go this frame
+        const DWORD now = GetTickCount();
+        const float dt = started ? std::min((now - at) / 1000.0f, 1.0f) : 1e9f;
+        at = now;
+        started = true;
+        return 1 - std::exp(-dt / 2.5f);
+    }
+} g_smooth;
+
+float blended(float (*of)(int)) {
+    const float t = clampf(g_blend_now, 0, 1);
+    return of(class_of(g_old)) * (1 - t) + of(class_of(g_new)) * t;
+}
+
+void apply_colours(uint8_t *tod) {
+    const float step = g_smooth.step();
+    g_smooth.haze += (blended(haze_of) - g_smooth.haze) * step;
+    const int types[2] = {g_old, g_new};
+    const float t = clampf(g_blend_now, 0, 1), hours = g_hours_now, strength = g_cfg.strength;
+    const float share[2] = {1 - t, t};
+    float *live = (float *)(tod + TOD_LIVE);
+    Tuning tune;
+    tune.night = g_cfg.night;
+    float ours = 0;      // the part of the blend that has a class of ours
+    for (int k = 0; k < 2; ++k) {
+        const int c = class_of(types[k]);
+        if (c < 0) continue;
+        ours += share[k];
+    }
+    if (ours <= 0.001f) return;
+    const float night = night_of(hours, tune);
+    for (int i = 0; i < PLACE_COUNT; ++i) {
+        const Place &p = PLACES[i];
+        float *c = live + p.offset / 4;
+        const float w = strength * ours, a = p.alpha ? c[3] : 1.0f, now = luma(c) * a;
+        if (!(now >= 0 && now < 1e4f)) continue;
+        float sum[3] = {};
+        for (int k = 0; k < 2; ++k) {
+            const int c = class_of(types[k]);
+            if (c < 0 || share[k] <= 0) continue;
+            float col[3];
+            place_colour(c, p.field, hours, tune, col);
+            const float level = now * day_of(c, p.field) * night * (p.field == SUN ? g_cfg.sun.load() : 1.0f);
+            for (int n = 0; n < 3; ++n) sum[n] += col[n] * level * share[k] / ours;
+        }
+        for (int n = 0; n < 3; ++n) {
+            float &v = g_smooth.v[i][n];
+            v += (sum[n] - v) * step;
+            c[n] = clampf(c[n] * a * (1 - w) + v * w, 0, 64);
+        }
+        const float top = std::max({c[0], c[1], c[2], 1e-6f});
+        float scale = 1, alpha = 1;         // rgb x alpha is now in rgb
+        if (p.light && p.alpha) { scale = 1 / top; alpha = top; }
+        else if (p.light && top > 1) scale = 1 / top;
+        for (int n = 0; n < 3; ++n) c[n] *= scale;
+        if (p.alpha) c[3] = alpha;
+    }
+    // no stars or moon through clouds
+    g_smooth.stars += (blended(stars_of) - g_smooth.stars) * step;
+    const float clear = 1 - strength * (1 - g_smooth.stars);
+    for (size_t o : {C_MOON, C_STARS}) for (int n = 0; n < 4; ++n) live[o / 4 + n] *= clear;
+}
+
+uint8_t *current_tod() {
+    uint8_t *e = *g.engine;
+    return e ? *(uint8_t **)(e + ENGINE_TOD) : nullptr;
+}
+
+void (*o_tod_colours)(uint8_t *);
+void hook_tod_colours(uint8_t *tod) {
+    o_tod_colours(tod);
+    g_classic = *g.classic != 0;
+    g_active = g_cfg.on && !g_classic && tod == current_tod() && g_new >= 0;
+    static int logged = -1;     // once per hour of the game: what the game wanted and what became of it
+    const int hour = (int)g_hours_now;
+    const bool tell = g_active && hour != logged;
+    float before[PLACE_COUNT][4];
+    const float *live = (const float *)(tod + TOD_LIVE);
+    if (tell) for (int i = 0; i < PLACE_COUNT; ++i) memcpy(before[i], live + PLACES[i].offset / 4, sizeof before[i]);
+    if (g_active) apply_colours(tod);
+    else g_smooth.started = false;
+    if (!tell) return;
+    logged = hour;
+    static const char *const names[PLACE_COUNT] = {"upper", "lower", "reflection", "fog", "ambient", "sun", "cloud"};
+    log("%02d:00 type %d > %d (%.2f)", hour, (int)g_old, (int)g_new, (float)g_blend_now);
+    for (int i = 0; i < PLACE_COUNT; ++i) {
+        const float *a = before[i], *b = live + PLACES[i].offset / 4;
+        log("  %-10s game %.3f %.3f %.3f (%.2f)  ours %.3f %.3f %.3f (%.2f)", names[i], a[0], a[1], a[2], a[3], b[0], b[1], b[2], b[3]);
+    }
+}
+
+// ---- haze -------------------------------------------------------------------------------------------------------------
+
+constexpr size_t FOG_COMPONENT = 0x2A8, FOG_DENSITY = 0x1F8, FOG_SECOND = 0x200;    // FOG_SECOND: a fixed layer near the ground
+
+uintptr_t (*o_fog_update)(uint8_t *, float);
+uintptr_t hook_fog_update(uint8_t *actor, float dt) {
+    // The game compares its new value with the current one, so it must find its own value there first.
+    static uint8_t *last = nullptr;
+    static float theirs[2], ours[2];
+    uint8_t *c = *(uint8_t **)(actor + FOG_COMPONENT);
+    if (c && c == last && *(float *)(c + FOG_DENSITY) == ours[0] && *(float *)(c + FOG_SECOND) == ours[1]) {
+        *(float *)(c + FOG_DENSITY) = theirs[0];
+        *(float *)(c + FOG_SECOND) = theirs[1];
+    }
+    const uintptr_t r = o_fog_update(actor, dt);
+    c = *(uint8_t **)(actor + FOG_COMPONENT);
+    if (!c) { last = nullptr; return r; }
+    float *d = (float *)(c + FOG_DENSITY), *s = (float *)(c + FOG_SECOND);
+    theirs[0] = *d; theirs[1] = *s;
+    float k = 1;
+    if (g_active) k = 1 + (g_smooth.haze * g_cfg.haze - 1) * g_cfg.strength;
+    k = std::max(k, 0.0f);
+    static float shown[2] = {-1, -1};
+    ours[0] = *d * k;
+    ours[1] = *s * k;
+    if (ours[0] != *d || ours[1] != *s) {
+        *d = ours[0]; *s = ours[1];
+        if (c != last || ours[0] != shown[0] || ours[1] != shown[1]) ((void (*)(uint8_t *))g.mark_dirty)(c);
+    } else if (c == last && (shown[0] != *d || shown[1] != *s)) {
+        ((void (*)(uint8_t *))g.mark_dirty)(c);      // just switched off
+    }
+    shown[0] = *d; shown[1] = *s;
+    last = c;
+    return r;
+}
+
+// ---- the weather plan -------------------------------------------------------------------------------------------------
+
+float random01() {
+    static uint32_t s = GetTickCount() | 1;
+    s ^= s << 13; s ^= s >> 17; s ^= s << 5;
+    return (s >> 8) / 16777216.0f;
+}
+
+uintptr_t (*o_weather_update)(uintptr_t, uintptr_t, uintptr_t, uintptr_t);
+uintptr_t hook_weather_update(uintptr_t a, uintptr_t b, uintptr_t c, uintptr_t d) {
+    // The game goes from the old to the new weather during one hour of its clock. At the full hour the new weather becomes
+    // the old one and it picks the next from a fixed list: that choice is replaced. A weather that a mission, the F2 menu
+    // or a cheat asks for (forced) always wins.
+    static float last = -1;
+    const uintptr_t r = o_weather_update(a, b, c, d);
+    const float t = *g.blend;
+    const bool full_hour = last >= 0 && t < last - 0.02f;
+    last = t;
+    g_script = *g.forced >= 0;
+    const int region = *g.region;
+    const int want = g_want.exchange(-1);
+    if (want >= 0 && g_script) { *g.forced = -1; g_script = false; }        // picking a weather yourself lets go of a held one
+    if (want >= 0 && region >= 0 && region < REGIONS) {
+        // picked in the overlay: from what is on screen now to the wanted weather in the rest of this hour
+        if (t > 0.5f) *g.old_type = *g.new_type;
+        *g.new_type = (int16_t)type_of(want, region);
+    } else if (full_hour && g_cfg.on && g_cfg.plan && !g_script && region >= 0 && region < REGIONS && class_of(*g.old_type) >= 0) {
+        const int next = next_class(class_of(*g.old_type), region, *g.hours, g_cfg.rain, random01(), random01());
+        *g.new_type = (int16_t)type_of(next, region);
+        log("%02d:00 region %d: type %d -> %d", *g.hours, region, *g.old_type, *g.new_type);
+    }
+    g_old = *g.old_type; g_new = *g.new_type; g_blend_now = t; g_region_now = region;
+    g_hours_now = *g.hours + *g.minutes / 60.0f;
+    return r;
+}
+
+const char *install() {
+    g.base = (uint8_t *)GetModuleHandleW(nullptr);
+    if (const char *missing = resolve(g)) return missing;
+    if (MH_Initialize() != MH_OK) return "MinHook";
+    const struct { void *at, *hook, **old; } hooks[] = {
+        {g.weather_update, (void *)hook_weather_update, (void **)&o_weather_update},
+        {g.tod_colours, (void *)hook_tod_colours, (void **)&o_tod_colours},
+        {g.fog_update, (void *)hook_fog_update, (void **)&o_fog_update}};
+    for (const auto &h : hooks)
+        if (MH_CreateHook(h.at, h.hook, h.old) != MH_OK) { MH_Uninitialize(); return "hook"; }
+    if (MH_EnableHook(MH_ALL_HOOKS) != MH_OK) { MH_Uninitialize(); return "hook"; }
+    return nullptr;
+}
+
+// ---- ReShade effects that follow the weather ---------------------------------------------------------------------------
+
+struct Follow { const char *effect, *name; int count; reshade::api::effect_uniform_variable var; float base[4], set[4]; bool known; };
+Follow g_follow[] = {
+    {"AdaptiveFog.fx", "MaxFogFactor", 1, {}, {}, {}, false},
+    {"AdaptiveFog.fx", "FogColor", 3, {}, {}, {}, false},
+    // This effect removes colour casts by itself, also the real ones of a sunset, and tints the rest of the picture.
+    {"PD80_01B_RT_Correct_Color.fx", "midCC_scale", 1, {}, {}, {}, false},
+    {"PD80_01B_RT_Correct_Color.fx", "rt_wp_str", 1, {}, {}, {}, false},
+    {"PD80_01B_RT_Correct_Color.fx", "rt_bp_str", 1, {}, {}, {}, false},
+};
+bool g_following = false, g_overlay_open = false;
+
+void follow_restore(reshade::api::effect_runtime *rt) {
+    if (!g_following) return;
+    for (Follow &f : g_follow) if (f.known) rt->set_uniform_value_float(f.var, f.base, f.count);
+    g_following = false;
+}
+
+// ReShade is built with MSVC and this add-on with MinGW. Those two return a small struct from a member function in different
+// ways, so find_uniform_variable (and anything else that returns a handle) must not be called from here: it would write
+// through the effect name. enumerate_uniform_variables hands the same variables to a callback, which is the same in both.
+void follow_find(reshade::api::effect_runtime *rt) {
+    for (Follow &f : g_follow) {
+        f.known = false;
+        rt->enumerate_uniform_variables(f.effect, [](reshade::api::effect_runtime *r, reshade::api::effect_uniform_variable v, void *user) {
+            Follow &w = *(Follow *)user;
+            char name[128] = "";
+            size_t size = sizeof name;
+            r->get_uniform_variable_name(v, name, &size);
+            if (!w.known && !strcmp(name, w.name)) { w.var = v; w.known = true; }
+        }, &f);
+        if (f.known) rt->get_uniform_value_float(f.var, f.base, f.count);
+    }
+}
+
+void follow_update(reshade::api::effect_runtime *rt) {
+    // While the ReShade window is open the values of the preset itself are shown, so that ours are never saved in it.
+    if (!g_active || !g_cfg.effects || g_overlay_open) { follow_restore(rt); return; }
+    if (!g_following) { follow_find(rt); g_following = true; }
+    const float s = g_cfg.strength, fog = blended(reshade_fog_of) * g_cfg.haze;
+    const int cls = class_of(g_new) >= 0 ? class_of(g_new) : class_of(g_old);
+    Colour h = {{1, 1, 1}, 1};
+    if (cls >= 0) h = sky_colour(cls, HORIZON, g_hours_now, Tuning());
+    const float top = std::max({h.rgb[0], h.rgb[1], h.rgb[2]}), shade = clampf(std::sqrt(h.level), 0.05f, 1) * 0.85f;
+    for (int i = 0; i < (int)(sizeof g_follow / sizeof *g_follow); ++i) {
+        Follow &f = g_follow[i];
+        if (!f.known) continue;
+        for (int n = 0; n < f.count; ++n) {
+            float v = i == 0 ? f.base[0] * fog : i == 1 ? std::pow(h.rgb[n] / top, 1 / 2.2f) * shade : 0.0f;
+            f.set[n] = f.base[n] + (v - f.base[n]) * s;
+        }
+        rt->set_uniform_value_float(f.var, f.set, f.count);
+    }
+}
+
+void on_reloaded(reshade::api::effect_runtime *) { g_following = false; }        // new handles; the values are those of the preset
+bool on_open_overlay(reshade::api::effect_runtime *rt, bool open, reshade::api::input_source) {
+    g_overlay_open = open;
+    if (open) follow_restore(rt);
+    return false;
+}
+void on_preset(reshade::api::effect_runtime *, const char *) { g_following = false; }
+
+DWORD g_notice = 0;         // when a message was asked for: at the first picture of a session and at every F9
+
+// A few seconds of text at the top of the screen: whose weather is this?
+void on_overlay(reshade::api::effect_runtime *) {
+    if (!g_notice || GetTickCount() - g_notice > 4000) return;
+    ImGui::SetNextWindowPos(ImVec2(40, 40), ImGuiCond_Always);
+    ImGui::SetNextWindowBgAlpha(0.7f);
+    if (ImGui::Begin("##modlab-weather-notice", nullptr, ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_AlwaysAutoResize | ImGuiWindowFlags_NoInputs |
+                                                             ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_NoFocusOnAppearing | ImGuiWindowFlags_NoNav)) {
+        ImGui::TextUnformatted(!g_cfg.on   ? tr("Weer: van de GAME (F9 = ModLab)", "Weather: from the GAME (F9 = ModLab)")
+                               : g_classic ? tr("Weer: van de GAME. Zet Classic Lighting uit voor het ModLab-weer", "Weather: from the GAME. Turn Classic Lighting off for the ModLab weather")
+                                           : tr("Weer: van MODLAB (F9 = game)", "Weather: from MODLAB (F9 = game)"));
+    }
+    ImGui::End();
+}
+
+void on_present(reshade::api::effect_runtime *rt) {
+    if (!g_problem.empty()) return;
+    if (rt->is_key_pressed(g_cfg.key)) {
+        g_cfg.on = !g_cfg.on;
+        g_notice = GetTickCount();
+        save_config();
+    }
+    static DWORD last = 0;
+    const DWORD now = GetTickCount();
+    if (now - last < 100) return;
+    last = now;
+    static int told = -1;       // for the log, and for the page in ModLab that shows the last of these lines
+    if (const int state = !g_cfg.on ? 0 : g_classic ? 1 : g_active ? 2 : told; state != told) {
+        if (told < 0) g_notice = now;
+        told = state;
+        log("ModLab weather: %s", state == 0 ? "switched off" : state == 1 ? "waiting, Classic Lighting is on" : "working");
+    }
+    static const DWORD first = now;
+    if (now - first > 60000) running_well();
+    follow_update(rt);
+}
+
+const char *class_name(int c) {
+    switch (c) {
+    case EXTRASUNNY: return tr("helder", "clear");
+    case SUNNY: return tr("zonnig", "sunny");
+    case SMOG: return "smog";
+    case CLOUDY: return tr("bewolkt", "cloudy");
+    case RAIN: return tr("regen en onweer", "rain and thunder");
+    case FOG: return tr("mist", "fog");
+    case SAND: return tr("zandstorm", "sandstorm");
+    }
+    return tr("van de game", "from the game");
+}
+
+void check(const char *label, std::atomic<bool> &v) {
+    bool b = v;
+    if (ImGui::Checkbox(label, &b)) { v = b; save_config(); }
+}
+void slider(const char *label, std::atomic<float> &v, float hi) {
+    float x = v;
+    if (ImGui::SliderFloat(label, &x, 0, hi, "%.2f")) v = x;
+    if (ImGui::IsItemDeactivatedAfterEdit()) save_config();
+}
+
+void draw(reshade::api::effect_runtime *) {
+    if (g_problem == SKIPPED) {
+        ImGui::TextWrapped("%s", tr("Deze keer overgeslagen, omdat de game de vorige keer vlak na het starten stopte. Bij de volgende start doet het weer mee.",
+                                    "Skipped this time, because the game ended right after the last start. It takes part again at the next start."));
+        return;
+    }
+    if (!g_problem.empty()) {
+        ImGui::TextWrapped("%s: %s", tr("Werkt niet met deze versie van de game", "Does not work with this version of the game"), g_problem.c_str());
+        return;
+    }
+    if (g_classic) ImGui::TextWrapped("%s", tr("Zet Classic Lighting uit bij de grafische instellingen van de game.",
+                                               "Turn Classic Lighting off in the graphics options of the game."));
+    ImGui::Text("%02d:%02d  %s > %s (%d%%)", (int)g_hours_now, (int)(g_hours_now * 60) % 60, class_name(class_of(g_old)), class_name(class_of(g_new)),
+                (int)(g_blend_now * 100));
+    if (g_script) ImGui::TextUnformatted(tr("Vastgezet door een missie, cheat of het F2-menu", "Held by a mission, a cheat or the F2 menu"));
+    check(tr("Eigen weer aan (F9)", "ModLab weather on (F9)"), g_cfg.on);
+    check(tr("Weer zelf laten kiezen", "Choose the weather too"), g_cfg.plan);
+    check(tr("ReShade-effecten volgen het weer", "ReShade effects follow the weather"), g_cfg.effects);
+    slider(tr("Sterkte", "Strength"), g_cfg.strength, 1);
+    slider(tr("Nevel", "Haze"), g_cfg.haze, 3);
+    slider(tr("Zon", "Sun"), g_cfg.sun, 3);
+    slider(tr("Licht 's nachts", "Light at night"), g_cfg.night, 5);
+    slider(tr("Kans op regen", "Chance of rain"), g_cfg.rain, 3);
+    ImGui::TextUnformatted(tr("Nu naar:", "Change to:"));
+    for (int c = 0; c < CLASSES; ++c) {
+        if (c == SAND && g_region_now != DESERT) continue;
+        if (c == SMOG && g_region_now != LA) continue;
+        ImGui::SameLine();
+        if (ImGui::SmallButton(class_name(c))) g_want = c;
+    }
+}
+
+}  // namespace
+
+// For test/host.cpp: are all functions and addresses present in the game mapped at base?
+extern "C" __declspec(dllexport) const char *modlab_weather_check(void *base) {
+    static Game x;
+    x = Game();
+    x.base = (uint8_t *)base;
+    return resolve(x);
+}
+
+BOOL APIENTRY DllMain(HMODULE module, DWORD reason, LPVOID) {
+    if (reason == DLL_PROCESS_ATTACH) {
+        g_module = module;
+        wchar_t p[MAX_PATH];
+        GetModuleFileNameW(module, p, MAX_PATH);
+        g_dir = p;
+        g_dir.resize(g_dir.find_last_of(L"\\/") + 1);
+        if (!reshade::register_addon(module)) return FALSE;
+        load_config();
+        if (crashed_last_time()) g_problem = SKIPPED;
+        else if (const char *problem = install()) g_problem = problem;
+        log("ModLab weather: %s", g_problem == SKIPPED ? SKIPPED : g_problem.empty() ? "ready" : ("not active, missing: " + g_problem).c_str());
+        reshade::register_event<reshade::addon_event::reshade_present>(on_present);
+        reshade::register_event<reshade::addon_event::reshade_overlay>(on_overlay);
+        reshade::register_event<reshade::addon_event::reshade_reloaded_effects>(on_reloaded);
+        reshade::register_event<reshade::addon_event::reshade_open_overlay>(on_open_overlay);
+        reshade::register_event<reshade::addon_event::reshade_set_current_preset_path>(on_preset);
+        reshade::register_overlay(nullptr, draw);
+    } else if (reason == DLL_PROCESS_DETACH) {
+        running_well();         // a crash does not come here
+        if (g_problem.empty()) { MH_DisableHook(MH_ALL_HOOKS); MH_Uninitialize(); }
+        reshade::unregister_addon(module);
+    }
+    return TRUE;
+}
