@@ -715,15 +715,19 @@ def test_roles():
     assert not B.describe(new["S_002"]["audio"], R)["rising"]
     own = {r["key"][2:-5]: r for r in B.fit(orig, src, rpm={"P/S_001_Loop.uexp": 3000})}
     assert own["S_001_Start"]["rpm"] == 3000, "the start follows an engine speed set by hand"
-    assert B.quiet_gain({"role": "idle", "layer": "accel"}, 6, 8) == 14 and B.quiet_gain({"layer": "decel"}, 6, 8) == 6
-    assert B.quiet_gain({"role": "accel", "layer": "accel"}, 6, 8) == 0
     y = new["S_002"]["audio"]
     pops = np.abs(B.crackle(y, R, 0.8, seed=3))
     assert float(pops.max()) > 1.5 * float(np.abs(y).max()), "pops stand out above the engine"
     from plugins import gta_audio as AU
     ref, loud = orig[3]["x"][:, None], B.crackle(y, R, 0.8, seed=3)[:, None]
-    hard, soft = AU.prepare(loud, R, ref=ref, gain_db=9), AU.prepare(loud, R, ref=ref, gain_db=9, soft=True)
-    assert AU.rms(soft) > AU.rms(hard) * 1.3 and float(np.abs(soft).max()) <= 0.98, "a pop must not turn the engine down"
+    lev = AU.level_engine(loud, R, ref, R, 0.0)
+    assert 0.7 < AU.loudness(lev, R) / AU.loudness(ref, R) < 1.1 and float(np.abs(lev).max()) <= 0.98, "a pop must not turn the engine down"
+    # a deep hum has the same RMS as the original but is hardly heard: level it as the ear does
+    t = np.arange(44100) / 44100
+    hum = (0.3 * np.sin(2 * np.pi * 142 * t) + 0.02 * np.sin(2 * np.pi * 568 * t)).astype(np.float32)[:, None]
+    ref = (0.2 * np.sin(2 * np.pi * 142 * t[::2]) + 0.12 * np.sin(2 * np.pi * 568 * t[::2])).astype(np.float32)[:, None]
+    lev = AU.level_engine(hum, 44100, ref, 22050, 9.0)
+    assert abs(20 * np.log10(AU.loudness(lev, 44100) / AU.loudness(ref, 22050)) - 9) < 1.5 and np.abs(lev).max() <= 0.98
     print("OK   rol van elk sample: gas erop klimt door, start en loop gelijk, gas los met plofjes, stationair apart")
 
 
@@ -929,7 +933,7 @@ def test_app():
     fh6 = {"bank": "GENRL/PORSCHE_P", "engine_mix": 0.35, "bass_db": 8, "tame_db": 10, "quiet_db": 6, "crackle": 0.8}
     pf = c.post(A + "/plan", json={**body, "parts": {"audio": fh6}}).json()
     assert not pf["errors"] and pf["audio"]["fit"]["sound"] == {
-        "engine_mix": 0.35, "bass_db": 8.0, "tame_db": 10.0, "quiet_db": 6.0, "idle_db": 0.0, "crackle": 0.8}, pf
+        "engine_mix": 0.35, "bass_db": 8.0, "tame_db": 10.0, "quiet_db": 6.0, "crackle": 0.8}, pf
     assert pf["audio"]["fit"]["replaced"] == p["audio"]["fit"]["replaced"]
     assert p["audio"]["fit"]["sound"]["engine_mix"] == 1.0 and p["audio"]["fit"]["sound"]["crackle"] == 0.0
     for bad in ({"crackle": 2}, {"engine_mix": -1}, {"bass_db": "veel"}):

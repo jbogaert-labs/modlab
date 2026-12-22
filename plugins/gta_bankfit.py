@@ -491,12 +491,6 @@ def fit(originals: list, source: dict, semitones: float = 0.0, mix: str = "both"
     return out
 
 
-def quiet_gain(r: dict, quiet_db: float, idle_db: float) -> float:
-    """Extra level (dB) of a result of fit(): quiet_db for idle and lifting off, idle_db on top of it for idle only."""
-    idle = r.get("role") == "idle" or r.get("layer") == "idle"
-    return (quiet_db if idle or r.get("layer") == "decel" else 0.0) + (idle_db if idle else 0.0)
-
-
 def crackle(y: np.ndarray, rate: int, amount: float, seed: int = 0) -> np.ndarray:
     """Overrun pops and crackles on an off-throttle sample: short bursts of filtered noise with a low thump, most of
     them early in the sample (just after lifting off). amount 0..1 sets how many and how loud. Mono float32."""

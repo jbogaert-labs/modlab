@@ -58,7 +58,7 @@ def make_app(tmp):
                                     "silent": True}
     replaced = {}
 
-    def replace_samples(k, path, x, source, match=True, gain_db=0.0, extra=None, rate=None, soft=False):
+    def replace_samples(k, path, x, source, match=True, gain_db=0.0, extra=None, rate=None, engine=False):
         assert np.isfinite(x).all() and len(x) > 0
         replaced[path] = {"source": source, "extra": extra, "n": len(x), "gain_db": gain_db, "rate": rate}
         return {"bytes": 1000, "max": 2000, "quality": 4}
@@ -136,7 +136,7 @@ def test_recording_to_bank():
     assert c.post("/api/gta/bankrec/sa/preview", json=dict(body, tame_db=40)).status_code == 400
     assert c.post("/api/gta/bankrec/sa/preview", json=dict(body, bass_db="x")).status_code == 400
     ap = c.post("/api/gta/bankrec/sa/apply", json=dict(body, both=True, bass_db=4, tame_db=10, quiet_db=6)).json()
-    assert ap["tone"] == {"bass_db": 4.0, "tame_db": 10.0, "quiet_db": 6.0, "idle_db": 0.0, "crackle": 0.0}, ap["tone"]
+    assert ap["tone"] == {"bass_db": 4.0, "tame_db": 10.0, "quiet_db": 6.0, "crackle": 0.0}, ap["tone"]
     layers = {s["name"]: s["layer"] for s in ap["sounds"]}
     gains = {p_.rsplit("/", 1)[1]: v["gain_db"] for p_, v in replaced.items()}
     assert all(gains[n] == (6.0 if layers[n] in ("idle", "decel") else 0.0) for n in gains), (layers, gains)

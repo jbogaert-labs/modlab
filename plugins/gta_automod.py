@@ -57,7 +57,7 @@ MAX_ZIP = 4 << 30
 MAX_AWC = 200 << 20
 # klank bij het nabouwen van een motorbank: (sleutel, min, max, standaard)
 SOUND_LIMITS = (("engine_mix", 0.0, 1.0, 1.0), ("bass_db", 0.0, 12.0, 0.0), ("tame_db", 0.0, 18.0, 0.0),
-                ("quiet_db", 0.0, 12.0, 0.0), ("idle_db", 0.0, 12.0, 0.0), ("crackle", 0.0, 1.0, 0.0))
+                ("quiet_db", 0.0, 12.0, 0.0), ("crackle", 0.0, 1.0, 0.0))
 THUMB = 160
 PKG_RE = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]{0,80}\.rpf")
 MODEL_RE = re.compile(r"[a-z0-9_]{1,32}")
@@ -710,6 +710,7 @@ def register(app, C):
             res = B.fit(originals, layers, semi, mix, rpm, engine_weight=sound["engine_mix"])
         except B.FitError as e:
             raise HTTPException(400, str(e))
+        from plugins import gta_audio as GA
         from plugins import gta_bankrec as BR
         for i, r in enumerate(res):
             if r["status"] != "ok":
@@ -717,12 +718,11 @@ def register(app, C):
             y = r["audio"]
             if sound["bass_db"] or sound["tame_db"]:
                 y = BR.tone(y, r["rate"], sound["bass_db"], sound["tame_db"], loop=r.get("kind") == "steady")
-            gain = B.quiet_gain(r, sound["quiet_db"], sound["idle_db"])
+            gain = sound["quiet_db"] if r.get("layer") == "decel" or "idle" in (r.get("layer"), r.get("role")) else 0.0
             if r.get("layer") == "decel" and sound["crackle"]:
-                before = float(np.sqrt(np.mean(np.square(y)))) or 1e-9
+                before = GA.loudness(y, r["rate"]) or 1e-9
                 y = B.crackle(y, r["rate"], sound["crackle"], seed=i)
-                after = float(np.sqrt(np.mean(np.square(y)))) or 1e-9
-                gain += 20 * np.log10(after / before)      # the pops come on top, the engine keeps its level
+                gain += 20 * np.log10((GA.loudness(y, r["rate"]) or 1e-9) / before)      # the pops come on top, the engine keeps its level
             r["audio"], r["gain_db"] = y, round(float(gain), 2)
         names = {it["path"]: it["name"] for it in sounds}
         rows, audio = [], {}
@@ -746,7 +746,7 @@ def register(app, C):
                 st = C.gta_audio.replace_samples(k, row["path"], r["audio"], label, gain_db=r.get("gain_db", 0.0),
                                                  extra={"automod": {"rpm": r["rpm"], "kind": r["kind"],
                                                                     **fit.get("sound", {})}},
-                                                 rate=r["rate"] if fit.get("long") else None, soft=True)
+                                                 rate=r["rate"] if fit.get("long") else None, engine=True)
                 row.update(bytes=st["bytes"], max=st["max"], quality=st["quality"])
             except HTTPException as e:
                 row.update(status="skipped", reason=str(e.detail))

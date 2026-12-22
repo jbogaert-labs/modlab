@@ -255,8 +255,8 @@ modding tool** (`ui/fh6.html`, alle FH6-tools hieronder) en **ReShade**. De pagi
   In San Andreas bepaalt het nummer van een sample waarvoor het dient (`gta_bankfit.sa_role`): in `_P` is `S_000`
   gas erop, `S_001` de hoogste versnelling en `S_002` gas los; in `_D` is `S_000` toeren maken en `S_001` stationair,
   ook voor de auto die je rijdt. Gas erop klimt dus tot het sample eindigt (daar schakelt de game), `X_Start` draait
-  op het toerental van `X_Loop`, gas los gebruikt altijd de gas-los-opname, en *stationair extra luider* (`idle_db`)
-  verhoogt alleen stationair.
+  op het toerental van `X_Loop`, gas los gebruikt altijd de gas-los-opname. Elk
+  motorsample krijgt het volume van het origineel zoals het oor het weegt (A-weging, `gta_audio.level_engine`).
 - **GTA Eigen geluid per auto** (`plugins/gta_audioslots.py`, `addons/gta-audio`): San Andreas koppelt elk
   voertuigmodel aan een motorbank voor de speler (`_P`) en een voor andere auto's (`_D`) in een tabel in het geheugen
   van de game, waardoor veel auto's één bank delen (de Admiral deelt `GENRL/MERC_P` met de Sentinel, de taxi en de

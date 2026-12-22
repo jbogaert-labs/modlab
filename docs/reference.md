@@ -79,7 +79,8 @@ The detailed feature descriptions are in the [Dutch reference](reference.nl.md#w
   In San Andreas the number of a sample fixes its use (`gta_bankfit.sa_role`): in `_P`, `S_000` is acceleration,
   `S_001` the top gear and `S_002` lifting off; in `_D`, `S_000` is revving and `S_001` idle, also for the car you
   drive. So acceleration climbs until the sample ends (the game shifts there), `X_Start` runs at the engine speed of
-  `X_Loop`, lifting off always uses the off-throttle recording, and *idle extra louder* (`idle_db`) only raises idle.
+  `X_Loop`, lifting off always uses the off-throttle recording.
+  Every engine sample gets the loudness of the original as the ear weighs it (A-weighting, `gta_audio.level_engine`).
 - **GTA own sound per car** (`plugins/gta_audioslots.py`, `addons/gta-audio`): San Andreas links each vehicle model to
   a player (`_P`) and dummy (`_D`) engine bank in a table inside the game's memory, so many cars share one bank (the
   Admiral shares `GENRL/MERC_P` with the Sentinel, taxi and police cars). ModLab can give a car one of the nine engine

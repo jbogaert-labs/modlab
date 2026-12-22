@@ -35,7 +35,7 @@ from fastapi import File, Form, HTTPException, UploadFile
 
 from plugins import gta_trilogy as T
 from plugins.audio_core import ffsafe as _ffsafe
-from plugins.gta_bankfit import LONG_RATE, LONG_SECONDS, quiet_gain
+from plugins.gta_bankfit import LONG_RATE, LONG_SECONDS
 
 FF_IN = _ffsafe.INPUT  # vóór elke -i: alleen lokale bestanden, geen playlists of netwerkprotocollen
 
@@ -53,7 +53,7 @@ ROLES = ("idle", "accel", "decel")
 FH6_ROLE = {"idle": "Idle", "accel": "Acc", "decel": "Dec"}
 AUTO_VIDEOS = 2
 MIN_REGION = 0.35            # seconden
-TONE_LIMITS = {"bass_db": 12.0, "tame_db": 18.0, "quiet_db": 12.0, "idle_db": 12.0, "crackle": 1.0}
+TONE_LIMITS = {"bass_db": 12.0, "tame_db": 18.0, "quiet_db": 12.0, "crackle": 1.0}
 BASS_HZ = 220.0              # kantelpunt van de bas-plank (in het sample, voor de game het optrekt)
 TAME_OVER = 6.0              # pieken die meer dan zoveel dB boven hun omgeving uitsteken worden gedempt
 
@@ -361,6 +361,7 @@ def register(app, C):
 
     def fit_src(k, bank, src, semi, tn=None, long=False):
         """(rijen, {pad: resultaat met audio}) voor één bank uit de lagen src. Verandert niets."""
+        from plugins import gta_audio as GA
         from plugins import gta_bankfit as B
         a = audio()
         sounds = [it for it in a.bank_sounds(k, bank) if it["readable"]]
@@ -396,9 +397,9 @@ def register(app, C):
                 if tn and (tn["bass_db"] or tn["tame_db"]):
                     r["audio"] = tone(r["audio"], r["rate"], tn["bass_db"], tn["tame_db"], loop=r.get("kind") == "steady")
                 if tn and tn.get("crackle") and r.get("layer") == "decel":
-                    before = float(np.sqrt(np.mean(np.square(r["audio"])))) or 1e-9
+                    before = GA.loudness(r["audio"], r["rate"]) or 1e-9
                     r["audio"] = B.crackle(r["audio"], r["rate"], tn["crackle"], seed=len(out))
-                    r["crackle_db"] = 20 * float(np.log10((float(np.sqrt(np.mean(np.square(r["audio"])))) or 1e-9) / before))
+                    r["crackle_db"] = 20 * float(np.log10((GA.loudness(r["audio"], r["rate"]) or 1e-9) / before))
                 out[r["key"]] = r
         return rows, out
 
@@ -409,11 +410,12 @@ def register(app, C):
             if r is None:
                 continue
             try:
-                quiet = quiet_gain(r, (tn or {}).get("quiet_db", 0.0), (tn or {}).get("idle_db", 0.0)) + \
+                quiet = ((tn or {}).get("quiet_db", 0.0) if r.get("layer") == "decel" or
+                         "idle" in (r.get("layer"), r.get("role")) else 0.0) + \
                     r.get("crackle_db", 0.0)        # pops come on top: the engine itself keeps its level
                 st = a.replace_samples(k, row["path"], r["audio"], label, gain_db=quiet,
                                        extra={extra_key: {"rpm": r["rpm"], "kind": r["kind"], **(tn or {})}},
-                                       rate=LONG_RATE if long else None, soft=True)
+                                       rate=LONG_RATE if long else None, engine=True)
                 row.update(bytes=st["bytes"], max=st["max"], quality=st["quality"])
             except HTTPException as e:
                 row.update(status="skipped", reason=str(e.detail))
