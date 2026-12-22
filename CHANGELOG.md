@@ -151,6 +151,14 @@ All notable changes to ModLab are listed here. Versions follow [Semantic Version
   Markdown. Read only; voices and radio are marked as staying original.
 
 ### Changed
+- **The car list is read right after you save the FH6 folder.** Before, the sound pages stayed empty until you pressed
+  *Scan car list* on another page.
+- **Recent work on the start page** shows the name of the mod or file, what was done, when and the result, 10 rows at a
+  time, instead of up to 100 rows with ids and internal names.
+- **A first visit follows the browser language:** Dutch for a Dutch browser, English for everyone else. The choice you
+  make with NL/EN still wins.
+- **Admin** shows a short message when GitHub cannot be reached, and the ClusterForge warning only on a ClusterForge
+  install. The last texts that stayed Dutch in English are translated.
 - **ModLab works on a phone.** Every page fits the screen, form fields no longer make an iPhone zoom in, the audio menu
   is one line that opens on a tap, and wide tables (Sound per car, Backup all, AI, Review, FH6 Addon, Weather God and
   others) show one card per row. On Sound per car a tap on a car scrolls to its editor. FH6 Audio no longer lists the
@@ -160,6 +168,11 @@ All notable changes to ModLab are listed here. Versions follow [Semantic Version
   the mod's name and can show the mod's version next to the original.
 - **GTA engine banks are levelled as the ear hears them** (A-weighting) instead of by plain signal level, so a deep idle
   is no longer much quieter than driving. Pops and crackles stand out above the engine and no longer turn it down.
+- **The update button** pulls the new image by its digest and gives the new container the permissions of the current
+  `compose.yaml`. The button does not change your own `compose.yaml`: run the install command once for that.
+- **Sign-in limit**: counted per user name and client address, and the count goes down by itself after a wait. Behind
+  a reverse proxy, `MODLAB_TRUSTED_PROXIES` now also takes networks such as `192.0.2.0/24`; ModLab writes a hint to
+  the log when it is missing.
 
 ### Fixed
 - **GTA San Andreas engine banks follow what the game uses each sample for.** The engine note no longer drops before a

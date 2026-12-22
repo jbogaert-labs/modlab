@@ -69,7 +69,8 @@ small{color:#8d869c}
 <h2 data-i18n="jobs"></h2>
 <div class="panel">
  <div class="row"><button onclick="loadJobs()" data-i18n="refresh"></button><small data-i18n="jobHint"></small><label id="oldWrap" style="display:none"><input type="checkbox" id="showOld"> <span id="oldLbl"></span></label></div>
- <table><thead><tr><th>id</th><th>plugin</th><th>op</th><th>status</th><th>exit</th><th>created</th></tr></thead><tbody id="jobs"></tbody></table>
+ <table><thead><tr><th data-i18n="jWhat"></th><th data-i18n="jWhen"></th><th data-i18n="jResult"></th></tr></thead><tbody id="jobs"></tbody></table>
+ <button id="moreJobs" style="display:none;margin-top:.6rem" onclick="jobMax+=10;loadJobs()"></button>
 </div>
 <h2 data-i18n="admin"></h2>
 <div class="panel" id="about">
@@ -112,8 +113,9 @@ I18N.add({
  updHint:{nl:'Bijwerken, changelog en crashlog: open Beheer. Je .env en je data blijven altijd staan.',en:'Updating, changelog and crash log: open Admin. Your .env and your data always stay in place.'},
  openAdmin:{nl:'⚙️ Beheer: updates en crashlog',en:'⚙️ Admin: updates and crash log'},updNew:{nl:'Nieuwe versie: {v}',en:'New version: {v}'},
  coffeeTxt:{nl:'Koop me een koffie als je updates, nieuwe features en projecten wil blijven ontvangen.',en:'Buy me a coffee if you want to keep receiving updates, new features and projects.'},
- jobs:{nl:'Recente jobs',en:'Recent jobs'},refresh:{nl:'Ververs',en:'Refresh'},jobHint:{nl:'klik een job voor details',en:'click a job for details'},
- noJobs:{nl:'geen jobs',en:'no jobs'},showOld:{nl:'toon ook {n} mislukte job(s) ouder dan {d} dagen',en:'also show {n} failed job(s) older than {d} days'},st_queued:{nl:'in de wachtrij',en:'queued'},st_running:{nl:'bezig',en:'running'},st_done:{nl:'klaar',en:'done'},st_failed:{nl:'mislukt',en:'failed'},st_interrupted:{nl:'onderbroken',en:'interrupted'},empty:{nl:'(leeg)',en:'(empty)'},none:{nl:'geen',en:'none'},
+ jobs:{nl:'Recent gemaakt',en:'Recent work'},jWhat:{nl:'Wat',en:'What'},jWhen:{nl:'Wanneer',en:'When'},jResult:{nl:'Resultaat',en:'Result'},moreJobs:{nl:'Toon meer ({n})',en:'Show more ({n})'},
+ op_build:{nl:'Audiomod gebouwd',en:'Audio mod built'},op_clone:{nl:'Bank gekopieerd onder een nieuwe naam',en:'Bank copied under a new name'},op_extract:{nl:'Geluidsbank uitgepakt',en:'Sound bank unpacked'},op_inspect:{nl:'Geluidsbank bekeken',en:'Sound bank inspected'},op_analyze:{nl:'Opname geanalyseerd',en:'Recording analysed'},op_roundtrip:{nl:'Geluidsbank getest',en:'Sound bank tested'},op_synth_test:{nl:'Testmotor gemaakt',en:'Test engine made'},refresh:{nl:'Ververs',en:'Refresh'},jobHint:{nl:'klik een regel voor details',en:'click a row for details'},
+ noJobs:{nl:'nog niets gemaakt',en:'nothing made yet'},showOld:{nl:'toon ook {n} mislukte ouder dan {d} dagen',en:'also show {n} failed older than {d} days'},st_queued:{nl:'in de wachtrij',en:'queued'},st_running:{nl:'bezig',en:'running'},st_done:{nl:'klaar',en:'done'},st_failed:{nl:'mislukt',en:'failed'},st_interrupted:{nl:'onderbroken',en:'interrupted'},empty:{nl:'(leeg)',en:'(empty)'},none:{nl:'geen',en:'none'},
 });
 document.getElementById('langsw').innerHTML=I18N.switcher();
 SourceSetup.panel(document.getElementById('srcPanel'));
@@ -123,15 +125,18 @@ let cur=null,timer=null;const $=i=>document.getElementById(i);
 // webcheck 5: mislukte/onderbroken jobs ouder dan 3 dagen standaard verborgen (niets wordt verwijderd)
 const OLD_DAYS=3;$('showOld').checked=localStorage.getItem('modlab.showOldJobs')==='1';
 $('showOld').onchange=()=>{localStorage.setItem('modlab.showOldJobs',$('showOld').checked?'1':'0');loadJobs()};
+let jobMax=10;
+const OP_KEY={'workbench-build':'build','automod-build':'build',build_project:'build','workbench-clone':'clone'};
+const opName=op=>{const k='op_'+(OP_KEY[op]||op),t=I18N.t(k);return t===k?op:t};
 async function loadJobs(){
  const all=await (await fetch('/api/jobs')).json();const lim=Date.now()/1000-OLD_DAYS*86400;
  const old=all.filter(r=>(r.status==='failed'||r.status==='interrupted')&&(r.created||0)<lim);
  $('oldWrap').style.display=old.length?'':'none';$('oldLbl').textContent=I18N.t('showOld',{n:old.length,d:OLD_DAYS});
  const rows=$('showOld').checked?all:all.filter(r=>!old.includes(r));
- $('jobs').innerHTML=rows.map(r=>`<tr style="cursor:pointer" onclick="loadDetail(${jsArg(r.id)})">
-  <td>${r.id}</td><td>${r.plugin}</td><td>${r.op}</td>
-  <td class="s-${r.status}">${I18N.t('st_'+r.status)}</td><td>${r.exit_code??''}</td>
-  <td>${I18N.date(r.created)}</td></tr>`).join('')||`<tr><td colspan="6">${I18N.t('noJobs')}</td></tr>`}
+ $('moreJobs').style.display=rows.length>jobMax?'':'none';$('moreJobs').textContent=I18N.t('moreJobs',{n:rows.length-jobMax});
+ $('jobs').innerHTML=rows.slice(0,jobMax).map(r=>`<tr style="cursor:pointer" data-job="${escHtml(r.id)}" onclick="loadDetail(${jsArg(r.id)})">
+  <td style="overflow-wrap:anywhere"><span data-no-i18n>${escHtml(r.title||r.id)}</span><br><small>${escHtml(opName(r.op))}</small></td>
+  <td>${I18N.date(r.created)}</td><td class="s-${r.status}">${I18N.t('st_'+r.status)}</td></tr>`).join('')||`<tr><td colspan="3">${I18N.t('noJobs')}</td></tr>`}
 async function loadDetail(id){
  cur=id;const j=await (await fetch('/api/jobs/'+id)).json();
  $('detail').style.display='block';$('djid').textContent=id;
