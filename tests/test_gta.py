@@ -589,7 +589,7 @@ def test_app():
     def zipped(name, data, prefix=b""):
         b = io.BytesIO()
         with zipfile.ZipFile(b, "w") as z:
-            z.writestr(name, data)
+            z.writestr(zipfile.ZipInfo(name), data)   # fixed timestamp: the checksum must not depend on the clock
         return prefix + b.getvalue()
     fetched = []
     def fake_fetch(url):

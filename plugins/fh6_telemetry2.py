@@ -340,7 +340,7 @@ class Tracker:
             if not p:
                 return {}
             return {"raw_rpm": p["CurrentEngineRpm"], "raw_speed": p["Speed"], "raw_x": p["PositionX"],
-                    "raw_y": p["PositionY"], "raw_z": p["PositionZ"]}
+                    "raw_y": p["PositionY"], "raw_z": p["PositionZ"], "raw_menu": 1 if p.get("FromMenu") else 0}
 
     def track_tail(self, n=400):
         with self.lock:

@@ -5,6 +5,25 @@ All notable changes to ModLab are listed here. Versions follow [Semantic Version
 ## [Unreleased]
 
 ### Added
+- **FH6 Menu: record in-game sound for audio mods** *(experimental; sound recording tested in the game, speed and rpm
+  stay empty until the menu has found their addresses)*. *Start recording* in the
+  *Live* tab records the sound of FH6 only (WASAPI process loopback; falls back to all PC sound on older Windows) to
+  `modlab-audio\rec_<date_time>.wav`, with a `.csv` next to it holding the telemetry every 33 ms on the same clock
+  (position, speed, RPM when found, acceleration, and the game's Data Out when it sends it). Silence is padded so the
+  sound and telemetry stay in sync; recordings stop after 10 minutes. ModLab lists them
+  (`GET /api/fh6/menu/recordings`) and analyses one (`POST /api/fh6/menu/recordings/analyze`): loudness and spectral
+  centroid per RPM band (or speed band without RPM), separately for on-throttle and off-throttle, plus findings for
+  silences while driving, clipping, loudness jumps between neighbouring bands and the off-throttle level. With `ref`
+  it compares two recordings band by band, for example the stock sound against an audio mod.
+- **FH6 Menu: ModLab telemetry** *(experimental, not yet tested in the game)*. When the game sends no Data Out, the
+  menu now builds Data Out packets itself from the addresses found in the Finder and sends them over UDP to ModLab
+  (about 30 per second, same port as Data Out, 5685 by default). Position comes from the found position address; speed
+  from the speed address or, without one, from the movement over the last 0.2 s; RPM from the RPM address (0 when not
+  found yet). Heading, yaw rate, longitudinal and lateral acceleration and distance travelled are derived from the
+  position. Everything in ModLab that runs on Data Out (Telemetry, Handling, map) works with these packets. Packets
+  from the menu are marked in the padding byte; whenever the game itself sends Data Out, ModLab uses the game's packets
+  and ignores the menu's. A checkbox in the *Live* tab turns it off; `dataout 0` in `modlab-fh6-menu.txt` does the
+  same.
 - **FH6 Menu: record your own satellite map** *(experimental)*. Two new tabs:
   - **Camera** finds the free camera of Drone mode in memory: a first search takes every float triple within 250 m of
     the car, then you refine by flying up (*Higher*), down (*Lower*) or hovering (*Same*). *Test +30 m* lifts a

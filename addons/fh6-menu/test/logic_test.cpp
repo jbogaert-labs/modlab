@@ -215,6 +215,25 @@ int main(){
     CHECK(!ac_running() && g_cam_msg.find("geen")!=std::string::npos);
     g_cmd=C_NONE;
   }
+  // ModLab-telemetrie: afgeleide waarden en Data Out-pakket
+  {
+    DoState st; DoFrame f; DoSample s;
+    CHECK(!dataout_step(st, s, f));                       // zonder positie niets
+    for (int i=0;i<=30;++i){ s=DoSample(); s.t=10+i/30.0; s.pos_ok=true; s.x=100; s.y=5; s.z=200+i*(20.0f/30); dataout_step(st,s,f); }
+    CHECK(fabsf(f.speed-20)<0.5f && fabsf(f.yaw)<0.01f && fabsf(f.dist-20)<0.5f);  // 20 m/s naar +z
+    s.t+=1/30.0; s.z+=5000; CHECK(dataout_step(st,s,f)); CHECK(f.speed==0 && fabsf(f.dist-20)<0.5f); // teleport: geen sprong
+    s.t+=1/30.0; s.rpm_ok=true; s.rpm=6500; s.speed_ok=true; s.speed=33; dataout_step(st,s,f);
+    CHECK(f.rpm==6500 && f.speed==33);
+    uint8_t pk[DO_SIZE]; dataout_pack(f, pk);
+    int32_t on; float rpm, pz, sp; memcpy(&on,pk,4); memcpy(&rpm,pk+16,4); memcpy(&pz,pk+252,4); memcpy(&sp,pk+256,4);
+    CHECK(on==1 && rpm==6500 && pz==f.z && sp==33 && pk[323]=='M');
+    CHECK(url_host("http://192.0.2.10:8443/x")=="192.0.2.10" && url_host("modlab.lan")=="modlab.lan");
+    // audio-opname: WAV-header en stilte aanvullen
+    uint8_t fmt[16]={1,0,2,0}; std::string h=wav_header(fmt,16,4000);
+    uint32_t riff, fl, dl; memcpy(&riff,h.data()+4,4); memcpy(&fl,h.data()+16,4); memcpy(&dl,h.data()+40,4);
+    CHECK(h.size()==44 && h.compare(0,4,"RIFF")==0 && h.compare(8,8,"WAVEfmt ")==0 && riff==36+4000 && fl==16 && dl==4000);
+    CHECK(rec_gap_frames(1.0,48000,48000)==0 && rec_gap_frames(1.0,47000,48000)==0 && rec_gap_frames(2.0,48000,48000)==48000);
+  }
   // kaart zonder positie van de auto: rond de camera, auto niet schrijven
   {
     g_entries.clear(); uintptr_t cm=(uintptr_t)B+0x1200; float cv[3]={555.5f, 300.f, -444.5f}; memcpy((void*)cm,cv,12);
