@@ -164,7 +164,7 @@ def register(app, C):
         for name, *pair in data["free_slots"]:
             for side, i in enumerate(pair):
                 if bank_name(i) == bank:
-                    model = next((m for m, s in assigned(k).items() if s == name), None)
+                    model = next((int(m) for m, s in assigned(k).items() if s == name), None)
                     return bank_name(data["models"][model][side]) if model in data["models"] else None
         return None
 
