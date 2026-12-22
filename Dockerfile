@@ -23,6 +23,9 @@ COPY addons/gamepc/ /app/addons/gamepc/
 # Own engine sound per car in San Andreas: DLL (built by addons/gta-audio/build.sh) and CLEO Redux script
 COPY vendor/gta-audio/ /app/vendor/gta-audio/
 COPY addons/gta-audio/cleo/ /app/addons/gta-audio/cleo/
+# Engine synth for San Andreas: DLL (built by addons/gta-engine/build.sh) and CLEO Redux script
+COPY vendor/gta-engine/ /app/vendor/gta-engine/
+COPY addons/gta-engine/cleo/ /app/addons/gta-engine/cleo/
 # the AI worker the game PC installer hands out (Game PC control > AI worker)
 COPY upscaler/app.py upscaler/audio_clean.py /app/upscaler/
 COPY plugins/ /app/plugins/

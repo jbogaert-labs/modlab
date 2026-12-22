@@ -1,0 +1,169 @@
+<!doctype html>
+<html lang="nl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>ModLab · GTA Geluidsmotor</title>
+<script src="/i18n.js" data-phrases></script>
+<style>
+:root{color-scheme:dark;--bg:#111018;--panel:#1b1924;--panel2:#242130;--line:#393447;--ac:#ff7a3c;--muted:#a9a2b6;--ok:#78d16b;--warn:#ffc45e;--bad:#ff6b6b}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:#eee;font:14px/1.5 system-ui,Segoe UI,sans-serif}
+main{max-width:1200px;margin:auto;padding:20px}a{color:#ffad83}
+h1{font-size:23px;margin:0}h2{font-size:17px;margin:0 0 8px}
+.top{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:14px}
+button,.btn{font:inherit;color:inherit;background:var(--panel2);border:1px solid var(--line);border-radius:7px;padding:6px 10px;text-decoration:none;display:inline-block}
+button{cursor:pointer}button:hover,.btn:hover{border-color:var(--ac)}button.pri{background:var(--ac);border-color:var(--ac);color:#1a1010;font-weight:700}button.mini{padding:2px 8px;font-size:12px}
+.section{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:16px;margin:12px 0}
+.muted,small{color:var(--muted)}.ok{color:var(--ok)}.warn{color:var(--warn)}.bad{color:var(--bad)}.hidden{display:none!important}
+.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.note{border-left:3px solid var(--ac);padding:6px 10px;background:#211e2b;border-radius:0 8px 8px 0;font-size:13px}
+.bar{height:8px;background:var(--panel2);border-radius:5px;overflow:hidden;margin-top:10px}.bar i{display:block;height:100%;width:0;background:var(--ac);transition:width .3s}
+input,select{font:inherit;color:inherit;background:var(--panel2);border:1px solid var(--line);border-radius:7px;padding:6px 9px;max-width:100%}
+button:disabled{opacity:.5;cursor:default}
+.step{display:inline-grid;place-items:center;width:24px;height:24px;border-radius:50%;background:var(--ac);color:#1a1010;font-weight:700;font-size:13px;margin-right:6px}
+.fields{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:10px;margin:10px 0}.fields label{display:grid;gap:3px;align-content:start;min-width:0}.fields input,.fields select{width:100%}
+.car{border:1px solid var(--line);border-radius:10px;padding:12px;margin:8px 0;background:#16141d}.car h3{margin:0;font-size:15px}
+.tag{font-size:12px;border:1px solid var(--line);border-radius:9px;padding:0 8px}
+.car audio{width:100%;margin-top:8px}details summary{cursor:pointer;margin-top:8px}
+#log{max-height:180px;overflow:auto;margin-top:8px}
+@media(max-width:760px){main{padding:12px}}
+@media(pointer:coarse),(max-width:760px){input,select{font-size:16px}}
+</style></head><body><main>
+<div class="top"><div><h1>🏁 <span data-i18n="title"></span></h1><div class="muted" data-i18n="sub"></div></div>
+<div class="row"><span id="langsw"></span><a href="/gta-audio.html" data-i18n="toAudio"></a><a href="/gta.html" data-i18n="back"></a></div></div>
+
+<div class="section">
+ <div class="note" data-i18n="what"></div>
+ <div class="note" style="margin-top:8px;border-color:var(--warn)"><b data-i18n="warnT"></b> <span data-i18n="warn"></span></div>
+</div>
+
+<div class="section">
+ <h2><span class="step">1</span><span data-i18n="makeT"></span></h2>
+ <div class="muted" data-i18n="makeD"></div>
+ <form id="form">
+ <div class="fields">
+  <label><span data-i18n="gameCar"></span><select id="car" required></select></label>
+  <label><span data-i18n="source"></span><select id="src"><option value="youtube" data-i18n="srcYt"></option><option value="recording" data-i18n="srcRec"></option></select></label>
+  <label><span data-i18n="real"></span><input id="name" maxlength="100" data-i18n-ph="realPh"></label>
+  <label id="lWish"><span data-i18n="wish"></span><input id="wish" maxlength="200" data-i18n-ph="wishPh"></label>
+  <label id="lFile" class="hidden"><span data-i18n="file"></span><input type="file" id="file" accept="audio/*,video/*,.wav,.mp3,.ogg,.flac,.m4a,.mp4,.mkv,.webm,.mov"></label>
+  <label><span data-i18n="cyl"></span><input type="number" id="cyl" value="6" min="1" max="16" required></label>
+  <label><span data-i18n="etype"></span><select id="etype"><option value="petrol" data-i18n="petrol"></option><option value="diesel" data-i18n="diesel"></option><option value="highrev" data-i18n="highrev"></option></select></label>
+  <label><span data-i18n="rpmMax"></span><input type="number" id="rpmMax" min="2500" max="15000" step="100" data-i18n-ph="rpmPh"></label>
+  <label><span data-i18n="gears"></span><select id="gears"><option>4</option><option selected>5</option><option>6</option><option>7</option></select></label>
+ </div>
+ <div class="muted hidden" id="recHint" data-i18n="recHint"></div>
+ <div class="row" style="margin-top:8px"><button class="pri" id="btnMake" data-i18n="make"></button><button type="button" id="btnStop" class="hidden" data-i18n="cancel"></button><span id="makeMsg" role="status"></span></div>
+ </form>
+ <div id="log" class="muted"></div>
+</div>
+
+<div class="section">
+ <h2><span class="step">2</span><span data-i18n="carsT"></span></h2>
+ <div class="muted" data-i18n="carsD"></div>
+ <div id="cars"></div>
+</div>
+
+<div class="section">
+ <h2><span class="step">3</span><span data-i18n="gameT"></span></h2>
+ <div id="state" role="status">…</div>
+ <div class="fields">
+  <label><span data-i18n="volume"></span><input type="number" id="volume" min="0" max="200" step="5"></label>
+  <label><span data-i18n="traffic"></span><input type="number" id="traffic" min="0" max="200" step="5"></label>
+ </div>
+ <div class="row"><button class="pri" id="btnInstall" data-i18n="install"></button><button id="btnToggle" class="hidden"></button><button id="btnRestore" class="hidden" data-i18n="restore"></button></div>
+ <div id="msg" role="status" style="margin-top:8px"></div>
+ <div class="muted" style="margin-top:8px" data-i18n="keyHint"></div>
+</div>
+</main>
+<script>
+I18N.add({
+ title:{nl:'Geluidsmotor San Andreas',en:'San Andreas engine synth'},back:{nl:'← GTA Trilogy',en:'← GTA Trilogy'},toAudio:{nl:'GTA Geluid',en:'GTA Sound'},
+ sub:{nl:'Een echt motorgeluid per auto, buiten het oude geluidssysteem van de game om',en:'A real engine sound per car, outside the old sound system of the game'},
+ what:{nl:'ModLab maakt van opnames van een echte auto een motorgeluid dat meeloopt met snelheid, gas en versnellingen. Je maakt een geluid, beluistert het hier en zet het daarna in de game. Tot stap 3 verandert er niets in de game.',
+  en:'ModLab turns recordings of a real car into an engine sound that follows speed, throttle and gears. You make a sound, listen to it here and then put it in the game. Nothing in the game changes before step 3.'},
+ warnT:{nl:'Vooraf:',en:'Before you start:'},
+ warn:{nl:'voor elke auto in de lijst gaat het motorgeluid van de game zelf uit, ook als die auto in het verkeer rijdt. De zes dichtstbijzijnde auto\'s met een eigen geluid speelt de geluidsmotor dan zelf; verder weg zijn ze stil. Alle andere auto\'s, claxons, banden en botsingen blijven zoals ze zijn. Er komt altijd eerst een back-up, en met één knop haal je alles weer weg.',
+  en:'for every car in the list the engine sound of the game itself is switched off, also when that car drives in traffic. The synth then plays the six nearest cars with an own sound; farther away they are silent. All other cars, horns, tyres and crashes stay as they are. A backup is always made first, and one button removes everything again.'},
+ makeT:{nl:'Geluid maken',en:'Make a sound'},makeD:{nl:'Zoeken en maken duurt enkele minuten. Je kunt de pagina intussen sluiten.',en:'Searching and making takes a few minutes. You can close the page meanwhile.'},
+ gameCar:{nl:'Auto in de game',en:'Car in the game'},pick:{nl:'Kies een auto…',en:'Choose a car…'},source:{nl:'Bron',en:'Source'},srcYt:{nl:'Zoeken op YouTube',en:'Search YouTube'},srcRec:{nl:'Eigen opname',en:'Own recording'},
+ real:{nl:'Klinkt als (echte auto)',en:'Sounds like (real car)'},realPh:{nl:'bv. Nissan Skyline GT-R R34',en:'e.g. Nissan Skyline GT-R R34'},wish:{nl:'Wens (mag leeg)',en:'Wish (optional)'},wishPh:{nl:'bv. sportuitlaat',en:'e.g. sports exhaust'},
+ file:{nl:'Opname (geluid of video)',en:'Recording (audio or video)'},recHint:{nl:'Het best werkt één opname met stationair, rustig vol gas tot hoge toeren en weer gas los, zonder muziek of stemmen.',en:'One recording with idle, a steady full-throttle pull to high revs and lifting off works best, without music or voices.'},
+ cyl:{nl:'Cilinders',en:'Cylinders'},etype:{nl:'Motortype',en:'Engine type'},petrol:{nl:'benzine',en:'petrol'},diesel:{nl:'diesel',en:'diesel'},highrev:{nl:'hoogtoerig',en:'high-revving'},
+ rpmMax:{nl:'Maximaal toerental (mag leeg)',en:'Highest engine speed (optional)'},rpmPh:{nl:'uit de opname',en:'from the recording'},gears:{nl:'Versnellingen',en:'Gears'},
+ make:{nl:'Geluid maken',en:'Make sound'},cancel:{nl:'Stoppen',en:'Stop'},busy:{nl:'Bezig…',en:'Working…'},uploading:{nl:'Opname uploaden…',en:'Uploading the recording…'},noFile:{nl:'Kies eerst een opname.',en:'Choose a recording first.'},noCar:{nl:'Kies eerst een auto.',en:'Choose a car first.'},
+ made:{nl:'Klaar. Beluister het hieronder.',en:'Done. Listen to it below.'},
+ again:{nl:'{c} heeft al een geluid. Vervangen door een nieuw?',en:'{c} already has a sound. Replace it with a new one?'},
+ carsT:{nl:'Luisteren en bijstellen',en:'Listen and adjust'},carsD:{nl:'Het voorbeeld is een korte rit: stationair, vol gas door de versnellingen, traag optrekken en gas los. In de game komen er schakelmomenten, plofjes en afstand bij.',en:'The preview is a short drive: idle, full throttle through the gears, a slow climb and lifting off. The game adds gear changes, pops and distance.'},
+ noCars:{nl:'Nog geen geluiden. Maak er hierboven een.',en:'No sounds yet. Make one above.'},
+ listen:{nl:'▶ Beluisteren',en:'▶ Listen'},loading:{nl:'Voorbeeld maken…',en:'Making the preview…'},adjust:{nl:'Bijstellen',en:'Adjust'},save:{nl:'Bewaren',en:'Save'},saved:{nl:'Bewaard. Zet het opnieuw in de game om het daar te horen.',en:'Saved. Put it in the game again to hear it there.'},
+ remove:{nl:'Verwijderen',en:'Delete'},removeQ:{nl:'Het geluid van {c} verwijderen uit ModLab? Dit kan niet ongedaan gemaakt worden.',en:'Delete the sound of {c} from ModLab? This cannot be undone.'},
+ inGame:{nl:'in de game',en:'in the game'},notIn:{nl:'nog niet in de game',en:'not in the game yet'},
+ fromyoutube:{nl:'uit YouTube',en:'from YouTube'},fromrecording:{nl:'uit eigen opname',en:'from an own recording'},fromgame:{nl:'stond al in de game',en:'was already in the game'},
+ range:{nl:'opname van {a} tot {b} tpm',en:'recording from {a} to {b} rpm'},
+ idle_rpm:{nl:'Stationair (tpm)',en:'Idle (rpm)'},redline:{nl:'Maximaal toerental (tpm)',en:'Highest engine speed (rpm)'},top_speed:{nl:'Topsnelheid in de game (km/u)',en:'Top speed in the game (km/h)'},volume_db:{nl:'Volume (dB)',en:'Volume (dB)'},pops:{nl:'Plofjes bij gas los (0–1,5)',en:'Pops when lifting off (0–1.5)'},
+ gameT:{nl:'In de game zetten',en:'Put in the game'},volume:{nl:'Volume van je eigen auto (%)',en:'Volume of your own car (%)'},traffic:{nl:'Volume van het verkeer (%)',en:'Volume of traffic (%)'},
+ stNone:{nl:'De geluidsmotor staat niet in de game.',en:'The synth is not in the game.'},stOn:{nl:'De geluidsmotor staat aan in de game.',en:'The synth is on in the game.'},stOff:{nl:'De geluidsmotor staat uit: de game gebruikt zijn eigen motorgeluid.',en:'The synth is off: the game uses its own engine sounds.'},
+ stPending:{nl:'Er zijn wijzigingen die nog niet in de game staan.',en:'There are changes that are not in the game yet.'},stRun:{nl:'San Andreas draait: sluit de game af voor je iets verandert.',en:'San Andreas is running: close the game before you change anything.'},
+ stCleo:{nl:'CLEO Redux ontbreekt in de game. Zet dat er eerst in via',en:'CLEO Redux is missing in the game. Install it first through'},
+ install:{nl:'In de game zetten',en:'Put in the game'},off:{nl:'Uitzetten',en:'Switch off'},on:{nl:'Aanzetten',en:'Switch on'},restore:{nl:'Alles terugzetten',en:'Restore everything'},
+ confirm:{nl:'Het motorgeluid van de game gaat uit voor: {c}. Dat geldt ook voor deze auto\'s in het verkeer. ModLab maakt eerst een back-up en zet daarna {n} geluid(en) in de game. Doorgaan?',en:'The engine sound of the game is switched off for: {c}. This also applies to these cars in traffic. ModLab first makes a backup and then puts {n} sound(s) in the game. Continue?'},
+ done:{nl:'Klaar (back-up {b}). Start de game en stap in een van deze auto\'s.',en:'Done (backup {b}). Start the game and get in one of these cars.'},
+ restoreQ:{nl:'De geluidsmotor helemaal uit de game halen? De game gebruikt daarna weer zijn eigen motorgeluid. Je geluiden blijven in ModLab bewaard.',en:'Remove the synth from the game completely? The game then uses its own engine sounds again. Your sounds stay in ModLab.'},
+ restored:{nl:'Teruggezet: de game gebruikt weer zijn eigen motorgeluid (back-up {b}).',en:'Restored: the game uses its own engine sounds again (backup {b}).'},
+ keyHint:{nl:'In de game zet F10 de geluidsmotor tijdelijk uit en weer aan. Auto\'s die er al staan, krijgen hun oude geluid terug zodra ze opnieuw verschijnen.',en:'In the game, F10 switches the synth off and on for the moment. Cars that are already there get their old sound back once they appear again.'},
+});
+const T=(k,v)=>I18N.t(k,v),$=id=>document.getElementById(id),esc=window.escHtml,BASE='/api/gta/engine/sa';
+async function api(u,o){const r=await fetch(u,o);const t=await r.text();let j;try{j=JSON.parse(t)}catch{j=t}if(!r.ok)throw new Error(I18N.err((j&&j.detail)||t||r.status));return j}
+const post=(u,b)=>api(u,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(b||{})});
+const say=(id,t,c)=>{$(id).className=c||'muted';$(id).textContent=t};
+const FIELDS={idle_rpm:[400,2000,10],redline:[2500,15000,50],top_speed:[54,468,1],volume_db:[-12,12,1],pops:[0,1.5,.1]};
+let D=null,making=false,working=false,timer=null;
+const label=m=>(D.models.find(x=>x.model===m)||{}).label||m,shown=(c,k)=>k==='top_speed'?Math.round(c[k]*3.6):Math.round(c[k]*100)/100;
+function carCard(c){return `<div class="car" data-m="${c.model}"><div class="row"><h3>${esc(c.label)}</h3>${c.sound?`<span>${esc(c.sound)}</span>`:''}
+ <span class="tag ${c.in_game?'ok':'warn'}">${T(c.in_game?'inGame':'notIn')}</span></div>
+ <div class="muted">${c.source?T('from'+c.source)+' · ':''}${T('range',{a:c.rpm[0],b:c.rpm[1]})}</div>
+ <div class="row" style="margin-top:8px"><button data-play>${T('listen')}</button><button data-del>${T('remove')}</button></div>
+ <details><summary>${T('adjust')}</summary><div class="fields">${Object.entries(FIELDS).map(([k,[lo,hi,st]])=>`<label><span>${T(k)}</span><input type="number" data-k="${k}" min="${lo}" max="${hi}" step="${st}" value="${shown(c,k)}"></label>`).join('')}
+ <label><span>${T('gears')}</span><select data-k="gears">${[4,5,6,7].map(n=>`<option${n===c.gears?' selected':''}>${n}</option>`).join('')}</select></label></div>
+ <button data-save>${T('save')}</button> <span data-note role="status"></span></details></div>`}
+function buttons(){const b=making||working;$('btnMake').disabled=b;$('btnStop').classList.toggle('hidden',!making);
+ $('btnInstall').disabled=b||!D||!D.cars.length||D.running;$('btnToggle').disabled=$('btnRestore').disabled=b||!D||D.running}
+function render(){
+ const cur=$('car').value;$('car').innerHTML=`<option value="">${T('pick')}</option>`+D.models.map(m=>`<option value="${m.model}">${esc(m.label)}</option>`).join('');$('car').value=cur;
+ const open=[...document.querySelectorAll('.car details[open]')].map(d=>d.closest('.car').dataset.m);
+ $('cars').innerHTML=D.cars.map(carCard).join('')||`<p class="muted">${T('noCars')}</p>`;
+ for(const m of open){const d=document.querySelector(`.car[data-m="${m}"] details`);if(d)d.open=true}
+ state()}
+function state(){const m=D.mod;$('state').innerHTML=`<div class="${m.enabled?'ok':'muted'}">${T(!m.installed?'stNone':m.enabled?'stOn':'stOff')}</div>`+
+  (D.pending?`<div class="warn">${T('stPending')}</div>`:'')+(D.running?`<div class="warn">${T('stRun')}</div>`:'')+(D.cleo?'':`<div class="warn">${T('stCleo')} <a href="/gta-menu.html">GTA Menu</a>.</div>`);
+ $('btnToggle').classList.toggle('hidden',!m.installed);$('btnToggle').textContent=T(m.enabled?'off':'on');$('btnRestore').classList.toggle('hidden',!m.installed);buttons()}
+async function load(){try{D=await api(BASE);$('volume').value=D.volume;$('traffic').value=D.traffic;render()}catch(e){say('state',e.message,'bad');buttons()}}
+async function poll(){clearTimeout(timer);let j;try{j=await api(BASE+'/job')}catch(e){timer=setTimeout(poll,5000);return}
+ $('log').innerHTML=(j.log||[]).map(l=>`<div>${esc(I18N.pick(l.nl,l.en))}</div>`).join('');$('log').scrollTop=1e6;
+ if(j.state==='running'){making=true;say('makeMsg',T('busy'));buttons();timer=setTimeout(poll,1500);return}
+ const was=making;making=false;buttons();if(!was)return;
+ if(j.state==='done'){say('makeMsg',T('made'),'ok');await load()}else say('makeMsg',I18N.err(j.error||'?'),'bad')}
+function source(){const rec=$('src').value==='recording';$('lFile').classList.toggle('hidden',!rec);$('recHint').classList.toggle('hidden',!rec);$('lWish').classList.toggle('hidden',rec)}
+$('src').onchange=source;
+$('form').onsubmit=async ev=>{ev.preventDefault();const m=+$('car').value;if(!m)return say('makeMsg',T('noCar'),'bad');
+ if(D.cars.some(c=>c.model===m)&&!confirm(T('again',{c:label(m)})))return;
+ const b={model:m,source:$('src').value,name:$('name').value,wish:$('wish').value,cylinders:+$('cyl').value,engine:$('etype').value,rpm_max:+$('rpmMax').value||null,gears:+$('gears').value};
+ working=true;buttons();
+ try{if(b.source==='recording'){const f=$('file').files[0];if(!f)throw new Error(T('noFile'));say('makeMsg',T('uploading'));const fd=new FormData();fd.append('file',f);b.id=(await api('/api/gta/bankrec/upload',{method:'POST',body:fd})).id}
+  say('makeMsg',T('busy'));await post(BASE+'/make',b);making=true;working=false;poll()}catch(e){say('makeMsg',e.message,'bad')}finally{working=false;buttons()}};
+$('btnStop').onclick=()=>post(BASE+'/job/cancel').catch(e=>say('makeMsg',e.message,'bad'));
+$('cars').onclick=async ev=>{const card=ev.target.closest('.car');if(!card)return;const m=+card.dataset.m,d=ev.target.dataset,note=card.querySelector('[data-note]');
+ try{
+  if('play' in d){ev.target.disabled=true;ev.target.textContent=T('loading');let r;try{r=await fetch(`${BASE}/demo.wav?model=${m}`);if(!r.ok)throw new Error(I18N.err((await r.json()).detail))}finally{ev.target.disabled=false;ev.target.textContent=T('listen')}
+   const old=card.querySelector('audio');if(old){URL.revokeObjectURL(old.src);old.remove()}
+   const a=document.createElement('audio');a.controls=a.autoplay=true;a.src=URL.createObjectURL(await r.blob());card.querySelector('details').before(a)}
+  if('del' in d&&confirm(T('removeQ',{c:label(m)}))){await post(BASE+'/remove',{model:m});await load()}
+  if('save' in d){const b={model:m};card.querySelectorAll('[data-k]').forEach(i=>{const v=+i.value,k=i.dataset.k,c=D.cars.find(x=>x.model===m);if(i.value!==''&&v!==(k==='gears'?c.gears:shown(c,k)))b[k]=k==='top_speed'?v/3.6:v});
+   await post(BASE+'/settings',b);await load();const n=document.querySelector(`.car[data-m="${m}"] [data-note]`);n.className='ok';n.textContent=T('saved')}
+ }catch(e){card.querySelector('details').open=true;note.className='bad';note.textContent=e.message}};
+for(const k of ['volume','traffic'])$(k).onchange=async()=>{if($(k).value==='')return;try{await post(BASE+'/settings',{[k]:+$(k).value});await load()}catch(e){say('msg',e.message,'bad')}};
+async function act(f){working=true;buttons();say('msg',T('busy'));try{const t=await f();await load();say('msg',t||'',t?'ok':'')}catch(e){say('msg',e.message,'bad')}finally{working=false;buttons()}}
+$('btnInstall').onclick=()=>act(async()=>{const p=await post(BASE+'/install',{});if(!confirm(T('confirm',{c:p.cars.map(label).join(', '),n:p.cars.length})))return '';
+ return T('done',{b:(await post(BASE+'/install',{dry_run:false})).backup})});
+$('btnToggle').onclick=()=>act(async()=>{await post(BASE+'/toggle',{enabled:!D.mod.enabled});return ''});
+$('btnRestore').onclick=()=>act(async()=>confirm(T('restoreQ'))?T('restored',{b:(await post(BASE+'/restore')).backup}):'');
+$('langsw').innerHTML=I18N.switcher();I18N.apply();I18N.onchange(()=>{if(D)render()});source();buttons();load().then(poll);
+</script></body></html>
