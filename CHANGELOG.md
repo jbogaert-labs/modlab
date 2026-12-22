@@ -151,6 +151,8 @@ All notable changes to ModLab are listed here. Versions follow [Semantic Version
   the mod's name and can show the mod's version next to the original.
 - **GTA engine banks are levelled as the ear hears them** (A-weighting) instead of by plain signal level, so a deep idle
   is no longer much quieter than driving. Pops and crackles stand out above the engine and no longer turn it down.
+- **The update button** pulls the new image by its digest and gives the new container the permissions of the current
+  `compose.yaml`. The button does not change your own `compose.yaml`: run the install command once for that.
 
 ### Fixed
 - **GTA San Andreas engine banks follow what the game uses each sample for.** The engine note no longer drops before a

@@ -15,9 +15,11 @@ Hoe ModLab draait bepaalt hoe het bijgewerkt wordt (herkend, of vast via MODLAB_
 
 Bijwerken met de knop (alleen docker): ModLab start een kleine helper-container uit zijn EIGEN image
 (python -m plugins.self_update, als root, met de socket en de datamap). Die
-  1. haalt het nieuwe image op (zelfde naam en tag als nu, bv. ghcr.io/jbogaert-labs/modlab:latest);
+  1. vraagt de registry welke digest bij de tag hoort (zelfde naam en tag als nu, bv.
+     ghcr.io/jbogaert-labs/modlab:latest), haalt precies dat image op en geeft het lokaal weer die tag;
   2. stopt de ModLab-container, hernoemt hem naar <naam>-old, maakt een nieuwe met dezelfde instellingen (poorten,
-     volumes, netwerken, labels van Compose, je eigen omgevingsvariabelen) op het nieuwe image en start die;
+     volumes, netwerken, labels van Compose, je eigen omgevingsvariabelen) op het nieuwe image en start die. De
+     rechten van de container komen niet van de oude maar uit HARDENING, gelijk aan compose.yaml;
   3. draait de nieuwe na 20 s nog, dan gaat de oude weg; anders gaat de nieuwe weg en start de oude opnieuw.
 De helper schrijft alles naar <data>/update/update.log; de pagina leest dat live, ook terwijl ModLab herstart.
 Er wordt niets uit de webpagina uitgevoerd: de helper krijgt alleen de container-id van ModLab zelf.
@@ -50,6 +52,10 @@ CACHE_S = 900
 KEEP_S = 20
 INSTALL_SH = "curl -fsSL https://docs.jbogaert.be/modlab/install.sh | bash"
 VER_RE = re.compile(r"v?(\d+)\.(\d+)\.(\d+)")
+DIGEST_RE = re.compile(r"^sha256:[0-9a-f]{64}$")
+# rechten van de ModLab-container, gelijk aan compose.yaml (tests/test_admin.py vergelijkt ze)
+HARDENING = {"CapDrop": ["ALL"], "CapAdd": ["CHOWN", "DAC_OVERRIDE", "FOWNER", "SETUID", "SETGID"],
+             "SecurityOpt": ["no-new-privileges:true"]}
 NAME_RE = re.compile(r"^/?[A-Za-z0-9][A-Za-z0-9_.-]{0,120}$")
 
 
@@ -114,6 +120,16 @@ def merge_labels(container_labels, old_image_labels, new_image_labels):
     return out
 
 
+def harden(host):
+    """HostConfig van de oude container met de rechten van de huidige compose.yaml. Andere beveiligingsopties die de
+    gebruiker zelf zette (bv. een AppArmor-profiel) blijven."""
+    out = dict(host or {})
+    own = [o for o in (out.get("SecurityOpt") or []) if not str(o).startswith("no-new-privileges")]
+    out.update(Privileged=False, CapDrop=list(HARDENING["CapDrop"]), CapAdd=list(HARDENING["CapAdd"]),
+               SecurityOpt=list(HARDENING["SecurityOpt"]) + own)
+    return out
+
+
 def recreate_spec(info, old_img, new_img, new_ref):
     """Body voor POST /containers/create (plus de extra netwerken) uit de inspect van de oude container."""
     cfg = dict(info.get("Config") or {})
@@ -126,7 +142,7 @@ def recreate_spec(info, old_img, new_img, new_ref):
             cfg.pop(k, None)
     if cfg.get("Hostname") == (info.get("Id") or "")[:12]:
         cfg.pop("Hostname", None)          # standaard-hostname = oude id: de nieuwe krijgt zijn eigen
-    host = dict(info.get("HostConfig") or {})
+    host = harden(info.get("HostConfig"))
     nets = (info.get("NetworkSettings") or {}).get("Networks") or {}
     short = (info.get("Id") or "")[:12]
 
@@ -216,9 +232,17 @@ class Updater:
     def __init__(self, docker, log, keep_s=KEEP_S, sleep=time.sleep):
         self.d, self.log, self.keep_s, self.sleep = docker, log, keep_s, sleep
 
-    def pull(self, name, tag):
-        self.log(f"nieuw image ophalen: {name}:{tag}")
-        r = self.d.request("POST", f"/images/create?fromImage={name}&tag={tag}", timeout=1800, stream=True)
+    def resolve(self, name, tag):
+        """Digest die de registry nu voor deze tag geeft."""
+        r = self.d.json("GET", f"/distribution/{name}:{tag}/json", timeout=60) or {}
+        digest = str((r.get("Descriptor") or {}).get("digest") or "")
+        if not DIGEST_RE.match(digest):
+            raise RuntimeError(f"de registry gaf geen geldige digest voor {name}:{tag}")
+        return digest
+
+    def pull(self, name, tag, digest):
+        self.log(f"nieuw image ophalen: {name}:{tag} ({digest})")
+        r = self.d.request("POST", f"/images/create?fromImage={name}&tag={digest}", timeout=1800, stream=True)
         last = {}
         buf = b""
         while True:
@@ -241,6 +265,17 @@ class Updater:
                     last[key] = st
                     self.log(f"  {key + ': ' if key else ''}{st}")
 
+    def fetch(self, name, tag):
+        """Haalt het image van de tag op digest op en geeft de inspect ervan terug. De tag wijst daarna lokaal naar
+        precies dit image, zodat Compose en de volgende update dezelfde naam blijven gebruiken."""
+        digest = self.resolve(name, tag)
+        self.pull(name, tag, digest)
+        img = self.d.json("GET", f"/images/{name}@{digest}/json")
+        if not img.get("Id"):
+            raise RuntimeError("het opgehaalde image is niet gevonden")
+        self.d.json("POST", f"/images/{name}@{digest}/tag?repo={name}&tag={tag}")
+        return img
+
     def run(self, cid):
         d = self.d
         info = d.json("GET", f"/containers/{cid}/json")
@@ -252,8 +287,7 @@ class Updater:
         if not iname.startswith(IMAGE_PREFIX):
             raise RuntimeError(f"onbekend image {iname}: niet bijgewerkt")
         old_img = d.json("GET", f"/images/{info['Image']}/json")
-        self.pull(iname, tag)
-        new_img = d.json("GET", f"/images/{iname}:{tag}/json")
+        new_img = self.fetch(iname, tag)
         if new_img.get("Id") == info.get("Image"):
             self.log("het image is al het nieuwste: niets te doen")
             return "current"
@@ -270,6 +304,8 @@ class Updater:
         try:
             self.log("nieuwe container maken met dezelfde instellingen")
             new_id = d.json("POST", f"/containers/create?name={name}", body=body)["Id"]
+            if d.json("GET", f"/containers/{new_id}/json").get("Image") != new_img["Id"]:
+                raise RuntimeError("de nieuwe container gebruikt een ander image dan het opgehaalde")
             for net, ep in extra.items():
                 d.json("POST", f"/networks/{net}/connect", body={"Container": new_id, "EndpointConfig": ep})
             d.json("POST", f"/containers/{new_id}/start")
