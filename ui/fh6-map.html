@@ -186,7 +186,7 @@ async function load(){
  $('sOrig').src='/api/map/sheet.png?max=512';
  if(INFO.state&&INFO.state.marker)$('sNew').src='/api/map/sheet.png?staged=true&t='+Date.now();
 }
-function preview(){if(I18N.noSource)return;const sea=seasonsSel()[0]||'Summer',z=$('ztile').value,st=encodeURIComponent(JSON.stringify(style()));
+function preview(){if(I18N.noSource)return;const enc=encodeURIComponent,sea=enc(seasonsSel()[0]||'Summer'),z=enc($('ztile').value),st=encodeURIComponent(JSON.stringify(style()));
  $('pOrig').src=`/api/map/tile.png?season=${sea}&tile=${z}&max=768`;$('pNew').src=`/api/map/tile.png?season=${sea}&tile=${z}&max=768&style=${st}`}
 async function poll(){const j=await api('/api/map/job');$('prog').hidden=false;$('prog').max=j.total||1;$('prog').value=j.done||0;
  if(j.running){$('jobmsg').textContent=t('jobRun',{d:j.done||0,t:j.total||'?'});setTimeout(poll,1500);return}
