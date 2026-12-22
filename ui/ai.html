@@ -84,7 +84,7 @@ small,.muted{color:#8d869c}.ok{color:var(--ok)}.bad{color:var(--bad)}.warn{color
  </div>
 </div>
 <div class="panel"><h3 data-i18n="pluginsT"></h3><small data-i18n="pluginsHint"></small>
- <table><thead><tr><th data-i18n="plugin"></th><th data-i18n="on"></th><th data-i18n="provider"></th><th data-i18n="model"></th><th data-i18n="instruction"></th></tr></thead><tbody id="plugRows"></tbody></table>
+ <table class="cards"><thead><tr><th data-i18n="plugin"></th><th data-i18n="on"></th><th data-i18n="provider"></th><th data-i18n="model"></th><th data-i18n="instruction"></th></tr></thead><tbody id="plugRows"></tbody></table>
 </div>
 <div class="row"><button class="pri" onclick="saveCfg()" data-i18n="save"></button><span id="saveState"></span></div>
 </div>
@@ -115,7 +115,7 @@ small,.muted{color:#8d869c}.ok{color:var(--ok)}.bad{color:var(--bad)}.warn{color
 </div>
 <div class="panel" id="auResult" style="display:none">
  <p id="auNotes"></p><div id="auWarn" class="warn"></div>
- <h3 data-i18n="auAssign"></h3><table><thead><tr><th data-i18n="part"></th><th data-i18n="role"></th><th data-i18n="rec"></th><th data-i18n="why"></th></tr></thead><tbody id="auRows"></tbody></table>
+ <h3 data-i18n="auAssign"></h3><table class="cards"><thead><tr><th data-i18n="part"></th><th data-i18n="role"></th><th data-i18n="rec"></th><th data-i18n="why"></th></tr></thead><tbody id="auRows"></tbody></table>
  <h3 data-i18n="auMix"></h3><div id="auMix"></div>
  <h3 data-i18n="auQueries"></h3><div id="auQ"></div><div id="auSearch"></div>
  <div class="row" style="margin-top:.6rem"><a id="auJson" target="_blank" data-i18n="downloadPlan"></a><a href="/fh6-audio.html" data-i18n="openAudio"></a></div>
@@ -134,7 +134,7 @@ small,.muted{color:#8d869c}.ok{color:var(--ok)}.bad{color:var(--bad)}.warn{color
 <!-- ============ wachtrij ============ -->
 <div class="tab" id="tab-queue"><div class="panel">
  <div class="row"><button onclick="loadQueue()" data-i18n="refresh"></button><button onclick="clearQueue()" data-i18n="clearDone"></button></div>
- <table><thead><tr><th data-i18n="task"></th><th>status</th><th data-i18n="reason"></th><th data-i18n="created"></th><th></th></tr></thead><tbody id="qRows"></tbody></table>
+ <table class="cards"><thead><tr><th data-i18n="task"></th><th>status</th><th data-i18n="reason"></th><th data-i18n="created"></th><th></th></tr></thead><tbody id="qRows"></tbody></table>
 </div></div>
 
 <script>

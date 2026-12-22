@@ -30,18 +30,34 @@ includes start-up folders and scheduled tasks, which is full control of the PC. 
 root contains `Windows` and `Users`. Writing into the game folder itself always means code at the next game start
 (that is how mods work), so keep the ModLab login strong.
 
-## Add the share in ModLab
+## Connect the share in ModLab
 
-Open ModLab → **Forza Horizon 6** → **FH6 Audio** → **01 · Game source**:
+After the first sign-in the start page opens the window **Shared folder on the game PC (SMB)** by itself. Later you
+open it with **Set up** or **Change** on the start page.
 
-- Source type: **SMB (Windows share)**
-- Server: `GAME-PC`
-- Share: `Mods`
-- User / password: the local user from step 1
-- Game folder on the share: e.g. `Forza Horizon 6` (the folder that contains `media` and `mediapc`)
+1. **Game PC**: `GAME-PC` (the computer name or IP address). **Share**: `Mods`.
+2. **User** and **Password**: the local user from step 1 above.
+3. Click **Connect and find games**. ModLab tests the connection and looks for Forza Horizon 6 and the GTA Trilogy, up to
+   three folders deep.
+4. Pick the folder of each game and click **Save**. For FH6 that is the folder with `forzahorizon6.exe` and `media`.
 
-Click **Test connection**, then **Save**. All FH6 tools use this same source, and make a backup on the game PC before
-they write anything.
+All tools use this one setting, and make a backup on the game PC before they write anything. The same
+settings are in **FH6 Audio → 01**, with the extra choice *Local folder* for a game folder mounted under `/data`.
+
+## What the game folder needs
+
+| For | In the folder with `forzahorizon6.exe` | Where it comes from |
+|---|---|---|
+| Engine sounds, car zips and other zip mods | the mod loader `wevtapi.dll` and its list `zipmanifest.user.xml` | included in the [RevoluSound Team Pack](https://www.nexusmods.com/forzahorizon6/mods/56) on Nexus Mods; ModLab does not include it |
+| ReShade presets | ReShade | [reshade.me](https://reshade.me) |
+| FH6 Menu | ReShade **with full add-on support** | the FH6 Menu page can install it |
+
+The mod loader only loads zips that are in `zipmanifest.user.xml`. ModLab adds its own zips to that list. The page
+*Mod manager & health check* finds lines that do not match.
+
+**Play offline with mods.** The anti-cheat of Forza Horizon 6 detects prohibited software and leads to warnings,
+suspensions and permanent bans ([Forza anti-cheat update](https://forza.net/news/forza-horizon-6-anti-cheat-update)).
+It does not say which mods count.
 
 ## FH6 telemetry
 

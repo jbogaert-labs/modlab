@@ -10,7 +10,7 @@
     ss_found: {nl: 'gevonden', en: 'found'}, ss_missing: {nl: 'niet gevonden', en: 'not found'},
     ss_setup: {nl: 'Instellen', en: 'Set up'}, ss_change: {nl: 'Wijzigen', en: 'Change'},
     ss_step1: {nl: '1. Gegevens van de gedeelde map', en: '1. Shared folder details'},
-    ss_help: {nl: 'Op de game-pc: rechtsklik op een schijf of map → Eigenschappen → Delen → Geavanceerd delen → "Deze map delen". Geef toegang aan een lokale gebruiker (geen Microsoft-account). Hier vul je het IP-adres of de naam van de game-pc, de naam van de share en die gebruiker in.', en: 'On the game PC: right-click a drive or folder → Properties → Sharing → Advanced Sharing → "Share this folder". Give access to a local user (not a Microsoft account). Here you fill in the IP address or name of the game PC, the share name and that user.'},
+    ss_help: {nl: 'Op de game-pc: rechtsklik op de map waarin je games staan (geen hele schijf) → Eigenschappen → Delen → Geavanceerd delen → "Deze map delen". Geef toegang aan een lokale gebruiker (geen Microsoft-account). Hier vul je het IP-adres of de naam van de game-pc, de naam van de share en die gebruiker in.', en: 'On the game PC: right-click the folder that holds your games (not a whole drive) → Properties → Sharing → Advanced Sharing → "Share this folder". Give access to a local user (not a Microsoft account). Here you fill in the IP address or name of the game PC, the share name and that user.'},
     ss_server: {nl: 'Game-pc (IP of naam)', en: 'Game PC (IP or name)'}, ss_share: {nl: 'Share', en: 'Share'}, ss_user: {nl: 'Gebruiker', en: 'User'}, ss_pass: {nl: 'Wachtwoord', en: 'Password'},
     ss_keep: {nl: 'opgeslagen (leeg laten om te houden)', en: 'saved (leave empty to keep)'},
     ss_connect: {nl: 'Verbinden en games zoeken', en: 'Connect and find games'},
@@ -42,7 +42,7 @@
     dlg.innerHTML = `<h3 style="margin-top:0">🖧 ${T('ss_title')}</h3><p style="color:#b9b3c6;font-size:.9rem">${T('ss_why')}</p>
       <b>${T('ss_step1')}</b><p style="color:#b9b3c6;font-size:.85rem">${T('ss_help')}</p>
       <div class="row"><label style="flex:2">${T('ss_server')}<input id="ssServer" style="width:100%" value="${esc(H.server)}" placeholder="GAME-PC"></label>
-      <label style="flex:1">${T('ss_share')}<input id="ssShare" style="width:100%" value="${esc(H.share)}" placeholder="C"></label></div>
+      <label style="flex:1">${T('ss_share')}<input id="ssShare" style="width:100%" value="${esc(H.share)}" placeholder="Mods"></label></div>
       <div class="row"><label style="flex:1">${T('ss_user')}<input id="ssUser" style="width:100%" value="${esc(H.username)}" autocomplete="off"></label>
       <label style="flex:1">${T('ss_pass')}<input id="ssPass" type="password" style="width:100%" autocomplete="new-password" placeholder="${H.has_password ? esc(T('ss_keep')) : ''}"></label></div>
       <div class="row" style="margin-top:.8rem"><button class="pri" id="ssGo">${T('ss_connect')}</button><span id="ssMsg" style="color:#b9b3c6"></span></div>

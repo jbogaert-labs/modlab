@@ -95,7 +95,7 @@ pre{background:#0d0b12;border:1px solid var(--line);border-radius:7px;padding:10
     <label class="row"><input type="checkbox" id="rglass"> <small data-i18n="glassR"></small></label></div>
   </div>
   <h3 data-i18n="presetsCar"></h3>
-  <table><thead><tr><th data-i18n="pName"></th><th data-i18n="pKind"></th><th data-i18n="pColour"></th><th data-i18n="pInt"></th><th data-i18n="pGlow"></th><th data-i18n="pLamps"></th></tr></thead><tbody id="cartab"></tbody></table>
+  <table class="cards"><thead><tr><th data-i18n="pName"></th><th data-i18n="pKind"></th><th data-i18n="pColour"></th><th data-i18n="pInt"></th><th data-i18n="pGlow"></th><th data-i18n="pLamps"></th></tr></thead><tbody id="cartab"></tbody></table>
   <div class="row" style="margin-top:10px"><button id="cprev" data-i18n="preview"></button><button id="cinst" class="pri" data-i18n="carInstall"></button><button id="cun" data-i18n="carUn"></button><span id="cmsg"></span></div>
   <div id="cpv"></div>
  </div>
@@ -110,7 +110,7 @@ pre{background:#0d0b12;border:1px solid var(--line);border-radius:7px;padding:10
 
 <div class="section">
  <h2>💾 <span data-i18n="bakT"></span></h2>
- <table><thead><tr><th data-i18n="when"></th><th data-i18n="what"></th><th></th></tr></thead><tbody id="bak"></tbody></table>
+ <table class="cards"><thead><tr><th data-i18n="when"></th><th data-i18n="what"></th><th></th></tr></thead><tbody id="bak"></tbody></table>
 </div>
 
 <script>
@@ -238,7 +238,7 @@ function renderStatus(){const s=STAT;if(!s)return;
 }
 async function refresh(){try{STAT=await api('/api/lights/status')}catch(e){STAT={error:e.message}}renderStatus();loadBackups()}
 function sumTable(b,a){const row=(lab,x,y)=>`<tr><td>${esc(lab)}</td><td>${esc(x)}</td><td class="${x!==y?'chg':''}">${esc(y)}</td></tr>`;
- let h=`<table><thead><tr><th></th><th>${esc(T('before'))}</th><th>${esc(T('after'))}</th></tr></thead><tbody>`;
+ let h=`<table class="cards"><thead><tr><th></th><th>${esc(T('before'))}</th><th>${esc(T('after'))}</th></tr></thead><tbody>`;
  GROUPS.forEach(g=>{const f=z=>z&&z.levels&&g in z.levels?fmt(z.levels[g]):'—';if(f(b)!=='—'||f(a)!=='—')h+=row(T('g_'+g),f(b),f(a))});
  h+=row(T('pulseNow'),pulse(b),pulse(a));h+=row(T('slewNow'),((b&&b.slew)||[]).join(', '),((a&&a.slew)||[]).join(', '));
  h+=row(T('blinkNow'),b?`${b.indicator_on} / ${b.indicator_off}`:'—',a?`${a.indicator_on} / ${a.indicator_off}`:'—');

@@ -10,6 +10,11 @@ All notable changes to ModLab are listed here. Versions follow [Semantic Version
 - **Clear message when the image cannot be downloaded.** The installed `compose.yaml` no longer has a `build:` section,
   so Compose does not advise building from source in a folder without source code.
 - **`.env.example`** for installing by hand; the README already linked to it.
+- **README and guide**: what the game folder needs (mod loader, ReShade), where it is with Steam and the Xbox app, and
+  why to use mods offline only. The steps for the shared folder follow the window on the start page, and that window now
+  says to share a folder instead of a whole drive.
+- **English reference** describes every Forza Horizon 6 tool, like the Dutch one, and starts with the rules they all
+  follow (backups, no writes while the game runs, no decryption).
 - **Requirements**: 4 GB RAM recommended for audio analysis (was 2 GB), based on measured peaks of 1.8 to 2.9 GB. The
   Linux installer warns below that.
 
@@ -149,6 +154,10 @@ All notable changes to ModLab are listed here. Versions follow [Semantic Version
   Markdown. Read only; voices and radio are marked as staying original.
 
 ### Changed
+- **ModLab works on a phone.** Every page fits the screen, form fields no longer make an iPhone zoom in, the audio menu
+  is one line that opens on a tap, and wide tables (Sound per car, Backup all, AI, Review, FH6 Addon, Weather God and
+  others) show one card per row. On Sound per car a tap on a car scrolls to its editor. FH6 Audio no longer lists the
+  internal names of all plugins.
 - **GTA HD textures skip textures that another mod replaces** (for example a car from a GTA V automod), both when
   making and when installing a pack, so no GPU time goes into textures the game never shows. Search marks them with
   the mod's name and can show the mod's version next to the original.
