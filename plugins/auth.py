@@ -15,10 +15,14 @@ Security choices:
 - TOTP: RFC 6238 (SHA-1, 30 s, 6 digits), one step of clock drift either way, a code is accepted only once;
 - sessions: 256-bit random token in an HttpOnly, SameSite=Lax cookie (Secure over HTTPS or with
   MODLAB_COOKIE_SECURE=1); only its SHA-256 is stored, so the session file cannot be replayed;
-- brute force: every failure costs a short fixed delay; after 5 failed attempts for a user name from one client
-  address that pair waits 1 minute, doubling up to 1 hour; a second limit per address (25 failures) slows down
-  guessing many names. Counters decay after 15 minutes without failures, so nobody can keep the owner locked out
-  from another address. Unknown names cost the same work as known ones (no user-name probing by timing).
+- brute force: every failure costs a short fixed delay, without holding up other requests; after 5 failed attempts for
+  a user name from one client address that pair waits 1 minute, doubling up to 1 hour; a second limit per address (25
+  failures) slows down guessing many names. An attempt counts from the moment it starts, so parallel attempts do not
+  get extra tries. Counters go down by one every 3 minutes after the wait, and nothing is counted per name alone, so
+  nobody can keep the owner locked out from another address. Unknown names cost the same work as known ones (no
+  user-name probing by timing).
+- client address: behind a reverse proxy, MODLAB_TRUSTED_PROXIES (addresses or networks, comma-separated) says whose
+  X-Forwarded-For header is believed. IPv6 clients count per /64, the smallest block one connection usually gets.
 - recovery: ``python -m plugins.auth reset`` removes the account and prints a new setup code.
 
 Paths that stay open without a session: the login page and its scripts/styles, /api/auth/status|login|setup*,
@@ -30,6 +34,7 @@ from __future__ import annotations
 import base64
 import hashlib
 import hmac
+import ipaddress
 import json
 import os
 import secrets
@@ -48,7 +53,7 @@ MIN_PASSWORD = 12
 STEP = 30
 MAX_FAILS = 5              # per user name + client address
 MAX_FAILS_ADDR = 25        # per client address, over all names
-DECAY_S = 900              # counters forget after this long without a failure
+FORGET_S = 180             # after the wait, one failure is forgotten every so many seconds
 FAIL_DELAY_S = 0.4         # fixed delay on every failed attempt
 PROXY_HEADER = b"x-modlab-proxy-secret"
 SCRYPT = {"n": 2 ** 15, "r": 8, "p": 1, "maxmem": 64 * 1024 * 1024, "dklen": 32}
@@ -156,6 +161,54 @@ def _sha(token: str) -> str:
     return hashlib.sha256(token.encode()).hexdigest()
 
 
+# ------------------------------------------------------------------ client address
+def trusted_proxies(value: str | None = None):
+    """Networks of MODLAB_TRUSTED_PROXIES (or FORWARDED_ALLOW_IPS, which the web server itself reads)."""
+    if value is None:
+        value = os.environ.get("MODLAB_TRUSTED_PROXIES", "").strip() or os.environ.get("FORWARDED_ALLOW_IPS", "")
+    out = []
+    for x in value.split(","):
+        try:
+            out.append(ipaddress.ip_network(x.strip(), strict=False))
+        except ValueError:
+            continue
+    return out
+
+
+def _address(value: str):
+    """Address from a peer name or one X-Forwarded-For item ('192.0.2.1', '192.0.2.1:1234', '[2001:db8::1]:1234')."""
+    v = str(value or "").strip()
+    if v.startswith("["):
+        v = v[1:].partition("]")[0]
+    elif v.count(":") == 1:
+        v = v.partition(":")[0]
+    try:
+        a = ipaddress.ip_address(v.partition("%")[0])
+    except ValueError:
+        return None
+    return getattr(a, "ipv4_mapped", None) or a
+
+
+def client_address(peer: str, forwarded: str, proxies) -> str:
+    """Address to count failed attempts for. X-Forwarded-For is read from the right and only as far as trusted
+    proxies wrote it; the first address that is not a trusted proxy is the client."""
+    trusted = lambda a: any(a in n for n in proxies)  # noqa: E731
+    a = _address(peer)
+    if a is None:
+        return str(peer or "?")
+    if trusted(a):
+        for item in reversed([x for x in (forwarded or "").split(",") if x.strip()]):
+            b = _address(item)
+            if b is None:
+                break
+            a = b
+            if not trusted(b):
+                break
+    if a.version == 6:
+        return str(ipaddress.ip_network((a, 64), strict=False))
+    return str(a)
+
+
 # ------------------------------------------------------------------ state on disk
 class Store:
     def __init__(self, data_dir: Path):
@@ -166,7 +219,8 @@ class Store:
         self.code_file = self.dir / "setup-code.txt"
         self.lock = threading.RLock()
         self.hours = float(os.environ.get("MODLAB_SESSION_HOURS", "168") or 168)
-        self.fails: dict[str, list] = {}      # key -> [count, blocked_until]
+        self.fails: dict[str, list] = {}      # key -> [count, blocked_until, last failure]
+        self.fail_lock = threading.Lock()     # only for the counters: never held while working or waiting
         self._cache = None
 
     def load(self) -> dict:
@@ -237,28 +291,32 @@ class Store:
                 self.save(st)
 
     # ---- brute-force brake
-    def blocked(self, *keys) -> int:
+    def attempt(self, *keys) -> int:
+        """Start an attempt: seconds to wait when one of the keys is blocked, otherwise 0 and the attempt already
+        counts as a failure. succeeded() takes that back."""
         now = time.time()
-        return max([int(self.fails[k][1] - now) + 1 for k in keys if k in self.fails and self.fails[k][1] > now]
-                   or [0])
+        with self.fail_lock:
+            wait = max([int(self.fails[k][1] - now) + 1 for k in keys if k in self.fails and self.fails[k][1] > now]
+                       or [0])
+            if not wait:
+                self._count(now, keys)
+            return wait
 
-    def failed(self, *keys):
-        now = time.time()
+    def _count(self, now, keys):
         for k in keys:
-            n, _, last = self.fails.get(k) or [0, 0, 0]
-            if now - last > DECAY_S:      # quiet for a while: start counting again
-                n = 0
-            n += 1
+            n, until, last = self.fails.get(k) or [0, 0, 0]
+            n = max(0, n - int(max(0, now - max(until, last)) // FORGET_S)) + 1
             limit = MAX_FAILS_ADDR if k.startswith("ip:") else MAX_FAILS
-            wait = min(3600, 60 * 2 ** (n - limit)) if n >= limit else 0
+            wait = min(3600, 60 * 2 ** min(n - limit, 6)) if n >= limit else 0
             self.fails[k] = [n, now + wait, now]
         if len(self.fails) > 10000:       # many addresses: forget the oldest
             for k in sorted(self.fails, key=lambda x: self.fails[x][-1])[:5000]:
                 self.fails.pop(k, None)
 
     def succeeded(self, *keys):
-        for k in keys:
-            self.fails.pop(k, None)
+        with self.fail_lock:
+            for k in keys:
+                self.fails.pop(k, None)
 
 
 # ------------------------------------------------------------------ ASGI gate
@@ -375,6 +433,12 @@ def setup(app, data_dir: Path):
     if not on:
         return store
     from plugins.secretstore import Box, sealed
+    proxies = trusted_proxies()
+    if "*" in (os.environ.get("MODLAB_TRUSTED_PROXIES", "") + os.environ.get("FORWARDED_ALLOW_IPS", "")):
+        print("[modlab] MODLAB_TRUSTED_PROXIES=* lets every client choose its own address. Set the address of your "
+              "reverse proxy instead.", file=sys.stderr, flush=True)
+    hinted = []            # the hint about MODLAB_TRUSTED_PROXIES is written to the log once
+    hashing = threading.BoundedSemaphore(2)      # scrypt needs 32 MB each: at most two at a time
     box = Box(data_dir)    # TOTP secret encrypted at rest (MODLAB_SECRET_KEY or data/ai/secret.key)
 
     def user_totp(u) -> str | None:
@@ -399,8 +463,26 @@ def setup(app, data_dir: Path):
                         secure=secure(request), path="/")
         return resp
 
+    def verify(pw, stored) -> bool:
+        with hashing:
+            return check_password(str(pw or ""), stored)
+
+    def refuse(status_code, key):
+        """Answer to a failed attempt, after the fixed delay. Call it without holding store.lock."""
+        time.sleep(FAIL_DELAY_S)
+        return answer(status_code, key)
+
     def client(request: Request) -> str:
-        return "ip:" + (request.client.host if request.client else "?")
+        peer = request.client.host if request.client else "?"
+        fwd = ",".join(request.headers.getlist("x-forwarded-for"))
+        addr = _address(peer)
+        if fwd and not hinted and addr is not None and addr.is_private and not any(addr in n for n in proxies) \
+                and str(addr) not in fwd:
+            hinted.append(1)
+            print("[modlab] Sign-in through a reverse proxy that is not in MODLAB_TRUSTED_PROXIES: all visitors share "
+                  "one address for the login brake. Set MODLAB_TRUSTED_PROXIES to the address of the proxy.",
+                  file=sys.stderr, flush=True)
+        return "ip:" + client_address(peer, fwd, proxies)
 
     def pair_keys(user: str, request: Request):
         """Brake per (user name, address) and per address: failures from elsewhere never lock out the owner."""
@@ -410,19 +492,22 @@ def setup(app, data_dir: Path):
     def valid_user(u: str) -> bool:
         return 0 < len(u) <= 64 and all(ch.isalnum() or ch in "._-" for ch in u)
 
+    def setup_code_ok(body) -> bool:
+        given = str(body.get("code") or "").strip().lower().encode()
+        return hmac.compare_digest(given, (store.setup_code() or "\0").encode())
+
     @app.post("/api/auth/setup/begin")
     def setup_begin(body: dict, request: Request):
         """Step 1 of the first account: check the setup code, hand out a new TOTP secret for the app."""
         if store.has_user():
             return answer(409, "setup_done")
-        keys = ("setup", client(request))
-        wait = store.blocked(*keys)
+        keys = pair_keys("", request)
+        wait = store.attempt(*keys)
         if wait:
             return answer(429, "wait", wait)
-        want = store.setup_code()
-        if not hmac.compare_digest(str(body.get("code") or "").strip().lower(), want or "\0"):
-            store.failed(*keys)
-            return answer(403, "setup_code")
+        if not setup_code_ok(body):
+            return refuse(403, "setup_code")
+        store.succeeded(*keys)
         user = str(body.get("username") or "admin").strip() or "admin"
         secret = new_totp_secret()
         with store.lock:
@@ -437,33 +522,36 @@ def setup(app, data_dir: Path):
         """Step 2: setup code + user name + password + a code from the app -> account, and signed in."""
         if store.has_user():
             return answer(409, "setup_done")
-        keys = ("setup", client(request))
-        wait = store.blocked(*keys)
-        if wait:
-            return answer(429, "wait", wait)
-        if not hmac.compare_digest(str(body.get("code") or "").strip().lower(), store.setup_code() or "\0"):
-            store.failed(*keys)
-            return answer(403, "setup_code")
         user = str(body.get("username") or "").strip()
         pw = str(body.get("password") or "")
         if not valid_user(user):
             return answer(400, "user_bad")
         if len(pw) < MIN_PASSWORD:
             return answer(400, "pw_short", MIN_PASSWORD)
+        keys = pair_keys("", request)
+        wait = store.attempt(*keys)
+        if wait:
+            return answer(429, "wait", wait)
+        if not setup_code_ok(body):
+            return refuse(403, "setup_code")
+        with hashing:
+            hashed = hash_password(pw)
         with store.lock:
             st = store.load()
+            if st.get("users"):
+                return answer(409, "setup_done")
             pend = st.get("pending_totp") or {}
             if not pend.get("secret") or time.time() - pend.get("at", 0) > 3600:
                 return answer(400, "no_begin")
             used = totp_match(pend["secret"], body.get("totp"))
-            if used is None:
-                store.failed(*keys)
-                return answer(400, "totp_bad")
-            st.pop("pending_totp", None)
-            st.setdefault("users", {})[user] = {"pw": hash_password(pw), "totp": box.seal(pend["secret"]),
-                                               "last_step": used, "created": time.time()}
-            store.save(st)
-            store.code_file.unlink(missing_ok=True)
+            if used is not None:
+                st.pop("pending_totp", None)
+                st.setdefault("users", {})[user] = {"pw": hashed, "totp": box.seal(pend["secret"]),
+                                                   "last_step": used, "created": time.time()}
+                store.save(st)
+                store.code_file.unlink(missing_ok=True)
+        if used is None:
+            return refuse(400, "totp_bad")
         store.succeeded(*keys)
         return with_cookie(JSONResponse({"ok": True, "user": user}), request, store.new_session(user))
 
@@ -471,23 +559,26 @@ def setup(app, data_dir: Path):
     def login(body: dict, request: Request):
         user = str(body.get("username") or "").strip()
         keys = pair_keys(user, request)
-        wait = store.blocked(*keys)
+        wait = store.attempt(*keys)
         if wait:
             return answer(429, "wait", wait)
-        with store.lock:
-            st = store.load()
-            u = st.get("users", {}).get(user)
-            ok_pw = check_password(str(body.get("password") or ""), u["pw"] if u else DUMMY_HASH) and bool(u)
-            secret = user_totp(u) if ok_pw else None
-            step = totp_match(secret, body.get("totp"), after=u.get("last_step", -1)) if secret else None
-            if not u or not ok_pw or step is None:
-                store.failed(*keys)
-                time.sleep(FAIL_DELAY_S)
-                return answer(401, "bad")
-            u["last_step"] = step
-            if not sealed(u.get("totp")):
-                u["totp"] = box.seal(secret)     # account from an older version: encrypt the secret now
-            store.save(st)
+        u = store.load().get("users", {}).get(user)
+        ok = verify(body.get("password"), u["pw"] if u else DUMMY_HASH) and bool(u)      # slow: outside the lock
+        if ok:
+            ok = False
+            with store.lock:
+                st = store.load()
+                now_u = st.get("users", {}).get(user)
+                if now_u and now_u["pw"] == u["pw"]:      # not changed in the meantime
+                    secret = user_totp(now_u)
+                    step = totp_match(secret, body.get("totp"), after=now_u.get("last_step", -1)) if secret else None
+                    if step is not None:
+                        ok, now_u["last_step"] = True, step
+                        if not sealed(now_u.get("totp")):
+                            now_u["totp"] = box.seal(secret)     # account from an older version: encrypt the secret
+                        store.save(st)
+        if not ok:
+            return refuse(401, "bad")
         store.succeeded(*keys)
         return with_cookie(JSONResponse({"ok": True, "user": user}), request, store.new_session(user))
 
@@ -505,23 +596,30 @@ def setup(app, data_dir: Path):
         if not user:
             return answer(401, "login")
         keys = pair_keys(user, request)
-        wait = store.blocked(*keys)
-        if wait:
-            return answer(429, "wait", wait)
         new = str(body.get("new") or "")
         if len(new) < MIN_PASSWORD:
             return answer(400, "pw_short", MIN_PASSWORD)
-        with store.lock:
-            st = store.load()
-            u = st["users"][user]
-            secret = user_totp(u)
-            step = totp_match(secret, body.get("totp"), after=u.get("last_step", -1)) if secret else None
-            if not check_password(str(body.get("current") or ""), u["pw"]) or step is None:
-                store.failed(*keys)
-                return answer(401, "bad")
-            u["pw"], u["last_step"] = hash_password(new), step
-            st["sessions"] = {}     # sign out everywhere else
-            store.save(st)
+        wait = store.attempt(*keys)
+        if wait:
+            return answer(429, "wait", wait)
+        stored = (store.load().get("users", {}).get(user) or {}).get("pw") or DUMMY_HASH
+        ok = verify(body.get("current"), stored)
+        if ok:
+            ok = False
+            with hashing:
+                hashed = hash_password(new)
+            with store.lock:
+                st = store.load()
+                u = st.get("users", {}).get(user)
+                if u and u["pw"] == stored:
+                    secret = user_totp(u)
+                    step = totp_match(secret, body.get("totp"), after=u.get("last_step", -1)) if secret else None
+                    if step is not None:
+                        ok, u["pw"], u["last_step"] = True, hashed, step
+                        st["sessions"] = {}     # sign out everywhere else
+                        store.save(st)
+        if not ok:
+            return refuse(401, "bad")
         store.succeeded(*keys)
         return with_cookie(JSONResponse({"ok": True}), request, store.new_session(user))
 

@@ -33,8 +33,8 @@ window.jsArg = v => window.escHtml(JSON.stringify(String(v ?? '')).replace(/[\u2
   // de server leest de taal uit deze cookie voor bestanden die hij zelf maakt (CSV, afdrukpagina, LEESMIJ in een zip)
   const setCookie = l => { try { document.cookie = 'modlab-lang=' + l + '; path=/; max-age=31536000; SameSite=Lax'; } catch (e) { /* geen cookies */ } };
   const I = {
-    // testronde 2 punt 4: een verse installatie start in het Engels; NL blijft één klik (keuze wordt bewaard)
-    lang: saved === 'en' || saved === 'nl' ? saved : 'en',
+    // no choice made yet: Dutch for a browser set to Dutch, English for everyone else
+    lang: saved === 'en' || saved === 'nl' ? saved : /^nl\b/i.test((window.navigator || {}).language || '') ? 'nl' : 'en',
     dict: {}, cbs: [],
     add(d) { Object.assign(this.dict, d); },
     t(k, vars) {
@@ -328,7 +328,7 @@ window.jsArg = v => window.escHtml(JSON.stringify(String(v ?? '')).replace(/[\u2
   // Foutmelding van de server (die is Nederlands) in de gekozen taal.
   I.err = msg => (I.lang === 'en' && msg != null ? (I.tr(String(msg)) ?? String(msg)) : msg);
   let phrasesLoaded;
-  const phrasesReady = new Promise(r => { phrasesLoaded = r; });
+  const phrasesReady = I.ready = new Promise(r => { phrasesLoaded = r; });   // I18N.ready: the dictionary is loaded
   // Serverfouten ({"detail": "..."} bij een HTTP-fout) in het Engels, voor elke pagina (ook zonder I18N.err)
   const ofetch = window.fetch.bind(window);
   window.fetch = async (...args) => {
