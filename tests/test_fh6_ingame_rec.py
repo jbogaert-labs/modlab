@@ -71,9 +71,31 @@ def test_gta_throttle():
     assert not r["findings"], r["findings"]
 
 
+def test_gta_keyboard():
+    """Toetsenbord: gas en rem blijven 0, dan telt de lengteversnelling (anders zou alles 'gas los' zijn)."""
+    wav, _ = recording()
+    rows = ["t,bridge,x,y,z,heading,in_car,speed,model,car_health,throttle,brake,acc_long"]
+    for tt in np.arange(0, 20, 0.04):
+        up = tt < 10
+        rows.append(f"{tt:.3f},1,0,0,0,0,1,{4 * tt if up else 40 - 4 * (tt - 10):.3f},445,1000,0,0,{4 if up else -4}")
+    r = R.analyze(wav, "\n".join(rows) + "\n")
+    assert sum(b.get("acc", {}).get("n", 0) for b in r["bands"]) > 80 and any("dec" in b for b in r["bands"])
+    assert [f["kind"] for f in r["findings"]] == ["no_pedals"], r["findings"]
+
+
+def test_no_telemetry():
+    wav, _ = recording()
+    rows = ["t,pos_ok,speed,rpm_ok,rpm,acc_long,game_tele,game_rpm,game_speed"]
+    rows += [f"{tt:.3f},0,0,0,0,0,0,0,0" for tt in np.arange(0, 20, 0.04)]
+    r = R.analyze(wav, "\n".join(rows) + "\n")
+    assert r["ok"] and not r["bands"] and [f["kind"] for f in r["findings"]] == ["no_telemetry"], r["findings"]
+
+
 if __name__ == "__main__":
     test_clean()
     test_problems()
     test_compare()
     test_gta_throttle()
+    test_gta_keyboard()
+    test_no_telemetry()
     print("alle in-game-opnametests geslaagd")

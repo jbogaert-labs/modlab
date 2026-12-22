@@ -63,9 +63,15 @@ def read_csv(text: str):
     return out
 
 
+def _pedals(tel):
+    """True als gas of rem ergens in de opname ingedrukt was."""
+    return any(k in tel and tel[k].max() > 0 for k in ("throttle", "brake"))
+
+
 def _phase(tel, tc, acc_long):
-    """acc/dec/steady per venster: uit de gasknop als die er is (GTA), anders uit de lengteversnelling (FH6)."""
-    if "throttle" in tel:
+    """acc/dec/steady per venster: uit de gasknop als die er is (GTA), anders uit de lengteversnelling (FH6, en GTA met
+    het toetsenbord: daar blijven gas en rem de hele opname 0)."""
+    if _pedals(tel):
         thr = np.interp(tc, tel["t"], tel["throttle"])
         brk = np.interp(tc, tel["t"], tel.get("brake", np.zeros(len(tel["t"]))))
         return np.where(thr >= 128, "acc", np.where((thr < 30) & (brk < 128), "dec", "steady"))
@@ -133,6 +139,14 @@ def analyze(wav_bytes: bytes, csv_text: str):
             bands.append(row)
 
     findings = []
+    if not val.any():
+        findings.append({"kind": "no_telemetry",
+                         "nl": "geen snelheid of toerental in de opname: alleen het geluid is bruikbaar, niet de banden",
+                         "en": "no speed or rpm in the recording: only the sound is usable, not the bands"})
+    elif "throttle" in tel and not _pedals(tel):
+        findings.append({"kind": "no_pedals",
+                         "nl": "gas en rem niet gemeten (toetsenbord?): gas geven en gas los zijn uit de snelheid afgeleid",
+                         "en": "throttle and brake not measured (keyboard?): on and off throttle are derived from the speed"})
     # gaten: stil terwijl de auto rijdt
     gap_s, gaps = 0.0, []
     for i in range(len(tc)):
