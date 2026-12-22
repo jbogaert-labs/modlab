@@ -6,7 +6,7 @@ tests/ui_testweek.js with Playwright (Node).
 1  No game source: one clear bar with a link to set it up (NL/EN), not on the start page; API answers 400 with
    header X-ModLab-Error: no-source.
 2  English: Backup, Sound per car, ReShade and Handling explanations fully translated; My own copies shows the
-   no-source error in English.
+   one explanation in English.
 3  Weather God / Sky & time: the chosen preset stays readable.
 4  FH6 Audio: 'Load AI proposal' fills the source matrix, peak, idle gain and rebuild levels from an AI plan.
 

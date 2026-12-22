@@ -6,6 +6,7 @@
 #   $env:NONINTERACTIVE = '1'      never ask; install Docker Desktop automatically if it is missing
 #   $env:MODLAB_DIR = 'D:\modlab'  install folder (default %USERPROFILE%\modlab)
 #   $env:MODLAB_PORT = '8000'      web port (only used when .env is created)
+#   $env:MODLAB_HTTPS = '1'        ModLab gets an https address through a reverse proxy (only used when .env is created)
 #   $env:MODLAB_BRANCH = '...'     branch or tag of jbogaert-labs/modlab to take compose.yaml from
 #                                  (default: the latest release, so compose.yaml matches a published version)
 #   $env:MODLAB_COMPOSE_URL = ...  take compose.yaml from another URL (testing)
@@ -169,6 +170,8 @@
                 "MODLAB_SECRET_KEY=$(FernetKey)",
                 '# shared secret between ModLab and the optional AI worker (use the same value as AI_WORKER_TOKEN there)',
                 "MODLAB_AI_WORKER_TOKEN=$(RandomHex 32)",
+                '# 1 = behind a reverse proxy with HTTPS: the login cookie is only sent over HTTPS',
+                "MODLAB_COOKIE_SECURE=$(if ($env:MODLAB_HTTPS -eq '1') { '1' })",
                 '# optional',
                 'FREESOUND_API_KEY=',
                 'MODLAB_OLLAMA_URL=http://host.docker.internal:11434',

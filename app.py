@@ -619,4 +619,4 @@ for _mod in (fh6_mycopies, fh6audio, reshade, fh6_handling, fh6_backup, fh6_ownc
     if _mod not in C.plugins:
         C.plugins.append(_mod)
 
-app.mount("/", webfiles.UiFiles(str(HERE / "ui")), name="ui")
+app.mount("/", webfiles.UiFiles(str(HERE / "ui"), source_ready=getattr(C, "source_ready", None)), name="ui")

@@ -160,4 +160,6 @@ built-in login, together with `MODLAB_PROXY_SECRET=<long random value>`, and let
 `X-ModLab-Proxy-Secret: <same value>` to every request (see [the reference](reference.md#behind-nginx-proxy-manager-authentik)).
 Without that secret ModLab cannot tell a request from the proxy from one that reached port 8000 directly, so it
 refuses to serve in proxy mode. Either way, do not expose port 8000 to the internet directly: put a reverse proxy with
-HTTPS in front, and set `MODLAB_ALLOWED_HOSTS` to the names you use to reach ModLab.
+HTTPS in front, and set `MODLAB_ALLOWED_HOSTS` to the names you use to reach ModLab. With such a proxy, install with
+`MODLAB_HTTPS=1`, or add `MODLAB_COOKIE_SECURE=1` to an existing `.env`. Signing in over `http://` on your own network
+keeps working.

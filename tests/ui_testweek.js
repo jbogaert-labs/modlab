@@ -23,7 +23,7 @@ const DUTCH = /\b(niet|wordt|worden|bestanden|blijft|blijven|alleen|eerst|gaat|s
     for (const p of ['fh6-weergod.html', 'fh6-map.html', 'fh6-backup.html']) {
       const page = await open(lang, p);
       const bar = await page.evaluate(() => { const d = document.getElementById('i18nNoSrc'); return d && { t: d.innerText, href: d.querySelector('a') && d.querySelector('a').getAttribute('href') }; });
-      check(`1: ${lang} ${p}: bar with link to set up the source`, bar && bar.href === '/?bron=1' && (lang === 'nl' ? /Nog geen game-bron/.test(bar.t) : /No game source set up yet/.test(bar.t)), JSON.stringify(bar));
+      check(`1: ${lang} ${p}: bar with link to set up the source`, bar && bar.href === '/?bron=1' && (lang === 'nl' ? /Stel eerst je game-pc in/.test(bar.t) : /Set up your game PC first/.test(bar.t)), JSON.stringify(bar));
       await page.context().close();
     }
   }
@@ -41,8 +41,8 @@ const DUTCH = /\b(niet|wordt|worden|bestanden|blijft|blijven|alleen|eerst|gaat|s
     await page.context().close();
   }
   page = await open('en', 'fh6-mycopies.html'); await sleep(1500);
-  const errs = await page.$$eval('#errors .warn', e => e.map(x => x.innerText));
-  check('2: My own copies: no-source error in English', errs.length && errs.every(t => !DUTCH.test(t) && /No game source/.test(t)), errs.join(' | '));
+  const own = await page.evaluate(() => ({ bar: (document.getElementById('i18nNoSrc') || {}).innerText || '', err: document.getElementById('errors').innerText }));
+  check('2: My own copies: one explanation in English', /Set up your game PC first/.test(own.bar) && !DUTCH.test(own.err) && !/No game source/.test(own.err), JSON.stringify(own));
   await page.context().close();
 
   // ---- 3: chosen preset readable
