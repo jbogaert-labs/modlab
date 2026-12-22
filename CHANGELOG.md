@@ -28,11 +28,12 @@ All notable changes to ModLab are listed here. Versions follow [Semantic Version
   now known up front, so short ones no longer reserve the whole budget.
 
 ### Added
-- **Own engine sound for cars in San Andreas** *(first step; not yet tested in the game and not yet installable from
-  ModLab)*. A new engine synth that does not use the sound system of the game: it plays recordings one engine cycle at a
+- **Own engine sound for cars in San Andreas** *(first step; tried in the game with two cars, not yet installable
+  from ModLab)*. A new engine synth that does not use the sound system of the game: it plays recordings one engine cycle at a
   time at the right engine speed, with separate layers for engine, exhaust and intake, each on throttle, off throttle and
   idling. It works out engine speed and gears from the road speed, throttle and brake, and adds gear changes, kickdown,
-  pops, misfires on a damaged car, distance and the view from inside. The synth (`addons/gta-engine/engine_core.h`) knows
+  pops, misfires on a damaged car, distance and the view from inside. A layer can hold several recordings; the synth stays
+  in one of them while the revs climb slowly, so the sound does not flutter between them. The synth (`addons/gta-engine/engine_core.h`) knows
   nothing of the game, so it can serve other games later; a CLEO Redux script and `modlab_gta_engine.dll` connect it to San
   Andreas. Sound packs are made from the engine recordings of a GTA V mod or from a bank built for Forza Horizon 6
   (`plugins/gta_engine_pack.py`).

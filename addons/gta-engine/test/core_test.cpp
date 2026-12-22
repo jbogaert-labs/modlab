@@ -20,6 +20,32 @@ static float run(Synth &s, const Input &in, float seconds)     // returns the RM
     return (float)std::sqrt(e / n);
 }
 
+// Two takes that sound very different (order 3 and order 30) over the same revs, as one layer on and one off throttle.
+static std::vector<uint8_t> two_takes()
+{
+    std::vector<uint8_t> o;
+    auto put = [&](const void *d, size_t n) { o.insert(o.end(), (const uint8_t *)d, (const uint8_t *)d + n); };
+    auto u32 = [&](uint32_t v) { put(&v, 4); };
+    float set[24] = {900, 7000, 2500, .16f, 60, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 0, 0, 0, 0, 0, 0, 0, 0};
+    put("MLES", 4); u32(1); u32(24); put(set, sizeof set); u32(2);
+    std::vector<int16_t> x;
+    std::vector<uint32_t> g;
+    for (int order : {3, 30})
+        for (int i = 0; i < 80; ++i) {
+            float rpm = 3000 + 40.f * i;
+            uint32_t n = (uint32_t)std::lround(120.f * RATE / rpm), r;
+            std::memcpy(&r, &rpm, 4);
+            g.insert(g.end(), {(uint32_t)x.size(), n, r});
+            for (uint32_t k = 0; k < n; ++k) x.push_back((int16_t)(9000 * std::sin(2 * PI * order * k / n)));
+        }
+    for (uint32_t load : {0u, 1u}) {
+        float gain = .5f;
+        u32(1); u32(load); u32(RATE); u32((uint32_t)x.size()); u32((uint32_t)g.size() / 3); put(&gain, 4);
+        put(g.data(), g.size() * 4); put(x.data(), x.size() * 2);
+    }
+    return o;
+}
+
 int main(int, char **argv)
 {
     std::ifstream f(argv[1], std::ios::binary);
@@ -100,8 +126,25 @@ int main(int, char **argv)
     // a game that reports its own engine speed
     in.rpm = 4000; in.gear = 3; run(s, in, .5f);
     assert(std::fabs(s.drive.rpm - 4000) < 80 && s.drive.gear == 3);
+    // a slow climb stays in one take instead of hopping between them with every cycle
+    Pack two;
+    assert(read_pack(two_takes(), two, err) && two.layers[0].takes == 2);
+    Synth w(two);
+    Input q;
+    q.in_car = true; q.throttle = 1; q.rpm = 3500; q.gear = 1;
+    run(w, q, 1);
+    int hops = 0, was = -1;
+    for (int i = 0; i < 800; ++i) {
+        q.rpm += 2;
+        run(w, q, .01f);
+        int cross = 0;
+        for (size_t k = 2; k < buf.size(); k += 2) cross += (buf[k] > 0) != (buf[k - 2] > 0);
+        int high = cross > 8;
+        hops += was >= 0 && high != was; was = high;
+    }
+    assert(hops <= 2);
     in = Input{};
     run(s, in, 6);
     assert(run(s, in, .2f) < 1e-4f && s.silent());
-    puts("OK   engine core: pack checks, gears, idle, reverse, air, distance, own engine speed, silence");
+    puts("OK   engine core: pack checks, gears, idle, reverse, air, distance, own engine speed, takes, silence");
 }

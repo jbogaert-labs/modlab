@@ -15,6 +15,7 @@
 #include <algorithm>
 #include <array>
 #include <cmath>
+#include <cstdlib>
 #include <cstdint>
 #include <cstring>
 #include <string>
@@ -39,13 +40,14 @@ struct Rng {                    // xorshift32: small, repeatable in tests
 };
 
 // ------------------------------------------------------------------------------------------------- recordings
-struct Grain { uint32_t pos, len; float rpm, gain; };
+struct Grain { uint32_t pos, len; float rpm, gain; int take; };     // take: the uninterrupted piece of recording it is from
 
 struct Layer {
     int part = 0, load = 0;
     float gain = 1;
     std::vector<int16_t> x;
     std::vector<Grain> g;       // sorted by engine speed
+    int takes = 1;
     float lo() const { return g.front().rpm; }
     float hi() const { return g.back().rpm; }
     float at(double p) const    // 4-point Hermite
@@ -116,6 +118,17 @@ inline bool read_pack(const std::vector<uint8_t> &b, Pack &out, std::string &err
         }
         l.x.resize(ns);
         get(l.x.data(), (size_t)ns * 2);
+        // A layer can hold several takes, one after the other: a new one starts at a gap or a jump in engine speed.
+        l.takes = 0;
+        for (uint32_t i = 0; i < ng; ++i) {
+            if (i) {
+                const Grain &a = l.g[i - 1], &c = l.g[i];
+                int64_t gap = (int64_t)c.pos - (int64_t)a.pos - a.len;
+                if (std::llabs(gap) > (int64_t)a.len * 5 / 2 || std::fabs(std::log(c.rpm / a.rpm)) > .2f) ++l.takes;
+            }
+            l.g[i].take = l.takes;
+        }
+        ++l.takes;
         // Cycles of one recording differ in level. Take out most of the jumps between neighbours, keep the trend over the revs.
         std::stable_sort(l.g.begin(), l.g.end(), [](const Grain &a, const Grain &c) { return a.rpm < c.rpm; });
         std::vector<float> e(ng), w(ng);
@@ -125,8 +138,11 @@ inline bool read_pack(const std::vector<uint8_t> &b, Pack &out, std::string &err
             e[i] = .5f * (float)std::log(s / l.g[i].len + 1);
         }
         for (int i = 0; i < (int)ng; ++i) {
+            int from = i, to = i;                   // five neighbours on each side, from the same take
+            for (int k = i - 1, left = 5; left && k >= 0; --k) if (l.g[k].take == l.g[i].take) { from = k; --left; }
+            for (int k = i + 1, left = 5; left && k < (int)ng; ++k) if (l.g[k].take == l.g[i].take) { to = k; --left; }
             float s = 0; int m = 0;
-            for (int k = std::max(0, i - 5); k <= std::min((int)ng - 1, i + 5); ++k) { s += e[k]; ++m; }
+            for (int k = from; k <= to; ++k) if (l.g[k].take == l.g[i].take) { s += e[k]; ++m; }
             l.g[i].gain = std::exp(std::max(-.5f, std::min(.5f, .8f * (s / m - e[i]))));
         }
         has[load] = true;
@@ -303,6 +319,8 @@ private:
     {
         // Follow the recording where it can (that is how the car really sounds while revving), else take another cycle that
         // fits, but none of the last three: a short pattern that repeats is heard as a beat.
+        // Two takes never sound quite the same, so hopping between them is heard as a rattle when the revs climb slowly.
+        // Stay in one take for as long as it reaches the engine speed.
         const auto &g = l.g;
         int n = (int)g.size();
         int c = (int)(std::lower_bound(g.begin(), g.end(), rpm, [](const Grain &a, float r) { return a.rpm < r; }) - g.begin());
@@ -312,8 +330,10 @@ private:
         int best = c;
         if (v.cur >= 0) {
             float score = 1e9f;
-            for (int i = std::max(0, c - 5); i <= std::min(n - 1, c + 5); ++i) {
+            int reach = l.takes > 1 ? std::min(n, 5 * std::min(l.takes, 8)) : 5;
+            for (int i = std::max(0, c - reach); i <= std::min(n - 1, c + reach); ++i) {
                 float off = std::fabs(std::log(g[i].rpm / rpm));
+                if (l.takes > 1 && g[i].take != g[v.cur].take) off += .03f;
                 float s = std::max(0.f, off - .012f) * 60 + rng.uni() * .8f;
                 for (int k : v.seen) if (k == i) s += 1.5f;
                 if (g[i].pos == g[v.cur].pos + g[v.cur].len) s -= .7f;
