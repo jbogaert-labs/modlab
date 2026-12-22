@@ -52,16 +52,18 @@ class SecretBox:
     of uit <data>/ai/secret.key (aangemaakt met rechten 600)."""
 
     def __init__(self, folder: Path):
-        from cryptography.fernet import Fernet
-        env = os.environ.get("MODLAB_SECRET_KEY", "").strip()
-        self.source = "env" if env else "file"
-        if env:
-            try:
-                self._f = Fernet(env.encode())
-                return
-            except ValueError:  # ongeldige sleutel: niet crashen, terugvallen op het bestand
-                self.source = "file (MODLAB_SECRET_KEY ongeldig)"
+        from cryptography.fernet import Fernet, MultiFernet
+        from plugins.secretstore import env_key
+        env = env_key()     # ongeldige sleutel: melding in het log, terugvallen op het bestand
         f = folder / "secret.key"
+        if env:             # wat nog met het bestand versleuteld is, blijft leesbaar
+            keys = [Fernet(env)]
+            try:
+                keys.append(Fernet(f.read_bytes().strip()))
+            except (OSError, ValueError):
+                pass
+            self._f = MultiFernet(keys)
+            return
         if not f.is_file():
             folder.mkdir(parents=True, exist_ok=True)
             fd = os.open(str(f), os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)

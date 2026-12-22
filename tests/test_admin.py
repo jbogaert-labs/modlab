@@ -4,6 +4,7 @@
 
 Zonder Docker en zonder internet: een nep-Docker-API en een nep-ASGI-app. Met fastapi erbij ook de endpoints."""
 import asyncio
+import base64
 import json
 import os
 import re
@@ -14,6 +15,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 
+import requests  # noqa: E402
 from plugins import crashlog as CL  # noqa: E402
 from plugins import self_update as SU  # noqa: E402
 
@@ -237,10 +239,67 @@ own = SU.harden({"Privileged": True, "CapAdd": ["SYS_ADMIN"], "SecurityOpt": ["n
 check(own["SecurityOpt"] == ["no-new-privileges:true", "apparmor=x"] and own["CapAdd"] == SU.HARDENING["CapAdd"]
       and own["Privileged"] is False, "nieuwe container: eigen profiel blijft, ruimere rechten niet", str(own))
 
+# herkomst: alleen een image dat de release-workflow van de eigen repo van een versietag bouwde
+def bundle(digest=DIGEST, repo="jbogaert-labs/modlab", path=".github/workflows/release.yml", ref="refs/tags/v1.12.0",
+           name="ghcr.io/jbogaert-labs/modlab", kind="https://slsa.dev/provenance/v1"):
+    st = {"predicateType": kind, "subject": [{"name": name, "digest": {"sha256": digest[7:]}}],
+          "predicate": {"buildDefinition": {"externalParameters": {"workflow": {
+              "repository": "https://github.com/" + repo, "path": path, "ref": ref}}}}}
+    return {"bundle": {"dsseEnvelope": {"payload": base64.b64encode(json.dumps(st).encode()).decode()}}}
+
+
+check(SU.built_by_release([{}, {"bundle": None}, bundle()], DIGEST), "herkomst: release-workflow van een versietag")
+for what, b in (("andere digest", bundle(digest="sha256:" + "3" * 64)), ("andere repo", bundle(repo="x/modlab")),
+                ("andere workflow", bundle(path=".github/workflows/ci.yml")), ("branch", bundle(ref="refs/heads/main")),
+                ("ander image", bundle(name="ghcr.io/x/modlab")), ("andere soort", bundle(kind="x")),
+                ("onleesbaar", {"bundle": {"dsseEnvelope": {"payload": "e30="}}})):
+    check(not SU.built_by_release([b], DIGEST), f"herkomst: {what} geweigerd")
+
+
+class FakeGitHub:
+    def __init__(self, code, body=None):
+        self.status_code, self.body = code, body
+
+    def raise_for_status(self):
+        if self.status_code >= 400:
+            raise requests.HTTPError(str(self.status_code))
+
+    def json(self):
+        return self.body
+
+
+for code, body, ok in ((200, {"attestations": [bundle()]}, True), (200, {"attestations": []}, False), (404, None, False),
+                       (403, {}, False), (200, [], False)):
+    real, requests.get = requests.get, lambda *a, **k: FakeGitHub(code, body)
+    try:
+        SU.check_origin(DIGEST)
+        got = True
+    except RuntimeError:
+        got = False
+    finally:
+        requests.get = real
+    check(got is ok, f"herkomst: antwoord {code} van GitHub -> {'goed' if ok else 'geweigerd'}")
+
+seen = []
+
+
+def refuse(digest):
+    raise RuntimeError("niet van een release")
+
+
+fd = dk()
+try:
+    SU.Updater(fd, [].append, keep_s=0, sleep=lambda s: None, origin=refuse).run("aaaaaaaaaaaa")
+    ok = False
+except RuntimeError:
+    ok = not any(m == "POST" for m, _, _ in fd.calls)
+check(ok, "herkomst onbekend: niets opgehaald en ModLab draait door")
+
 lines = []
 fd = dk()
-r = SU.Updater(fd, lines.append, keep_s=0, sleep=lambda s: None).run("aaaaaaaaaaaa")
+r = SU.Updater(fd, lines.append, keep_s=0, sleep=lambda s: None, origin=seen.append).run("aaaaaaaaaaaa")
 urls = [(m, u) for m, u, _ in fd.calls]
+check(seen == [DIGEST], "bijwerken: herkomst van precies die digest nagekeken", str(seen))
 check(r == "updated" and ("POST", "/containers/aaaaaaaaaaaa/stop?t=30") in urls and
       ("POST", "/containers/aaaaaaaaaaaa/rename?name=modlab-modlab-1-old") in urls and
       ("POST", "/containers/create?name=modlab-modlab-1") in urls and ("POST", "/networks/proxy/connect") in urls and
@@ -254,7 +313,7 @@ check(not any("Downloading" in x for x in lines) and any("Pull complete" in x fo
 fd = dk()
 fd.new_state = {"Running": False, "Status": "exited", "ExitCode": 1}
 try:
-    SU.Updater(fd, lines.append, keep_s=0, sleep=lambda s: None).run("aaaaaaaaaaaa")
+    SU.Updater(fd, lines.append, keep_s=0, sleep=lambda s: None, origin=seen.append).run("aaaaaaaaaaaa")
     check(False, "bijwerken: mislukte start zet terug")
 except RuntimeError:
     urls = [(m, u) for m, u, _ in fd.calls]
@@ -267,7 +326,7 @@ for what, kw in (("ongeldige digest", {"digest": "latest"}), ("ander image", {"n
     fd = dk()
     vars(fd).update(kw)
     try:
-        SU.Updater(fd, lines.append, keep_s=0, sleep=lambda s: None).run("aaaaaaaaaaaa")
+        SU.Updater(fd, lines.append, keep_s=0, sleep=lambda s: None, origin=seen.append).run("aaaaaaaaaaaa")
         ok = False
     except RuntimeError:
         urls = [(m, u) for m, u, _ in fd.calls]
@@ -277,7 +336,7 @@ for what, kw in (("ongeldige digest", {"digest": "latest"}), ("ander image", {"n
     check(ok, f"bijwerken: {what} = de vorige versie blijft draaien")
 
 same = FakeDocker({"aaaaaaaaaaaa": ME}, {"sha256:old": OLD_IMG, "ghcr.io/jbogaert-labs/modlab@" + DIGEST: OLD_IMG})
-r = SU.Updater(same, lines.append, keep_s=0, sleep=lambda s: None).run("aaaaaaaaaaaa")
+r = SU.Updater(same, lines.append, keep_s=0, sleep=lambda s: None, origin=seen.append).run("aaaaaaaaaaaa")
 check(r == "current" and not any(u.endswith("/stop?t=30") for _, u, _ in same.calls), "bijwerken: al nieuwste = niets")
 
 # ------------------------------------------------------------------ bestanden

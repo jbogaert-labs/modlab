@@ -16,6 +16,7 @@ Weigert als forzahorizon6.exe draait (SMB: exe niet exclusief te openen); lokaal
 """
 from __future__ import annotations
 
+import copy
 import json
 import re
 import threading
@@ -125,7 +126,11 @@ def register(app, C):
     def read_json(fs, rel):
         return json.loads(fs.read_bytes(rel).decode("utf-8"))
 
+    SUMMARIES = {}  # (target, back-up id) -> (date of the folder, summary): the list only reads new manifests
+
     def write_json(fs, rel, obj):
+        for key in [k for k in SUMMARIES if k[1] in rel.split("/")]:
+            SUMMARIES.pop(key, None)
         with G.open_write(fs, rel) as f:
             f.write(json.dumps(obj, indent=1).encode("utf-8"))
 
@@ -163,12 +168,15 @@ def register(app, C):
         set_job(id=bid, files_total=len(files), files_done=0, bytes_total=total, bytes_done=0,
                 message=("automatische back-up van de huidige staat" if auto else "back-up maken"))
         write_json(tfs, G.join(base, "manifest.json"), man)
+        # the folder is new and only counts once 'complete' is set below, so files can be written in place
+        cp = G.FreshCopy(g, tfs, G.join(base, "files"))
         for i, (rel, size, sec) in enumerate(files):
-            n, sha = G.copy(g, rel, tfs, G.join(base, "files", rel), progress=bump)
+            n, sha = cp.copy(rel, rel, size, progress=bump)
             man["files"].append({"rel": rel, "size": n, "sha256": sha, "section": sec})
             set_job(files_done=i + 1)
             if i % 200 == 199:
                 write_json(tfs, G.join(base, "manifest.json"), man)
+        cp.check()
         man["total_size"] = sum(f["size"] for f in man["files"])
         man["complete"], man["finished"] = True, time.time()
         write_json(tfs, G.join(base, "manifest.json"), man)
@@ -294,7 +302,18 @@ def register(app, C):
                 if not (e.is_dir and ID_RE.fullmatch(e.name)):
                     continue
                 try:
-                    out.append(summary(read_json(tfs, G.join(root, e.name, "manifest.json")), e.name))
+                    # writing a manifest replaces it, which changes the date of its folder: same date = same summary
+                    key = (desc, e.name)
+                    hit = SUMMARIES.get(key)
+                    if hit and e.mtime and hit[0] == e.mtime:
+                        out.append(copy.deepcopy(hit[1]))
+                        continue
+                    s = summary(read_json(tfs, G.join(root, e.name, "manifest.json")), e.name)
+                    if s["complete"] and e.mtime and time.time() - e.mtime > 60:  # not while it may still change
+                        if len(SUMMARIES) > 2000:
+                            SUMMARIES.clear()
+                        SUMMARIES[key] = (e.mtime, s)
+                    out.append(s)
                 except Exception:
                     out.append({"id": e.name, "complete": False, "broken": True})
         except HTTPException:

@@ -31,6 +31,9 @@ container with the same settings and starts the previous version again if the ne
 Docker socket gives root on the host: only do this on a machine you trust. Without the socket (or for an image you
 built yourself) the page shows the exact commands instead.
 
+Before it pulls, the helper asks GitHub whether the release workflow of ModLab built exactly that image. If not, or if
+GitHub cannot be reached, nothing changes and the log says why.
+
 The new container gets the permissions of the current `compose.yaml`; ports, volumes, networks and your own variables
 stay. The button does not change the `compose.yaml` in your install folder: run the install command for that.
 
@@ -38,7 +41,7 @@ stay. The button does not change the `compose.yaml` in your install folder: run 
 pulls it out from under ClusterForge and can damage the cluster. Set `MODLAB_INSTALL=clusterforge` (or a label with
 `clusterforge`) and the button stays off.
 
-Stay on one version: set `MODLAB_TAG=1.0.0` in `.env` (default `latest`).
+Stay on one version: set `MODLAB_TAG=1.0.0` in `.env` (default `latest`). From the release after 1.23.0 on, `v1.24.0` works as well as `1.24.0`.
 
 From a git checkout (building from source):
 

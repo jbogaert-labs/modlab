@@ -7,6 +7,7 @@ import os
 import re
 import sqlite3
 import sys
+import tempfile
 import time
 import uuid
 import zipfile
@@ -16,7 +17,7 @@ from pathlib import Path
 from fastapi import FastAPI, File, HTTPException, Request, UploadFile
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import FileResponse, JSONResponse, Response, StreamingResponse
-from fastapi.staticfiles import StaticFiles
+from starlette.background import BackgroundTask
 
 HERE = Path(__file__).resolve().parent
 DATA = Path(os.environ.get("MODLAB_DATA", "/data"))
@@ -29,6 +30,8 @@ TOOL = Path(os.environ.get("MODLAB_TOOL", str(_TOOL_DEFAULT)))
 JOBS, UPLOAD = DATA / "jobs", DATA / "uploads"
 for p in (DATA, JOBS, UPLOAD):
     p.mkdir(parents=True, exist_ok=True)
+for p in DATA.glob(".mediapc-*.zip"):   # download that was cut off by a restart
+    p.unlink(missing_ok=True)
 
 sys.path.insert(0, str(HERE))
 from plugins import reshade, fh6_handling, fh6_backup, fh6_owncopy, reshade_ingame, reshade_packs  # noqa: E402
@@ -45,7 +48,9 @@ from plugins import fh6audio  # noqa: E402  FH6 Audio: alle audio-onderdelen in 
 from plugins import gta_trilogy, gta_handling, gta_trainer, gta_cars, gta_menu, gta_audio, gta_carlist, gta_prereq, gta_map, gta_satmap, gta_automod, gta_bankrec, gta_audioslots, gta_soundpack, gta_hdtex, unreal_engine, source_health  # noqa: E402
 from plugins import mod_catalog  # noqa: E402
 from plugins import gamepc_errors  # noqa: E402  leesbare 409/503/502 voor fouten van de game-pc
+from plugins import dircache, webfiles  # noqa: E402
 from plugins import auth  # noqa: E402  ingebouwde login met MFA
+from plugins import storage  # noqa: E402  grens en opruimen voor uploads en jobs
 
 SAFE = re.compile(r"[^A-Za-z0-9._-]")
 # Controleronde 20-12: bovengrens voor /api/uploads (opnames, video's, game-zips); standaard 4 GB
@@ -96,6 +101,7 @@ class Ctx:
         return c
 
     def newjob(self, jid, pid, oid, argv):
+        self.storage.require()
         with closing(self.db()) as c, c:
             c.execute("INSERT INTO jobs VALUES(?,?,?,?,?,?,?)",
                       (jid, pid, oid, "queued", json.dumps(argv), None, time.time()))
@@ -214,6 +220,7 @@ class Ctx:
 
 
 C = Ctx()
+C.storage = storage.Storage(DATA, JOBS, UPLOAD, C.db)
 # API-documentatie (Swagger UI, ReDoc, openapi.json) is standaard uit: ze tonen elke route aan wie de pagina bereikt.
 # MODLAB_API_DOCS=1 zet ze aan, bv. op een testinstallatie of voor een API-scan.
 _API_DOCS = os.environ.get("MODLAB_API_DOCS", "0") == "1"
@@ -317,8 +324,10 @@ class CrossSiteGuard:
         return await self.app(scope, receive, send)
 
 
-# Ingebouwde login (MODLAB_AUTH=local, standaard) of geen (MODLAB_AUTH=off, achter Authentik e.d.). Als eerste
-# toegevoegd = binnenste laag: de CSRF-controle en de security-headers gelden ook voor de login zelf.
+# Grootte van een upload nakijken vóór hij gelezen wordt; eerst toegevoegd = binnen de login
+app.add_middleware(storage.UploadGuard, storage=C.storage, max_upload=MAX_UPLOAD)
+# Ingebouwde login (MODLAB_AUTH=local, standaard) of geen (MODLAB_AUTH=off, achter Authentik e.d.). Vóór de andere
+# toegevoegd = een binnenlaag: de CSRF-controle en de security-headers gelden ook voor de login zelf.
 C.auth = auth.setup(app, DATA)
 if os.environ.get("MODLAB_CSRF_CHECK", "1") != "0":
     app.add_middleware(CrossSiteGuard)
@@ -329,6 +338,8 @@ ALLOWED_HOSTS = [h.strip() for h in os.environ.get("MODLAB_ALLOWED_HOSTS", "").s
 if ALLOWED_HOSTS:
     from starlette.middleware.trustedhost import TrustedHostMiddleware
     app.add_middleware(TrustedHostMiddleware, allowed_hosts=ALLOWED_HOSTS + ["127.0.0.1", "localhost", "testserver"])
+app.add_middleware(dircache.ServerTiming)  # time spent on the game PC, for the browser's network tab
+app.add_middleware(webfiles.GzipText)
 # SecurityHeaders als laatste toegevoegd = buitenste laag: ook een 403 van de guard krijgt de headers
 if os.environ.get("MODLAB_SECURITY_HEADERS", "1") != "0":
     app.add_middleware(SecurityHeaders)
@@ -448,14 +459,18 @@ async def upload(file: UploadFile = File(...)):
         name = (stem[:140] + "." + ext[:9]) if dot and stem and len(ext) <= 9 else name[:150]
     d = UPLOAD / uuid.uuid4().hex[:8]; d.mkdir(parents=True)
     n = 0
-    with (d / name).open("wb") as f:
-        while chunk := await file.read(1 << 20):
-            n += len(chunk)
-            if n > MAX_UPLOAD:
-                break
-            f.write(chunk)
+    import shutil as _sh
+    try:
+        with (d / name).open("wb") as f:
+            while chunk := await file.read(1 << 20):
+                n += len(chunk)
+                if n > MAX_UPLOAD:
+                    break
+                f.write(chunk)
+    except BaseException:       # schijf vol of verbinding weg: geen half bestand laten staan
+        _sh.rmtree(d, ignore_errors=True)
+        raise
     if n > MAX_UPLOAD:
-        import shutil as _sh
         _sh.rmtree(d, ignore_errors=True)
         raise HTTPException(413, f"bestand groter dan {MAX_UPLOAD >> 20} MB (MODLAB_MAX_UPLOAD_MB)")
     return {"path": str(d / name), "name": name}
@@ -487,6 +502,7 @@ async def create(body: dict):
         elif f["type"] == "dir":
             v = C.safe_path(v, must_be_dir=True)
         vals[f["name"]] = v
+    await asyncio.to_thread(C.storage.require)
     jid = uuid.uuid4().hex[:12]
     d = JOBS / jid; (d / "out").mkdir(parents=True)
     argv = op["argv"](vals, d / "out")
@@ -512,9 +528,7 @@ def jobs():
     with closing(C.db()) as c:
         rows = [dict(r) for r in c.execute("SELECT * FROM jobs ORDER BY created DESC LIMIT 100")]
     for r in rows:
-        d = JOBS / r["id"]
         r["title"] = job_title(r)
-        r["wavs"] = len(list(d.rglob("*.wav"))) if d.is_dir() else 0
     return rows
 
 
@@ -547,21 +561,32 @@ def artifact(jid: str, path: str, request: Request):
 @app.get("/api/jobs/{jid}/mediapc.zip")
 def job_mediapc_zip(jid: str, request: Request):
     """Alles wat de build voor de game maakt in één zip, met de mediapc-mapstructuur, klaar om te kopiëren."""
-    import io
     d = C.job_dir(jid)
     roots = sorted(p for p in d.rglob("mediapc") if p.is_dir() and "raw" not in p.relative_to(d).parts)
     if not roots:
         raise HTTPException(404, "Deze job heeft geen mediapc-bestanden.")
     base = roots[0]
-    buf = io.BytesIO()
-    with zipfile.ZipFile(buf, "w", zipfile.ZIP_STORED) as z:
+    # through a file on disk: a large mod would otherwise be in memory twice
+    fd, tmp = tempfile.mkstemp(prefix=".mediapc-", suffix=".zip", dir=DATA)
+    try:
+        with os.fdopen(fd, "wb") as out:
+            write_mediapc_zip(out, d, base, i18n_server.lang_of(request) == "en")
+    except BaseException:
+        os.unlink(tmp)
+        raise
+    name = re.sub(r"[^A-Za-z0-9._-]", "_", jid)
+    return FileResponse(tmp, media_type="application/zip", filename=f"modlab_{name}_mediapc.zip",
+                        background=BackgroundTask(os.unlink, tmp))
+
+
+def write_mediapc_zip(out, d, base, en):
+    with zipfile.ZipFile(out, "w", zipfile.ZIP_STORED) as z:
         for f in sorted(base.rglob("*")):
             if f.is_file():
                 z.write(f, "mediapc/" + f.relative_to(base).as_posix())
         ri = d / "raw" / "index.json"
         if ri.is_file():
             try:
-                en = i18n_server.lang_of(request) == "en"
                 lines = ["Sources of this mod (to search again later)" if en else
                          "Bronnen van deze mod (voor later opnieuw zoeken)", ""]
                 names = ((("kind", "type"), ("url", "link"), ("channel", "channel"), ("query", "searched for"),
@@ -580,9 +605,6 @@ def job_mediapc_zip(jid: str, request: Request):
         snip = base.parent / "zipmanifest_snippet.txt"
         if snip.is_file():
             z.write(snip, "zipmanifest_snippet.txt")
-    name = re.sub(r"[^A-Za-z0-9._-]", "_", jid)
-    return Response(buf.getvalue(), media_type="application/zip",
-                    headers={"Content-Disposition": f'attachment; filename="modlab_{name}_mediapc.zip"'})
 
 
 # fh6_backup en FH6 Audio-onderdelen na fh6audio.workshop: zij gebruiken de game-bron (C.game_fs) die workshop/fh6_cars zet;
@@ -592,9 +614,9 @@ for _mod in (fh6_mycopies, fh6audio, reshade, fh6_handling, fh6_backup, fh6_ownc
              fh6_map, fh6_crashlog, fh6_addon, fh6_parts, reshade_ingame, reshade_packs, fh6_weergod, fh6_lights, fh6_lucht,
              fh6_mods, fh6_telemetry2, fh6_fxvalues, fh6_menu, ai_assistant, gta_trilogy, gta_handling, gta_trainer,
              gta_cars, gta_menu, gta_audio, gta_bankrec, gta_audioslots, gta_soundpack, gta_carlist, gta_prereq, gta_map, gta_satmap, gta_automod, gta_hdtex, mod_catalog, unreal_engine, source_health,
-             crashlog, self_update, gamepc):
+             crashlog, self_update, storage, gamepc):
     _mod.register(app, C)
     if _mod not in C.plugins:
         C.plugins.append(_mod)
 
-app.mount("/", StaticFiles(directory=str(HERE / "ui"), html=True), name="ui")
+app.mount("/", webfiles.UiFiles(str(HERE / "ui")), name="ui")

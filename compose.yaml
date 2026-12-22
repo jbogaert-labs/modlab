@@ -22,6 +22,10 @@ services:
       # FH6 Data Out (telemetry) from the game PC
       - "5685:5685/udp"
     volumes: ["./data:/data"]
+    # Docker keeps container logs without a limit by default
+    logging:
+      driver: json-file
+      options: {max-size: "10m", max-file: "3"}
     # lets ModLab reach Ollama on the same machine (Linux and Docker Desktop)
     extra_hosts: ["host.docker.internal:host-gateway"]
     environment:
@@ -63,5 +67,9 @@ services:
       MODLAB_GAMEPC_PORT: ${MODLAB_GAMEPC_PORT:-}
       MODLAB_GAMEPC_USER: ${MODLAB_GAMEPC_USER:-}
       MODLAB_GAMEPC_ALLOW_FROM: ${MODLAB_GAMEPC_ALLOW_FROM:-}
+      # space on the server: limit in GB for uploads and jobs together (0 = none), and after how many days unused
+      # uploads and failed jobs are removed by themselves (0 = only with the button on the Admin page)
+      MODLAB_MAX_STORAGE_GB: ${MODLAB_MAX_STORAGE_GB:-200}
+      MODLAB_CLEANUP_DAYS: ${MODLAB_CLEANUP_DAYS:-0}
       # local time for the GPU window
       TZ: ${TZ:-Europe/Brussels}

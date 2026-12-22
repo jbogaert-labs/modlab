@@ -14,6 +14,9 @@
 curl -fsSL https://docs.jbogaert.be/modlab/install.sh | bash
 ```
 
+On a minimal Debian: `apt install curl` first; as root, leave out `sudo`.
+Proxmox LXC: unprivileged, with nesting and keyctl enabled.
+
 **Windows** (PowerShell, as your normal user):
 
 ```powershell
@@ -67,7 +70,7 @@ recommended value they warn.
    the `build:` section, because there is no source code in that folder.
 5. Creates `/opt/modlab/.env` with random secrets and the time zone of the machine (`chmod 600`), only if it does
    not exist yet.
-6. Runs `docker compose pull` and `docker compose up -d`, then shows the URL, the one-time setup code for
+6. Runs `docker compose pull` and `docker compose up -d`, waits until ModLab answers, then shows the URL, the one-time setup code for
    the first visit (see [Login](#login)) and this documentation link.
 
 Options: `MODLAB_DIR` (install folder), `MODLAB_PORT` (web port for a new `.env`), `MODLAB_BRANCH`, `NONINTERACTIVE=1`.
@@ -81,7 +84,7 @@ Example: `curl -fsSL https://docs.jbogaert.be/modlab/install.sh | MODLAB_PORT=80
 3. Stops with a clear message if Docker is installed but not running.
 4. Installs into `%USERPROFILE%\modlab`: `compose.yaml` plus a `.env` with secrets from `RandomNumberGenerator`
    (readable by your user only).
-5. Runs `docker compose pull` and `up -d`, shows the one-time setup code for the first visit and opens ModLab in your
+5. Runs `docker compose pull` and `up -d`, waits until ModLab answers, shows the one-time setup code for the first visit and opens ModLab in your
    browser.
 
 ## By hand with Docker Compose
@@ -102,6 +105,47 @@ Set up the game share, add it in ModLab and run local AI on the same PC: see [Wi
 | `/opt/modlab/compose.yaml` or `%USERPROFILE%\modlab\compose.yaml` | updated by every run of the installer |
 | `.env` | your settings and secrets; created once, never overwritten |
 | `data/` | all ModLab data; back it up together with `.env` |
+
+## Uninstall
+
+Do the game PC first: ModLab needs to run to put your game files back.
+
+**1. Game PC**
+
+- Put your game back: remove your mods in the tools you used, or restore a backup from before your first mod in
+  *Forza Horizon 6 › FH6 Backup all*. Uninstalling ModLab does not change your game files, so mods that are installed
+  stay installed.
+- Using [Game PC control](gamepc.md)? Double-click `uninstall-gamepc.bat` from the install zip, and
+  `uninstall-aiworker.bat` if you installed the AI worker. Lost the zip? Download it again on the *Game PC control* page.
+- Stop sharing the game folder (folder → *Properties* → *Sharing* → *Advanced Sharing* → untick *Share this folder*) and
+  delete the local user you made for it (*Settings → Accounts → Other users*).
+- The folder `ModLab-backups` next to your game holds the copies ModLab made. Delete it when you no longer need them.
+
+**2. Server**
+
+The last command deletes everything ModLab keeps: accounts, settings, recordings, engine sound banks and backups on the
+server. Copy `data` and `.env` somewhere else first if you may want them back.
+
+Linux (as root, leave out `sudo`):
+
+```bash
+cd /opt/modlab
+sudo docker compose down --rmi all
+cd /
+sudo rm -rf /opt/modlab
+```
+
+Windows (PowerShell):
+
+```powershell
+cd "$env:USERPROFILE\modlab"
+docker compose down --rmi all
+cd ..
+Remove-Item -Recurse -Force "$env:USERPROFILE\modlab"
+```
+
+`down --rmi all` removes the container, its network and the ModLab image. Docker itself stays installed. An AI worker on
+another machine has its own folder: run the same `docker compose down --rmi all` there.
 
 ## Login
 

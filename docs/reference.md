@@ -387,7 +387,10 @@ ModLab's own pages, `curl`, scripts and the AI worker keep working. `MODLAB_ALLO
 example `https://tools.example.com`) allows extra origins; `MODLAB_CSRF_CHECK=0` turns the check off.
 
 **Upload limit.** `/api/uploads` accepts files up to `MODLAB_MAX_UPLOAD_MB` (default 4096 MB); larger files get a 413
-and leave nothing behind on disk.
+and leave nothing behind on disk. Uploads and jobs together stay under `MODLAB_MAX_STORAGE_GB` (default 200, 0 = no
+limit) and an upload leaves `MODLAB_MIN_FREE_MB` (default 1024) free on the disk; otherwise ModLab answers 507 and
+deletes nothing. The Admin page removes unused uploads and old jobs; `MODLAB_CLEANUP_DAYS` does that every day for
+unused uploads and failed jobs older than that number of days (default 0 = off).
 
 **API documentation.** The interactive API pages (`/docs`, `/redoc`) and `/openapi.json` are off by default, because
 they list every route to anyone who can reach ModLab. Set `MODLAB_API_DOCS=1` to turn them on, for example on a test

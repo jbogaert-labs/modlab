@@ -11,6 +11,8 @@ from contextlib import contextmanager
 
 from fastapi import HTTPException
 
+from plugins import dircache
+
 GAME_EXE = "forzahorizon6.exe"
 CHUNK = 1 << 20
 
@@ -121,6 +123,19 @@ def smb_replace(sm, tmp, final, kw):
         except OSError:
             pass
         raise
+    finally:
+        dircache.changed()
+
+
+def rmdir(fs, rel):
+    """Remove an empty folder on the source."""
+    if not is_smb(fs):
+        fs._p(rel).rmdir()
+        return
+    try:
+        fs._smb().rmdir(fs._unc(rel), **fs._kw())
+    finally:
+        dircache.changed()
 
 
 @contextmanager
@@ -146,6 +161,7 @@ def open_write(fs, rel):
                     sm.remove(tmp, **kw)
                 except OSError:
                     pass
+                dircache.changed()
     else:
         p = fs._p(rel)
         p.parent.mkdir(parents=True, exist_ok=True)
@@ -179,6 +195,69 @@ def copy(src_fs, src_rel, dst_fs, dst_rel, progress=None):
     if got != n:
         raise HTTPException(502, f"controle mislukt: {dst_rel} is {got} bytes na het schrijven, verwacht {n}")
     return n, h.hexdigest()
+
+
+SERVER_COPY_MIN = 8 << 20   # from this size the game PC copies the file itself
+
+
+class FreshCopy:
+    """Copies files into a new folder that nobody uses until it is complete (a full back-up), with far fewer round trips
+    than copy(): no temporary file and rename, every folder is created once, and check() compares all sizes at the end
+    from the folder listings. On the same share the game PC copies large files itself; the sha256 is then read from
+    the copy."""
+
+    def __init__(self, src_fs, dst_fs, base):
+        self.src, self.dst, self.base = src_fs, dst_fs, base
+        self.made, self.sizes = set(), {}
+        self.same_pc = (is_smb(src_fs) and is_smb(dst_fs) and src_fs.server.lower() == dst_fs.server.lower()
+                        and src_fs.share.lower() == dst_fs.share.lower() and src_fs.port == dst_fs.port)
+
+    def _open(self, rel):
+        parent = rel.rsplit("/", 1)[0]
+        if is_smb(self.dst):
+            sm, kw = self.dst._smb(), self.dst._kw()
+            if parent not in self.made:
+                sm.makedirs(self.dst._unc(parent), exist_ok=True, **kw)
+                self.made.add(parent)
+            return sm.open_file(self.dst._unc(rel), mode="wb", **kw)
+        p = self.dst._p(rel)
+        p.parent.mkdir(parents=True, exist_ok=True)
+        return open(p, "wb")
+
+    def _on_the_pc(self, src_rel, dst_rel):
+        """True when the game PC made the copy itself; False = not supported or refused, copy it through ModLab."""
+        try:
+            self._open(dst_rel).close()
+            self.dst._smb().copyfile(self.src._unc(src_rel), self.dst._unc(dst_rel), **self.dst._kw())
+            return True
+        except Exception:  # noqa: BLE001
+            return False
+
+    def copy(self, src_rel, rel, size=0, progress=None):
+        """src_rel -> base/rel; gives (size, sha256) of what was copied."""
+        dst_rel = join(self.base, rel)
+        if self.same_pc and size >= SERVER_COPY_MIN and self._on_the_pc(src_rel, dst_rel):
+            n, sha = sha256_of(self.dst, dst_rel, progress)
+        else:
+            h, n = hashlib.sha256(), 0
+            with self.src.open(src_rel) as src, self._open(dst_rel) as dst:
+                while b := src.read(CHUNK):
+                    h.update(b)
+                    dst.write(b)
+                    n += len(b)
+                    if progress:
+                        progress(len(b))
+            sha = h.hexdigest()
+        self.sizes[dst_rel] = n
+        return n, sha
+
+    def check(self):
+        """Every copied file must be there with the right size."""
+        dircache.changed()
+        got = dict(walk(self.dst, self.base)) if self.sizes else {}
+        for rel, n in self.sizes.items():
+            if got.get(rel) != n:
+                raise HTTPException(502, f"controle mislukt: {rel} is {got.get(rel)} bytes na het schrijven, verwacht {n}")
 
 
 def sha256_of(fs, rel, progress=None):

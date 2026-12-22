@@ -30,13 +30,19 @@
   <img src="docs/assets/screenshots/home.png" alt="ModLab-startpagina" width="900">
 </p>
 
-<details>
-<summary>Meer screenshots</summary>
+<details open>
+<summary>Meer screenshots (gemaakt met voorbeeldgegevens)</summary>
 
 | | |
 |---|---|
-| ![Audio](docs/assets/screenshots/audio.png) | ![Motorgeluid-werkbank](docs/assets/screenshots/engine-sound-workbench.png) |
-| ![Handling](docs/assets/screenshots/handling.png) | ![Modgezondheid](docs/assets/screenshots/mod-health.png) |
+| ![Geluid per auto](docs/assets/screenshots/sound-per-car.png)<br>**Geluid per auto**: welk motorgeluid elke auto gebruikt, en een uniek geluid voor elke auto | ![Toerentalcurve van een opname](docs/assets/screenshots/rpm-curve.png)<br>**Van opname naar motorgeluid**: de toerentalcurve en de stukken stationair, optrekken en gas los |
+| ![Handling](docs/assets/screenshots/handling.png)<br>**Handling**: live telemetrie, en onderstuur en overstuur in de tijd | ![Textures](docs/assets/screenshots/textures.png)<br>**Textures**: origineel en nieuwe versie naast elkaar |
+| ![Back-up](docs/assets/screenshots/backup.png)<br>**Back-up alles**: volledige kopieën met controlegetal, en herstellen | ![Modgezondheid](docs/assets/screenshots/mod-health.png)<br>**Gezondheidscheck**: wat er mis is in de modmap, met herstel |
+
+<p align="center">
+  <img src="docs/assets/screenshots/phone.png" alt="ModLab op een telefoon" width="900"><br>
+  <b>Op een telefoon</b>: geluid per auto, het live dashboard en back-ups
+</p>
 
 </details>
 
@@ -70,6 +76,9 @@
 ```bash
 curl -fsSL https://docs.jbogaert.be/modlab/install.sh | bash
 ```
+
+Op een kale Debian: eerst `apt install curl`; als root laat je `sudo` weg.
+Proxmox LXC: unprivileged, met nesting en keyctl aan.
 
 **Windows** (PowerShell, Docker Desktop):
 ```powershell
@@ -106,6 +115,10 @@ Gemeten in rust na een verse installatie: ongeveer 190 MB RAM en 1,8 GB schijf. 
 - **Docker Compose met de hand**: download [`compose.yaml`](compose.yaml) en [`.env.example`](.env.example) (bewaar als `.env` en vul de geheimen in), `docker compose up -d`. Zie [Installeren](https://docs.jbogaert.be/modlab/install.nl/).
 - **Aparte server**: ModLab kan ook op een Linux-server of een ClusterForge-host draaien en je game-pc via SMB bereiken.
 
+## Verwijderen
+
+Zet eerst je gamebestanden terug en haal daarna ModLab van de server: zie [Verwijderen](https://docs.jbogaert.be/modlab/install.nl/#verwijderen).
+
 ## Documentatie
 
 [Installeren](https://docs.jbogaert.be/modlab/install.nl/) ·
@@ -121,6 +134,8 @@ Gemeten in rust na een verse installatie: ongeveer 190 MB RAM en 1,8 GB schijf. 
 ## Beveiliging
 
 Een kwetsbaarheid gevonden? Open **geen** publiek issue. Meld het privé zoals beschreven in het [beveiligingsbeleid](https://github.com/jbogaert-labs/modlab/security/policy).
+
+Versie 1.23.0 lost de bevindingen op van een aparte AI-ondersteunde beveiligingscontrole. Nog geen enkele menselijke derde partij heeft dit project doorgelicht.
 
 ## Steun het project
 

@@ -1,9 +1,9 @@
 #!/bin/sh
 # Bouwt en publiceert de ModLab-AI-worker op GHCR met een vaste versie (nooit 'latest').
-#   GHCR_USER=<je GitHub-gebruiker> GHCR_TOKEN=<PAT met write:packages> ./publish.sh 1.0.0
+#   GHCR_USER=<je GitHub-gebruiker> GHCR_TOKEN=<PAT met write:packages> ./publish.sh 1.1.0
 # Draai dit op een machine met Docker en internet (geen GPU nodig om te bouwen). De lopende worker wordt niet geraakt.
 set -eu
-VERSION="${1:?gebruik: ./publish.sh <versie>, bv. 1.0.0}"
+VERSION="${1:?gebruik: ./publish.sh <versie>, bv. 1.1.0}"
 OWNER="${GHCR_OWNER:-jbogaert-labs}"
 IMAGE="ghcr.io/${OWNER}/modlab-ai-worker:${VERSION}"
 case "$VERSION" in latest|"") echo "geef een vaste versie, geen latest" >&2; exit 1;; esac

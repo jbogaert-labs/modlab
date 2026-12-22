@@ -18,6 +18,15 @@ All notable changes to ModLab are listed here. Versions follow [Semantic Version
 - **Start page: warning when Forza Horizon 6 has no mod loader** (`wevtapi.dll` and `zipmanifest.user.xml`), because
   engine sounds and other zip mods do not load without it, with a link to where to get it.
 - **Requirements**: 512 MB RAM is meant for everything except audio analysis; 2 GB is recommended for engine sounds.
+- **New screenshots** with example data in the READMEs and the guide: sound per car, the RPM curve of a recording,
+  handling, textures, backups and the phone view.
+- **English interface**: words that were still Dutch on the Handling, Backup and FH6 Audio pages are translated.
+- **The installers show the address only once ModLab answers.** If it does not answer within two minutes, they stop and
+  say how to read the log.
+- **Uninstalling** is described for the game PC and the server, and so are a minimal Debian and Proxmox LXC.
+- **Image tags** exist with and without `v` (`v1.24.0` and `1.24.0`) from the next release on.
+- **Security policy** in this repository. It says plainly that the review behind 1.23.0 was AI-assisted and that no human
+  third party has audited the project yet.
 
 ### Performance
 - **Audio analysis needs up to 70 % less memory.** Every recording is now read in blocks and converted while streaming,
@@ -27,6 +36,26 @@ All notable changes to ModLab are listed here. Versions follow [Semantic Version
   container or machine has left next to ModLab itself (at most 2000 MB, as before), so on a small server long
   recordings wait for each other instead of running out of memory. The length of MP3, FLAC, video and other formats is
   now known up front, so short ones no longer reserve the whole budget.
+- **"Connect and find games" stops once your games are found.** It looks in likely folders first (Games, Steam, Epic,
+  Forza, GTA), also finds games in the default Steam and Epic library folders, and shows how many folders it has
+  searched. On a shared drive with 1600 other folders that takes a handful of folders instead of 1500. *Search all
+  folders* continues when a game is missing from the list.
+- **Pages ask the game PC the same thing far less often.** Folder listings are remembered for 5 seconds and shared by
+  all requests; everything ModLab itself writes, renames or removes clears them at once. Opening FH6 Map takes 26
+  round trips to the game PC instead of 150, Weather 28 instead of 136. Answers that needed the game PC carry a
+  `Server-Timing` header, so the network tab of the browser shows how long that part took.
+- **A full back-up is two to three times as fast.** It needs 6 round trips to the game PC per file instead of 19, and
+  files of 8 MB and more are copied by the game PC itself. All sizes are still checked, now at the end.
+- **The car list scan only reads what changed.** Files with the same size and date as in the previous scan are skipped,
+  the others are read six at a time: 2 s instead of 8 s for 691 cars at 2.5 ms delay per request, and 0.4 s for the
+  next scan. The list of back-ups only reads the manifests that are new or changed.
+- **Pages and data are compressed.** Sound per car sends 43 kB instead of 1 MB. The browser keeps scripts until the next
+  update, and the English dictionary only loads in English.
+- **Less background traffic.** The Handling page asks for telemetry four times per second only while the game sends data
+  (every 2 seconds otherwise, never in a hidden tab), and the start page only refreshes the jobs while one is running.
+  `compose.yaml` limits the container log to 30 MB.
+- Downloading a build as `mediapc.zip` no longer keeps the whole mod in memory, and when GitHub does not answer the mod
+  catalog waits a minute before it tries again.
 
 ### Added
 - **GTA Menu: record in-game sound for audio mods** *(experimental; tested in San Andreas)*. The F2 mod menu of
@@ -142,6 +171,10 @@ All notable changes to ModLab are listed here. Versions follow [Semantic Version
   Markdown. Read only; voices and radio are marked as staying original.
 
 ### Changed
+- **AI: the minutes of the GPU window start empty** instead of an example that looked like a setting. A window you saved
+  stays as it is.
+- **Form fields have names for screen readers**, clicking the text in front of a field focuses it, and every browser tab
+  is titled "ModLab · page". The version next to the language switch is easier to read.
 - **The car list is read right after you save the FH6 folder.** Before, the sound pages stayed empty until you pressed
   *Scan car list* on another page.
 - **Recent work on the start page** shows the name of the mod or file, what was done, when and the result, 10 rows at a
@@ -168,6 +201,14 @@ All notable changes to ModLab are listed here. Versions follow [Semantic Version
   handling page says so.
 - **AI worker keys belong to one address.** `MODLAB_AI_WORKER_TOKEN` is used for the worker it was set up with; for
   another address you enter the key on the AI page, which also shows which key each worker uses.
+- **The update button checks where the image comes from**: it only installs an image that the release workflow on
+  GitHub built.
+- **AI worker**: its compose files publish the port on this host only. When ModLab runs on another machine, set `WORKER_BIND`
+  to the LAN address of the worker's host. `compose.yml` asks for `WORKER_VERSION` (1.1.0 or newer).
+- **An invalid `MODLAB_SECRET_KEY`** is reported in the log and on the Updates page; ModLab uses its own key file
+  then.
+- **Storage** (Admin page): uploads and jobs together have a limit (`MODLAB_MAX_STORAGE_GB`, default 200) and unused
+  uploads and old jobs can be cleaned up.
 
 ### Fixed
 - **GTA San Andreas engine banks follow what the game uses each sample for.** The engine note no longer drops before a
@@ -186,7 +227,7 @@ All notable changes to ModLab are listed here. Versions follow [Semantic Version
 
 ## [1.23.0] - 2026-12-21
 
-This release fixes the findings of an independent security review of 1.22.0. Read **Upgrade notes** before
+This release fixes the findings of a separate AI-assisted security review of 1.22.0. Read **Upgrade notes** before
 updating: proxy mode (`MODLAB_AUTH=off`) and the AI worker now refuse to start or answer without a shared key.
 
 ### Upgrade notes

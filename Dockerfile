@@ -4,7 +4,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     ffmpeg libsndfile1 libvorbis0a libogg0 tzdata && rm -rf /var/lib/apt/lists/*
 WORKDIR /app
 COPY requirements.txt .
-RUN pip install -r requirements.txt
+RUN pip install --require-hashes -r requirements.txt
 COPY vendor/fh6synth/ /app/tools/fh6synth/
 # spelonafhankelijke audiokern (fh6synth en plugins/audio_core.py vinden hem in /app/audiocore)
 COPY audiocore/ /app/audiocore/

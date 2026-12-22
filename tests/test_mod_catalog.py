@@ -355,6 +355,24 @@ def test_app():
     lst = c.get("/api/catalog/list").json()
     check(lst["mods"][0]["id"] == "evil-mod", "index.json van de repo gaat voor de releases")
 
+    # GitHub does not answer: remembered for a minute, refresh tries again, the saved catalog stays visible
+    class Down:
+        calls = 0
+
+        def get(self, *a, **k):
+            Down.calls += 1
+            raise ConnectionError("down")
+    modlab.C.catalog_http = Down()
+    a = c.get("/api/catalog/list", params={"refresh": 1}).json()
+    n = Down.calls
+    os.environ["MODLAB_MODS_REPO"] = "someone/else"      # a repository that is not in memory
+    c.get("/api/catalog/list")
+    m = Down.calls
+    b = c.get("/api/catalog/list").json()
+    check(n > 0 and m > n and Down.calls == m and a["error"] and b["error"], "GitHub down: not asked again on every visit")
+    c.get("/api/catalog/list", params={"refresh": 1})
+    check(Down.calls > m, "GitHub down: refresh tries again")
+
 
 if __name__ == "__main__":
     test_helpers()

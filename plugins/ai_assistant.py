@@ -51,7 +51,7 @@ DEFAULT_CFG = {
     "worker2": {"url": "", "model": "", "tile": 0},   # optional second worker (AI server next to the game PC)
     "env_key": {"id": "", "urls": []},   # worker addresses that get MODLAB_AI_WORKER_TOKEN (id: which key that was)
     "worker_for": {"fh6": "main", "gta": "main"},   # which one each game's textures use: main | second
-    "window": {"mode": "always", "start": "01:00", "end": "17:00", "minutes": "15-20,35-45", "paused": False},
+    "window": {"mode": "always", "start": "01:00", "end": "17:00", "minutes": "", "paused": False},
     "free_vram": True,
     "plugins": {
         "reshade": {"enabled": True, "provider": "ollama", "model": "", "instruction": "", "max_effects": 8},
@@ -776,13 +776,13 @@ def register(app, C):
             mode = w.get("mode", cfg["window"]["mode"])
             if mode not in ("always", "hours", "minutes", "never"):
                 raise HTTPException(400, "venster: always, hours, minutes of never")
-            if "minutes" in w or mode == "minutes":
+            if mode == "minutes" or str(w.get("minutes") or "").strip():   # empty is fine while another mode is on
                 try:
                     A.parse_minutes(w.get("minutes", cfg["window"].get("minutes", "")))
                 except ValueError as e:
                     raise HTTPException(400, str(e))
-                if "minutes" in w:
-                    cfg["window"]["minutes"] = str(w["minutes"]).replace(" ", "")
+            if "minutes" in w:
+                cfg["window"]["minutes"] = str(w["minutes"] or "").replace(" ", "")
             for k in ("start", "end"):
                 if k in w:
                     try:

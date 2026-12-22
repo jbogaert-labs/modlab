@@ -12,6 +12,8 @@
    is not sent to a changed server, share, port or user.
 """
 import io
+import contextlib
+import io
 import json
 import os
 import subprocess
@@ -159,6 +161,23 @@ check("the encrypted value still opens to the old password", Box(DATA).open(json
 from cryptography.fernet import Fernet  # noqa: E402
 os.environ["MODLAB_SECRET_KEY"] = Fernet.generate_key().decode()
 check("values stay readable after MODLAB_SECRET_KEY is added", Box(DATA).open(json.loads(raw)["password"]) == "OldPlain-1")
+from plugins import secretstore  # noqa: E402
+from plugins.ai_core import SecretBox  # noqa: E402
+os.environ["MODLAB_SECRET_KEY"] = ""
+check("empty MODLAB_SECRET_KEY: no notice", c.get("/api/update/status").json()["secret_key"] == "empty")
+ai = SecretBox(DATA / "ai").enc("cloud-key")
+for bad in ("my own password", "abc", "é" * 32):
+    os.environ["MODLAB_SECRET_KEY"] = bad
+    out = io.StringIO()
+    with contextlib.redirect_stdout(out):
+        r = Box(DATA).open(json.loads(raw)["password"]), SecretBox(DATA / "ai").dec(ai)
+        Box(DATA)
+    check(f"invalid MODLAB_SECRET_KEY {bad[:6]!r}: values from the key file stay readable", r == ("OldPlain-1", "cloud-key"), r)
+    check("  ... one warning in the log, without the value", out.getvalue().count("WARNING") == 1 and bad not in out.getvalue())
+    check("  ... and the page gets to know", c.get("/api/update/status").json()["secret_key"] == "invalid")
+os.environ["MODLAB_SECRET_KEY"] = Fernet.generate_key().decode()
+check("a valid key set later: AI keys from the key file stay readable", SecretBox(DATA / "ai").dec(ai) == "cloud-key")
+check("valid key: no notice", secretstore.env_key_state() == "ok")
 os.environ["MODLAB_SECRET_KEY"] = ""
 
 print("\n" + ("ALLES OK" if not fails else f"{len(fails)} FOUT(EN): " + ", ".join(fails)))

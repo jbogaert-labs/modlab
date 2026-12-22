@@ -43,7 +43,9 @@ jobs:
       - name: System packages (as in the Dockerfile)
         run: sudo apt-get update && sudo apt-get install -y --no-install-recommends ffmpeg
       - name: Python packages
-        run: pip install -r requirements.txt httpx soundfile
+        run: |
+          pip install --require-hashes -r requirements.txt
+          pip install httpx soundfile
       - name: Playwright + Chromium (UI tests)
         run: |
           npm install -g playwright
