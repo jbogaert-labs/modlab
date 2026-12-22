@@ -268,6 +268,41 @@ De pagina's zijn NL/EN (`ui/i18n.js`).
   Bij het starten wijst het script die modellen naar hun slot, alleen als de tabel nog de verwachte originele banken
   heeft. Het exe-bestand verandert nooit. Tabelgegevens (uit gta-reversed, indeling gecontroleerd op de Definitive
   Edition) staan in `plugins/gta_audio_sa_banks.json`. Experimenteel.
+- **GTA Geluidsmotor** (`plugins/gta_engine.py`, `ui/gta-engine.html`, `addons/gta-engine`, `plugins/gta_engine_pack.py`):
+  vervangt het motorgeluid van een auto in San Andreas zelf, niet de samples ervan. In de game geprobeerd met twee auto's;
+  het geluid van andere auto's in het verkeer is alleen buiten de game getest. De pagina heeft drie stappen:
+  1. *Geluid maken*: kies een auto van de game en geef de naam van de echte auto. ModLab zoekt op YouTube met dezelfde
+     regels als *Bank uit opname*, of gebruikt een opname die je uploadt. Stationair, gas erop en gas los worden in
+     motorcycli geknipt. Is er geen stuk met gas los, dan komt er een doffe kopie van gas erop voor in de plaats.
+  2. *Luisteren en bijstellen*: een voorbeeld van een korte rit in de browser, en per auto stationair en maximaal
+     toerental, topsnelheid, versnellingen, volume en plofjes. Pakketten staan in `data/gta/engine`; wat alleen in de game
+     staat, wordt overgenomen.
+  3. *In de game zetten*: toont welke auto's het motorgeluid van de game verliezen, maakt een back-up en schrijft de DLL,
+     het script, de pakketten, de lijst met auto's en `980-ModLab-EngineSilence_P.pak`, dat één motorbank die geen voertuig
+     gebruikt stil maakt. Mislukt het schrijven halverwege, dan wordt alles teruggezet. *Uitzetten* hernoemt het script
+     naar `.off`; *Alles terugzetten* haalt na een back-up alle bestanden weg en bewaart de geluiden in ModLab. Heeft CLEO
+     Redux nodig (`GTA Menu` installeert het).
+  API: `GET /api/gta/engine/sa`, `POST .../make`, `GET .../job`, `POST .../job/cancel`, `GET .../demo.wav?model=`,
+  `POST .../settings`, `.../remove`, `.../install` (`dry_run`), `.../toggle`, `.../restore`. Tests:
+  `python tests/test_gta_engine_page.py`, `python tests/test_ui_gta_engine.py`. Onderdelen van de add-on:
+  - `engine_core.h`, gewone C++17 zonder aanroepen naar Windows of de game. Leest een pakket (`.mle`: instellingen van
+    motor en versnellingsbak, daarna lagen met 16-bits opnames en van elke motorcyclus de plaats, lengte en het
+    toerental), berekent toerental, versnelling en belasting, en mengt de lagen in fase. Een game die zelf een toerental
+    geeft, kan dat doorgeven.
+  - `modlab_gta_engine.cpp`, de DLL: speelt het geluid af via WASAPI in een eigen thread, leest het toetsenbord en dooft
+    uit als het script 0,2 s niets meldt of de game niet vooraan staat. Pakketten heten `modlab-engine\<model>.mle`.
+    Zolang de geluidsuitvoer werkt, wijst hij de auto's in `modlab-engine-mute.txt` naar een stille motorbank, in
+    dezelfde tabel in het geheugen als *GTA Eigen geluid per auto*. Werkt de uitvoer niet of drukt de speler op F10, dan
+    komen de oude banken terug voor auto's die daarna verschijnen. Stopt de game vlak na het starten van de DLL, dan
+    slaat de volgende start hem één keer over. Logbestand: `modlab-gta-engine.log`. Gas en rem komen uit de game,
+    het toetsenbord (W, S en de pijltjes, op hun plaats, dus ook Z op AZERTY) en de triggers van de controller (XInput). Ziet geen daarvan gas terwijl de auto blijft versnellen,
+    dan leidt de geluidsmotor het gas af uit de snelheid.
+  - `cleo/modlab-gta-engine.js`, het CLEO Redux-script: geeft elk beeld snelheid, model, gas, rem, schade, camera en "in
+    de lucht" door. Het zoekt ook de zes dichtstbijzijnde rijdende auto's met een
+    pakket binnen 90 m; de DLL speelt die met afstand, dopplereffect en het volume `traffic` uit `modlab-engine.ini`. Het
+    leest alleen. Opdrachten die de gameversie niet kent, slaat het over.
+  `test/render.cpp` maakt van een rit (`.csv`) geluid op een pc zonder de game. `tests/test_gta_engine.py` test
+  pakketten, geluidsmotor en script met gemaakte opnames. In de repository staan geen opnames uit games of video's.
 - **GTA Geluidspakket** (`plugins/gta_soundpack.py`, `ui/gta-soundpack.html`): inventaris van alle geluiden van San
   Andreas, alleen lezen. Banken staan per groep volgens hun naam in het originele spel. Samplerate, kanalen, lengte en
   loop komen uit de geluidsbestanden: een achtergrondtaak, te starten per groep, leest ze één keer uit de basis-pak en bewaart ze in
