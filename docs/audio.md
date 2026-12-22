@@ -13,7 +13,8 @@ First set the game source (SMB share or local folder): see [Windows & SMB](windo
 
 ## FH6 Audio (step by step)
 
-1. **Game, files & cars**: connect the game folder and scan the car list.
+1. **Game, files & cars**: connect the game folder. ModLab reads the car list when you save it; after a game update,
+   click **Scan car list**.
 2. **Car & base mod**: pick the car whose engine you want to change, or start from an existing mod zip.
 3. **Find audio**: upload your own recordings, or search Freesound and YouTube. *Recording search* scores the results.
 4. **Analyse & cut**: ModLab detects the RPM curve and cuts Idle, Acc (on throttle) and Dec (off throttle) pieces.
@@ -23,6 +24,8 @@ First set the game source (SMB share or local folder): see [Windows & SMB](windo
 
 Built mods stay under *Saved mods & sources*: compare, rebuild with other settings or install again without cutting
 again.
+
+![RPM curve of a recording with the idle, acceleration and deceleration parts](assets/screenshots/rpm-curve.png)
 
 ## The other parts
 
@@ -35,6 +38,8 @@ again.
 - **AI processing** (optional): removes voices and background noise from recordings through the AI worker.
 
 ModLab refuses to install while the game is running. Close the game first.
+
+![Sound per car with the engine sound of every car](assets/screenshots/sound-per-car.png)
 
 ## GTA San Andreas
 
