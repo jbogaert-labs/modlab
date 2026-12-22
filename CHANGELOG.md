@@ -52,6 +52,9 @@ All notable changes to ModLab are listed here. Versions follow [Semantic Version
   now known up front, so short ones no longer reserve the whole budget.
 
 ### Added
+- **Adjust existing mods from My cars.** Tick one or more cars to remove the jumps at slow acceleration from mods that
+  are already in the game. ModLab checks every car first, asks for the limiter where it is unknown and remembers it, and
+  makes one backup per car before writing.
 - **FH6 Audio: My cars, with one page per car.** A list shows every car with its own engine sound: whether it is in the
   game, with which upgrades you hear it, how far the acceleration sound reaches and whether the build needs attention.
   Several cars can be restored at once. Each car has its own page with five steps (Recording, Cut, Build, Listen, In

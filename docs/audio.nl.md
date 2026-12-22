@@ -17,6 +17,12 @@ De lijst toont elke auto met een eigen motorgeluid: of hij in de game staat, bij
 het optrekgeluid reikt en de status (*In orde*, *Aanpassen*, *Opnieuw bouwen* of *Niet gecontroleerd*). Vink meerdere
 auto's aan om hun laatste wijziging in de game in één keer terug te draaien. *Open* toont de pagina van de auto.
 
+Zonder de begrenzer van een auto toont ModLab alleen tot welk toerental het geluid loopt. *Pas aan* haalt de sprongen weg
+die je hoort bij traag optrekken, in mods die al in de game staan: vink de auto's aan, vul de begrenzer in waar hij
+ontbreekt (ModLab onthoudt hem) en bekijk de controle per auto. ModLab schrijft pas nadat je bevestigt, met een back-up
+per auto. Een mod waarvan de opname te vroeg stopt, moet je opnieuw bouwen. Een aanpassing terugzetten doe je bij
+*Back-up alles*.
+
 ## Een pagina per auto
 
 Kies *Nieuwe mod* en daarna een auto, of open er een uit de lijst. Elke auto heeft dezelfde vijf stappen, één tegelijk:

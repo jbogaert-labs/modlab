@@ -17,6 +17,11 @@ The list shows every car with its own engine sound: whether it is in the game, w
 the acceleration sound reaches and its status (*OK*, *Adjust*, *Rebuild* or *Not checked*). Tick several cars to undo
 their last change in the game at once. *Open* shows the page of the car.
 
+Without the limiter of a car ModLab only shows up to which rpm the sound runs. *Adjust* removes the jumps you hear when
+accelerating slowly in mods that are already in the game: tick the cars, enter the limiter where it is missing (ModLab
+remembers it) and look at the check per car. ModLab only writes after you confirm, with a backup per car. A mod whose
+recording stops too early has to be rebuilt instead. Restore an adjustment under *Backup all*.
+
 ## One page per car
 
 Choose *New mod* and pick a car, or open one from the list. Every car has the same five steps, one at a time:

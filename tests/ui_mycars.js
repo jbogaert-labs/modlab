@@ -40,6 +40,25 @@ const check = (name, ok, extra = '') => { console.log((ok ? 'OK   ' : 'FOUT ') +
   await p.click('#undo');
   await p.waitForFunction(() => document.querySelectorAll('#msg .ok').length === 2);
   check('lijst: twee auto\'s teruggezet, de gedeelde back-up overgeslagen', restored.sort().join() === '20261222_100000,20261222_101000' && /overgeslagen/.test(await p.textContent('#msg')), restored.join());
+  // bestaande mods aanpassen: eerst een proefrun per auto, dan pas schrijven
+  const calls = [];
+  await p.route('**/api/game/slow-climb-fix', r => {
+    const b = r.request().postDataJSON(); calls.push(b);
+    const action = b.vehicle === 'AUD_RS5_11' ? 'rebuild' : 'patch';
+    r.fulfill({ json: { series: b.series, dry_run: b.dry_run, cars: [{ vehicle: b.vehicle, banks: [{ bank: 'x', action, reason: action === 'rebuild' ? 'geen Acc-lussen: opnieuw bouwen in plaats van aanpassen' : '' }, { bank: 'g', action: 'skip', reason: 'x' }],
+      ...(b.dry_run || action !== 'patch' ? {} : { backup: 'b1', written: ['x.xml'] }) }] } });
+  });
+  await p.click('#clear').catch(() => {});
+  for (const c of ['LEX_LC500_21', 'AUD_RS5_11']) await p.check(`[data-pick="${c}"]`);
+  await p.click('#adjust');
+  await p.waitForSelector('#fixGo:not([disabled])');
+  check('aanpassen: proefrun per auto met de begrenzer, nog niets geschreven', calls.length === 2 && calls.every(b => b.dry_run === true && b.limiter_rpm === 7500), JSON.stringify(calls));
+  check('aanpassen: te korte mod vraagt een nieuwe build', /Opnieuw bouwen/.test(await p.textContent('#fix')) && /Pas 1 auto/.test(await p.textContent('#fixGo')));
+  await p.click('#fixGo');
+  await p.waitForFunction(() => /Aangepast/.test(document.getElementById('fix').textContent));
+  const wrote = calls.filter(b => b.dry_run === false);
+  check('aanpassen: alleen de geschikte auto geschreven, reeks en back-up getoond', wrote.length === 1 && wrote[0].vehicle === 'LEX_LC500_21' && (await p.textContent('#fix')).includes(wrote[0].series) && await p.isVisible('#fix a[href="/fh6-backup.html"]'), JSON.stringify(wrote));
+  await p.click('#fixClose'); await p.click('#clear');
   // menu
   check('menu: twee vaste keuzes en Meer', (await p.$$eval('#fh6AudioMenu>a', l => l.map(a => a.textContent).join())) === "Mijn auto's,Nieuwe mod" && await p.locator('.am-list').isHidden());
   await p.click('#fh6AudioMenu summary');
@@ -52,6 +71,7 @@ const check = (name, ok, extra = '') => { console.log((ok ? 'OK   ' : 'FOUT ') +
   await p.waitForFunction(() => typeof STEP !== 'undefined' && STEP === 'listen' && document.querySelectorAll('#savedList .savedCard').length === 2);
   check('auto met builds opent op Luisteren, alleen die stap zichtbaar', await shown(p) === 'saved', await shown(p));
   check('alleen de builds van deze auto', await p.locator('#instJob option').count() === 2 && await p.locator('#abA option').count() === 2);
+  check('pagina: link naar aanpassen', await p.getAttribute('#gameFix a', 'href') === '/fh6-mycars.html?fix=LEX_LC500_21');
   const want = { source: 'source,base', cut: 'analysis', build: 'build,review', listen: 'saved', game: 'install' };
   for (const [s, ids] of Object.entries(want)) {
     await p.click(`#stepBar [data-go="${s}"]`);
@@ -92,6 +112,10 @@ const check = (name, ok, extra = '') => { console.log((ok ? 'OK   ' : 'FOUT ') +
   }
   p = await open('/fh6-mycars.html', 'en', 390); await p.waitForSelector('.car');
   check('gsm EN: lijst Engels en past', /Rebuild/.test(await p.textContent('#list')) && !/toeren|Hoorbaar/.test(await p.textContent('#list')) && !await wide(p));
+  p = await open('/fh6-mycars.html?fix=FOR_MustangGT_24', 'en', 390); await p.waitForSelector('#fix li');
+  await p.fill('[data-lim="0"]', ''); await p.press('[data-lim="0"]', 'Tab');
+  await p.waitForFunction(() => document.getElementById('fix').textContent.includes('Checking') === false);
+  check('gsm EN: aanpassen past op het scherm', /Adjust existing mods/.test(await p.textContent('#fix')) && !await wide(p));
   check('geen JavaScript-fouten', !errors.length, errors.join(' | '));
   await browser.close();
   console.log(fails.length ? fails.length + ' FOUT' : 'ALLES OK');

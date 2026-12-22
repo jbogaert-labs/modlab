@@ -170,7 +170,7 @@ details.fold>summary{cursor:pointer;color:var(--muted);padding:4px 0;font-weight
 <div class="checks" data-no-i18n data-checks="listen"></div>
 </section>
 <section class="section" id="install" data-step="game"><h2>Zet een build in de game</h2><p class="intro">Sluit Forza Horizon 6 eerst helemaal af. ModLab maakt een back-up, zodat je alles kunt terugzetten.</p>
-<div id="gameNow" data-no-i18n></div>
+<div id="gameNow" data-no-i18n></div><p id="gameFix"></p>
 <div class="panel"><div class="row"><div class="field"><label>Build</label><select id="instJob"><option value="">Nog geen build</option></select></div><button class="primary" onclick="gameInstall(false)">Installeer in game</button><button onclick="gameInstall(true)">Controleer (er wordt niets geschreven)</button><button onclick="showInstDownloads()">⬇ Download bestanden</button></div>
 <details class="more"><summary>Meer instellingen</summary><div class="row"><label style="display:flex;align-items:center;gap:6px"><input id="instManifest" type="checkbox" checked> zipmanifest.user.xml bijwerken</label><label style="display:flex;align-items:center;gap:6px" title="Installeren past alleen de levels van de build toe op de huidige auto-xml van de game. Een eigen Race-bank (eigen kopie of een bank in mediapc) blijft staan, tenzij je dit aanvinkt of de build dat al uitdrukkelijk koos."><input id="instRace" type="checkbox"> ook eigen Race-bank vervangen</label></div></details>
 <div id="instState" class="status"></div><div id="instDownloads"></div><div id="instPlan"></div></div><div id="backupList"></div>

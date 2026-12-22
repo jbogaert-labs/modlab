@@ -27,6 +27,7 @@ I18N.add({
   st_ok: { nl: 'In orde', en: 'OK' }, st_warn: { nl: 'Let op', en: 'Note' }, st_bad: { nl: 'Niet goed', en: 'Not good' },
   st_now: { nl: 'In de game staat nu de build van {d}.', en: 'The build of {d} is in the game now.' }, st_nowNone: { nl: 'Deze auto heeft in de game nog het originele geluid.', en: 'This car still has its original sound in the game.' },
   st_nowOther: { nl: 'In de game staat een eigen geluid waarvan de build niet meer bewaard is.', en: 'The game has a custom sound whose build is no longer stored.' },
+  st_fix: { nl: 'Sprongen bij traag optrekken weghalen', en: 'Remove jumps when accelerating slowly' },
   st_baks: { nl: 'Terugzetten', en: 'Restore' }, st_baksSub: { nl: 'Elke regel draait één wijziging terug. Begin bij de bovenste.', en: 'Each line undoes one change. Start with the top one.' },
   st_when: { nl: 'Moment', en: 'Time' }, st_what: { nl: 'Wijziging', en: 'Change' }, st_inst: { nl: 'build geplaatst', en: 'build installed' },
   st_more: { nl: 'samen met {n} andere auto(\'s)', en: 'together with {n} other car(s)' }, st_undone: { nl: 'teruggezet', en: 'restored' }, st_failed: { nl: 'niet afgemaakt', en: 'not finished' },
@@ -76,8 +77,9 @@ function drawBar() {
 }
 function drawGame() {
   const c = CARINFO, el = byId('gameNow');
-  if (!CAR || !c) { el.textContent = ''; return; }
+  if (!CAR || !c) { el.textContent = byId('gameFix').textContent = ''; return; }
   const b = c.build_list.find(x => x.id === c.installed_build);
+  byId('gameFix').innerHTML = c.in_game ? '<a href="/fh6-mycars.html?fix=' + encodeURIComponent(CAR) + '">' + esc(S('fix')) + '</a>' : '';
   el.textContent = b ? S('now', { d: dayTime(b.created) }) : S(c.in_game ? 'nowOther' : 'nowNone');
   byId('backupList').innerHTML = !c.backups.length ? '' : '<div class="panel"><b>' + esc(S('baks')) + '</b><br><small>' + esc(S('baksSub')) + '</small><table><tr><th>' + esc(S('when')) + '</th><th>' + esc(S('what')) + '</th><th></th></tr>'
     + c.backups.map(k => '<tr><td>' + esc(dayTime(k.created)) + '</td><td>' + esc(k.label ? I18N.err(k.label) : S('inst')) + (k.cars > 1 ? '<br><small>' + esc(S('more', { n: k.cars - 1 })) + '</small>' : '') + '</td><td>'

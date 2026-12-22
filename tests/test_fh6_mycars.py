@@ -110,6 +110,14 @@ check(cars[GT]["status"] == "adjust" and cars[GT]["attention"] == 2, "Mustang: a
 check(cars[GT]["installed_build"] == "d" * 12 and cars[GT]["restore"]["cars"] == 2, "Mustang: back-up met twee auto's herkend", str(cars[GT]))
 check(not cars[R8]["in_game"] and cars[R8]["coverage"] is None and cars[R8]["top"] == 2050 and cars[R8]["status"] == "unchecked" and cars[R8]["restore"] is None,
       "R8: niet in de game, zonder echte begrenzer geen percentage", str(cars[R8]))
+L = f"/api/fh6audio/cars/{R8}/limiter"
+check(c.post(L, json={"rpm": 8700}).json()["rpm"] == 8700, "begrenzer bewaard")
+r8 = {x["code"]: x for x in c.get("/api/fh6audio/cars").json()["cars"]}[R8]
+check(r8["limiter"] == 8700 and r8["coverage"] == round(100 * 2050 / 8700) and r8["status"] == "rebuild",
+      "R8: met de ingevulde begrenzer blijkt het geluid te vroeg te stoppen", str(r8))
+check(c.post(L, json={"rpm": 100}).status_code == 400 and c.post(L, json={"rpm": "x"}).status_code == 400, "onmogelijke begrenzer geweigerd")
+c.post(L, json={"rpm": None})
+check(c.get(f"/api/fh6audio/cars/{R8}").json()["limiter"] is None, "lege begrenzer: vergeten")
 d = c.get(f"/api/fh6audio/cars/{LC.lower()}").json()
 check(d["code"] == LC and [b["id"][0] for b in d["build_list"]] == ["b", "a"] and len(d["backups"]) == 2, "pagina: builds en back-ups", str(d)[:300])
 check([k["id"] for k in d["build_list"][1]["checks"]] == ["music", "coverage"], "controles: onbekende stap en kapotte regel genegeerd")

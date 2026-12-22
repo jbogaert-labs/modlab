@@ -9,12 +9,16 @@ Brengt samen wat ModLab al weet, zonder de game-pc te lezen (dus snel, ook als d
 
 GET /api/fh6audio/cars          alle auto's met een eigen build of installatie
 GET /api/fh6audio/cars/{code}   één auto: ook alle builds, de controles en de back-ups om terug te zetten
-Deze module schrijft niets.
+POST /api/fh6audio/cars/{code}/limiter {"rpm": 7200}   de begrenzer van een auto bewaren (leeg = vergeten); telt vóór
+                                die van de build, zodat oude mods zonder begrenzer ook te beoordelen zijn
+In de game schrijft deze module niets.
 """
 from __future__ import annotations
 
 import json
+import os
 import re
+import threading
 from contextlib import closing
 
 from fastapi import HTTPException
@@ -33,6 +37,7 @@ GENERIC_RPM = 10000     # staat in elke bank van de game: dat is niet de begrenz
 COVER_MIN = 70          # onder dit deel van het hoogste toerental stopt het optrekgeluid hoorbaar te vroeg
 FIXABLE = {"slow_climb"}  # aan te passen in de bestaande mod; de rest vraagt een nieuwe build
 CAR_XML = re.compile(r"/ModularCars/([^/]+)-Engine\.xml$", re.I)
+CODE = re.compile(r"[A-Za-z0-9_.\-]{1,120}")
 JOB_ID = re.compile(r"[0-9a-f]{12}")
 
 
@@ -105,6 +110,7 @@ def status_of(checks, checked):
 
 def register(app, C):
     IDX_FILE, BACKUPS = C.DATA / "cars" / "index.json", C.DATA / "backups"
+    LIMITS, limits_lock = C.DATA / "audio-workbench" / "limiters.json", threading.Lock()
     PREFS = C.DATA / "audio-workbench" / "recsearch.json"
     idx = {"mtime": None, "cars": {}}
     facts_cache = {}
@@ -122,7 +128,7 @@ def register(app, C):
     def build_facts(jid):
         """Wat er van een build te weten valt; gecachet tot een van zijn bestanden verandert."""
         d = C.JOBS / jid
-        files = (d / "cfg" / "config.json", d / "cfg" / "checks.json", d / "log.txt")
+        files = (d / "cfg" / "config.json", d / "cfg" / "checks.json", d / "log.txt", LIMITS)
         key = tuple(f.stat().st_mtime_ns if f.is_file() else 0 for f in files)
         hit = facts_cache.get(jid)
         if hit and hit[0] == key:
@@ -136,7 +142,9 @@ def register(app, C):
         except OSError:
             log = ""
         top = acc_top(cfg, log, part)
-        limit = limiter_of(cfg)
+        vehicle = cfg.get("vehicle") or re.sub(r"-Engine\.xml$", "", str(car.get("engine_xml") or ""), flags=re.I)
+        limit = number(read_json(LIMITS).get(str(vehicle).lower())) or limiter_of(cfg)
+        limit = round(limit) if limit else None
         checks = clean_checks(read_json(files[1]))
         checked = bool(checks)
         own = next((c for c in checks if c["id"] == "coverage"), None)
@@ -146,8 +154,7 @@ def register(app, C):
         pct = own["value"] if own and own["value"] is not None else min(100, round(100 * top / limit)) if top and limit else None
         plan = car.get("levels_by_channel") if isinstance(car.get("levels_by_channel"), dict) else {}
         want = plan.get(PART_CH.get(part)) or car.get("levels") or []
-        out = {"vehicle": cfg.get("vehicle") or re.sub(r"-Engine\.xml$", "", str(car.get("engine_xml") or ""), flags=re.I),
-               "name": name, "parts": parts, "cyl": cfg.get("cylinders"), "levels": [lv for lv in LEVELS if lv in want],
+        out = {"vehicle": vehicle, "name": name, "parts": parts, "cyl": cfg.get("cylinders"), "levels": [lv for lv in LEVELS if lv in want],
                "coverage": pct, "top": top, "limiter": limit,
                "checks": checks, "checked": checked, "status": status_of(checks, checked)}
         facts_cache[jid] = (key, out)
@@ -235,9 +242,27 @@ def register(app, C):
         rows.sort(key=lambda r: r["name"].lower())
         return {"indexed": bool(index), "cars": rows}
 
+    @app.post("/api/fh6audio/cars/{code}/limiter")
+    def set_limiter(code: str, body: dict):
+        if not CODE.fullmatch(code):
+            raise HTTPException(400, "ongeldige autocode")
+        rpm = number(body.get("rpm")) if body.get("rpm") not in (None, "") else None
+        if body.get("rpm") not in (None, "") and not (rpm and 2000 <= rpm <= 20000):
+            raise HTTPException(400, "de begrenzer moet tussen 2000 en 20000 toeren liggen")
+        with limits_lock:
+            data = read_json(LIMITS)
+            data.pop(code.lower(), None)
+            if rpm:
+                data[code.lower()] = round(rpm)
+            LIMITS.parent.mkdir(parents=True, exist_ok=True)
+            tmp = LIMITS.with_suffix(".tmp")
+            tmp.write_text(json.dumps(data, indent=1, sort_keys=True), encoding="utf-8")
+            os.replace(tmp, LIMITS)
+        return {"code": code, "rpm": round(rpm) if rpm else None}
+
     @app.get("/api/fh6audio/cars/{code}")
     def my_car(code: str):
-        if not re.fullmatch(r"[A-Za-z0-9_.\-]{1,120}", code):
+        if not CODE.fullmatch(code):
             raise HTTPException(400, "ongeldige autocode")
         index = car_index()
         code, mine, baks = collect().get(code.lower()) or [(index.get(code.lower()) or {}).get("code") or code, [], []]

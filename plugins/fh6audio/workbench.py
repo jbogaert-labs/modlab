@@ -89,7 +89,7 @@ def sweep_range_note(part, role, src, ref_top):
     if not ref_top or top >= RANGE_MIN * ref_top:
         return None
     return (f"WAARSCHUWING {part} {role}: de opname komt maar tot {round(top)} rpm, de bank van deze auto tot "
-            f"{round(ref_top)} rpm. Is het toerental te laag geschat? Controleer in stap 03 de RPM-schaal en het "
+            f"{round(ref_top)} rpm. Is het toerental te laag geschat? Controleer in stap Knippen de RPM-schaal en het "
             "aantal cilinders, of kies een stuk dat tot de begrenzer doortrekt.")
 
 
@@ -1246,7 +1246,7 @@ def register(app, C):
             if gap > 450:
                 add("middel", "Idle", f"Grote sprong van idle ({irpm} rpm) naar de eerste Acc-loop ({accs[0]['rpm']} rpm)",
                     f"{gap} rpm zonder tussenliggend geluid: bij optrekken uit stilstand hoor je een plotselinge klankwissel. "
-                    "Voorstel: begin de Acc-selectie in stap 04 lager (dicht bij het idle-toerental) of stel het idle-toerental "
+                    "Voorstel: begin de Acc-selectie in stap Knippen lager (dicht bij het idle-toerental) of stel het idle-toerental "
                     "in op wat de RPM-curve van je idle-stuk laat zien.", {"param": "acc_start_lager"})
         if len(accs) >= 4:
             dbs = [r["db"] for r in accs if r.get("db") is not None]
@@ -1282,7 +1282,7 @@ def register(app, C):
             q = [r["rpm"] for r in refs if r["group"] == grp and r.get("rpm")]
             if b and q and (max(b) < 0.6 * max(q) or max(b) > 1.6 * max(q)):
                 add("hoog", grp, f"{grp}-RPM-bereik ({min(b)}-{max(b)}) wijkt sterk af van het origineel ({min(q)}-{max(q)})",
-                    f"Dit wijst op een verkeerd cilinderaantal ({cyl}) of verkeerde begin/eind-RPM in stap 04. "
+                    f"Dit wijst op een verkeerd cilinderaantal ({cyl}) of verkeerde begin/eind-RPM in stap Knippen. "
                     "Controleer 'Cilinders' bij het bouwen en bouw opnieuw met het juiste aantal.",
                     {"param": "cyl"})
         # 2) 'blazende'/ruisachtige loops: klankkleur wijkt veel meer af van beide buren dan gebruikelijk
@@ -1962,7 +1962,7 @@ def register(app, C):
                 else:
                     build_notes.append(f"WAARSCHUWING {sp['part']}: geen eigen {sp['part']}-bank met xml gevonden; "
                                        f"RPM-punten en EngineSynth-xml van {part} gebruikt. Importeer de {sp['part']}-zip en -xml "
-                                       f"van deze auto in stap 02 (versleuteld mag: dan alleen XML) voor een correcte {sp['part']}-mod.")
+                                       f"van deze auto in stap Opname (versleuteld mag: dan alleen XML) voor een correcte {sp['part']}-mod.")
                 main_src = specs[0]["sources"]
                 if all((sources.get(r_) or {}).get("path") == (main_src.get(r_) or {}).get("path") for r_ in ("Acc", "Dec")):
                     # zelfde knipsels als het hoofdonderdeel: anders klinken de kanalen vrijwel gelijk
