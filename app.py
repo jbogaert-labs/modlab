@@ -45,7 +45,9 @@ from plugins import fh6audio  # noqa: E402  FH6 Audio: alle audio-onderdelen in 
 from plugins import gta_trilogy, gta_handling, gta_trainer, gta_cars, gta_menu, gta_audio, gta_carlist, gta_prereq, gta_map, gta_satmap, gta_automod, gta_bankrec, gta_audioslots, gta_soundpack, gta_hdtex, unreal_engine, source_health  # noqa: E402
 from plugins import mod_catalog  # noqa: E402
 from plugins import gamepc_errors  # noqa: E402  leesbare 409/503/502 voor fouten van de game-pc
+from plugins import dircache  # noqa: E402
 from plugins import auth  # noqa: E402  ingebouwde login met MFA
+from plugins import storage  # noqa: E402  grens en opruimen voor uploads en jobs
 
 SAFE = re.compile(r"[^A-Za-z0-9._-]")
 # Controleronde 20-12: bovengrens voor /api/uploads (opnames, video's, game-zips); standaard 4 GB
@@ -96,6 +98,7 @@ class Ctx:
         return c
 
     def newjob(self, jid, pid, oid, argv):
+        self.storage.require()
         with closing(self.db()) as c, c:
             c.execute("INSERT INTO jobs VALUES(?,?,?,?,?,?,?)",
                       (jid, pid, oid, "queued", json.dumps(argv), None, time.time()))
@@ -214,6 +217,7 @@ class Ctx:
 
 
 C = Ctx()
+C.storage = storage.Storage(DATA, JOBS, UPLOAD, C.db)
 # API-documentatie (Swagger UI, ReDoc, openapi.json) is standaard uit: ze tonen elke route aan wie de pagina bereikt.
 # MODLAB_API_DOCS=1 zet ze aan, bv. op een testinstallatie of voor een API-scan.
 _API_DOCS = os.environ.get("MODLAB_API_DOCS", "0") == "1"
@@ -317,8 +321,10 @@ class CrossSiteGuard:
         return await self.app(scope, receive, send)
 
 
-# Ingebouwde login (MODLAB_AUTH=local, standaard) of geen (MODLAB_AUTH=off, achter Authentik e.d.). Als eerste
-# toegevoegd = binnenste laag: de CSRF-controle en de security-headers gelden ook voor de login zelf.
+# Grootte van een upload nakijken vóór hij gelezen wordt; eerst toegevoegd = binnen de login
+app.add_middleware(storage.UploadGuard, storage=C.storage, max_upload=MAX_UPLOAD)
+# Ingebouwde login (MODLAB_AUTH=local, standaard) of geen (MODLAB_AUTH=off, achter Authentik e.d.). Vóór de andere
+# toegevoegd = een binnenlaag: de CSRF-controle en de security-headers gelden ook voor de login zelf.
 C.auth = auth.setup(app, DATA)
 if os.environ.get("MODLAB_CSRF_CHECK", "1") != "0":
     app.add_middleware(CrossSiteGuard)
@@ -329,6 +335,7 @@ ALLOWED_HOSTS = [h.strip() for h in os.environ.get("MODLAB_ALLOWED_HOSTS", "").s
 if ALLOWED_HOSTS:
     from starlette.middleware.trustedhost import TrustedHostMiddleware
     app.add_middleware(TrustedHostMiddleware, allowed_hosts=ALLOWED_HOSTS + ["127.0.0.1", "localhost", "testserver"])
+app.add_middleware(dircache.ServerTiming)  # time spent on the game PC, for the browser's network tab
 # SecurityHeaders als laatste toegevoegd = buitenste laag: ook een 403 van de guard krijgt de headers
 if os.environ.get("MODLAB_SECURITY_HEADERS", "1") != "0":
     app.add_middleware(SecurityHeaders)
@@ -448,14 +455,18 @@ async def upload(file: UploadFile = File(...)):
         name = (stem[:140] + "." + ext[:9]) if dot and stem and len(ext) <= 9 else name[:150]
     d = UPLOAD / uuid.uuid4().hex[:8]; d.mkdir(parents=True)
     n = 0
-    with (d / name).open("wb") as f:
-        while chunk := await file.read(1 << 20):
-            n += len(chunk)
-            if n > MAX_UPLOAD:
-                break
-            f.write(chunk)
+    import shutil as _sh
+    try:
+        with (d / name).open("wb") as f:
+            while chunk := await file.read(1 << 20):
+                n += len(chunk)
+                if n > MAX_UPLOAD:
+                    break
+                f.write(chunk)
+    except BaseException:       # schijf vol of verbinding weg: geen half bestand laten staan
+        _sh.rmtree(d, ignore_errors=True)
+        raise
     if n > MAX_UPLOAD:
-        import shutil as _sh
         _sh.rmtree(d, ignore_errors=True)
         raise HTTPException(413, f"bestand groter dan {MAX_UPLOAD >> 20} MB (MODLAB_MAX_UPLOAD_MB)")
     return {"path": str(d / name), "name": name}
@@ -487,6 +498,7 @@ async def create(body: dict):
         elif f["type"] == "dir":
             v = C.safe_path(v, must_be_dir=True)
         vals[f["name"]] = v
+    await asyncio.to_thread(C.storage.require)
     jid = uuid.uuid4().hex[:12]
     d = JOBS / jid; (d / "out").mkdir(parents=True)
     argv = op["argv"](vals, d / "out")
@@ -592,7 +604,7 @@ for _mod in (fh6_mycopies, fh6audio, reshade, fh6_handling, fh6_backup, fh6_ownc
              fh6_map, fh6_crashlog, fh6_addon, fh6_parts, reshade_ingame, reshade_packs, fh6_weergod, fh6_lights, fh6_lucht,
              fh6_mods, fh6_telemetry2, fh6_fxvalues, fh6_menu, ai_assistant, gta_trilogy, gta_handling, gta_trainer,
              gta_cars, gta_menu, gta_audio, gta_bankrec, gta_audioslots, gta_soundpack, gta_carlist, gta_prereq, gta_map, gta_satmap, gta_automod, gta_hdtex, mod_catalog, unreal_engine, source_health,
-             crashlog, self_update, gamepc):
+             crashlog, self_update, storage, gamepc):
     _mod.register(app, C)
     if _mod not in C.plugins:
         C.plugins.append(_mod)

@@ -31,6 +31,9 @@ met dezelfde instellingen opnieuw maakt en de vorige versie weer start als de ni
 Docker-socket geeft root op de host: doe dit alleen op een machine die je vertrouwt. Zonder socket (of bij een image
 dat je zelf bouwt) toont de pagina de exacte commando's.
 
+Vóór het ophalen vraagt de helper aan GitHub of de release-workflow van ModLab precies dat image bouwde. Zo niet, of is
+GitHub niet bereikbaar, dan verandert er niets en staat de reden in het log.
+
 De nieuwe container krijgt de rechten van de huidige `compose.yaml`; poorten, volumes, netwerken en je eigen variabelen
 blijven. De knop past de `compose.yaml` in je installatiemap niet aan: voer daarvoor het installatiecommando uit.
 

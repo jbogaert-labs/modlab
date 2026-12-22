@@ -31,6 +31,9 @@ container with the same settings and starts the previous version again if the ne
 Docker socket gives root on the host: only do this on a machine you trust. Without the socket (or for an image you
 built yourself) the page shows the exact commands instead.
 
+Before it pulls, the helper asks GitHub whether the release workflow of ModLab built exactly that image. If not, or if
+GitHub cannot be reached, nothing changes and the log says why.
+
 The new container gets the permissions of the current `compose.yaml`; ports, volumes, networks and your own variables
 stay. The button does not change the `compose.yaml` in your install folder: run the install command for that.
 
