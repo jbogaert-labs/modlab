@@ -164,13 +164,14 @@ import os  # noqa: E402
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from plugins import ai_core  # noqa: E402
 os.environ.pop("MODLAB_AI_WORKER_TOKEN", None)
+ai_core.set_worker_keys("http://w.example:7860", {}, ["http://w.example:7860"])
 check("ModLab: zonder sleutel geen header", ai_core.worker_headers() == {})
 os.environ["MODLAB_AI_WORKER_TOKEN"] = " abc "
 check("ModLab: sleutel als Bearer-header", ai_core.worker_headers() == {"Authorization": "Bearer abc"})
 os.environ.pop("MODLAB_AI_WORKER_TOKEN")
 txt = "".join((Path(__file__).resolve().parents[1] / "upscaler" / f).read_text() for f in ("compose.yml", "Dockerfile"))
 check("publieke compose/Dockerfile: geen interne IP's of latest-tag",
-      not re.search(r"192\.168|10\.\d+\.\d+\.\d+|\.151|:latest", txt) and "modlab-ai-worker:${WORKER_VERSION:-1.0.0}" in txt)
+      not re.search(r"192\.168|10\.\d+\.\d+\.\d+|\.151|:latest", txt) and "modlab-ai-worker:${WORKER_VERSION:?" in txt)
 
 print()
 print("ALLES OK" if not fails else f"{len(fails)} FOUT(EN): {fails}")

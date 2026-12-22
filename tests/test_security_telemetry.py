@@ -84,6 +84,27 @@ os.environ.pop("MODLAB_TELEMETRY_FROM")
 a = Allow(TMP)
 check("without the variable: the SMB server of the game source is the game PC",
       a.allowed("192.0.2.44") and not a.allowed("203.0.113.5") and a.describe()["filter"] == "gamepc")
+# a name instead of an address: closed while it cannot be resolved, then its last known address
+from plugins import telemetry_source as TS  # noqa: E402
+dns = {}
+TS._resolve = lambda name: [TS.ipaddress.ip_network(x) for x in dns.get(name, [])]
+(TMP / "source.json").write_text(json.dumps({"server": "gamepc.example"}))
+a = Allow(TMP)
+check("name without an address: only loopback is accepted",
+      not a.allowed("192.0.2.44") and a.allowed("127.0.0.1") and a.describe() ==
+      {"filter": "gamepc", "addresses": 0, "unresolved": ["gamepc.example"]}, a.describe())
+dns["gamepc.example"] = ["192.0.2.44"]
+a.refresh()
+check("name resolved: its address is accepted", a.allowed("192.0.2.44") and not a.describe()["unresolved"])
+dns.clear()
+a.refresh()
+check("name lost again: the last known address stays, others do not",
+      a.allowed("192.0.2.44") and not a.allowed("203.0.113.5") and a.describe()["unresolved"] == ["gamepc.example"])
+os.environ["MODLAB_TELEMETRY_FROM"] = "pc.example, 192.0.2.10"
+a = Allow(TMP)
+check("MODLAB_TELEMETRY_FROM with an unknown name: the listed address keeps working",
+      a.allowed("192.0.2.10") and not a.allowed("203.0.113.5") and a.describe()["unresolved"] == ["pc.example"])
+os.environ.pop("MODLAB_TELEMETRY_FROM")
 (TMP / "source.json").unlink()
 check("nothing known: every sender accepted (as before)", Allow(TMP).allowed("203.0.113.5"))
 

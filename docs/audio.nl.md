@@ -9,7 +9,8 @@ Forza Horizon 6-pagina, en bovenaan elke audiopagina hetzelfde menu:
 |---|---|
 | Mijn auto's · Nieuwe mod | Gereedschap: Alle auto's en motorgeluiden, Effectgeluiden, Radio, Automatische audiomod, Simulator · Banken en bestanden: Werkbank, Bank nakijken, Bibliotheek, Automod (oud) · Instellen: Koppeling met de game-pc, Alle stappen onder elkaar |
 
-Stel eerst de game-bron in (SMB-share of lokale map): zie [Windows & SMB](windows.nl.md).
+Stel eerst de game-bron in (SMB-share of lokale map): zie [Windows & SMB](windows.nl.md). ModLab leest de
+autolijst zodra je opslaat; klik na een game-update op *Scan autolijst* bij *Meer › Koppeling met de game-pc*.
 
 ## Mijn auto's
 
@@ -33,6 +34,8 @@ Kies *Nieuwe mod* en daarna een auto, of open er een uit de lijst. Elke auto hee
 *Controles* onderaan een stap toont wat ModLab in de build vond. *Meer › Alle stappen onder elkaar* toont alles onder
 elkaar, voor alle auto's.
 
+![Toerentalcurve van een opname met de stukken stationair, optrekken en gas los](assets/screenshots/rpm-curve.png)
+
 ## De andere onderdelen
 
 - **Geluid per auto**: geef elke auto een eigen motorgeluid, met CSV-export/-import.
@@ -44,6 +47,8 @@ elkaar, voor alle auto's.
 - **AI-bewerking** (optioneel): haalt stemmen en achtergrondruis uit opnames via de AI-worker.
 
 ModLab weigert te installeren zolang de game draait. Sluit eerst de game.
+
+![Geluid per auto met het motorgeluid van elke auto](assets/screenshots/sound-per-car.png)
 
 ## GTA San Andreas
 

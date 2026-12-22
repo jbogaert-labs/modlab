@@ -1,0 +1,19 @@
+# The packages ModLab uses directly. requirements.txt is made from this file and holds every package with its version
+# and checksums, so each image build installs exactly the same files. After a change here (or to update everything,
+# with --upgrade):
+#   uv pip compile requirements.in --generate-hashes --python-version 3.12 --universal -o requirements.txt
+# Dependabot (weekly) proposes updates of both files; the pip-audit workflow checks requirements.txt every day.
+# yt-dlp has only a minimum here, because old versions stop working when YouTube changes.
+fastapi==0.168.3
+uvicorn[standard]==0.58.0
+python-multipart==0.0.37
+numpy==2.5.5
+scipy==1.18.1
+requests==2.34.2
+smbprotocol==1.17.0
+yt-dlp>=2026.12.12
+pillow==13.0.0
+etcpak==0.9.15
+cryptography==51.0.1
+paramiko==5.1.0
+segno==1.6.6

@@ -195,13 +195,35 @@
             $ErrorActionPreference = $old
         } finally { Pop-Location }
 
+        $portNow = $Port
+        $m = Select-String -Path $envFile -Pattern '^MODLAB_PORT=(\d+)' | Select-Object -Last 1
+        if ($m) { $portNow = $m.Matches[0].Groups[1].Value }
+        $url = "http://localhost:$portNow/"
+
+        # Wait until ModLab itself answers; a started container alone does not mean that the app works. Any answer below
+        # 500 counts: with MODLAB_ALLOWED_HOSTS set, ModLab answers 4xx to this address.
+        Info 'Waiting until ModLab answers'
+        $wait = 120
+        if ($env:MODLAB_WAIT) { $wait = [int]$env:MODLAB_WAIT }
+        $healthy = $false
+        $end = (Get-Date).AddSeconds($wait)
+        while (-not $healthy -and (Get-Date) -lt $end) {
+            $code = 0
+            try { $code = [int](Invoke-WebRequest -Uri "http://127.0.0.1:$portNow/login.html" -UseBasicParsing -TimeoutSec 3).StatusCode }
+            catch { if ($_.Exception.Response) { $code = [int]$_.Exception.Response.StatusCode } }
+            if ($code -ge 200 -and $code -lt 500) { $healthy = $true } else { Start-Sleep -Seconds 1 }
+        }
+        if (-not $healthy) {
+            Fail "ModLab was started but does not answer on port $portNow. See what is wrong with: cd '$Dir'; docker compose logs --tail 50 modlab"
+        }
+
         # The first visit asks for a one-time setup code, which ModLab writes when it starts without an account
         $codeFile = Join-Path $Dir 'data\auth\setup-code.txt'
         $stateFile = Join-Path $Dir 'data\auth\state.json'
         $setupCode = ''
         if (-not (Select-String -Path $envFile -Pattern '^MODLAB_AUTH=.?off' -Quiet)) {
             $hasUser = $false
-            foreach ($i in 1..60) {
+            foreach ($i in 1..5) {
                 try { $hasUser = [bool](Select-String -Path $stateFile -Pattern '"users": \{$' -Quiet -ErrorAction Stop) } catch { $hasUser = $false }
                 if ($hasUser) { break }
                 try { $setupCode = ([IO.File]::ReadAllText($codeFile)).Trim() } catch { $setupCode = '' }
@@ -211,10 +233,6 @@
             if (-not $hasUser -and -not $setupCode) { $setupCode = 'unknown' }
         }
 
-        $portNow = $Port
-        $m = Select-String -Path $envFile -Pattern '^MODLAB_PORT=(\d+)' | Select-Object -Last 1
-        if ($m) { $portNow = $m.Matches[0].Groups[1].Value }
-        $url = "http://localhost:$portNow/"
         Write-Host ''
         Ok 'ModLab is running.'
         Write-Host "   Open:   $url"

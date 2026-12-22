@@ -39,7 +39,8 @@ open it with **Set up** or **Change** on the start page.
 2. **User** and **Password**: the local user from step 1 above.
 3. Click **Connect and find games**. ModLab tests the connection and looks for Forza Horizon 6 and the GTA Trilogy, up to
    three folders deep.
-4. Pick the folder of each game and click **Save**. For FH6 that is the folder with `forzahorizon6.exe` and `media`.
+4. Pick the folder of each game and click **Save**. For FH6 that is the folder with `forzahorizon6.exe` and `media`;
+   ModLab then reads the car list right away.
 
 All tools use this one setting, and make a backup on the game PC before they write anything. The same
 settings are in **FH6 Audio → More → Connection to the gaming PC**, with the extra choice *Local folder* for a game folder mounted under `/data`.

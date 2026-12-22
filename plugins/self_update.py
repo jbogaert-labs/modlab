@@ -16,7 +16,8 @@ Hoe ModLab draait bepaalt hoe het bijgewerkt wordt (herkend, of vast via MODLAB_
 Bijwerken met de knop (alleen docker): ModLab start een kleine helper-container uit zijn EIGEN image
 (python -m plugins.self_update, als root, met de socket en de datamap). Die
   1. vraagt de registry welke digest bij de tag hoort (zelfde naam en tag als nu, bv.
-     ghcr.io/jbogaert-labs/modlab:latest), haalt precies dat image op en geeft het lokaal weer die tag;
+     ghcr.io/jbogaert-labs/modlab:latest), kijkt bij GitHub na dat de release-workflow van
+     deze repo precies dat image bouwde (build provenance), haalt het op en geeft het lokaal weer die tag;
   2. stopt de ModLab-container, hernoemt hem naar <naam>-old, maakt een nieuwe met dezelfde instellingen (poorten,
      volumes, netwerken, labels van Compose, je eigen omgevingsvariabelen) op het nieuwe image en start die. De
      rechten van de container komen niet van de oude maar uit HARDENING, gelijk aan compose.yaml;
@@ -29,6 +30,7 @@ latest of de nieuwe versie en draai docker compose up -d.
 """
 from __future__ import annotations
 
+import base64
 import json
 import os
 import re
@@ -46,6 +48,7 @@ REPO = "jbogaert-labs/modlab"
 IMAGE_PREFIX = "ghcr.io/jbogaert-labs/modlab"
 SPONSORS = [{"id": "github", "label": "💖 Sponsor on GitHub", "url": "https://github.com/sponsors/Jonasz1996"},
             {"id": "coffee", "label": "☕ Buy me a coffee", "url": "https://buymeacoffee.com/jbogaertlabs"}]
+RELEASE_WORKFLOW = ".github/workflows/release.yml"
 HELPER_NAME = "modlab-updater"
 HELPER_LABEL = "be.jbogaert.modlab.updater"
 CACHE_S = 900
@@ -88,6 +91,39 @@ def releases_between(rels, current, latest_tag=None):
 def _docker():
     from plugins.unreal_engine import Docker
     return Docker(os.environ.get("MODLAB_DOCKER_SOCK", "/var/run/docker.sock"))
+
+
+def built_by_release(bundles, digest):
+    """True als een van de bundels (GitHub-attestaties) zegt dat de release-workflow van REPO dit image bouwde, van een
+    versietag. De handtekening zelf controleert GitHub bij het bewaren; hier telt dat GitHub ze voor deze repo geeft."""
+    for b in bundles or []:
+        try:
+            st = json.loads(base64.b64decode(b["bundle"]["dsseEnvelope"]["payload"]))
+            wf = st["predicate"]["buildDefinition"]["externalParameters"]["workflow"]
+            if (st["predicateType"] == "https://slsa.dev/provenance/v1"
+                    and any(s["name"] == IMAGE_PREFIX and s["digest"]["sha256"] == digest.partition(":")[2]
+                            for s in st["subject"])
+                    and wf["repository"] == f"https://github.com/{REPO}" and wf["path"] == RELEASE_WORKFLOW
+                    and re.fullmatch(r"refs/tags/v\d+\.\d+\.\d+(-[A-Za-z0-9.]+)?", wf["ref"])):
+                return True
+        except (KeyError, TypeError, ValueError, AttributeError):
+            continue
+    return False
+
+
+def check_origin(digest):
+    """RuntimeError als niet vast te stellen is dat dit image uit een release van REPO komt."""
+    import requests
+    try:
+        r = requests.get(f"https://api.github.com/repos/{REPO}/attestations/{digest}", timeout=30,
+                         headers={"Accept": "application/vnd.github+json", "User-Agent": "ModLab"})
+        if r.status_code != 404:
+            r.raise_for_status()
+        bundles = r.json().get("attestations") if r.status_code == 200 else []
+    except (requests.RequestException, ValueError, AttributeError) as e:
+        raise RuntimeError(f"de herkomst van het image is niet na te gaan bij GitHub: {e}") from None
+    if not built_by_release(bundles, digest):
+        raise RuntimeError("dit image komt niet uit een release van ModLab op GitHub: niet bijgewerkt")
 
 
 def split_ref(ref):
@@ -229,8 +265,8 @@ def detect(env=None, docker=None, root=Path("/"), version=None):
 class Updater:
     """Doet stap 1-3 uit de kop. log = functie die een regel wegschrijft."""
 
-    def __init__(self, docker, log, keep_s=KEEP_S, sleep=time.sleep):
-        self.d, self.log, self.keep_s, self.sleep = docker, log, keep_s, sleep
+    def __init__(self, docker, log, keep_s=KEEP_S, sleep=time.sleep, origin=check_origin):
+        self.d, self.log, self.keep_s, self.sleep, self.origin = docker, log, keep_s, sleep, origin
 
     def resolve(self, name, tag):
         """Digest die de registry nu voor deze tag geeft."""
@@ -269,6 +305,8 @@ class Updater:
         """Haalt het image van de tag op digest op en geeft de inspect ervan terug. De tag wijst daarna lokaal naar
         precies dit image, zodat Compose en de volgende update dezelfde naam blijven gebruiken."""
         digest = self.resolve(name, tag)
+        self.origin(digest)
+        self.log("herkomst gecontroleerd: gebouwd door de release-workflow op GitHub")
         self.pull(name, tag, digest)
         img = self.d.json("GET", f"/images/{name}@{digest}/json")
         if not img.get("Id"):
@@ -360,6 +398,7 @@ def _helper_main(argv):
 # ==================================================================== API
 def register(app, C):
     from fastapi import HTTPException
+    from plugins.secretstore import env_key_state
 
     upd = C.DATA / "update"
     upd.mkdir(parents=True, exist_ok=True)
@@ -405,7 +444,7 @@ def register(app, C):
         info = detect(docker=docker(), version=cur)
         return {"current": cur, "latest": latest and latest["tag"], "latest_url": latest and latest["url"],
                 "newer": newer(latest["tag"], cur) if latest else None, "releases": releases_between(rels, cur),
-                "error": err, "install": info, "sponsors": SPONSORS, "job": read_state(),
+                "error": err, "install": info, "secret_key": env_key_state(), "sponsors": SPONSORS, "job": read_state(),
                 "releases_url": f"https://github.com/{REPO}/releases",
                 "docs": "https://docs.jbogaert.be/modlab/updating/"}
 

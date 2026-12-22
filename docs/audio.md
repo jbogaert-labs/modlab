@@ -9,7 +9,8 @@ the Forza Horizon 6 page, and the same menu at the top of every audio page:
 |---|---|
 | My cars · New mod | Tools: All cars and engine sounds, Effect sounds, Radio, Automatic audio mod, Simulator · Banks and files: Workbench, Bank review, Library, Automod (old) · Setup: Connection to the gaming PC, All steps on one page |
 
-First set the game source (SMB share or local folder): see [Windows & SMB](windows.md).
+First set the game source (SMB share or local folder): see [Windows & SMB](windows.md). ModLab reads the car
+list when you save it; after a game update, click *Scan car list* under *More › Connection to the gaming PC*.
 
 ## My cars
 
@@ -33,6 +34,8 @@ Choose *New mod* and pick a car, or open one from the list. Every car has the sa
 *Checks* at the bottom of a step shows what ModLab found in the build. *More › All steps on one page* shows
 everything below each other, for all cars.
 
+![RPM curve of a recording with the idle, acceleration and deceleration parts](assets/screenshots/rpm-curve.png)
+
 ## The other parts
 
 - **Sound per car**: give each car its own engine sound, with CSV export/import.
@@ -44,6 +47,8 @@ everything below each other, for all cars.
 - **AI processing** (optional): removes voices and background noise from recordings through the AI worker.
 
 ModLab refuses to install while the game is running. Close the game first.
+
+![Sound per car with the engine sound of every car](assets/screenshots/sound-per-car.png)
 
 ## GTA San Andreas
 
