@@ -69,6 +69,21 @@ void log(const char *fmt, ...) {
 
 std::wstring ini() { return g_dir + L"modlab-weather.ini"; }
 
+// A file that exists from loading until the game has run well for a minute. Found at the start: the last session ended right
+// after loading, perhaps because of this add-on, so this session goes without it.
+std::wstring busy_file() { return g_dir + L"modlab-weather.busy"; }
+bool g_busy = false;
+const char *const SKIPPED = "skipped once, because the game ended right after the last start";
+bool crashed_last_time() {
+    if (DeleteFileW(busy_file().c_str())) return true;
+    if (FILE *f = _wfopen(busy_file().c_str(), L"w")) { fclose(f); g_busy = true; }
+    return false;
+}
+void running_well() {
+    if (g_busy) DeleteFileW(busy_file().c_str());
+    g_busy = false;
+}
+
 float ini_float(const wchar_t *key, float def, float lo, float hi) {
     wchar_t b[32];
     GetPrivateProfileStringW(L"weather", key, L"", b, 32, ini().c_str());
@@ -411,10 +426,19 @@ void follow_restore(reshade::api::effect_runtime *rt) {
     g_following = false;
 }
 
+// ReShade is built with MSVC and this add-on with MinGW. Those two return a small struct from a member function in different
+// ways, so find_uniform_variable (and anything else that returns a handle) must not be called from here: it would write
+// through the effect name. enumerate_uniform_variables hands the same variables to a callback, which is the same in both.
 void follow_find(reshade::api::effect_runtime *rt) {
     for (Follow &f : g_follow) {
-        f.var = rt->find_uniform_variable(f.effect, f.name);
-        f.known = f.var.handle != 0;
+        f.known = false;
+        rt->enumerate_uniform_variables(f.effect, [](reshade::api::effect_runtime *r, reshade::api::effect_uniform_variable v, void *user) {
+            Follow &w = *(Follow *)user;
+            char name[128] = "";
+            size_t size = sizeof name;
+            r->get_uniform_variable_name(v, name, &size);
+            if (!w.known && !strcmp(name, w.name)) { w.var = v; w.known = true; }
+        }, &f);
         if (f.known) rt->get_uniform_value_float(f.var, f.base, f.count);
     }
 }
@@ -462,6 +486,8 @@ void on_present(reshade::api::effect_runtime *rt) {
         told = state;
         log("ModLab weather: %s", state == 0 ? "switched off" : state == 1 ? "waiting, Classic Lighting is on" : "working");
     }
+    static const DWORD first = now;
+    if (now - first > 60000) running_well();
     follow_update(rt);
 }
 
@@ -489,6 +515,11 @@ void slider(const char *label, std::atomic<float> &v, float hi) {
 }
 
 void draw(reshade::api::effect_runtime *) {
+    if (g_problem == SKIPPED) {
+        ImGui::TextWrapped("%s", tr("Deze keer overgeslagen, omdat de game de vorige keer vlak na het starten stopte. Bij de volgende start doet het weer mee.",
+                                    "Skipped this time, because the game ended right after the last start. It takes part again at the next start."));
+        return;
+    }
     if (!g_problem.empty()) {
         ImGui::TextWrapped("%s: %s", tr("Werkt niet met deze versie van de game", "Does not work with this version of the game"), g_problem.c_str());
         return;
@@ -534,14 +565,16 @@ BOOL APIENTRY DllMain(HMODULE module, DWORD reason, LPVOID) {
         g_dir.resize(g_dir.find_last_of(L"\\/") + 1);
         if (!reshade::register_addon(module)) return FALSE;
         load_config();
-        if (const char *problem = install()) g_problem = problem;
-        log("ModLab weather: %s", g_problem.empty() ? "ready" : ("not active, missing: " + g_problem).c_str());
+        if (crashed_last_time()) g_problem = SKIPPED;
+        else if (const char *problem = install()) g_problem = problem;
+        log("ModLab weather: %s", g_problem == SKIPPED ? SKIPPED : g_problem.empty() ? "ready" : ("not active, missing: " + g_problem).c_str());
         reshade::register_event<reshade::addon_event::reshade_present>(on_present);
         reshade::register_event<reshade::addon_event::reshade_reloaded_effects>(on_reloaded);
         reshade::register_event<reshade::addon_event::reshade_open_overlay>(on_open_overlay);
         reshade::register_event<reshade::addon_event::reshade_set_current_preset_path>(on_preset);
         reshade::register_overlay(nullptr, draw);
     } else if (reason == DLL_PROCESS_DETACH) {
+        running_well();         // a crash does not come here
         if (g_problem.empty()) { MH_DisableHook(MH_ALL_HOOKS); MH_Uninitialize(); }
         reshade::unregister_addon(module);
     }

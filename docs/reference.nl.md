@@ -326,6 +326,7 @@ De pagina's zijn NL/EN (`ui/i18n.js`).
   - *In de game*: F9 zet het uit en aan; *Home > Add-ons > ModLab weather* heeft de schuifjes. Instellingen:
     `modlab-weather.ini`, logboek: `modlab-weather.log`, allebei naast de add-on. Functies van de game worden gezocht op
     bytepatroon; ontbreekt er een of is hij niet uniek, dan doet de add-on niets en meldt dat.
+  - *Na een crash*: stopt de game binnen een minuut na het laden, dan slaat de volgende start de add-on één keer over.
   API: `GET /api/gta/weather/sa`, `POST .../install` (`dry_run`, `lang`), `.../toggle`, `.../restore`. Tests:
   `python tests/test_gta_weather.py`, `python tests/test_ui_gta_weather.py`, `addons/gta-weather/test.sh [SanAndreas.exe]`.
   Bytepatronen en de indeling van de kleuren komen uit [SkyGfxDE](https://github.com/RAZORRZR0/SkyGfxDE) (MIT).

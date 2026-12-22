@@ -2,6 +2,7 @@
 
     python tests/test_gta_weather.py"""
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -37,6 +38,18 @@ def test_core():
     print("OK   colours and order of the weather")
 
 
+def test_abi():
+    """MSVC (ReShade) and MinGW (the add-on) return a handle from a member function differently: such a call crashes the game."""
+    source = (ROOT / "addons/gta-weather/modlab_gta_weather.cpp").read_text()
+    api = "".join(p.read_text() for p in (ROOT / "addons/gta-menu/third_party/reshade").glob("reshade_api*.hpp"))
+    handles = set(re.findall(r"RESHADE_DEFINE_HANDLE\((\w+)\)", api)) | {"effect_uniform_variable", "effect_texture_variable", "effect_technique"}
+    risky = {name for kind, name in re.findall(r"virtual\s+(\w+)\s+(\w+)\(", api) if kind in handles}
+    assert {"find_uniform_variable", "find_technique", "get_back_buffer"} <= risky, risky
+    used = {m for m in re.findall(r"->(\w+)\(", source) if m in risky}
+    assert not used, f"crashes with ReShade: {used}"
+    print("OK   no ReShade call that returns a handle")
+
+
 def test_app():
     assert W.ADDON.is_file() and all(
         f"COPY {d}/ " in (ROOT / "Dockerfile").read_text() for d in ("vendor/gta-weather", "addons/gta-weather/cleo")), "the image must hold the add-on"
@@ -68,7 +81,8 @@ def test_app():
     ov = c.get(url).json()
     assert ov["installed"] and ov["enabled"] and ov["current"], ov
     for text, want in (("ModLab weather: ready\nModLab weather: working\n12:00 region 1\n", "working"), ("ModLab weather: waiting, Classic Lighting is on\n", "classic"),
-                       ("ModLab weather: not active, missing: weather\n", "missing"), ("ModLab weather: switched off\n", "off")):
+                       ("ModLab weather: not active, missing: weather\n", "missing"), ("ModLab weather: switched off\n", "off"),
+                       ("ModLab weather: skipped once, because the game ended right after the last start\n", "skipped")):
         log.write_text(text)
         assert c.get(url).json()["last_run"] == want, text
     print("OK   install with backup, state and log")
@@ -103,5 +117,6 @@ def test_app():
 
 if __name__ == "__main__":
     test_core()
+    test_abi()
     test_app()
     print("all OK")

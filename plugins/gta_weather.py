@@ -24,6 +24,7 @@ ROOT = Path(__file__).resolve().parent.parent
 ADDON = ROOT / "vendor" / "gta-weather" / "modlab_gta_weather.addon64"
 SCRIPT_SRC = ROOT / "addons" / "gta-weather" / "cleo" / "modlab-gta-weather.js"
 ADDON_NAME, INI_NAME, LOG_NAME = "modlab_gta_weather.addon64", "modlab-weather.ini", "modlab-weather.log"
+BUSY_NAME = "modlab-weather.busy"
 SCRIPT_NAME = "CLEO/modlab-gta-weather[mem][dll].js"
 OFF = ADDON_NAME + ".off"
 
@@ -64,7 +65,7 @@ def register(app, C):
         return p[len(rt):].lstrip("/") if rt else p
 
     def last_run(f, g) -> str:
-        """What the add-on did in the last session, from its log: working, off, classic, missing (unknown game version)
+        """What the add-on did in the last session, from its log: working, off, classic, skipped, missing (unknown game version)
         or '' when it was never loaded."""
         p = f.find(G.join(g["win64"], LOG_NAME))
         try:
@@ -72,7 +73,7 @@ def register(app, C):
         except OSError:                 # the game has it open
             lines = []
         said = next((x for x in reversed(lines) if x.startswith("ModLab weather: ")), "")
-        return next((k for k, w in (("missing", "not active"), ("classic", "Classic Lighting"), ("off", "switched off"),
+        return next((k for k, w in (("skipped", "skipped once"), ("missing", "not active"), ("classic", "Classic Lighting"), ("off", "switched off"),
                                     ("working", "working")) if w in said), "")
 
     def install(dry_run: bool = True, dutch: bool = True) -> dict:
@@ -109,7 +110,7 @@ def register(app, C):
     def restore() -> dict:
         a, f, g = place()
         a.refuse_if_running(f, g)
-        files = [p for n in (ADDON_NAME, OFF, INI_NAME, LOG_NAME, SCRIPT_NAME) if (p := f.find(G.join(g["win64"], n)))]
+        files = [p for n in (ADDON_NAME, OFF, INI_NAME, LOG_NAME, BUSY_NAME, SCRIPT_NAME) if (p := f.find(G.join(g["win64"], n)))]
         if not files:
             return {"removed": 0, "backup": None}
         with lock:

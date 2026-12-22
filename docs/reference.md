@@ -284,6 +284,7 @@ Code: `plugins/ai_*.py`, `ui/ai.html`; test: `tests/test_ai_assistant.py`.
   - *In the game*: F9 switches it off and on; *Home > Add-ons > ModLab weather* has the sliders. Settings:
     `modlab-weather.ini`, log: `modlab-weather.log`, both next to the add-on. Functions of the game are found by byte
     pattern; when one is missing or not unique, the add-on does nothing and says so.
+  - *After a crash*: when the game ends within a minute after loading, the next start goes without the add-on once.
   API: `GET /api/gta/weather/sa`, `POST .../install` (`dry_run`, `lang`), `.../toggle`, `.../restore`. Tests:
   `python tests/test_gta_weather.py`, `python tests/test_ui_gta_weather.py`, `addons/gta-weather/test.sh [SanAndreas.exe]`.
   Byte patterns and the layout of the colours come from [SkyGfxDE](https://github.com/RAZORRZR0/SkyGfxDE) (MIT).

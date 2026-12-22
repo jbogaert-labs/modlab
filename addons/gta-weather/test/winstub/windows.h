@@ -32,6 +32,7 @@ extern "C" inline BOOL K32EnumProcessModules(HANDLE, HMODULE *, DWORD, LPDWORD) 
 extern DWORD g_ticks;       // the test moves the clock
 inline DWORD GetTickCount() { return g_ticks; }
 inline FILE *_wfopen(const wchar_t *, const wchar_t *) { return nullptr; }
+inline BOOL DeleteFileW(LPCWSTR) { return 0; }
 inline DWORD GetPrivateProfileStringW(LPCWSTR, LPCWSTR, LPCWSTR, LPWSTR out, DWORD, LPCWSTR) { *out = 0; return 0; }
 inline UINT GetPrivateProfileIntW(LPCWSTR, LPCWSTR, int def, LPCWSTR) { return def; }
 inline BOOL WritePrivateProfileStringW(LPCWSTR, LPCWSTR, LPCWSTR, LPCWSTR) { return 1; }

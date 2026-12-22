@@ -36,6 +36,38 @@ static uintptr_t game_weather(uintptr_t, uintptr_t, uintptr_t, uintptr_t) {     
     return 0;
 }
 
+// ReShade with two variables per effect; its other functions stop the test. (Linux: a member function pointer holds the place in
+// the table of virtual functions.)
+using RT = reshade::api::effect_runtime;
+using UV = reshade::api::effect_uniform_variable;
+static float fx[3][4] = {{9}, {0.2f}, {0.7f, 0.8f, 0.9f}};
+static const char *const fx_names[3] = {"MaxFogFactorOld", "MaxFogFactor", "FogColor"};
+static void rt_enumerate(void *self, const char *effect, void (*cb)(RT *, UV, void *), void *user) {
+    if (!strcmp(effect, "AdaptiveFog.fx")) for (uint64_t i = 0; i < 3; ++i) cb((RT *)self, UV{i + 1}, user);
+}
+static void rt_name(void *, UV v, char *name, size_t *size) { snprintf(name, *size, "%s", fx_names[v.handle - 1]); }
+static void rt_get(void *, UV v, float *out, size_t n, size_t) { std::copy_n(fx[v.handle - 1], n, out); }
+static void rt_set(void *, UV v, const float *in, size_t n, size_t) { std::copy_n(in, n, fx[v.handle - 1]); }
+static void rt_none() { printf("FAIL unexpected call to ReShade\n"); exit(1); }
+template <class F> static size_t slot(F f) { uintptr_t v; memcpy(&v, &f, sizeof v); return v / sizeof(void *); }
+
+static void test_effects() {
+    void *table[128];
+    std::fill_n(table, 128, (void *)rt_none);
+    table[slot(static_cast<void (RT::*)(const char *, void (*)(RT *, UV, void *), void *)>(&RT::enumerate_uniform_variables))] = (void *)rt_enumerate;
+    table[slot(static_cast<void (RT::*)(UV, char *, size_t *) const>(&RT::get_uniform_variable_name))] = (void *)rt_name;
+    table[slot(static_cast<void (RT::*)(UV, float *, size_t, size_t) const>(&RT::get_uniform_value_float))] = (void *)rt_get;
+    table[slot(static_cast<void (RT::*)(UV, const float *, size_t, size_t)>(&RT::set_uniform_value_float))] = (void *)rt_set;
+    void **object = table;
+    RT *rt = (RT *)&object;
+    CHECK(g_active, "active for the effects");
+    follow_update(rt);
+    CHECK(fx[1][0] < 0.2f && fx[0][0] == 9 && fx[2][2] >= fx[2][0], "the fog effect follows, a similar name does not");
+    on_open_overlay(rt, true, {});
+    CHECK(fx[1][0] == 0.2f && fx[2][1] == 0.8f, "the preset is back when its window opens");
+    on_open_overlay(rt, false, {});
+}
+
 int main(int argc, char **argv) {
     static void *vtable[0x400 / 8];
     vtable[ENGINE_MODE / 8] = (void *)mode;
@@ -51,6 +83,7 @@ int main(int argc, char **argv) {
     hour = 12; region_id = SF; type_old = type_new = 6;
     frame();
     CHECK(g_active, "active");
+    test_effects();
     CHECK(up[2] > up[1] && up[1] > up[0], "the green sky became blue");
     for (int i = 0; i < PLACE_COUNT; ++i) { const float *c = live + PLACES[i].offset / 4; CHECK(!(c[1] > c[0] * 1.03f && c[1] > c[2] * 1.03f), "no green left"); }
     CHECK(sky[0] <= 1.0001f && sky[1] <= 1.0001f && sky[2] <= 1.0001f, "lamp colours at most 1");
