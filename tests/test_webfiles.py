@@ -104,6 +104,16 @@ def test_no_source():
     print("OK   pages say that no game PC is set up yet")
 
 
+def test_head():
+    """A theme added by a reverse proxy goes in front of </head>: each page has one, right after what belongs in it."""
+    for p in sorted((ROOT / "ui").glob("*.html")):
+        head, *rest = re.split(r"</head>", re.sub(r"(?s)<(script|style|title)\b.*?</\1>", "", p.read_text("utf-8")))
+        assert len(rest) == 1, f"{p.name}: {len(rest)} closing head tags"
+        other = set(re.findall(r"<([a-z][\w-]*)", head.lower())) - {"html", "head", "meta", "link", "base"}
+        assert not other, f"{p.name}: {other} before </head>"
+    print("OK   every page closes its head")
+
+
 def test_app():
     os.environ.update(MODLAB_DATA=str(TMP / "data"), MODLAB_AUTH="off", MODLAB_AUTH_INSECURE="1", MODLAB_TELEMETRY_PORT="0",
                       MODLAB_TOOL=str(ROOT / "vendor" / "fh6synth"))
@@ -137,5 +147,6 @@ if __name__ == "__main__":
     test_gzip()
     test_scripts()
     test_no_source()
+    test_head()
     test_app()
     print("all OK")

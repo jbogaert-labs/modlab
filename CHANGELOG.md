@@ -11,6 +11,10 @@ All notable changes to ModLab are listed here. Versions follow [Semantic Version
 - **A session ends after 48 hours without use**, next to the existing limit of 7 days. `MODLAB_SESSION_IDLE_HOURS`
   changes it, 0 turns it off.
 
+### Fixed
+- **Themes added by a reverse proxy** load on every page: eight pages had no closing `</head>` tag, the place where such
+  a proxy adds its style sheet.
+
 ### Security
 - **Live telemetry without a login** is only given to the game PC. When no game PC is set up yet, only the machine ModLab
   runs on and the local address that sends the telemetry get an answer, so the in-game menu keeps working.
