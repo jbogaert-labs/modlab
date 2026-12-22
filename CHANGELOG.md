@@ -4,10 +4,6 @@ All notable changes to ModLab are listed here. Versions follow [Semantic Version
 
 ## [Unreleased]
 
-### Fixed
-- **FH6 Menu: false colours in map photos.** The 10-bit back buffer is now detected by comparing how smooth
-  neighbouring pixels are in both readings instead of by the alpha channel, which FH6 fills with arbitrary values.
-
 ### Added
 - **FH6 Menu: record in-game sound for audio mods** *(experimental, not yet tested in the game)*. *Start recording* in the
   *Live* tab records the sound of FH6 only (WASAPI process loopback; falls back to all PC sound on older Windows) to
@@ -64,7 +60,8 @@ All notable changes to ModLab are listed here. Versions follow [Semantic Version
   moved/stood-still search on the drone itself (fly sideways, hover) and hands the candidates to the automatic
   screenshot test. With only the camera known, *Test around me* records around the drone and leaves the car where it
   is, so a map can be made even when no position address can be found.
-- **FH6 Menu: record with the drone, without touching memory.** *Record with the drone* in the Map tab flies the
+- **FH6 Menu: record with the drone, without touching memory** *(experimental: in testing the FH6 drone stopped climbing
+  a few metres above the ground, too low for a usable map)*. *Record with the drone* in the Map tab flies the
   drone by itself from a fixed start point: it holds the movement keys (by scancode, so the same physical keys on
   QWERTY and AZERTY; arrows optional) in rows back and forth, tracks how far the view moved by comparing small
   greyscale frames, and takes a photo each time it moved far enough. `dronemap.txt` stores the measured pixel offset
@@ -78,11 +75,31 @@ All notable changes to ModLab are listed here. Versions follow [Semantic Version
   controller (RT)* plugs in a virtual Xbox 360 controller and holds the right trigger during the climb. The menu talks
   to the bus directly (same protocol as ViGEmClient, MIT), loads `setupapi.dll` only on first use and keeps the
   controller plugged in until the game exits. Without the driver the recording stops with a clear message, and
-  *Find ascend key* skips it.
+  *Find ascend key* skips it. While a trigger is held the controller keeps reporting small changes, so the game does
+  not switch back to keyboard input after the menu's own key presses; the climb starts after the HUD key is released
+  and now lasts 600 frames (~20 s) by default.
+- **FH6 Menu: drone recording log.** `modlab-satmap\drone.log` records the settings at start, every tracking step
+  (shift, stuck counter, held key and whether the view zooms in or out), the climb, every photo and why the recording
+  stopped, so a recording can be checked afterwards against a video.
+- **FH6 Menu: trigger test buttons.** *RT 2 s* and *LT 2 s* hold a trigger of the virtual controller for two seconds,
+  to check by hand whether the drone climbs or has reached its height limit.
 - **FH6 Menu page: ViGEmBus check.** The page shows whether the ViGEmBus driver is present on the game PC (read through
   the share) and links the official installer when it is missing.
 - **FH6 Menu: the camera is kept per game version.** *Use as camera* now starts the pointer scan, so the camera address
   is saved with the other addresses and works again after a restart.
+### Added
+- **GTA HD textures: one texture at a time.** Search the game's colour textures, see the original next to the
+  upscaled result and upscale a single texture 2x or 4x whenever you like, also while a pack is being made. Picks go
+  into a per-game pack *your own picks* (`969-ModLab-HDTextures-Own_P.pak`), installed like any other pack.
+
+### Changed
+- **GTA HD textures skip textures that another mod replaces** (for example a car from a GTA V automod), both when
+  making and when installing a pack, so no GPU time goes into textures the game never shows. Search marks them with
+  the mod's name and can show the mod's version next to the original.
+
+### Fixed
+- **FH6 Menu: false colours in map photos.** The 10-bit back buffer is now detected by comparing how smooth
+  neighbouring pixels are in both readings instead of by the alpha channel, which FH6 fills with arbitrary values.
 
 ## [1.23.0] - 2026-12-21
 
