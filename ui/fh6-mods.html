@@ -53,7 +53,7 @@ pre{background:#0d0b12;border:1px solid var(--line);border-radius:7px;padding:10
 
 <div class="section">
  <h2>🧩 <span data-i18n="modsT"></span></h2>
- <table><thead><tr><th data-i18n="mod"></th><th data-i18n="state"></th><th data-i18n="files"></th><th></th></tr></thead><tbody id="mods"></tbody></table>
+ <table class="cards"><thead><tr><th data-i18n="mod"></th><th data-i18n="state"></th><th data-i18n="files"></th><th></th></tr></thead><tbody id="mods"></tbody></table>
  <pre id="modlog" hidden></pre>
 </div>
 
@@ -129,7 +129,7 @@ function renderHealth(){
  $('scanmsg').textContent=T('lastScan',{d:I18N.date(H.at),f:H.files,z:H.zips,m:H.manifest_entries});
  let html=`<div class="counts" style="margin:8px 0"><b class="bad">${H.counts.error} ${esc(T('s_error'))}</b><b class="warn">${H.counts.warn} ${esc(T('s_warn'))}</b><b class="info">${H.counts.info} ${esc(T('s_info'))}</b></div>`;
  if(!H.issues.length)html+=`<p class="ok">${esc(T('noIssues'))}</p>`;
- else html+=`<table><thead><tr><th></th><th>${esc(T('sev'))}</th><th>${esc(T('path'))}</th><th>${esc(T('what'))}</th><th>${esc(T('owner'))}</th></tr></thead><tbody>`+l.slice(0,1500).map((i,k)=>`<tr><td>${i.fix?`<input type="checkbox" class="fx" data-i="${H.issues.indexOf(i)}" title="${esc(T('fixable'))}">`:''}</td><td><span class="sev ${i.sev}">${esc(T('s_'+i.sev))}</span></td><td class="path">${esc(i.path)}</td><td>${esc(I18N.pick(i.nl,i.en))}${i.repair?` <a class="btn" href="${esc(i.repair.href)}">${esc(T('repairAt'))} ${esc(I18N.pick(i.repair.nl,i.repair.en))}</a>`:''}</td><td>${esc(i.owner||'')}</td></tr>`).join('')+'</tbody></table>';
+ else html+=`<table class="cards"><thead><tr><th></th><th>${esc(T('sev'))}</th><th>${esc(T('path'))}</th><th>${esc(T('what'))}</th><th>${esc(T('owner'))}</th></tr></thead><tbody>`+l.slice(0,1500).map((i,k)=>`<tr><td>${i.fix?`<input type="checkbox" class="fx" data-i="${H.issues.indexOf(i)}" title="${esc(T('fixable'))}">`:''}</td><td><span class="sev ${i.sev}">${esc(T('s_'+i.sev))}</span></td><td class="path">${esc(i.path)}</td><td>${esc(I18N.pick(i.nl,i.en))}${i.repair?` <a class="btn" href="${esc(i.repair.href)}">${esc(T('repairAt'))} ${esc(I18N.pick(i.repair.nl,i.repair.en))}</a>`:''}</td><td>${esc(i.owner||'')}</td></tr>`).join('')+'</tbody></table>';
  $('hres').innerHTML=html;$('fixrow').hidden=!H.issues.some(i=>i.fix)}
 function chosen(){return [...document.querySelectorAll('.fx:checked')].map(x=>H.issues[+x.dataset.i]).map(i=>({fix:i.fix,path:i.path}))}
 $('bscan').onclick=async()=>{try{await post('/api/mods/health/start');pollHealth()}catch(e){$('scanmsg').innerHTML=`<span class="bad">${esc(e.message)}</span>`}};
@@ -156,7 +156,7 @@ function renderIns(){
  const r=INS;let h=`<h3>${esc(r.name)} · ${mb(r.size)}</h3>`;
  if(r.duplicate_of.length)h+=`<p class="warn">${esc(T('dup',{n:r.duplicate_of.join(', ')}))}</p>`;
  if(r.problems.length)h+=`<p class="bad"><b>${esc(T('problems'))}</b></p><ul>`+r.problems.map(p=>`<li class="bad">${esc(I18N.pick(p.nl,p.en))}</li>`).join('')+'</ul>';
- if(r.files.length)h+=`<table><thead><tr><th>${esc(T('target'))}</th><th>${esc(T('size'))}</th><th></th></tr></thead><tbody>`+r.files.map(f=>`<tr><td class="path">${esc(f.target)}</td><td>${mb(f.size)}</td><td>${f.exists?`<span class="warn">${esc(T('exists'))}</span>`:f.exists===false?esc(T('isNew')):''}${f.conflict.length?` <span class="bad">${esc(T('conflictW',{m:f.conflict.join(', ')}))}</span>`:''}</td></tr>`).join('')+'</tbody></table>';
+ if(r.files.length)h+=`<table class="cards"><thead><tr><th>${esc(T('target'))}</th><th>${esc(T('size'))}</th><th></th></tr></thead><tbody>`+r.files.map(f=>`<tr><td class="path">${esc(f.target)}</td><td>${mb(f.size)}</td><td>${f.exists?`<span class="warn">${esc(T('exists'))}</span>`:f.exists===false?esc(T('isNew')):''}${f.conflict.length?` <span class="bad">${esc(T('conflictW',{m:f.conflict.join(', ')}))}</span>`:''}</td></tr>`).join('')+'</tbody></table>';
  if(r.has_manifest)h+=`<p class="muted">${esc(T('manifestNote'))}</p>`;
  if(r.notes.length)h+=`<details open><summary>${esc(T('readme'))}</summary>`+r.notes.map(n=>`<b>${esc(n.name)}</b><pre>${esc(n.text)}</pre>`).join('')+'</details>';
  if(!r.problems.length)h+=`<div class="row" style="margin-top:8px"><label>${esc(T('ren'))} <input id="iname" value="${esc(r.name)}" style="width:260px"></label><button class="pri" id="binst">${esc(T('install'))}</button><button id="bkeep">${esc(T('keepOnly'))}</button><span id="imsg"></span></div>`;

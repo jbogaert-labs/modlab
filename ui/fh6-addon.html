@@ -39,7 +39,7 @@ pre{background:#0d0b12;border:1px solid var(--line);border-radius:7px;padding:10
  <h2 data-i18n="tabT"></h2>
  <div class="row"><label><span data-i18n="tabName"></span> <input id="tabTitle" maxlength="20" style="width:180px"></label>
   <button class="mini" id="addTile" data-i18n="addTile"></button></div>
- <table><thead><tr><th></th><th data-i18n="action"></th><th data-i18n="heading"></th><th data-i18n="desc"></th><th data-i18n="icon"></th><th></th></tr></thead><tbody id="tiles"></tbody></table>
+ <table class="cards"><thead><tr><th></th><th data-i18n="action"></th><th data-i18n="heading"></th><th data-i18n="desc"></th><th data-i18n="icon"></th><th></th></tr></thead><tbody id="tiles"></tbody></table>
  <h3 data-i18n="pvTab"></h3><div class="tabpv" id="tabpv"></div>
 </div>
 
@@ -80,7 +80,7 @@ pre{background:#0d0b12;border:1px solid var(--line);border-radius:7px;padding:10
 </div>
 
 <div class="section"><h2 data-i18n="bakT"></h2>
- <table><thead><tr><th data-i18n="when"></th><th data-i18n="what"></th><th></th></tr></thead><tbody id="bak"></tbody></table></div>
+ <table class="cards"><thead><tr><th data-i18n="when"></th><th data-i18n="what"></th><th></th></tr></thead><tbody id="bak"></tbody></table></div>
 </main>
 <script>
 I18N.add({
@@ -171,7 +171,7 @@ function render(){
   const head=p.id==='main'?T('mainPage'):(parent[p.id]?`${T('subOf')} ← ${esc(parent[p.id])}`:`<span class="warn">${T('notLinked')}</span>`);
   return `<div class="page" data-id="${esc(p.id)}"><h3><code>${esc(p.id)}</code> <small>${head}</small><span style="flex:1"></span>
    ${p.items.length<META.limits.items?`<button class="mini" data-addc="${pi}">${T('addCard')}</button>`:''}${p.id!=='main'?` <button class="mini" data-delp="${pi}">${T('delPage')}</button>`:''}</h3>
-   <table><thead><tr><th></th><th>${T('label')}</th><th>${T('action')}</th><th>${T('desc')}</th><th>${T('icon')}</th><th></th></tr></thead><tbody>
+   <table class="cards"><thead><tr><th></th><th>${T('label')}</th><th>${T('action')}</th><th>${T('desc')}</th><th>${T('icon')}</th><th></th></tr></thead><tbody>
    ${p.items.map((it,i)=>`<tr><td class="n">${i+1}</td><td><input class="lb" maxlength="24" value="${esc(it.label)}"></td>
     <td><select class="act">${acts.map(a=>`<option value="${esc(a)}"${a===it.action?' selected':''}>${esc(aname(a))}</option>`).join('')}</select></td>
     <td><input class="ds" maxlength="40" value="${esc(it.desc)}"></td><td>${iconSel(it.icon,'ic')}</td>

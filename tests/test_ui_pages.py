@@ -5,6 +5,7 @@
 Every page loads and switches language (NL -> EN -> NL) without a JavaScript error. Errors in a language callback
 are caught by i18n.js and only logged, so the console is checked too. On a 390 px phone screen nothing sticks out to
 the right (except inside a box that scrolls) and form fields are at least 16 px, so iOS does not zoom in on them.
+The audio menu is folded to one line on a phone.
 
 Skipped (exit 0) when node or the Node package playwright is missing.
 """
