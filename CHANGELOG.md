@@ -185,6 +185,8 @@ All notable changes to ModLab are listed here. Versions follow [Semantic Version
   GitHub built.
 - **AI worker**: its compose files publish the port on this host only. When ModLab runs on another machine, set `WORKER_BIND`
   to the LAN address of the worker's host. `compose.yml` asks for `WORKER_VERSION` (1.1.0 or newer).
+- **An invalid `MODLAB_SECRET_KEY`** is reported in the log and on the Updates page; ModLab uses its own key file
+  then.
 
 ### Fixed
 - **GTA San Andreas engine banks follow what the game uses each sample for.** The engine note no longer drops before a

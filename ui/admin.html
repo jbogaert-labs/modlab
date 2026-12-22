@@ -85,6 +85,7 @@ I18N.add({
  clOn:{nl:'crashlog aan',en:'crash log on'},refresh:{nl:'Ververs',en:'Refresh'},export:{nl:'⬇ Exporteren',en:'⬇ Export'},report:{nl:'🐞 Bug melden op GitHub',en:'🐞 Report a bug on GitHub'},
  clear:{nl:'Wissen',en:'Clear'},clearQ:{nl:'Het hele crashlog wissen?',en:'Clear the whole crash log?'},
  clCount:{nl:'{n} fout(en)',en:'{n} error(s)'},clNone:{nl:'geen fouten 🎉',en:'no errors 🎉'},clOff:{nl:'De crashlog staat uit.',en:'The crash log is off.'},
+ badKey:{nl:'<b>MODLAB_SECRET_KEY</b> in .env is geen geldige sleutel en wordt niet gebruikt: bewaarde wachtwoorden en sleutels zijn versleuteld met het sleutelbestand in de datamap. In .env.example staat hoe je een geldige sleutel maakt.',en:'<b>MODLAB_SECRET_KEY</b> in .env is not a valid key and is not used: stored passwords and keys are encrypted with the key file in the data folder. .env.example shows how to make a valid key.'},
  when:{nl:'Wanneer',en:'When'},kind:{nl:'Soort',en:'Kind'},where:{nl:'Waar',en:'Where'},msg:{nl:'Melding',en:'Message'},k_server:{nl:'server',en:'server'},k_page:{nl:'pagina',en:'page'},
 });
 const $=i=>document.getElementById(i),esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -101,6 +102,7 @@ function renderUpd(){if(!S)return;const i=S.install||{};
  if(i.self_update){h+=`<div class="note">${I18N.t('byBtn')}</div>`;if(i.pinned)h+=`<div class="warn">${esc(I18N.t('pinned',{t:i.tag}))}</div>`}
  else{if(i.reason)h+=`<div class="${i.mode==='clusterforge'?'warn':'muted'}">${esc(I18N.err(i.reason))}</div>`;
   if(i.commands&&i.commands.length)h+=`<div style="margin-top:6px">${I18N.t('byHand')}</div><pre data-no-i18n>${esc(i.commands.map(c=>I18N.err(c)).join('\n'))}</pre>`}
+ if(S.secret_key==='invalid')h+=`<div class="warn" id="badKey">${I18N.t('badKey')}</div>`;
  $('how').innerHTML=h;$('cfNote').style.display=i.mode==='clusterforge'?'':'none';
  $('btnUpd').disabled=!i.self_update||(S.job&&S.job.state==='running');
  $('rels').innerHTML=(S.releases||[]).length?S.releases.map(r=>`<div class="rel"><b data-no-i18n>${esc(r.name||r.tag)}</b> <small>${r.date?I18N.date(Date.parse(r.date)/1000):''}</small> · <a href="${esc(r.url)}" target="_blank" rel="noopener">GitHub</a><pre data-no-i18n>${esc(r.body||'')}</pre></div>`).join(''):esc(I18N.t('noRel'));

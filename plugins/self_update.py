@@ -398,6 +398,7 @@ def _helper_main(argv):
 # ==================================================================== API
 def register(app, C):
     from fastapi import HTTPException
+    from plugins.secretstore import env_key_state
 
     upd = C.DATA / "update"
     upd.mkdir(parents=True, exist_ok=True)
@@ -443,7 +444,7 @@ def register(app, C):
         info = detect(docker=docker(), version=cur)
         return {"current": cur, "latest": latest and latest["tag"], "latest_url": latest and latest["url"],
                 "newer": newer(latest["tag"], cur) if latest else None, "releases": releases_between(rels, cur),
-                "error": err, "install": info, "sponsors": SPONSORS, "job": read_state(),
+                "error": err, "install": info, "secret_key": env_key_state(), "sponsors": SPONSORS, "job": read_state(),
                 "releases_url": f"https://github.com/{REPO}/releases",
                 "docs": "https://docs.jbogaert.be/modlab/updating/"}
 
