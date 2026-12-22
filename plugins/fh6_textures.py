@@ -12,7 +12,8 @@ server -> 'Installeren' zet de klaargezette texturen als losse bestanden in medi
 (zo doen community-mods het; voor auto-zips is dit nog niet in-game getest). Eerst een gerichte back-up op de
 game-pc (Back-up alles); weigert als forzahorizon6.exe draait.
 
-AI-opschaling: stel MODLAB_UPSCALE_URL in (of het adres op de pagina). ModLab stuurt POST <url>/upscale met
+AI-opschaling: kies op de pagina welke AI-worker FH6 gebruikt (adressen op de AI-pagina; zonder AI-plugin:
+MODLAB_UPSCALE_URL). ModLab stuurt POST <url>/upscale met
 multipart 'image' (PNG, RGB) en 'scale' (2 of 4) en verwacht een PNG terug; GET <url>/health moet 200 geven.
 Een voorbeeld-container staat in upscaler/. Alfa en normal maps schaalt ModLab zelf met Lanczos.
 """
@@ -44,6 +45,8 @@ MEMBER_RE = re.compile(r"[A-Za-z0-9_ .()+-]+(/[A-Za-z0-9_ .()+-]+)*\.swatchbin",
 GUID_RE = re.compile(r"_[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$", re.I)
 EXTRA_SOURCES = ["media/WeatherTextures.zip", "media/Livery/Decals.zip"]
 KINDS = ("color", "light", "normal", "other")
+WAIT_POLL_S = 60              # AI worker away: try again this often
+WAIT_MAX_S = 12 * 3600
 
 
 SINGLE_CHANNEL = {"BC4", "BC4 signed", "R8", "A8"}
@@ -105,10 +108,9 @@ def register(app, C):
 
     # ------------------------------------------------------------------ AI-opschaling (aparte container)
     def ai_url():
-        u = (load_json(cfg_file, {}).get("upscale_url") or os.environ.get("MODLAB_UPSCALE_URL", "")).strip()
-        if not u and getattr(C, "ai", None):  # anders de worker van de AI-assistent (beheer op /ai.html)
-            u = C.ai.worker_url()
-        return u.rstrip("/")
+        if getattr(C, "ai", None):      # the worker chosen for FH6 (addresses on /ai.html)
+            return C.ai.worker_url("fh6").rstrip("/")
+        return (load_json(cfg_file, {}).get("upscale_url") or os.environ.get("MODLAB_UPSCALE_URL", "")).strip().rstrip("/")
 
     def ai_health(url):
         if not url:
@@ -129,20 +131,22 @@ def register(app, C):
         if not url:
             raise HTTPException(400, "AI-opschaling is niet ingesteld (adres van de GPU-container ontbreekt)")
         import requests
-        from plugins.ai_core import worker_headers
+        from plugins.ai_core import WORKER_KEY_MSG, worker_headers, worker_refused
         buf = io.BytesIO()
         img.convert("RGB").save(buf, "PNG")
-        gate = C.ai.gpu_gate("textures") if getattr(C, "ai", None) else nullcontext()
+        gate = C.ai.gpu_gate("textures", url=url) if getattr(C, "ai", None) else nullcontext()
         try:
             with gate:  # zelfde GPU-venster en wachtrij-slot als de AI-assistent
                 r = requests.post(url + "/upscale", files={"image": ("in.png", buf.getvalue(), "image/png")},
-                                  data={"scale": str(scale)}, timeout=900, headers=worker_headers())
+                                  data={"scale": str(scale)}, timeout=900, headers=worker_headers(url))
         except HTTPException:
             raise
         except Exception as e:
-            raise HTTPException(502, f"GPU-container niet bereikbaar: {type(e).__name__}: {str(e)[:160]}")
+            raise HTTPException(503, f"GPU-container niet bereikbaar: {type(e).__name__}: {str(e)[:160]}")
+        if worker_refused(r):
+            raise HTTPException(400, WORKER_KEY_MSG)
         if r.status_code != 200:
-            raise HTTPException(502, f"GPU-container gaf {r.status_code}: {r.text[:200]}")
+            raise HTTPException(503 if r.status_code == 503 else 502, f"GPU-container gaf {r.status_code}: {r.text[:200]}")
         try:
             out = Image.open(io.BytesIO(r.content)).convert("RGB")
         except Exception:
@@ -358,9 +362,12 @@ def register(app, C):
         url = str(body.get("upscale_url") or "").strip()
         if url and not re.fullmatch(r"https?://[A-Za-z0-9._:-]+(/[A-Za-z0-9._/-]*)?", url):
             raise HTTPException(400, "adres als http://host:poort")
-        cfg = load_json(cfg_file, {})
-        cfg["upscale_url"] = url
-        save_json(cfg_file, cfg)
+        if getattr(C, "ai", None):
+            C.ai.set_worker_for("fh6", url)
+        else:
+            cfg = load_json(cfg_file, {})
+            cfg["upscale_url"] = url
+            save_json(cfg_file, cfg)
         return {"ai": ai_health(ai_url())}
 
     @app.get("/api/textures/cars")
@@ -603,6 +610,34 @@ def register(app, C):
         return {"src": src, "scale": scale, "kinds": kinds, "files": todo, "skipped": skipped, "count": len(todo),
                 "bytes_now": now, "bytes_after": after, "vram_extra": after - now}
 
+    def stage_waiting(src, member, method, scale, sharpen):
+        """stage_one(), but when the AI worker is away for a while (a game started on the game PC, outside its hours,
+        GPU busy) wait and try again instead of skipping the texture. -> False when the task was stopped."""
+        since = None
+        while not BATCH.get("stop"):
+            try:
+                stage_one(src, member, method, scale, sharpen)
+                set_batch(waiting=None)
+                return True
+            except HTTPException as e:
+                if method != "ai" or e.status_code != 503:
+                    raise
+                since = since or time.time()
+                if time.time() - since > WAIT_MAX_S:
+                    raise
+                set_batch(waiting={"since": since, "reason": str(e.detail)[:200]})
+                end = time.time() + WAIT_POLL_S
+                while time.time() < end and not BATCH.get("stop"):
+                    time.sleep(min(1, WAIT_POLL_S))
+        return False
+
+    @app.post("/api/textures/batch/stop")
+    def batch_stop():
+        with state_lock:
+            if BATCH.get("state") == "running":
+                BATCH["stop"] = True
+            return dict(BATCH)
+
     @app.post("/api/textures/batch")
     def batch(body: dict):
         """dry_run=true (standaard): alleen het plan. dry_run=false: klaarzetten op de achtergrond."""
@@ -629,11 +664,13 @@ def register(app, C):
                 for n, x in enumerate(plan["files"]):
                     set_batch(current=x["name"])
                     try:
-                        stage_one(src, x["path"], method, scale, sharpen)   # per texture de lock: previews kunnen tussendoor
+                        if not stage_waiting(src, x["path"], method, scale, sharpen):
+                            break
+                        # per texture de lock: previews kunnen tussendoor
                     except HTTPException as e:
                         BATCH["errors"].append(f"{x['name']}: {e.detail}")
                     set_batch(done=n + 1)
-                set_batch(state="done", finished=time.time(), current="")
+                set_batch(state="stopped" if BATCH.get("stop") else "done", waiting=None, finished=time.time(), current="")
             except Exception as e:
                 set_batch(state="failed", error=f"{type(e).__name__}: {str(e)[:300]}", finished=time.time())
         threading.Thread(target=go, daemon=True).start()

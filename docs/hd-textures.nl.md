@@ -29,3 +29,9 @@ dicht zijn. *Uitzetten* hernoemt de pak naar `.off`; *Verwijderen* haalt hem weg
 *San Andreas HD · deel 1* bevat de 1.640 kleinste kleurtextures van San Andreas (256 px of kleiner), vier keer zo
 groot. Maskers, normal maps en borden met tekst zitten er niet in: een AI-upscaler maakt vervormde letters niet
 leesbaar en kan de belichting van materialen verstoren.
+
+## De AI-worker kiezen
+
+ModLab kan twee AI-workers bijhouden, bijvoorbeeld een op de game-pc en een op een AI-server. Stel beide adressen in op
+de *AI*-pagina. *FH6 Textures* en *GTA HD-textures* tonen dan elk een lijst om de worker voor die game te kiezen. De
+keuze geldt ook voor een lopende taak, vanaf de volgende texture. Workers op verschillende machines kunnen tegelijk werken.

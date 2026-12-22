@@ -5,6 +5,16 @@ All notable changes to ModLab are listed here. Versions follow [Semantic Version
 ## [Unreleased]
 
 ### Added
+- **Choose the AI worker per game.** ModLab can keep two AI workers, for example the game PC and an AI server, and
+  *FH6 Textures* and *GTA HD textures* each choose which one they use. Workers on different machines can work at the
+  same time. Existing addresses are taken over: an address set in FH6 Textures, or the worker that was in use before
+  the game PC took over, becomes the second worker.
+- **FH6 Textures waits for the AI worker** when it is away during a whole-car upscale (a game started, outside its
+  hours) instead of skipping those textures, and the task can be stopped.
+- **Audio mods, wrong source recording**: search results that name another generation of the same model (an RS5 B9 V6
+  for the 2011 V8, for example) now rank lower and get a warning badge. Audi RS3, RS4, RS5 and RS6 generations were added.
+- **Audio mods, rpm estimated too low**: a build now warns when the recording stops far below the rev range of the
+  car's bank, which usually means the rpm scale is off by a factor of 2 or 3.
 - **GTA HD textures: one texture at a time.** Search the game's colour textures, see the original next to the
   upscaled result and upscale a single texture 2x or 4x whenever you like, also while a pack is being made. Picks go
   into a per-game pack *your own picks* (`969-ModLab-HDTextures-Own_P.pak`), installed like any other pack.
@@ -17,6 +27,15 @@ All notable changes to ModLab are listed here. Versions follow [Semantic Version
 - **GTA HD textures skip textures that another mod replaces** (for example a car from a GTA V automod), both when
   making and when installing a pack, so no GPU time goes into textures the game never shows. Search marks them with
   the mod's name and can show the mod's version next to the original.
+
+### Fixed
+- The saved key of one AI worker is no longer sent to another worker address. FH6 Textures with an address of its own
+  sent the game PC's key there and was refused.
+- A worker that refuses the key gives a clear message at once; GTA HD textures no longer waits for hours on it.
+- **Is the game running?** ModLab reported Forza Horizon 6 and the GTA games as closed while they were running,
+  because Windows lets a running `.exe` be opened for reading. The check now asks for write access (without
+  writing anything), so the "close the game first" protection works.
+- **Automatic audio mod**: a job could be missing from the list for a moment while its file was being saved.
 
 ## [1.23.0] - 2026-12-21
 

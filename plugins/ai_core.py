@@ -336,6 +336,7 @@ def cloud_health(provider: dict, key: str):
 
 
 _worker_token = ""
+_worker_tokens = {}      # worker address -> its own saved key
 
 
 def set_worker_token(token):
@@ -344,14 +345,30 @@ def set_worker_token(token):
     _worker_token = (token or "").strip()
 
 
-def worker_headers():
-    """Optionele sleutel voor een worker die met AI_WORKER_TOKEN draait (publieke image). Alleen naar de worker."""
-    t = _worker_token or os.environ.get("MODLAB_AI_WORKER_TOKEN", "").strip()
+def set_worker_tokens(tokens: dict):
+    """Saved keys per worker address, so that the key of one worker is never sent to another."""
+    global _worker_tokens
+    _worker_tokens = {u.rstrip("/"): t.strip() for u, t in tokens.items() if u and t and t.strip()}
+
+
+def worker_headers(url=None):
+    """Optional key for a worker that runs with AI_WORKER_TOKEN. With an address: the key saved for that address,
+    otherwise MODLAB_AI_WORKER_TOKEN. Without an address: the default worker."""
+    own = _worker_token if url is None else _worker_tokens.get(url.rstrip("/"), "")
+    t = own or os.environ.get("MODLAB_AI_WORKER_TOKEN", "").strip()
     return {"Authorization": "Bearer " + t} if t else {}
 
 
+def worker_refused(r):
+    """The worker answered but does not accept ModLab's key: waiting does not help, so not a 502/503."""
+    return r.status_code in (401, 403)
+
+
+WORKER_KEY_MSG = "AI-worker weigert de sleutel: zet dezelfde AI_WORKER_TOKEN op de worker en in ModLab"
+
+
 def worker_health(url):
-    r = http_json("GET", url.rstrip("/") + "/health", timeout=5, headers=worker_headers())
+    r = http_json("GET", url.rstrip("/") + "/health", timeout=5, headers=worker_headers(url))
     info = r.json() if r.headers.get("content-type", "").startswith("application/json") else {}
     return {"ok": r.status_code == 200 and bool(info.get("ok", True)), "reachable": True, "info": info}
 
