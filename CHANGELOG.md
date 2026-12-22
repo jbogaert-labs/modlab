@@ -49,6 +49,13 @@ All notable changes to ModLab are listed here. Versions follow [Semantic Version
 - **The car list scan only reads what changed.** Files with the same size and date as in the previous scan are skipped,
   the others are read six at a time: 2 s instead of 8 s for 691 cars at 2.5 ms delay per request, and 0.4 s for the
   next scan. The list of back-ups only reads the manifests that are new or changed.
+- **Pages and data are compressed.** Sound per car sends 43 kB instead of 1 MB. The browser keeps scripts until the next
+  update, and the English dictionary only loads in English.
+- **Less background traffic.** The Handling page asks for telemetry four times per second only while the game sends data
+  (every 2 seconds otherwise, never in a hidden tab), and the start page only refreshes the jobs while one is running.
+  `compose.yaml` limits the container log to 30 MB.
+- Downloading a build as `mediapc.zip` no longer keeps the whole mod in memory, and when GitHub does not answer the mod
+  catalog waits a minute before it tries again.
 
 ### Added
 - **FH6 Audio: My cars, with one page per car.** A list shows every car with its own engine sound: whether it is in the
@@ -172,6 +179,10 @@ All notable changes to ModLab are listed here. Versions follow [Semantic Version
 - **FH6 Audio menu**: *My cars*, *New mod* and *More* instead of ten links, also on phones. Rare settings on the car
   page are folded in, the connection to the gaming PC has its own screen, and *All steps on one page* keeps the old
   long page.
+- **AI: the minutes of the GPU window start empty** instead of an example that looked like a setting. A window you saved
+  stays as it is.
+- **Form fields have names for screen readers**, clicking the text in front of a field focuses it, and every browser tab
+  is titled "ModLab · page". The version next to the language switch is easier to read.
 - **The car list is read right after you save the FH6 folder.** Before, the sound pages stayed empty until you pressed
   *Scan car list* on another page.
 - **Recent work on the start page** shows the name of the mod or file, what was done, when and the result, 10 rows at a
