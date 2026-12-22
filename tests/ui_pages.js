@@ -4,8 +4,8 @@ const fs = require('fs');
 const path = require('path');
 const BASE = process.env.MODLAB_URL;
 const fails = [];
-let menus = 0;
-const check = (name, ok, extra = '') => { console.log((ok ? 'OK   ' : 'FAIL ') + name + (!ok && extra ? '  (' + extra + ')' : '')); if (!ok) fails.push(name); };
+let menus = 0, fields = 0, unnamed = 0;
+const check = (name, ok, extra = '') => { console.log((ok ? 'OK   ' : 'FAIL ') + name + (!ok && extra ? '  (' + extra + ')' : '')); if (!ok) fails.push(name + (extra ? `  (${extra})` : "")); };
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 
 (async () => {
@@ -26,11 +26,14 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
       const W = document.documentElement.clientWidth, scrolls = e => { for (let x = e.parentElement; x; x = x.parentElement) if (x !== document.documentElement && getComputedStyle(x).overflowX !== 'visible') return true; return false; };
       const name = e => e.tagName.toLowerCase() + (e.id ? '#' + e.id : '') + ' ' + Math.round(e.getBoundingClientRect().right) + 'px';
       const shown = [...document.body.querySelectorAll('*')].filter(e => e.offsetParent !== null);
+      const inputs = [...document.querySelectorAll('input:not([type=hidden]),select,textarea')];
       return {
+        fields: inputs.length, unnamed: inputs.filter(e => !(e.labels && e.labels.length) && !e.getAttribute('aria-label') && !e.placeholder && !e.title).length,
         wide: shown.filter(e => e.getBoundingClientRect().right > W + 1 && !scrolls(e)).slice(0, 3).map(name),
         zoom: shown.filter(e => e.matches('input:not([type=checkbox]):not([type=radio]):not([type=range]):not([type=file]),select,textarea') && parseFloat(getComputedStyle(e).fontSize) < 16).slice(0, 3).map(name),
       };
     });
+    fields += phone.fields; unnamed += phone.unnamed;
     check(`${file}: fits a 390 px phone screen`, !phone.wide.length, phone.wide.join(', '));
     check(`${file}: fields are 16 px or larger, so iOS does not zoom in`, !phone.zoom.length, phone.zoom.join(', '));
     if (await page.$('#fh6AudioMenu')) {
@@ -155,7 +158,8 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
   const worker = async () => { for (let f = queue.shift(); f; f = queue.shift()) await testPage(f); };
   await Promise.all([worker(), worker(), worker(), worker(), testCards(), testStart(), testLanguage()]);
   check('the audio menu was found on the audio pages', menus >= 9, String(menus));
+  check('at least 9 in 10 form fields have a name for screen readers', fields > 500 && unnamed < fields / 10, `${unnamed} of ${fields} without a name`);
   await browser.close();
-  console.log(fails.length ? `${fails.length} FAILED` : 'all passed');
+  console.log(fails.length ? `${fails.length} FAILED\n${fails.join("\n")}` : 'all passed');
   process.exit(fails.length ? 1 : 0);
 })().catch(e => { console.error(e); process.exit(1); });

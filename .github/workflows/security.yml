@@ -2,7 +2,7 @@
 #   CodeQL     - semantic code analysis for Python, JavaScript (incl. scripts inside ui/*.html) and the workflows
 #   Semgrep    - pattern-based checks from the public Semgrep security rule packs
 #   Trivy      - known vulnerabilities in the built ModLab image, plus Dockerfile/Compose misconfigurations
-#   pip-audit  - known vulnerabilities in requirements.txt (fails the job when one is found)
+# Python packages are checked by pip-audit.yml.
 # Runs on every pull request, on pushes to main and weekly, so new advisories show up without a code change.
 # Each run also lists every result in the job log and the run summary, and keeps the raw SARIF reports as
 # artifacts (14 days), for review without code-scanning access.
@@ -162,16 +162,3 @@ jobs:
           path: trivy-*.sarif
           retention-days: 14
           if-no-files-found: ignore
-
-  pip-audit:
-    name: pip-audit
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
-        with:
-          persist-credentials: false
-      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6.3.0
-        with:
-          python-version: "3.12"
-      - run: pip install pip-audit==2.10.1
-      - run: pip-audit -r requirements.txt -r vendor/fh6synth/requirements.txt

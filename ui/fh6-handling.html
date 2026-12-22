@@ -202,9 +202,14 @@ document.querySelectorAll('.tabs button').forEach(b=>b.onclick=()=>{tab=b.datase
 
 /* ------------------------------------------------------------------ telemetrie */
 let recOn=false;
+// the game PC's name has no address (now): say what is accepted meanwhile
+function filterWarn(f){const names=(f.unresolved||[]).map(esc).join(', ');if(f.addresses>0&&!names)return '';
+ return `<div class="warn" id="telFilter">`+(names?`<span>Naam van de game-pc niet gevonden:</span> <b>${names}</b>. `:'')+
+  (f.addresses>0?'<span>Alleen de adressen die ModLab al kent, worden aanvaard.</span>':'<span>Er wordt nu geen telemetrie van een ander toestel aanvaard.</span>')+
+  ' <span>Vul het IP-adres in bij de game-bron, Game-pc of MODLAB_TELEMETRY_FROM.</span></div>'}
 async function telTick(){
  if(tab!=='tel')return;
- try{const d=await api('/api/handling/telemetry/live');const s=d.status;
+ try{const d=await api('/api/handling/telemetry/live');const s=d.status;telLive=s.last_age_s!==null&&s.last_age_s<2;
   $('telPort').textContent=s.port;
   let st=s.error?`<span class="bad">${esc(s.error)}</span>`:!s.listening?'<span class="warn">Telemetrie staat uit (MODLAB_TELEMETRY_PORT=0).</span>':
    s.last_age_s===null?`Luistert op UDP-poort <b>${s.port}</b>, nog geen data ontvangen.`:
@@ -212,6 +217,7 @@ async function telTick(){
   if(s.bad_packets)st+=` · <span class="warn">${s.bad_packets} onbekende pakketten</span>`;
   if(s.ignored)st+=` · <span class="warn">${s.ignored} <span>pakketten van een ander adres genegeerd</span> (${esc(s.ignored_from)}) · <span>stel MODLAB_TELEMETRY_FROM in als dat je game-pc is</span></span>`;
   if(s.filter&&s.filter.filter==='none')st+=` · <small class="muted">Alle afzenders worden aanvaard: stel de game-bron of MODLAB_TELEMETRY_FROM in om alleen de game-pc toe te laten.</small>`;
+  if(s.filter&&s.filter.addresses!==null)st+=filterWarn(s.filter);
   $('telStatus').innerHTML=st;recOn=!!s.recording;$('recBtn').textContent=recOn?'■ Opname stoppen':'● Rit opnemen (CSV)';
   if(!d.car)return;
   const c=d.car;$('telCar').innerHTML=`auto-ID <b>${c.ordinal}</b> · PI ${c.pi} (klasse ${c.class}) · ${c.drivetrain} · ${c.cylinders} cil.`;
@@ -236,7 +242,7 @@ function draw(h){const cv=$('telChart'),g=cv.getContext('2d'),W=cv.width,H=cv.he
  const n=Math.min(h.length,600),pts=h.slice(-n);
  pts.forEach((p,k)=>{const x=k/(600-1)*W,y=H/2-Math.max(-1,Math.min(1,p.balance))*H/2*0.95;
   g.fillStyle=p.state==='onderstuur'?'#ffc45e':p.state==='overstuur'?'#ff6b6b':'#5db0ff';g.fillRect(x,y,2,2)});
- g.fillStyle='#a9a2b6';g.font='12px system-ui';g.fillText('onderstuur',6,14);g.fillText('overstuur',6,H-6)}
+ g.fillStyle='#a9a2b6';g.font='12px system-ui';g.fillText(I18N.pick('onderstuur','understeer'),6,14);g.fillText(I18N.pick('overstuur','oversteer'),6,H-6)}
 async function loadAnalysis(){try{const sel=$('telCarSel').value;const d=await api('/api/handling/telemetry/analysis'+(sel?'?ordinal='+sel:''));
  $('telCarSel').innerHTML=d.cars.map(c=>`<option value="${c.ordinal}" ${c.ordinal==(sel||d.current)?'selected':''}>auto ${c.ordinal} · PI ${c.pi} · ${c.drivetrain} (${c.samples} samples)</option>`).join('');
  const s=d.summary;if(!s){$('telSummary').textContent='Nog geen rijdata.';$('telAdvice').innerHTML='';return}
@@ -252,7 +258,11 @@ async function loadAnalysis(){try{const sel=$('telCarSel').value;const d=await a
 async function telReset(){await post('/api/handling/telemetry/reset',{});loadAnalysis()}
 async function toggleRec(){await post('/api/handling/telemetry/record',{on:!recOn});telTick();loadAnalysis()}
 api('/api/handling/surfaces').then(d=>showBroken(d.mediapc)).catch(()=>{});  // R5-5: meteen zichtbaar, ook buiten het tabblad Ondergrond
-setInterval(telTick,250);setInterval(()=>{if(tab==='tel')loadAnalysis()},5000);telTick();loadAnalysis();
+// 4x per second while the game sends data, every 2 s without data, not at all while this tab or page is out of sight
+let telLive=false,telTimer=null;
+async function telLoop(){clearTimeout(telTimer);if(document.hidden)return;telLive=false;await telTick();clearTimeout(telTimer);telTimer=setTimeout(telLoop,telLive&&tab==='tel'?250:2000)}
+document.addEventListener('visibilitychange',()=>{if(!document.hidden)telLoop()});
+setInterval(()=>{if(tab==='tel'&&!document.hidden)loadAnalysis()},5000);telLoop();loadAnalysis();
 
 /* ------------------------------------------------------------------ ondergrond */
 let SURF=null,PARAMS=[],EDIT={};

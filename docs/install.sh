@@ -9,6 +9,7 @@
 #   MODLAB_PORT=8000       web port (only used when .env is created)
 #   MODLAB_BRANCH=…        branch or tag of jbogaert-labs/modlab to take compose.yaml from
 #                          (default: the latest release, so compose.yaml matches a published version)
+#   MODLAB_WAIT=120        seconds to wait until ModLab answers
 #   MODLAB_COMPOSE_URL=…   take compose.yaml from another URL (testing)
 set -euo pipefail
 
@@ -175,10 +176,28 @@ cd "$DIR"
 $DOCKER compose pull || die "Could not download the ModLab image from ghcr.io (see the message above). Check the internet connection and run this command again."
 $DOCKER compose up -d
 
+PORT_NOW="$($SUDO awk -F= '/^MODLAB_PORT=/ {print $2}' "$DIR/.env" | tail -n1)"
+PORT_NOW="${PORT_NOW:-8000}"
+
+# Wait until ModLab itself answers; a started container alone does not mean that the app works. Any answer below 500
+# counts: with MODLAB_ALLOWED_HOSTS set, ModLab answers 4xx to this address.
+info "Waiting until ModLab answers"
+HEALTHY=""
+END=$(( SECONDS + ${MODLAB_WAIT:-120} ))
+while [ "$SECONDS" -lt "$END" ]; do
+  CODE="$(curl -s -o /dev/null --noproxy '*' --max-time 3 -w '%{http_code}' "http://127.0.0.1:${PORT_NOW}/login.html" || true)"
+  if [ "${CODE:-000}" -ge 200 ] && [ "$CODE" -lt 500 ]; then HEALTHY=1; break; fi
+  sleep 1
+done
+if [ -z "$HEALTHY" ]; then
+  $DOCKER compose ps >&2 || true
+  die "ModLab was started but does not answer on port ${PORT_NOW}. See what is wrong with: cd ${DIR} && ${DOCKER} compose logs --tail 50 modlab"
+fi
+
 # The first visit asks for a one-time setup code, which ModLab writes when it starts without an account.
 SETUP_CODE=""
-if ! grep -Eqi '^MODLAB_AUTH=.?off' "$DIR/.env" 2>/dev/null; then
-  for _ in $(seq "${MODLAB_WAIT:-60}"); do
+if ! $SUDO grep -Eqi '^MODLAB_AUTH=.?off' "$DIR/.env" 2>/dev/null; then
+  for _ in 1 2 3 4 5; do
     if $SUDO test -s "$DIR/data/auth/setup-code.txt" || $SUDO grep -q '"users": {$' "$DIR/data/auth/state.json" 2>/dev/null; then break; fi
     sleep 1
   done
@@ -187,8 +206,6 @@ if ! grep -Eqi '^MODLAB_AUTH=.?off' "$DIR/.env" 2>/dev/null; then
   fi
 fi
 
-PORT_NOW="$(awk -F= '/^MODLAB_PORT=/ {print $2}' "$DIR/.env" | tail -n1)"
-PORT_NOW="${PORT_NOW:-8000}"
 HOST_IP="$(hostname -I 2>/dev/null | awk '{print $1}')"
 echo
 ok "${B}ModLab is running.${N}"

@@ -21,6 +21,8 @@
     ss_loaderhow: {nl: 'Waar haal ik die?', en: 'Where do I get it?'},
     ss_save: {nl: 'Opslaan', en: 'Save'}, ss_close: {nl: 'Sluiten', en: 'Close'},
     ss_busy: {nl: 'Verbinden en zoeken (kan even duren)…', en: 'Connecting and searching (may take a moment)…'},
+    ss_searching: {nl: 'Games zoeken… {n} mappen doorzocht', en: 'Looking for games… {n} folders searched'},
+    ss_stopped: {nl: 'Er is een game gevonden, daarom zijn niet alle mappen doorzocht.', en: 'A game was found, so not every folder was searched.'}, ss_more: {nl: 'Alle mappen doorzoeken', en: 'Search all folders'},
     ss_scan: {nl: 'Opgeslagen. Autolijst lezen… {n}', en: 'Saved. Reading the car list… {n}'},
     ss_scanbad: {nl: 'Opgeslagen, maar de autolijst lezen lukte niet: {e}. Probeer het later opnieuw bij FH6 Audio → Scan autolijst.', en: 'Saved, but the car list could not be read: {e}. Try again later in FH6 Audio → Scan car list.'},
     ss_saved: {nl: 'Opgeslagen.', en: 'Saved.'}, ss_incomplete: {nl: 'Zoeken stopte na {n} mappen; staat je game dieper, kies hem dan op de pagina van die game.', en: 'Search stopped after {n} folders; if your game is deeper, pick it on that game\'s page.'},
@@ -60,6 +62,11 @@
     dlg.querySelector('#ssGo').onclick = connect;
     dlg.showModal();
   }
+  async function detect(m, full) {  // search with the number of folders searched so far
+    const show = async () => { try { const p = await api('/api/source/detect/status'); if (timer && p.running) m.textContent = T('ss_searching', {n: p.searched}) } catch { /* only the progress text */ } };
+    let timer = setInterval(show, 700);
+    try { return await post('/api/source/detect', {full: !!full}) } finally { clearInterval(timer); timer = null }
+  }
   async function connect() {
     const m = dlg.querySelector('#ssMsg');
     m.textContent = T('ss_busy');
@@ -69,14 +76,23 @@
       await post('/api/source/test', body);
       await post('/api/source', body);
       dlg.querySelector('#ssPass').value = '';
-      const d = await post('/api/source/detect');
+      found(m, await detect(m));
+    } catch (e) { m.innerHTML = `<span style="color:var(--bad,#ff5d5d)">${esc(e.message)}</span>` }
+  }
+  function found(m, d) {
       m.innerHTML = `<span style="color:var(--ok,#6cc24a)">${T('ss_ok')}</span>`;
       const opt = (name, list, cur) => list.length ? list.map((p, i) => `<label class="chk" style="color:#eee"><input type="radio" name="${name}" value="${esc(p)}" ${(cur ? p === cur : i === 0) ? 'checked' : ''}> /${esc(p)}</label>`).join('') : '';
       dlg.querySelector('#ssFound').innerHTML = `<div style="margin-top:1rem"><b>${T('ss_step2')}</b>
         <div style="margin-top:.4rem"><b>${T('ss_fh6')}</b>${opt('ssF', d.fh6, H.fh6.path) || `<div style="color:#b9b3c6">${T('ss_nofh6')}</div>`}</div>
         <div style="margin-top:.4rem"><b>${T('ss_gta')}</b>${opt('ssG', d.gta, H.gta.path) || `<div style="color:#b9b3c6">${T('ss_nogta')}</div>`}</div>
         ${d.complete ? '' : `<div style="color:#ffc04d">${T('ss_incomplete', {n: d.searched})}</div>`}
+        ${d.stopped ? `<div style="color:#b9b3c6;margin-top:.4rem">${T('ss_stopped')} <button id="ssMore">${T('ss_more')}</button></div>` : ''}
         <div class="row" style="margin-top:.6rem"><button class="pri" id="ssSave">${T('ss_save')}</button></div></div>`;
+      const more = dlg.querySelector('#ssMore');
+      if (more) more.onclick = async () => {
+        more.disabled = true;
+        try { found(m, await detect(m, true)) } catch (e) { more.disabled = false; m.innerHTML = `<span style="color:var(--bad,#ff5d5d)">${esc(e.message)}</span>` }
+      };
       dlg.querySelector('#ssSave').onclick = async () => {
         const f = dlg.querySelector('input[name=ssF]:checked'), g = dlg.querySelector('input[name=ssG]:checked');
         if (f) await post('/api/source', {game_path: f.value});
@@ -88,7 +104,6 @@
         }
         setTimeout(() => { if (m.isConnected) dlg.close() }, 600);
       };
-    } catch (e) { m.innerHTML = `<span style="color:var(--bad,#ff5d5d)">${esc(e.message)}</span>` }
   }
   // The sound pages need the car list, so read it right after the FH6 folder is saved. It runs on the server: closing
   // the window does not stop it. A scan that is already running (409) is followed as well.

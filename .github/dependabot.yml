@@ -1,7 +1,8 @@
 # Weekly updates for Python packages, the Docker base images and GitHub Actions.
 version: 2
 updates:
-  - package-ecosystem: pip
+  # requirements.in and the requirements.txt made from it with uv
+  - package-ecosystem: uv
     directory: /
     schedule: {interval: weekly}
     open-pull-requests-limit: 5

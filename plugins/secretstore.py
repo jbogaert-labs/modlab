@@ -14,18 +14,40 @@ import os
 from pathlib import Path
 
 PREFIX = "enc:v1:"
+_told = set()
+
+
+def env_key():
+    """MODLAB_SECRET_KEY as bytes, or None when it is empty or not a valid Fernet key. An invalid key is not used at
+    all: ModLab then works with the key file, as if it was empty, and says so in the log and on the page."""
+    env = os.environ.get("MODLAB_SECRET_KEY", "").strip()
+    if not env:
+        return None
+    from cryptography.fernet import Fernet
+    try:
+        Fernet(env.encode())
+        return env.encode()
+    except ValueError:
+        if env not in _told:
+            _told.add(env)
+            print("WARNING: MODLAB_SECRET_KEY is not a valid key and is NOT used; stored passwords and keys are "
+                  "encrypted with the key file in the data folder instead. Make a key with: python3 -c \"import base64,"
+                  "os; print(base64.urlsafe_b64encode(os.urandom(32)).decode())\"", flush=True)
+        return None
+
+
+def env_key_state() -> str:
+    """'ok', 'empty' or 'invalid'."""
+    return "ok" if env_key() else "invalid" if os.environ.get("MODLAB_SECRET_KEY", "").strip() else "empty"
 
 
 class Box:
     def __init__(self, data_dir: Path):
         from cryptography.fernet import Fernet, MultiFernet
         keys = []
-        env = os.environ.get("MODLAB_SECRET_KEY", "").strip()
+        env = env_key()
         if env:
-            try:
-                keys.append(Fernet(env.encode()))
-            except ValueError:
-                pass
+            keys.append(Fernet(env))
         folder = Path(data_dir) / "ai"
         f = folder / "secret.key"
         if not keys and not f.is_file():
