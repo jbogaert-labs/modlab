@@ -1,7 +1,7 @@
 """FH6 Audio, 'Mijn auto's': één overzicht per auto van alle eigen motorgeluiden.
 
 Brengt samen wat ModLab al weet, zonder de game-pc te lezen (dus snel, ook als die uit staat):
-  * de bewaarde builds (jobs/<id>/cfg/config.json, buildlog, uitvoer-xml);
+  * de bewaarde builds (jobs/<id>/cfg/config.json, buildlog);
   * de installaties en hun back-ups (backups/<moment>/manifest.json);
   * de autolijst (cars/index.json): welke upgrade welke motor gebruikt, volgens de laatste scan of installatie;
   * de controles van een build, als die bewaard zijn (jobs/<id>/cfg/checks.json):
@@ -29,6 +29,7 @@ OPS = []
 PART_CH = {"Exh": "Exhaust", "Eng": "Engine", "Int": "Intake"}
 STEPS = ("source", "cut", "build", "game")
 RANK = {"ok": 0, "warn": 1, "bad": 2}
+GENERIC_RPM = 10000     # staat in elke bank van de game: dat is niet de begrenzer van de auto
 COVER_MIN = 70          # onder dit deel van het hoogste toerental stopt het optrekgeluid hoorbaar te vroeg
 FIXABLE = {"slow_climb"}  # aan te passen in de bestaande mod; de rest vraagt een nieuwe build
 CAR_XML = re.compile(r"/ModularCars/([^/]+)-Engine\.xml$", re.I)
@@ -64,6 +65,13 @@ def acc_top(cfg, log, part):
     acc = ((cfg.get("channels") or {}).get(part) or {}).get("Acc") or {}
     tops = [number(x.get("rpm_end")) for x in [acc, *(acc.get("extra_sweeps") or [])] if isinstance(x, dict)]
     return max((round(t) for t in tops if t), default=None)
+
+
+def limiter_of(cfg):
+    """De begrenzer waarmee de build gemaakt is. Niet MaxRPM uit de bank (altijd 10000) en niet het einde van de eigen
+    opname: dan lijkt een mod die veel te vroeg stopt in orde."""
+    lim = round(number(cfg.get("limiter_rpm")) or 0)
+    return lim if 0 < lim < GENERIC_RPM else None
 
 
 def clean_checks(raw):
@@ -127,24 +135,20 @@ def register(app, C):
             log = files[2].read_text(encoding="utf-8", errors="replace")
         except OSError:
             log = ""
-        limit = None
-        if part:
-            try:
-                xml = (d / "cfg/out/mediapc/Audio/EngineSynth" / f"{name}_{part}.xml").read_text("utf-8-sig", "replace")
-                m = re.search(r"\bMaxRPM\s*=\s*[\"']\s*([\d.]+)", xml)
-                limit = round(number(m.group(1)) or 0) or None if m else None
-            except OSError:
-                pass
         top = acc_top(cfg, log, part)
+        limit = limiter_of(cfg)
         checks = clean_checks(read_json(files[1]))
         checked = bool(checks)
-        if top and limit and not any(c["id"] == "coverage" for c in checks):
-            checks.append(coverage_check(top, limit))
+        own = next((c for c in checks if c["id"] == "coverage"), None)
+        if top and limit and not own:
+            own = coverage_check(top, limit)
+            checks.append(own)
+        pct = own["value"] if own and own["value"] is not None else min(100, round(100 * top / limit)) if top and limit else None
         plan = car.get("levels_by_channel") if isinstance(car.get("levels_by_channel"), dict) else {}
         want = plan.get(PART_CH.get(part)) or car.get("levels") or []
         out = {"vehicle": cfg.get("vehicle") or re.sub(r"-Engine\.xml$", "", str(car.get("engine_xml") or ""), flags=re.I),
                "name": name, "parts": parts, "cyl": cfg.get("cylinders"), "levels": [lv for lv in LEVELS if lv in want],
-               "coverage": next((c["value"] for c in checks if c["id"] == "coverage"), None),
+               "coverage": pct, "top": top, "limiter": limit,
                "checks": checks, "checked": checked, "status": status_of(checks, checked)}
         facts_cache[jid] = (key, out)
         return out
@@ -207,7 +211,7 @@ def register(app, C):
                 "in_game": in_game, "installed": (inst or {}).get("created"), "installed_build": current and current["id"],
                 "newer": bool(current and mine[0]["created"] > current["created"]), "builds": len(mine),
                 "latest": mine[0]["created"] if mine else None, "levels": levels if in_game else (shown or {}).get("levels", []),
-                "coverage": (shown or {}).get("coverage"), "status": (shown or {}).get("status", "unchecked"),
+                **{k: (shown or {}).get(k) for k in ("coverage", "top", "limiter")}, "status": (shown or {}).get("status", "unchecked"),
                 "attention": sum(1 for c in (shown or {}).get("checks", []) if c["level"] != "ok"),
                 "shown_build": shown and shown["id"],
                 "restore": last and {"id": last["id"], "created": last["created"], "cars": len(last["cars"])}}

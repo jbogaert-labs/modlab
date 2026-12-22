@@ -28,6 +28,8 @@ const check = (name, ok, extra = '') => { console.log((ok ? 'OK   ' : 'FOUT ') +
   check('lijst: filter Opnieuw bouwen', await p.locator('.car').count() === 1 && /RS5/.test(await p.textContent('#list')));
   await p.click('[data-f=""]'); await p.fill('#q', 'lexus');
   check('lijst: zoeken', await p.locator('.car').count() === 1 && /nieuwere versie klaar/.test(await p.textContent('#list')));
+  await p.fill('#q', 'r8');
+  check('lijst: zonder begrenzer alleen het toerental', /Klinkt tot 2050 toeren/.test(await p.textContent('#list')) && await p.locator('.bar').count() === 0);
   await p.fill('#q', '');
   check('lijst: zonder back-up niet aan te vinken', await p.locator('.car input:disabled').count() === 1);
   // meerdere terugzetten: één verzoek per auto, een gedeelde back-up niet
