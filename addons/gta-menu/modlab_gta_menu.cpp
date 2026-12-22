@@ -1189,6 +1189,16 @@ void mod_keys(reshade::api::effect_runtime *runtime)
 // Gedeeld met het FH6-menu: ../common/modlab_audio_rec.h. De telemetrie komt van de CLEO Redux-brug (g_stat).
 #include "../common/modlab_audio_rec.h"
 
+// Gas en rem 0-255. De brug leest alleen controllerknoppen; met het toetsenbord blijven die 0. Dan de standaardtoetsen
+// van de game: de plaats van W en S (scancode, dus ook goed op AZERTY) en de pijlen omhoog en omlaag.
+int pedal(double pad, UINT scancode, int arrow)
+{
+    if (pad > 0 || g_stat[S_IN_CAR] < 1 || g_mod_open || g_open)
+        return (int)pad;
+    UINT vk = MapVirtualKeyA(scancode, 3 /* MAPVK_VSC_TO_VK_EX */);
+    return ((vk && key_down(nullptr, (int)vk)) || key_down(nullptr, arrow)) ? 255 : 0;
+}
+
 std::string gta_rec_row(double t)
 {
     static double last_t = -1, last_speed = 0, acc = 0;
@@ -1202,7 +1212,7 @@ std::string gta_rec_row(double t)
     char b[200];
     snprintf(b, sizeof(b), "%d,%.2f,%.2f,%.2f,%.2f,%d,%.3f,%d,%d,%d,%d,%.3f", bridge_ok() ? 1 : 0, g_stat[S_X] / 100.0,
              g_stat[S_Y] / 100.0, g_stat[S_Z] / 100.0, g_stat[S_HEADING] / 100.0, (int)g_stat[S_IN_CAR], speed,
-             (int)g_stat[S_MODEL], (int)g_stat[S_CAR_HEALTH], (int)g_stat[S_THROTTLE], (int)g_stat[S_BRAKE], acc);
+             (int)g_stat[S_MODEL], (int)g_stat[S_CAR_HEALTH], pedal(g_stat[S_THROTTLE], 0x11, VK_UP), pedal(g_stat[S_BRAKE], 0x1F, VK_DOWN), acc);
     return b;
 }
 const bool g_gta_rec_init = (g_rec_csv_header = "bridge,x,y,z,heading,in_car,speed,model,car_health,throttle,brake,acc_long",
