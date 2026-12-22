@@ -120,10 +120,10 @@ import time, threading
 from concurrent.futures import ThreadPoolExecutor
 from plugins import auth
 store = app.C.auth
-store.save({"users": {"jonas": {"pw": auth.hash_password("a long pass phrase 1"), "totp": auth.new_totp_secret(),
+store.save({"users": {"alex": {"pw": auth.hash_password("a long pass phrase 1"), "totp": auth.new_totp_secret(),
                                 "last_step": -1, "created": 0}}, "sessions": {}})
 auth.FAIL_DELAY_S = 0
-def login(ip, xff=None, user="jonas"):
+def login(ip, xff=None, user="alex"):
     return T(client=(ip, 5000)).post('/api/auth/login', json={"username": user, "password": "guess guess", "totp": "000000"},
                                      headers={"X-Forwarded-For": xff} if xff else {}).status_code
 with ThreadPoolExecutor(12) as ex:
