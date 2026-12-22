@@ -49,11 +49,20 @@
 - **Handling en textures**: tuning-advies uit live telemetrie, grip en force feedback; auto-texturen bekijken, vervangen en opschalen.
 - **Modgezondheid**: vindt kapotte of botsende bestanden en biedt een herstel aan waar dat kan.
 - **Telemetrie**: live data uit de game terwijl je rijdt.
+- **FH6-menu** (experimenteel, alleen offline): een modmenu in Forza Horizon 6 zelf (F2, ReShade-add-on) met live telemetrie, een automatische adreszoeker, teleport en waarden bevriezen. Geen credits, auto's of garage, en niets dat anti-cheat omzeilt.
 - **Back-ups** vóór elke wijziging, herstellen met één klik.
 - **Optionele AI**-voorstellen via een lokale Ollama-server of een cloud-API (zie ook [Lokale AI](https://github.com/jbogaert-labs/lokale-ai)).
-- **GTA Trilogy DE** (experimenteel): handling en topsnelheid als pak-mod, trainers, auto-paks, geluid, een kaart met satellietlook, een eigen modmenu in de game (F1, ReShade-add-on) en add-on-auto's van GTA V (`dlc.rpf`) inlezen om hun naam, handling en motorgeluid op een auto van de game te zetten.
+- **GTA Trilogy DE** (experimenteel): handling en topsnelheid als pak-mod, trainers, auto-paks, geluid, een kaart met satellietlook, een modmenu in de game (F2, pijltjes, echte mods via CLEO Redux: elke auto spawnen, speler, wapens, wereld, teleport) met een cheatmenu (F1), en add-on-auto's van GTA V (`dlc.rpf`) inlezen om hun naam, handling en motorgeluid op een auto van de game te zetten.
 - **Unreal Engine** (optioneel, experimenteel): ModLab zet zelf een Unreal-container op via Docker; het ModLab-image blijft licht.
 - Nederlandse en Engelse interface.
+
+## Voor je begint
+
+- **Gebruik mods alleen offline.** Forza Horizon 6 heeft een anti-cheat die verboden software herkent, met waarschuwingen, schorsingen en permanente bans als gevolg ([Forza anti-cheat-update](https://forza.net/news/forza-horizon-6-anti-cheat-update)). Er staat niet bij welke mods meetellen, dus niemand kan beloven dat een mod veilig is.
+- **Weet waar je gamemap staat**: de map met `forzahorizon6.exe` en `media`. Steam: *Beheren › Door lokale bestanden bladeren*, meestal `…\steamapps\common\ForzaHorizon6`. Xbox-app: *Beheren › Bestanden › Bladeren*, meestal `…\XboxGames\Forza Horizon 6\Content`.
+- **Motorgeluid en andere zip-mods hebben een mod-lader nodig** in die map: `wevtapi.dll` met `zipmanifest.user.xml`. ModLab levert hem niet mee; hij zit bij het [RevoluSound Team Pack](https://www.nexusmods.com/forzahorizon6/mods/56). Het FH6-menu heeft [ReShade](https://reshade.me) met volledige add-on-ondersteuning nodig; die kan ModLab voor je installeren.
+- **Zet een authenticator-app klaar** (Aegis, Google Authenticator, 1Password, …). ModLab vraagt erom als je je account maakt.
+- **Maak eerst een back-up**: *Forza Horizon 6 › FH6 Back-up alles*, en kopieer zelf je save-map.
 
 ## Snel starten
 
@@ -69,13 +78,15 @@ irm https://docs.jbogaert.be/modlab/install.ps1 | iex
 
 Het script controleert je systeem, biedt aan Docker te installeren, maakt een `.env` met willekeurige geheimen en start ModLab.
 Hetzelfde commando opnieuw draaien werkt het bij; je `.env` wordt nooit overschreven. Of gebruik **Beheer › Over & updates** in ModLab (één klik met het optionele `compose.update.yaml`; met ClusterForge werk je bij via ClusterForge).
-Open daarna de URL die het toont.
+
+Open daarna de URL die het toont. Het eerste bezoek vraagt de **instelcode** die de installer op het einde toont, een gebruikersnaam en wachtwoord, en een code uit je authenticator-app. Daarna opent ModLab een venster om je gamemap te verbinden.
 
 ## Windows instellen
 
 1. **Docker Desktop** (met WSL 2) is nodig. De Windows-1-regel biedt aan het met `winget` te installeren.
 2. **Deel je mods-/gamemap via SMB** op de game-pc: rechtsklik op de map → *Eigenschappen* → *Delen* → *Geavanceerd delen* → *Deze map delen*, en geef toegang aan een aparte **lokale** gebruiker (niet je Microsoft-account).
-3. In ModLab: *Forza Horizon 6 → FH6 Audio → 01 · Game-bron* → soort bron SMB, server `GAME-PC`, share `Mods` (`\\GAME-PC\Mods`) met die gebruiker. Alle FH6-tools gebruiken deze bron.
+   Deel alleen de map waarin je games staan, geen hele schijf.
+3. **Verbind hem in ModLab**: het venster *Gedeelde map op de game-pc* opent vanzelf na de eerste aanmelding (later: *Wijzigen* op de startpagina). Vul de game-pc `GAME-PC`, share `Mods` (`\\GAME-PC\Mods`) en die gebruiker in, klik op **Verbinden en games zoeken**, kies je game en klik op **Opslaan**. Alle tools gebruiken deze ene instelling.
 4. **Lokale AI op dezelfde pc werkt** (GPU via Docker Desktop/WSL), maar **niet tijdens het gamen**: de game en de AI delen hetzelfde videogeheugen en haperen allebei. De AI-pagina heeft een pauzeknop en een tip om de AI te pauzeren terwijl er een game draait.
 
 ## Vereisten
@@ -101,7 +112,11 @@ Gemeten in rust na een verse installatie: ongeveer 190 MB RAM en 1,8 GB schijf. 
 [Windows & SMB](https://docs.jbogaert.be/modlab/windows.nl/) ·
 [Audiomods](https://docs.jbogaert.be/modlab/audio.nl/) ·
 [Back-ups](https://docs.jbogaert.be/modlab/backups.nl/) ·
-[Bijwerken](https://docs.jbogaert.be/modlab/updating.nl/)
+[Mod-catalogus](https://docs.jbogaert.be/modlab/catalog.nl/) ·
+[HD-textures](https://docs.jbogaert.be/modlab/hd-textures.nl/) ·
+[Game-pc beheer](https://docs.jbogaert.be/modlab/gamepc.nl/) ·
+[Bijwerken](https://docs.jbogaert.be/modlab/updating.nl/) ·
+[Naslag](https://docs.jbogaert.be/modlab/reference.nl/)
 
 ## Beveiliging
 
