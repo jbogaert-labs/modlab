@@ -96,7 +96,8 @@ def test_no_source():
     a.mount("/", UiFiles(str(TMP / "ui"), source_ready=lambda: ready[0]))
     t = TestClient(a)
     r = t.get("/game.html")
-    assert re.fullmatch(r'<script src="/i18n\.js\?v=\w{12}" data-auto data-no-source></script>'
+    assert re.fullmatch(r'<link rel="stylesheet" href="/theme\.css"><script src="/theme\.js\?v=\w{12}"></script>'
+                        r'<script src="/i18n\.js\?v=\w{12}" data-auto data-no-source></script>'
                         r'<script src="/a\.js\?v=\w{12}"></script>', r.text), r.text
     ready[0] = True
     r2 = t.get("/game.html", headers={"if-none-match": r.headers["etag"]})
