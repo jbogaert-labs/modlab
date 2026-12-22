@@ -96,10 +96,15 @@ bool in_front()
     return pid == GetCurrentProcessId();
 }
 
-bool held(const int (&k)[2])
+// One of the keys, or the key at the given place on the keyboard: on AZERTY the key where QWERTY has W is a Z.
+bool held(const int (&k)[2], UINT place)
 {
-    return (k[0] && (GetAsyncKeyState(k[0]) & 0x8000)) || (k[1] && (GetAsyncKeyState(k[1]) & 0x8000));
+    int third = (int)MapVirtualKeyExW(place, MAPVK_VSC_TO_VK, GetKeyboardLayout(GetWindowThreadProcessId(GetForegroundWindow(), nullptr)));
+    for (int key : {k[0], k[1], third})
+        if (key && (GetAsyncKeyState(key) & 0x8000)) return true;
+    return false;
 }
+constexpr UINT PLACE_W = 0x11, PLACE_S = 0x1f;      // scan codes
 
 // Triggers of the first controllers, 0..1. The game reports throttle and brake as buttons, which stay 0 with some layouts.
 void triggers(float &gas, float &brake)
@@ -229,13 +234,14 @@ struct Player {
         in.in_car = want == model;
         in.speed = f[SPEED] / 1000.f;
         float pad = std::max(f[THROTTLE], f[BRAKE]) / 255.f, keys = 0, rt = 0, lt = 0;
-        if (front) { triggers(rt, lt); keys = held(g_gas) || held(g_brake) ? 1.f : 0.f; }
+        bool gas = false, stop = false;
+        if (front) { triggers(rt, lt); gas = held(g_gas, PLACE_W); stop = held(g_brake, PLACE_S); keys = gas || stop ? 1.f : 0.f; }
         if (!source && in.in_car && std::max({pad, keys, rt, lt}) > 0) {
             source = pad > 0 ? "the game" : keys > 0 ? "the keyboard" : "the controller";
             note("throttle and brake come from %s", source);
         }
-        in.throttle = std::max({f[THROTTLE] / 255.f, rt, front && held(g_gas) ? 1.f : 0.f});
-        in.brake = std::max({f[BRAKE] / 255.f, lt, front && held(g_brake) ? 1.f : 0.f});
+        in.throttle = std::max({f[THROTTLE] / 255.f, rt, gas ? 1.f : 0.f});
+        in.brake = std::max({f[BRAKE] / 255.f, lt, stop ? 1.f : 0.f});
         if (!source) in.throttle = -1;          // nothing seen yet: the synth works it out from the speed
         in.health = (float)f[HEALTH];
         in.distance = f[DISTANCE] / 100.f;
