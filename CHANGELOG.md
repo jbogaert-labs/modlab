@@ -171,6 +171,10 @@ All notable changes to ModLab are listed here. Versions follow [Semantic Version
   Markdown. Read only; voices and radio are marked as staying original.
 
 ### Changed
+- **AI: the minutes of the GPU window start empty** instead of an example that looked like a setting. A window you saved
+  stays as it is.
+- **Form fields have names for screen readers**, clicking the text in front of a field focuses it, and every browser tab
+  is titled "ModLab · page". The version next to the language switch is easier to read.
 - **The car list is read right after you save the FH6 folder.** Before, the sound pages stayed empty until you pressed
   *Scan car list* on another page.
 - **Recent work on the start page** shows the name of the mod or file, what was done, when and the result, 10 rows at a

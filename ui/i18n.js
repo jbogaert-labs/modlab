@@ -405,7 +405,7 @@ window.jsArg = v => window.escHtml(JSON.stringify(String(v ?? '')).replace(/[\u2
   });
   window.I18N = I;
   const st = document.createElement('style');
-  st.textContent = '.i18n-sw{display:inline-flex;gap:2px}.i18n-sw button{padding:3px 8px;font-size:12px}.i18n-float{position:absolute;top:8px;right:10px;z-index:9999;background:rgba(20,20,24,.85);border-radius:6px;padding:3px;display:flex;flex-direction:row-reverse;align-items:center;gap:6px}.i18n-ver{font-size:10px;opacity:.55;padding:0 3px;white-space:nowrap}.i18n-out{padding:3px 8px;font-size:12px}.i18n-sw button.on{background:var(--ac,#ff7a3c);color:#1a1010;border-color:var(--ac,#ff7a3c);font-weight:700}'
+  st.textContent = '.i18n-sw{display:inline-flex;gap:2px}.i18n-sw button{padding:3px 8px;font-size:12px}.i18n-float{position:absolute;top:8px;right:10px;z-index:9999;background:rgba(20,20,24,.85);border-radius:6px;padding:3px;display:flex;flex-direction:row-reverse;align-items:center;gap:6px}.i18n-ver{font-size:11px;opacity:.85;padding:0 3px;white-space:nowrap}.i18n-out{padding:3px 8px;font-size:12px}.i18n-sw button.on{background:var(--ac,#ff7a3c);color:#1a1010;border-color:var(--ac,#ff7a3c);font-weight:700}'
     // smal scherm (telefoon): brede tabellen scrollen binnen zichzelf, de pagina zelf niet (webronde 3 punt 10)
     + '@media (max-width:760px){.i18n-float{position:static;display:flex;justify-content:flex-end;background:none}table{display:block;max-width:100%;overflow-x:auto}input,select,textarea,figure,img,canvas,video,iframe{max-width:100%}input,select,textarea{box-sizing:border-box}pre,code{white-space:pre-wrap;overflow-wrap:anywhere}figure{margin-left:0;margin-right:0}details,summary{overflow-wrap:anywhere}.row,.top,.toolbar{flex-wrap:wrap}'
     // iOS zooms in on every field below 16px; labels must not push a long select out of view; touch targets of 32px or more
@@ -430,9 +430,37 @@ window.jsArg = v => window.escHtml(JSON.stringify(String(v ?? '')).replace(/[\u2
       }
     });
   }
+  // Form fields without a name for screen readers get one: the label in front of them, the column name in a table, or
+  // the text just before them in the same row. A field with a placeholder or title already has a name.
+  const FIELDS = 'input:not([type=hidden]):not([type=button]):not([type=submit]),select,textarea';
+  let fieldId = 0;
+  const clean = t => t.replace(/\s+/g, ' ').replace(/[\s:]*[\d.,]*\s*$/, '').trim();   // without a trailing colon or value
+  function nameFields() {
+    document.querySelectorAll(FIELDS).forEach(e => {
+      if ((e.hasAttribute('aria-label') && !e.dataset.autoname) || e.hasAttribute('aria-labelledby') || (e.labels && e.labels.length)) return;
+      const prev = e.previousElementSibling;
+      if (prev && prev.tagName === 'LABEL' && !prev.htmlFor && !prev.querySelector(FIELDS)) {
+        if (!e.id) e.id = 'field-' + (++fieldId);
+        prev.htmlFor = e.id;
+        return;
+      }
+      if (e.placeholder || e.title) return;
+      const td = e.closest('td'), head = td && td.closest('table').tHead;
+      let name = head && head.rows[0].cells[td.cellIndex] ? clean(head.rows[0].cells[td.cellIndex].textContent) : '';
+      for (let x = e, up = 0; !name && x && up < 3; x = x.parentElement, up++) {
+        for (let p = x.previousSibling; p && !name; p = p.previousSibling) {
+          if (p.nodeType === 1 && (p.matches(FIELDS) || p.querySelector(FIELDS))) break;   // that text belongs to the other field
+          if (p.nodeType === 3 || (p.nodeType === 1 && p.childElementCount < 3 && !p.matches('script,style,button') && !p.querySelector('button')))
+            name = clean(p.textContent);
+          if (name.length > 60) name = '';   // an explanation, not a name
+        }
+      }
+      if (name && name !== e.getAttribute('aria-label')) { e.dataset.autoname = '1'; e.setAttribute('aria-label', name); }
+    });
+  }
   document.addEventListener('DOMContentLoaded', () => {
     let due = 0;
-    const plan = () => { due = due || requestAnimationFrame(() => { due = 0; labelCards(); }); };
+    const plan = () => { due = due || requestAnimationFrame(() => { due = 0; labelCards(); nameFields(); }); };
     new MutationObserver(plan).observe(document.body, { subtree: true, childList: true, characterData: true });
     plan();
   });
