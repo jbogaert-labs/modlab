@@ -320,6 +320,6 @@ document.querySelectorAll('.bk,#bmethod,#bscale,#bmin').forEach(el=>el.onchange=
 $('method').onchange=()=>{if($('method').value==='upload')$('scale').value='1';hint()};$('scale').onchange=hint;
 $('bstage').onclick=stage;$('bunstage').onclick=unstage;$('bbatch').onclick=batch;
 $('bplan').onclick=showPlan;$('binstall').onclick=doInstall;$('imode').onchange=()=>{$('plan').innerHTML='';$('binstall').disabled=true};$('bunplan').onclick=unPlan;$('buninstall').onclick=doUninstall;$('bclear').onclick=clearStaged;$('bstop').onclick=()=>post('/api/textures/batch/stop',{}).then(pollBatch).catch(()=>{});
-I18N.onchange(()=>{renderAi();if(SRC)$('carlinks').querySelectorAll('a').forEach((a,i)=>a.textContent=t(i?'linkHandling':'linkSounds'));renderCars();if(LIST)renderGrid();if(SEL){select(SEL.path)}});
+I18N.onchange(()=>{if(SRC)$('carlinks').querySelectorAll('a').forEach((a,i)=>a.textContent=t(i?'linkHandling':'linkSounds'));renderCars();if(LIST)renderGrid();if(SEL){select(SEL.path)}});
 loadStatus();loadCars();pollBatch().catch(()=>{});
 </script></body></html>

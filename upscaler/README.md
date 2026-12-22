@@ -27,6 +27,7 @@ AI-opschaling* of `MODLAB_UPSCALE_URL` gaat voor.
 | `GET /health` | 200 met `{"ok": true, "model": ..., "device": "cuda"}` |
 | `GET /models` | modellen in `/models` (ook `/models/extra`, volume) en het huidige |
 | `POST /model` | `{"name": "extra/<bestand>.pth"}`: ander model, wordt bij de volgende taak geladen |
+| `POST /tile` | `{"tile": 256}`: tegelgrootte (128-1024) tot de volgende herstart; ModLab zet de gekozen waarde opnieuw |
 | `POST /unload` | model uit het videogeheugen (VRAM vrij voor gamen of Ollama) |
 | `POST /upscale` | multipart `image` (PNG, RGB) + `scale` (2 of 4) → PNG van precies `scale` keer de grootte |
 
