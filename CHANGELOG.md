@@ -14,6 +14,11 @@ All notable changes to ModLab are listed here. Versions follow [Semantic Version
   making and when installing a pack, so no GPU time goes into textures the game never shows. Search marks them with
   the mod's name and can show the mod's version next to the original.
 
+### Fixed
+- **Is the game running?** ModLab reported Forza Horizon 6 and the GTA games as closed while they were running,
+  because Windows lets a running `.exe` be opened for reading. The check now asks for write access (without
+  writing anything), so the "close the game first" protection works.
+
 ## [1.23.0] - 2026-12-21
 
 This release fixes the findings of an independent security review of 1.22.0. Read **Upgrade notes** before
