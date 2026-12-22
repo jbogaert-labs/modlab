@@ -162,6 +162,7 @@ struct Input {
     float health = 1000;
     float distance = 6, pan = 0;    // camera to car (m); -1 left .. 1 right
     float volume = 1;
+    float doppler = 1;          // pitch heard from a passing car; above 1 while it comes closer
 };
 
 struct Drivetrain {
@@ -393,7 +394,10 @@ private:
         float dist = 6.f / (6.f + std::max(0.f, in.distance - 6.f));
         float vol = db(c.volume_db) * std::max(0.f, std::min(2.f, in.volume)) * dist;
         float k = 1 - std::exp(-1.f / (RATE * .006f)), slow = 1 - std::exp(-1.f / (RATE * .03f));
-        double inc = std::max(rpm, 60.f) / 120.0 / RATE;
+        double inc = std::max(rpm, 60.f) / 120.0 / RATE * std::max(.7f, std::min(1.4f, in.doppler));
+        // air takes the high tones of a car far away
+        const bool far_ = in.distance > 15;
+        const float air = far_ ? 1 - std::exp(-2 * PI * std::max(1200.f, 14000.f * 15 / in.distance) / RATE) : 1;
         const double xf = std::min(.25, .0035 * rpm / 120.0);
 
         for (int s = 0; s < n; ++s) {
@@ -438,6 +442,8 @@ private:
             }
             y = hp.run(y);
             if (inside > .001f) y = mixf(y, cabin[1].run(cabin[0].run(y)) * .8f, inside); else { cabin[0].run(y); cabin[1].run(y); }
+            haze = far_ ? haze + (y - haze) * air : y;
+            y = haze;
             y *= level * amp;
             // two short reflections (road and body) give the mono recordings some width
             echo[ei] = y;
@@ -451,6 +457,6 @@ private:
             peak_ = std::max(peak_, m * limit);
         }
     }
-    float pop_tail = 0;
+    float pop_tail = 0, haze = 0;
 };
 }  // namespace mle

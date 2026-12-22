@@ -1,9 +1,12 @@
-// ModLab engine sound for GTA San Andreas DE: plays the engine of the player's car itself (engine_core.h).
+// ModLab engine sound for GTA San Andreas DE: plays the engine of the player's car and of cars nearby
+// itself (engine_core.h).
 //
-// Loaded by the CLEO Redux script CLEO/modlab-gta-engine[mem][dll].js, which reports the car once per frame:
+// Loaded by the CLEO Redux script CLEO/modlab-gta-engine[mem][dll].js, which reports the cars once per frame:
 //   modlab_engine_hello(version)   starts the audio thread; returns the number of cars that have a sound pack
-//   modlab_engine_set(key, value)  one value of the coming frame (enum Key; whole numbers only)
-//   modlab_engine_commit()         the frame is complete; returns 1 while the synth plays this car
+//   modlab_engine_set(key, value)  one value of the coming frame (enum Key; whole numbers only). Slot 0 is the player's car;
+//                                  slots 1 to 6 hold other cars and use key + 32 * slot
+//   modlab_engine_commit()         the frame is complete; returns 1 while the synth plays the player's car
+//   modlab_engine_has(model)       1 when the synth replaces the sound of this car, so the script can look for it nearby
 // Files next to the DLL: modlab-engine\<model>.mle (one pack per car, written by ModLab), modlab-engine.ini (volume and
 // keys) and modlab-gta-engine.log. Sound goes to the default Windows device in shared mode, so it is mixed with the
 // game. When no frame arrives for 0.2 s (pause menu, loading, script stopped) or the game is not in front, it fades out.
@@ -22,6 +25,7 @@
 #include <atomic>
 #include <cstdarg>
 #include <cstdio>
+#include <map>
 #include <memory>
 #include <mutex>
 #include <string>
@@ -29,8 +33,8 @@
 #include "engine_core.h"
 
 namespace {
-constexpr int VERSION = 1;
-enum Key { IN_CAR, MODEL, SPEED, THROTTLE, BRAKE, HEALTH, DISTANCE, PAN, INTERIOR, AIR, KEYS };   // same as in the script
+constexpr int VERSION = 2, SLOTS = 7;
+enum Key { IN_CAR, MODEL, SPEED, THROTTLE, BRAKE, HEALTH, DISTANCE, PAN, INTERIOR, AIR, ID, KEYS };   // same as in the script
 
 const CLSID CLSID_Enumerator = {0xbcde0395, 0xe52f, 0x467c, {0x8e, 0x3d, 0xc4, 0x57, 0x92, 0x91, 0x69, 0x2e}};
 const IID IID_Enumerator = {0xa95664d2, 0x9614, 0x4f35, {0xa7, 0x46, 0xde, 0x8d, 0xb6, 0x36, 0x17, 0xe6}};
@@ -66,9 +70,9 @@ void note(const char *fmt, ...)
     fclose(f);
 }
 
-std::atomic<int> g_next[KEYS];
+std::atomic<int> g_next[SLOTS][KEYS];
 std::mutex g_lock;              // guards g_frame
-int g_frame[KEYS] = {};
+int g_frame[SLOTS][KEYS] = {};
 std::atomic<uint64_t> g_seen{0};
 std::atomic<int> g_playing{0};
 std::atomic<bool> g_started{false};
@@ -76,7 +80,7 @@ std::atomic<bool> g_open{false};     // the sound output works
 std::atomic<bool> g_broken{false};   // the synth failed: off until the next start
 std::atomic<bool> g_loaded{false};   // a pack was opened: the moment at which something new can go wrong
 std::atomic<int> g_muted[audio_table::ENTRIES];     // cars whose own engine sound is off
-float g_volume = 1;
+float g_volume = 1, g_traffic = .7f;
 int g_gas[2] = {'W', VK_UP}, g_brake[2] = {'S', VK_DOWN}, g_toggle = VK_F10;
 
 void read_ini()
@@ -84,6 +88,7 @@ void read_ini()
     std::wstring f = beside(L"modlab-engine.ini");
     auto num = [&](const wchar_t *k, int d) { return (int)GetPrivateProfileIntW(L"engine", k, d, f.c_str()); };
     g_volume = (float)std::max(0, std::min(200, num(L"volume", 100))) / 100.f;
+    g_traffic = (float)std::max(0, std::min(200, num(L"traffic", 70))) / 100.f;
     g_gas[0] = num(L"key_throttle", 'W') & 255; g_gas[1] = num(L"key_throttle2", VK_UP) & 255;
     g_toggle = num(L"key_toggle", VK_F10) & 255;
     g_brake[0] = num(L"key_brake", 'S') & 255; g_brake[1] = num(L"key_brake2", VK_DOWN) & 255;
@@ -206,54 +211,124 @@ template <class T> struct Com {
     T *operator->() const { return p; }
 };
 
-struct Player {
-    int model = 0;
-    mle::Pack pack;
+// Packs in memory. A thread of its own reads them, so that a car that appears never makes the sound stutter.
+struct Packs {
+    struct Item { std::shared_ptr<const mle::Pack> pack; ULONGLONG used = 0; bool read = false; };
+    std::mutex lock;
+    std::map<int, Item> items;
+
+    std::shared_ptr<const mle::Pack> get(int model)         // null while it is being read, or when it cannot be used
+    {
+        std::lock_guard<std::mutex> g(lock);
+        Item &i = items[model];
+        i.used = GetTickCount64();
+        return i.pack;
+    }
+    void work()
+    {
+        for (;; Sleep(20)) {
+            int model = 0;
+            std::shared_ptr<const mle::Pack> old;           // freed after the lock
+            {
+                std::lock_guard<std::mutex> g(lock);
+                for (auto &i : items) if (!i.second.read) { model = i.first; i.second.read = true; break; }
+                if (!model && items.size() > 8)             // keep eight, and all that were heard in the last minute
+                    for (auto i = items.begin(); i != items.end(); ++i)
+                        if (GetTickCount64() - i->second.used > 60000) { old = i->second.pack; items.erase(i); break; }
+            }
+            if (!model) continue;
+            g_loaded = true;
+            auto p = std::make_shared<mle::Pack>();
+            bool ok = false;
+            try { ok = load_pack(model, *p); } catch (const std::exception &e) { note("car %d: %s", model, e.what()); }
+            std::lock_guard<std::mutex> g(lock);
+            if (ok) items[model].pack = std::move(p);
+        }
+    }
+} g_packs;
+
+DWORD WINAPI pack_thread(void *) { g_packs.work(); return 0; }
+
+// One car: slot 0 is the player's.
+struct Car {
+    int slot = 0, model = 0, id = 0;
+    std::shared_ptr<const mle::Pack> pack;
     std::unique_ptr<mle::Synth> synth;
-    float fade = 0;
+    float fade = 0, doppler = 1, range = 0;
     const char *source = nullptr;   // where throttle and brake were seen first
 
-    // One buffer of stereo at 48 kHz.
-    void render(float *out, int n)
+    // Adds one buffer of stereo at 48 kHz.
+    void render(const int *f, bool front, bool live, float *mix, float *part, int n)
     {
-        std::memset(out, 0, sizeof(float) * 2 * n);
-        int f[KEYS];
-        { std::lock_guard<std::mutex> g(g_lock); std::memcpy(f, g_frame, sizeof f); }
-        bool front = in_front(), live = GetTickCount64() - g_seen.load() < 200 && front;
         int want = f[IN_CAR] && muted(f[MODEL]) ? f[MODEL] : 0;
-        if (want && want != model && live) {            // another car: the old engine stops at once, the new one starts
-            synth.reset();
-            model = want;
-            g_loaded = true;
-            if (GetFileAttributesW(pack_path(model).c_str()) != INVALID_FILE_ATTRIBUTES && load_pack(model, pack))
-                synth.reset(new mle::Synth(pack));
+        if (want && (want != model || f[ID] != id || !synth) && live) {     // another car: the old engine stops at once
+            if (want != model || f[ID] != id) { synth.reset(); fade = 0; }
+            model = want; id = f[ID];
+            pack = g_packs.get(model);
+            if (pack) synth.reset(new mle::Synth(*pack));
+            range = f[DISTANCE] / 100.f; doppler = 1;
         }
-        g_playing = synth && want == model;
+        if (!slot) g_playing = synth && want == model;
         if (!synth || (fade <= 0 && !live)) return;
+        g_packs.get(model);         // still in use
         mle::Input in;
         in.in_car = want == model;
         in.speed = f[SPEED] / 1000.f;
-        float pad = std::max(f[THROTTLE], f[BRAKE]) / 255.f, keys = 0, rt = 0, lt = 0;
-        bool gas = false, stop = false;
-        if (front) { triggers(rt, lt); gas = held(g_gas, PLACE_W); stop = held(g_brake, PLACE_S); keys = gas || stop ? 1.f : 0.f; }
-        if (!source && in.in_car && std::max({pad, keys, rt, lt}) > 0) {
-            source = pad > 0 ? "the game" : keys > 0 ? "the keyboard" : "the controller";
-            note("throttle and brake come from %s", source);
-        }
-        in.throttle = std::max({f[THROTTLE] / 255.f, rt, gas ? 1.f : 0.f});
-        in.brake = std::max({f[BRAKE] / 255.f, lt, stop ? 1.f : 0.f});
-        if (!source) in.throttle = -1;          // nothing seen yet: the synth works it out from the speed
         in.health = (float)f[HEALTH];
         in.distance = f[DISTANCE] / 100.f;
         in.pan = std::max(-1.f, std::min(1.f, f[PAN] / 1000.f));
-        in.interior = f[INTERIOR] != 0;
         in.air = f[AIR] != 0;
-        in.volume = g_volume;
-        synth->render(in, out, n);
-        float step = 1.f / (mle::RATE * .06f);
+        if (slot) {
+            // Nobody reports the throttle of another driver: the synth works it out from the speed.
+            in.throttle = -1;
+            float dt = (float)n / mle::RATE, before = range;
+            range += (in.distance - range) * (1 - std::exp(-dt / .12f));
+            float closing = std::max(-60.f, std::min(60.f, (before - range) / dt));
+            doppler += (343.f / (343.f - closing) - doppler) * (1 - std::exp(-dt / .1f));
+            in.doppler = doppler;
+            in.volume = g_volume * g_traffic * mle::clamp01((95 - in.distance) / 35);
+        } else {
+            float pad = std::max(f[THROTTLE], f[BRAKE]) / 255.f, keys = 0, rt = 0, lt = 0;
+            bool gas = false, stop = false;
+            if (front) { triggers(rt, lt); gas = held(g_gas, PLACE_W); stop = held(g_brake, PLACE_S); keys = gas || stop ? 1.f : 0.f; }
+            if (!source && in.in_car && std::max({pad, keys, rt, lt}) > 0) {
+                source = pad > 0 ? "the game" : keys > 0 ? "the keyboard" : "the controller";
+                note("throttle and brake come from %s", source);
+            }
+            in.throttle = std::max({f[THROTTLE] / 255.f, rt, gas ? 1.f : 0.f});
+            in.brake = std::max({f[BRAKE] / 255.f, lt, stop ? 1.f : 0.f});
+            if (!source) in.throttle = -1;      // nothing seen yet: the synth works it out from the speed
+            in.interior = f[INTERIOR] != 0;
+            in.volume = g_volume;
+        }
+        synth->render(in, part, n);
+        float step = 1.f / (mle::RATE * (slot ? .25f : .06f));
         for (int i = 0; i < n; ++i) {
             fade = live ? std::min(1.f, fade + step) : std::max(0.f, fade - step);
-            out[i * 2] *= fade; out[i * 2 + 1] *= fade;
+            mix[i * 2] += part[i * 2] * fade; mix[i * 2 + 1] += part[i * 2 + 1] * fade;
+        }
+        if (slot && !in.in_car && synth->silent()) { synth.reset(); model = 0; }
+    }
+};
+
+struct Player {
+    Car cars[SLOTS];
+    std::vector<float> part;
+    float limit = 1;
+    Player() { for (int i = 0; i < SLOTS; ++i) cars[i].slot = i; }
+
+    void render(float *out, int n)
+    {
+        std::memset(out, 0, sizeof(float) * 2 * n);
+        part.resize((size_t)n * 2);
+        int f[SLOTS][KEYS];
+        { std::lock_guard<std::mutex> g(g_lock); std::memcpy(f, g_frame, sizeof f); }
+        bool front = in_front(), live = GetTickCount64() - g_seen.load() < 200 && front;
+        for (auto &c : cars) c.render(f[c.slot], front, live, out, part.data(), n);
+        for (int i = 0; i < n; ++i) {           // one car never gets here; several together can
+            float m = std::max(std::fabs(out[i * 2]), std::fabs(out[i * 2 + 1])), need = m > .95f ? .95f / m : 1.f;
+            limit = need < limit ? need : limit + (1 - limit) * (1.f / (mle::RATE * .15f));
+            out[i * 2] *= limit; out[i * 2 + 1] *= limit;
         }
     }
 };
@@ -354,25 +429,31 @@ __declspec(dllexport) long long modlab_engine_hello(int version)
         g_mute.start();
         HMODULE self;           // the audio thread runs in this DLL: keep it loaded, also when scripts are reloaded
         GetModuleHandleExW(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_PIN, (LPCWSTR)&audio_thread, &self);
-        HANDLE t = CreateThread(nullptr, 0, audio_thread, nullptr, 0, nullptr);
-        if (!t) { g_started = false; return -2; }
-        CloseHandle(t);
+        for (auto job : {pack_thread, audio_thread}) {
+            HANDLE t = CreateThread(nullptr, 0, job, nullptr, 0, nullptr);
+            if (!t) { g_started = false; return -2; }
+            CloseHandle(t);
+        }
     }
     return cars;
 }
 
 __declspec(dllexport) long long modlab_engine_set(int key, int value)
 {
-    if (key < 0 || key >= KEYS) return -1;
-    g_next[key] = value;
+    int slot = key / 32;
+    key %= 32;
+    if (key < 0 || key >= KEYS || slot < 0 || slot >= SLOTS) return -1;
+    g_next[slot][key] = value;
     return 0;
 }
+
+__declspec(dllexport) long long modlab_engine_has(int model) { return muted(model); }
 
 __declspec(dllexport) long long modlab_engine_commit()
 {
     {
         std::lock_guard<std::mutex> g(g_lock);
-        for (int i = 0; i < KEYS; ++i) g_frame[i] = g_next[i];
+        for (int s = 0; s < SLOTS; ++s) for (int i = 0; i < KEYS; ++i) g_frame[s][i] = g_next[s][i];
     }
     ULONGLONG now = GetTickCount64();
     g_seen = now;
