@@ -10,6 +10,9 @@ All notable changes to ModLab are listed here. Versions follow [Semantic Version
 - **Clear message when the image cannot be downloaded.** The installed `compose.yaml` no longer has a `build:` section,
   so Compose does not advise building from source in a folder without source code.
 - **`.env.example`** for installing by hand; the README already linked to it.
+- **README and guide**: what the game folder needs (mod loader, ReShade), where it is with Steam and the Xbox app, and
+  why to use mods offline only. The steps for the shared folder follow the window on the start page, and that window now
+  says to share a folder instead of a whole drive.
 - **Requirements**: 4 GB RAM recommended for audio analysis (was 2 GB), based on measured peaks of 1.8 to 2.9 GB. The
   Linux installer warns below that.
 
