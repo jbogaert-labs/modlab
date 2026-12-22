@@ -54,6 +54,7 @@ code{background:#0d0b12;padding:1px 5px;border-radius:4px}.hidden{display:none}
   <label><span data-i18n="toneBass"></span> <input type="number" id="tb" value="4" min="0" max="12" step="1" style="width:60px"> dB</label>
   <label><span data-i18n="toneTame"></span> <input type="number" id="tt" value="10" min="0" max="18" step="1" style="width:60px"> dB</label>
   <label><span data-i18n="toneQuiet"></span> <input type="number" id="tq" value="6" min="0" max="12" step="1" style="width:60px"> dB</label>
+  <label><span data-i18n="toneIdle"></span> <input type="number" id="ti" value="0" min="0" max="12" step="1" style="width:60px"> dB</label>
   <label><span data-i18n="toneCrackle"></span> <input type="number" id="tc" value="0" min="0" max="100" step="10" style="width:64px"> %</label>
   <label><input type="checkbox" id="tl"> <span data-i18n="toneLong"></span></label>
  </div>
@@ -120,7 +121,7 @@ I18N.add({
  bankDone:{nl:'{r} samples vervangen. Luister in de lijst en installeer daarna.',en:'{r} samples replaced. Listen in the list, then install.'},
  kindsteady:{nl:'vaste toon (loop)',en:'steady tone (loop)'},kindramp:{nl:'helling',en:'ramp'},skipped:{nl:'blijft origineel',en:'stays original'},
  both:{nl:'ook de bank van de andere auto\'s (_D naast _P)',en:'also the bank of other cars (_D next to _P)'},
- toneT:{nl:'Klank bijsturen',en:'Adjust the sound'},toneBass:{nl:'meer bas',en:'more bass'},toneTame:{nl:'zoemtonen dempen',en:'tame whine'},toneQuiet:{nl:'stationair en gas los luider',en:'idle and off-throttle louder'},toneCrackle:{nl:'plofjes en knetters',en:'pops and crackles'},
+ toneT:{nl:'Klank bijsturen',en:'Adjust the sound'},toneBass:{nl:'meer bas',en:'more bass'},toneTame:{nl:'zoemtonen dempen',en:'tame whine'},toneQuiet:{nl:'stationair en gas los luider',en:'idle and off-throttle louder'},toneIdle:{nl:'stationair extra luider',en:'idle extra louder'},toneCrackle:{nl:'plofjes en knetters',en:'pops and crackles'},
  toneLong:{nl:'lange samples op volle kwaliteit (experimenteel)',en:'long samples at full quality (experimental)'},
  toneWhat:{nl:'Meer bas maakt de lage motortonen voller. Zoemtonen dempen haalt losse tonen weg die boven de rest uitsteken (die klinken zoemend). Stationair en gas los luider maakt die stukken luider dan het origineel. Plofjes en knetters komen bij gas los, zoals een sportuitlaat. Zet alles op 0 voor de opname zoals ze is. Geldt bij Bekijken, Toepassen en Automatisch maken; maak de bank opnieuw om het te horen. Lange samples bouwt de geluidsbestanden opnieuw op: 44,1 kHz, en een vaste toon wordt een loop van 6 seconden die een beetje beweegt.',
   en:'More bass makes the low engine tones fuller. Tame whine removes single tones that stick out above the rest (they sound like a whine). Idle and off-throttle louder makes those parts louder than the original. Pops and crackles come when lifting off, like a sports exhaust. Set everything to 0 for the recording as it is. Applies to Preview, Apply and Make automatically; make the bank again to hear it. Long samples rebuilds the sound files: 44.1 kHz, and a steady tone becomes a 6 second loop that moves a little.'},
@@ -186,7 +187,7 @@ $('btnSlotInst').onclick=async()=>{try{const p=await post('/api/gta/audioslots/s
 let rec=null;
 function banks(){const sel=$('bk'),cur=sel.value;const gs=[...new Set((D?.sounds||[]).filter(s=>s.engine).map(s=>s.group))];
  sel.innerHTML=gs.map(g=>`<option${g===cur?' selected':''}>${esc(g)}</option>`).join('')}
-function bankBody(){return{id:rec?.id,bank:$('bk').value,cylinders:+$('bc').value,engine:$('be').value,semitones:+$('bs').value||0,both:$('bboth').checked,bass_db:+$('tb').value||0,tame_db:+$('tt').value||0,quiet_db:+$('tq').value||0,long:$('tl').checked}}
+function bankBody(){return{id:rec?.id,bank:$('bk').value,cylinders:+$('bc').value,engine:$('be').value,semitones:+$('bs').value||0,both:$('bboth').checked,bass_db:+$('tb').value||0,tame_db:+$('tt').value||0,quiet_db:+$('tq').value||0,idle_db:+$('ti').value||0,long:$('tl').checked}}
 function showBank(r,applied){const roles=['idle','accel','decel'].map(k=>{const g=r.regions[k]||{};
   return `<div>${T('role'+k)}: ${g.status==='ok'?T('rOk',{s:g.start,e:g.end,lo:g.rpm_lo,hi:g.rpm_hi,c:g.cycles}):`<span class="muted">${esc(g.reason?I18N.err(g.reason):T('rMissing'))}</span>`}</div>`}).join('');
  const rows=r.sounds.map(s=>`<tr><td>${esc(s.name)}</td><td>${s.status==='ok'?`<span class="ok">${T('kind'+s.kind)}</span>`:`<span class="muted">${T('skipped')}${s.reason?': '+esc(I18N.err(s.reason)):''}</span>`}</td><td>${s.rpm?s.rpm+' rpm':''}</td><td>${s.layer?T('role'+s.layer):''}</td></tr>`).join('');

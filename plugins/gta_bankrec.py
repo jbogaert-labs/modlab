@@ -35,7 +35,7 @@ from fastapi import File, Form, HTTPException, UploadFile
 
 from plugins import gta_trilogy as T
 from plugins.audio_core import ffsafe as _ffsafe
-from plugins.gta_bankfit import LONG_RATE, LONG_SECONDS
+from plugins.gta_bankfit import LONG_RATE, LONG_SECONDS, quiet_gain
 
 FF_IN = _ffsafe.INPUT  # vóór elke -i: alleen lokale bestanden, geen playlists of netwerkprotocollen
 
@@ -53,7 +53,7 @@ ROLES = ("idle", "accel", "decel")
 FH6_ROLE = {"idle": "Idle", "accel": "Acc", "decel": "Dec"}
 AUTO_VIDEOS = 2
 MIN_REGION = 0.35            # seconden
-TONE_LIMITS = {"bass_db": 12.0, "tame_db": 18.0, "quiet_db": 12.0, "crackle": 1.0}
+TONE_LIMITS = {"bass_db": 12.0, "tame_db": 18.0, "quiet_db": 12.0, "idle_db": 12.0, "crackle": 1.0}
 BASS_HZ = 220.0              # kantelpunt van de bas-plank (in het sample, voor de game het optrekt)
 TAME_OVER = 6.0              # pieken die meer dan zoveel dB boven hun omgeving uitsteken worden gedempt
 
@@ -374,7 +374,7 @@ def register(app, C):
                 rows.append({"path": it["path"], "bank": bank, "name": it["name"], "status": "skipped", "duration": None,
                              "reason": str(e.detail), "kind": None, "layer": None, "rpm": None})
                 continue
-            o = {"key": it["path"], "x": y, "rate": rate}
+            o = {"key": it["path"], "x": y, "rate": rate, "role": B.sa_role(bank, it["name"]) if k == "sa" else None}
             if long:
                 o["out_rate"] = LONG_RATE
                 if a.looping(k, it["path"]):
@@ -409,7 +409,7 @@ def register(app, C):
             if r is None:
                 continue
             try:
-                quiet = ((tn or {}).get("quiet_db", 0.0) if r.get("layer") in ("idle", "decel") else 0.0) + \
+                quiet = quiet_gain(r, (tn or {}).get("quiet_db", 0.0), (tn or {}).get("idle_db", 0.0)) + \
                     r.get("crackle_db", 0.0)        # pops come on top: the engine itself keeps its level
                 st = a.replace_samples(k, row["path"], r["audio"], label, gain_db=quiet,
                                        extra={extra_key: {"rpm": r["rpm"], "kind": r["kind"], **(tn or {})}},

@@ -13,6 +13,13 @@ All notable changes to ModLab are listed here. Versions follow [Semantic Version
 - **GTA HD textures skip textures that another mod replaces** (for example a car from a GTA V automod), both when
   making and when installing a pack, so no GPU time goes into textures the game never shows. Search marks them with
   the mod's name and can show the mod's version next to the original.
+- **GTA San Andreas engine banks: pops and crackles stand out above the engine** instead of disappearing in it, and
+  *idle extra louder* raises only the idle sound.
+
+### Fixed
+- **GTA San Andreas engine banks follow what the game uses each sample for.** The engine note no longer drops before a
+  gear change, the start of the top gear runs at the same engine speed as the loop after it, and lifting off always
+  uses the off-throttle recording, so its pops and crackles are heard.
 
 ## [1.23.0] - 2026-12-21
 

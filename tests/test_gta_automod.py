@@ -688,6 +688,41 @@ def test_bankfit():
     print("OK   motorbank: toonhoogte volgen, vaste toon en helling uit korrels, verhoudingen blijven, loop sluit")
 
 
+def test_roles():
+    """San Andreas: the number of a sample says what the game uses it for."""
+    assert [B.sa_role("GENRL/ATV_P", n) for n in ("S_000", "S_001_Start", "S_001_Loop", "S_002", "S_003")] == \
+        ["accel", "cruise", "cruise", "decel", None]
+    assert B.sa_role("GENRL/MERC_D", "S_001") == "idle" and B.sa_role("GENRL/BOAT_INBOARD_P", "S_000") is None
+    p = dlc.Package(io.BytesIO(make_dlc()), "dlc.rpf")
+    src = p.engine_layers("x64/audio/sfx/dlc_testsnd/testsnd.awc")
+    R = 18000
+    dip = np.concatenate([engine_tone(R, 1.8, 70, 130), engine_tone(R, 0.8, 130, 95)])      # climbs, then drops
+    noise = (np.random.default_rng(5).standard_normal(R) * 0.2).astype(np.float32)
+    bank = [("S_000", dip), ("S_001_Start", engine_tone(R, 0.6, 64)), ("S_001_Loop", engine_tone(R, 1.2, 128)),
+            ("S_002", noise)]
+    orig = [{"key": f"P/{n}.uexp", "rate": R, "x": x} for n, x in bank]
+    old = {r["key"][2:-5]: r for r in B.fit(orig, src)}
+    new = {r["key"][2:-5]: r for r in B.fit([{**o, "role": B.sa_role("GENRL/ATV_P", o["key"])} for o in orig], src)}
+
+    def pitch(r):
+        f = B.describe(r["audio"], R)["curve"]
+        n = max(3, len(f) // 10)
+        return float(np.median(f[-n:])) / float(f.max())
+    assert pitch(old["S_000"]) < 0.9 < 0.95 < pitch(new["S_000"]), (pitch(old["S_000"]), pitch(new["S_000"]))
+    assert abs(len(new["S_000"]["audio"]) - len(old["S_000"]["audio"])) < R * 0.05, "the length sets the time of a gear"
+    assert new["S_001_Start"]["rpm"] == new["S_001_Loop"]["rpm"] == old["S_001_Loop"]["rpm"]
+    assert old["S_002"]["status"] == "skipped" and new["S_002"]["status"] == "ok" and new["S_002"]["layer"] == "decel"
+    assert not B.describe(new["S_002"]["audio"], R)["rising"]
+    own = {r["key"][2:-5]: r for r in B.fit(orig, src, rpm={"P/S_001_Loop.uexp": 3000})}
+    assert own["S_001_Start"]["rpm"] == 3000, "the start follows an engine speed set by hand"
+    assert B.quiet_gain({"role": "idle", "layer": "accel"}, 6, 8) == 14 and B.quiet_gain({"layer": "decel"}, 6, 8) == 6
+    assert B.quiet_gain({"role": "accel", "layer": "accel"}, 6, 8) == 0
+    y = new["S_002"]["audio"]
+    pops = np.abs(B.crackle(y, R, 0.8, seed=3))
+    assert float(pops.max()) > 1.5 * float(np.abs(y).max()), "pops stand out above the engine"
+    print("OK   rol van elk sample: gas erop klimt door, start en loop gelijk, gas los met plofjes, stationair apart")
+
+
 # ====================================================================== 6. de app
 def zlib_pak_v3(files):
     out, idx = io.BytesIO(), io.BytesIO()
@@ -890,7 +925,7 @@ def test_app():
     fh6 = {"bank": "GENRL/PORSCHE_P", "engine_mix": 0.35, "bass_db": 8, "tame_db": 10, "quiet_db": 6, "crackle": 0.8}
     pf = c.post(A + "/plan", json={**body, "parts": {"audio": fh6}}).json()
     assert not pf["errors"] and pf["audio"]["fit"]["sound"] == {
-        "engine_mix": 0.35, "bass_db": 8.0, "tame_db": 10.0, "quiet_db": 6.0, "crackle": 0.8}, pf
+        "engine_mix": 0.35, "bass_db": 8.0, "tame_db": 10.0, "quiet_db": 6.0, "idle_db": 0.0, "crackle": 0.8}, pf
     assert pf["audio"]["fit"]["replaced"] == p["audio"]["fit"]["replaced"]
     assert p["audio"]["fit"]["sound"]["engine_mix"] == 1.0 and p["audio"]["fit"]["sound"]["crackle"] == 0.0
     for bad in ({"crackle": 2}, {"engine_mix": -1}, {"bass_db": "veel"}):
@@ -997,5 +1032,6 @@ if __name__ == "__main__":
     test_model()
     test_audio_meta()
     test_bankfit()
+    test_roles()
     test_app()
     print("alles OK")

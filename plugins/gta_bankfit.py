@@ -20,7 +20,11 @@ hele bank hoger of lager te leggen, en kun je per sample het toerental zelf opge
 """
 from __future__ import annotations
 
+import json
+import re
+from functools import lru_cache
 from math import gcd
+from pathlib import Path
 
 import numpy as np
 from scipy import signal
@@ -334,6 +338,46 @@ def source_span(source: dict):
     return (lo, hi) if hi > lo * 1.2 else None
 
 
+# What San Andreas uses each sample of an engine bank for. The numbers are fixed in the game: the player's bank (_P) holds
+# acceleration, the top gear and lifting off; the other bank (_D) holds revving and idle, and the player's car idles
+# with that one too.
+SA_ROLES = {"P": ("accel", "cruise", "decel"), "D": ("rev", "idle")}
+SA_NAME = re.compile(r"(?:^|/)S_(\d+)(?:_(?:Start|Loop))?(?:\.uexp)?$", re.I)
+
+
+@lru_cache(maxsize=1)
+def _sa_banks() -> frozenset:
+    """The engine banks that a car or bike uses, and the free ones (planes, boats and trains number their sounds differently)."""
+    d = json.loads((Path(__file__).resolve().parent / "gta_audio_sa_banks.json").read_text())
+    ids = {i for pair in d["models"].values() for i in pair} | {i for _n, *pair in d["free_slots"] for i in pair}
+    return frozenset("GENRL/" + d["banks"][str(i)] for i in ids if str(i) in d["banks"])
+
+
+def sa_role(bank: str, name: str) -> str | None:
+    """'accel', 'cruise', 'decel', 'rev' or 'idle' for a sound of a San Andreas engine bank, None when unknown."""
+    m = SA_NAME.search(name)
+    if not m or bank not in _sa_banks():
+        return None
+    roles = SA_ROLES.get(bank[-1:], ())
+    n = int(m.group(1))
+    return roles[n] if n < len(roles) else None
+
+
+def full_climb(times: np.ndarray, f: np.ndarray) -> np.ndarray:
+    """Pitch line of an acceleration that climbs until the last moment. The game changes gear when the sample ends, so
+    a drop before the end is heard as the engine giving up before the shift."""
+    if len(f) < 5 or times[-1] <= times[0]:
+        return f
+    smooth = np.convolve(np.pad(f, 2, mode="edge"), np.ones(5) / 5, mode="valid")
+    top = int(np.argmax(smooth))
+    if top == len(f) - 1 or float(np.min(smooth[top:])) > smooth[top] * 0.97:
+        return f
+    span = times[-1] - times[0]
+    if times[top] - times[0] < span / 2:            # an early peak: hold it, stretching would make the climb too slow
+        return np.maximum.accumulate(smooth)
+    return np.interp(times[0] + (times - times[0]) * (times[top] - times[0]) / span, times, smooth)
+
+
 def wander(f: float, seconds: float):
     """Pitch line of a held engine speed: about one percent up and down, and back at the start after `seconds`."""
     w = 2 * np.pi / seconds
@@ -364,7 +408,8 @@ def fit(originals: list, source: dict, semitones: float = 0.0, mix: str = "both"
     engine_weight: level of the engine layers next to the exhaust layers when both are used (1 = equal; the engine
     layer of a GTA V sound is the intake/mechanical side and often sounds shrill when played higher).
     Optional per original: 'out_rate' (sample rate of the result) and 'seconds' (length of a steady sound that the game
-    loops; its pitch then moves a little, so it does not sound like one frozen tone)."""
+    loops; its pitch then moves a little, so it does not sound like one frozen tone) and 'role' (see sa_role). A sound
+    X_Start is built at the engine speed of X_Loop, which follows it without a pause."""
     span = source_span(source)
     if span is None:
         raise FitError("de .awc heeft geen bruikbare engine_accel of exhaust_accel met korrels")
@@ -381,14 +426,35 @@ def fit(originals: list, source: dict, semitones: float = 0.0, mix: str = "both"
     descs = [describe(o["x"], o["rate"]) for o in originals]
     c = transposition(descs, span, semitones)
     lo, hi = span
+    rpm = dict(rpm or {})
+    by_key = {o["key"]: d for o, d in zip(originals, descs)}
+    for i, o in enumerate(originals):
+        m = re.match(r"(.+)_Start(\.uexp)?$", o["key"])
+        loop_key = f"{m.group(1)}_Loop{m.group(2) or ''}" if m else None
+        loop_d = by_key.get(loop_key)
+        if loop_d is None or descs[i].get("reason") == "stil":
+            continue
+        if loop_key in rpm:
+            rpm.setdefault(o["key"], rpm[loop_key])
+        elif loop_d.get("pitched") and loop_d["steady"]:
+            descs[i] = {**loop_d, "duration": descs[i]["duration"], "strength": descs[i]["strength"]}
     out = []
     for i, (o, d) in enumerate(zip(originals, descs)):
         rate = int(o.get("out_rate") or o["rate"])
-        res = {"key": o["key"], "rate": rate, "duration": d["duration"], "strength": d["strength"]}
-        want = (rpm or {}).get(o["key"])
-        if not d.get("pitched") and not want:
+        res = {"key": o["key"], "rate": rate, "duration": d["duration"], "strength": d["strength"], "role": o.get("role")}
+        want = rpm.get(o["key"])
+        role = o.get("role")
+        loops = bool(re.search(r"_Loop(\.uexp)?$", o["key"]))
+        lift = role == "decel" and bool(dec) and (d["pitched"] or not loops and d.get("reason") not in ("te kort", "stil"))
+        if not d.get("pitched") and not want and not lift:
             out.append(dict(res, status="skipped", reason=d.get("reason", "geen toonhoogte")))
             continue
+        if lift and not want and not loops and not (d.get("pitched") and not d["steady"] and not d["rising"]):
+            # lifting off always runs down, also where the original is too noisy or too short to show it
+            top = float(np.clip(c * d["f_hi"], lo * 1.3, hi)) if d.get("pitched") else lo + 0.7 * (hi - lo)
+            tt = np.linspace(0.0, d["duration"], 24)
+            line = np.maximum(top * 0.55 ** (tt / max(d["duration"], 0.5)), lo / REACH)
+            d = {**d, "times": tt, "curve": line / c, "steady": False, "rising": False, "f_med": d.get("f_med")}
         if want:
             f_fix = float(want) / 120.0
             curve, steady, rising, f_ref = (lambda t, v=f_fix: v), True, True, d.get("f_med")
@@ -398,10 +464,14 @@ def fit(originals: list, source: dict, semitones: float = 0.0, mix: str = "both"
         else:
             tt = d["times"]
             ff = np.clip(c * d["curve"], lo / REACH, hi * REACH)
+            if role == "accel" and d["rising"]:
+                ff = full_climb(tt, ff)
             curve, steady, rising, f_ref = (lambda t, a=tt, b=ff: float(np.interp(t, a, b))), False, d["rising"], \
                 d["f_med"]
         layers, which = acc, "accel"
-        if steady and idle and (f_fix <= idle_hz * 1.12 or f_fix < lo):
+        if lift:
+            layers, which = dec, "decel"
+        elif steady and idle and role != "cruise" and (f_fix <= idle_hz * 1.12 or f_fix < lo):
             layers, which = idle, "idle"
         elif not steady and not rising and dec:
             layers, which = dec, "decel"
@@ -414,11 +484,17 @@ def fit(originals: list, source: dict, semitones: float = 0.0, mix: str = "both"
         except FitError as e:
             out.append(dict(res, status="skipped", reason=str(e)))
             continue
-        f_new = f_fix if steady else float(np.median(np.clip(c * d["curve"], lo / REACH, hi * REACH)))
+        f_new = f_fix if steady else float(np.median(ff))
         out.append(dict(res, status="ok", audio=y, kind="steady" if steady else "ramp", layer=which,
                         f_orig=None if f_ref is None else round(float(f_ref), 2), rpm=int(round(f_new * 120)),
                         factor=round(c, 4)))
     return out
+
+
+def quiet_gain(r: dict, quiet_db: float, idle_db: float) -> float:
+    """Extra level (dB) of a result of fit(): quiet_db for idle and lifting off, idle_db on top of it for idle only."""
+    idle = r.get("role") == "idle" or r.get("layer") == "idle"
+    return (quiet_db if idle or r.get("layer") == "decel" else 0.0) + (idle_db if idle else 0.0)
 
 
 def crackle(y: np.ndarray, rate: int, amount: float, seed: int = 0) -> np.ndarray:
@@ -429,7 +505,8 @@ def crackle(y: np.ndarray, rate: int, amount: float, seed: int = 0) -> np.ndarra
     rng = np.random.default_rng(seed)
     out = np.asarray(y, dtype=np.float32).copy()
     dur = len(out) / rate
-    level = float(np.sqrt(np.mean(out ** 2))) or 0.05
+    # a pop has to stand out above the peaks of the engine itself, not only above its average level
+    level = max(float(np.sqrt(np.mean(out ** 2))) * 1.5, float(np.percentile(np.abs(out), 99.5)), 1e-4)
     n = rng.poisson(max(1.0, 7.0 * amount * dur))
     b, a = signal.butter(2, [300 / (rate / 2), min(4500 / (rate / 2), 0.95)], btype="band")
     for _ in range(n):
@@ -442,6 +519,6 @@ def crackle(y: np.ndarray, rate: int, amount: float, seed: int = 0) -> np.ndarra
         env = np.exp(-tt / (ln / rate / 4))
         burst = signal.lfilter(b, a, rng.standard_normal(ln)) * env
         thump = np.sin(2 * np.pi * rng.uniform(55, 110) * tt) * np.exp(-tt / 0.012)
-        pop = (burst / (np.abs(burst).max() or 1) + 0.6 * thump) * level * rng.uniform(1.5, 4.0) * (0.4 + amount)
+        pop = (burst / (np.abs(burst).max() or 1) + 0.6 * thump) * level * rng.uniform(1.2, 2.6) * (0.4 + amount)
         out[start:start + ln] += pop.astype(np.float32)
     return out

@@ -57,7 +57,7 @@ MAX_ZIP = 4 << 30
 MAX_AWC = 200 << 20
 # klank bij het nabouwen van een motorbank: (sleutel, min, max, standaard)
 SOUND_LIMITS = (("engine_mix", 0.0, 1.0, 1.0), ("bass_db", 0.0, 12.0, 0.0), ("tame_db", 0.0, 18.0, 0.0),
-                ("quiet_db", 0.0, 12.0, 0.0), ("crackle", 0.0, 1.0, 0.0))
+                ("quiet_db", 0.0, 12.0, 0.0), ("idle_db", 0.0, 12.0, 0.0), ("crackle", 0.0, 1.0, 0.0))
 THUMB = 160
 PKG_RE = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]{0,80}\.rpf")
 MODEL_RE = re.compile(r"[a-z0-9_]{1,32}")
@@ -680,7 +680,7 @@ def register(app, C):
                 x, rate, _ch = C.gta_audio.original_audio(k, it["path"])
             except HTTPException:               # small asset without sound in the same bank (S_001 next to S_001_Loop)
                 continue
-            o = {"key": it["path"], "x": x, "rate": rate}
+            o = {"key": it["path"], "x": x, "rate": rate, "role": B.sa_role(bank, it["name"]) if k == "sa" else None}
             if opts.get("long"):                # rebuilt sound files: full quality, long loops
                 o["out_rate"] = B.LONG_RATE
                 if C.gta_audio.looping(k, it["path"]):
@@ -717,7 +717,7 @@ def register(app, C):
             y = r["audio"]
             if sound["bass_db"] or sound["tame_db"]:
                 y = BR.tone(y, r["rate"], sound["bass_db"], sound["tame_db"], loop=r.get("kind") == "steady")
-            gain = sound["quiet_db"] if r.get("layer") in ("idle", "decel") else 0.0
+            gain = B.quiet_gain(r, sound["quiet_db"], sound["idle_db"])
             if r.get("layer") == "decel" and sound["crackle"]:
                 before = float(np.sqrt(np.mean(np.square(y)))) or 1e-9
                 y = B.crackle(y, r["rate"], sound["crackle"], seed=i)

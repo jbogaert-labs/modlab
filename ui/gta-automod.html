@@ -76,6 +76,7 @@ progress{width:220px}
      <label><span data-i18n="sndBass"></span> <input type="number" id="sBass" value="8" min="0" max="12" step="1" style="width:56px"> dB</label>
      <label><span data-i18n="sndTame"></span> <input type="number" id="sTame" value="10" min="0" max="18" step="1" style="width:56px"> dB</label>
      <label><span data-i18n="sndQuiet"></span> <input type="number" id="sQuiet" value="6" min="0" max="12" step="1" style="width:56px"> dB</label>
+     <label><span data-i18n="sndIdle"></span> <input type="number" id="sIdle" value="8" min="0" max="12" step="1" style="width:56px"> dB</label>
      <label><span data-i18n="sndCrackle"></span> <input type="number" id="sCrackle" value="80" min="0" max="100" step="10" style="width:64px"> %</label></div>
     <div class="muted" style="margin-top:4px" data-i18n="sndHelp"></div>
     <div class="muted" style="margin-top:6px" data-i18n="audioHelp"></div><div id="fit" style="margin-top:8px"></div></div></div></div>
@@ -152,9 +153,9 @@ I18N.add({
  audioOther:{nl:'Deze mod gebruikt het geluid "{h}" van GTA V zelf. Hierboven staat een ander motorgeluid dat je geüpload hebt: vink dit onderdeel aan als je dat wilt gebruiken.',en:'This mod uses the sound "{h}" of GTA V itself. Above is another engine sound you uploaded: tick this part if you want to use it.'},
  audioGuess:{nl:'De naam van dit geluid komt niet overeen met de auto, maar het is het enige motorgeluid in het pakket.',en:'The name of this sound does not match the car, but it is the only engine sound in the package.'},semi:{nl:'hoger/lager (halve tonen)',en:'higher/lower (semitones)'},mix:{nl:'bron',en:'source'},
  sndT:{nl:'Klank',en:'Sound'},sndPreset:{nl:'stijl',en:'style'},spPlain:{nl:'zoals de mod',en:'as in the mod'},spClean:{nl:'vol en rustig',en:'full and calm'},spFh6:{nl:'uitlaatmod (FH6-stijl)',en:'exhaust mod (FH6 style)'},
- sndEng:{nl:'motorlaag',en:'engine layer'},sndBass:{nl:'uitlaatbrom',en:'exhaust rumble'},sndTame:{nl:'gil dempen',en:'tame shriek'},sndQuiet:{nl:'stationair en gas los luider',en:'idle and off-throttle louder'},sndCrackle:{nl:'plofjes en knetters',en:'pops and crackles'},
- sndHelp:{nl:'Motorlaag: hoe luid de motorkant (inlaat, supercharger) naast de uitlaat klinkt; lager als het gilt. Uitlaatbrom: extra lage tonen. Gil dempen: losse hoge tonen die uitsteken. Plofjes en knetters: bij gas los, zoals een sportuitlaat. Uitlaatmod (FH6-stijl) zet alles zoals de uitlaatmods in Forza.',
-  en:'Engine layer: how loud the engine side (intake, supercharger) sounds next to the exhaust; lower it if it shrieks. Exhaust rumble: extra low tones. Tame shriek: single high tones that stick out. Pops and crackles: when lifting off, like a sports exhaust. Exhaust mod (FH6 style) sets everything like the exhaust mods in Forza.'},
+ sndEng:{nl:'motorlaag',en:'engine layer'},sndBass:{nl:'uitlaatbrom',en:'exhaust rumble'},sndTame:{nl:'gil dempen',en:'tame shriek'},sndQuiet:{nl:'stationair en gas los luider',en:'idle and off-throttle louder'},sndIdle:{nl:'stationair extra luider',en:'idle extra louder'},sndCrackle:{nl:'plofjes en knetters',en:'pops and crackles'},
+ sndHelp:{nl:'Motorlaag: hoe luid de motorkant (inlaat, supercharger) naast de uitlaat klinkt; lager als het gilt. Uitlaatbrom: extra lage tonen. Gil dempen: losse hoge tonen die uitsteken. Stationair extra luider: komt boven op de vorige; de auto die je rijdt draait stationair met de bank voor andere auto\'s (_D), dus vul die ook. Plofjes en knetters: bij gas los, zoals een sportuitlaat. Uitlaatmod (FH6-stijl) zet alles zoals de uitlaatmods in Forza.',
+  en:'Engine layer: how loud the engine side (intake, supercharger) sounds next to the exhaust; lower it if it shrieks. Exhaust rumble: extra low tones. Tame shriek: single high tones that stick out. Idle extra louder: on top of the previous one; the car you drive idles with the bank for other cars (_D), so fill that one too. Pops and crackles: when lifting off, like a sports exhaust. Exhaust mod (FH6 style) sets everything like the exhaust mods in Forza.'},
  mixBoth:{nl:'motor + uitlaat',en:'engine + exhaust'},mixEngine:{nl:'alleen motor',en:'engine only'},mixExhaust:{nl:'alleen uitlaat',en:'exhaust only'},measure:{nl:'Doormeten',en:'Measure'},pickBank:{nl:'— kies een bank —',en:'— pick a bank —'},
  longS:{nl:'lange samples op volle kwaliteit (experimenteel)',en:'long samples at full quality (experimental)'},
  audioHelp:{nl:'Elk sample van de bank wordt nagebouwd uit de opnames van de mod, op de toonhoogte en lengte van het origineel. Klinkt alles te hoog of te laag: schuif met de halve tonen. Klinkt één sample verkeerd: vul bij dat sample zelf het toerental in.',en:'Every sample of the bank is rebuilt from the recordings of the mod, at the pitch and length of the original. Everything too high or too low: shift the semitones. One sample wrong: enter the RPM for that sample yourself.'},
@@ -282,7 +283,7 @@ function body(extra){const parts={};
  if($('pInfo').checked)parts.info={label:$('iLabel').value,real:$('iReal').value,description:$('iDesc').value};
  if($('pHand').checked&&!$('pHand').disabled){const h={};document.querySelectorAll('[data-hc]').forEach(c=>{if(c.checked){const v=parseFloat(document.querySelector(`[data-hv="${c.dataset.hc}"]`).value);if(isFinite(v))h[c.dataset.hc]=v}});if(Object.keys(h).length)parts.handling=h}
  if($('pAudio').checked&&!$('pAudio').disabled){const [sp,...rest]=$('asrc').value.split('|');
-  parts.audio={bank:$('bank').value,semitones:parseFloat($('semi').value)||0,mix:$('mix').value,engine_mix:(+$('sEng').value||0)/100,bass_db:+$('sBass').value||0,tame_db:+$('sTame').value||0,quiet_db:+$('sQuiet').value||0,crackle:(+$('sCrackle').value||0)/100,long:$('longS').checked,rpm:rpmSet,source_package:sp,source:rest.join('|')}}
+  parts.audio={bank:$('bank').value,semitones:parseFloat($('semi').value)||0,mix:$('mix').value,engine_mix:(+$('sEng').value||0)/100,bass_db:+$('sBass').value||0,tame_db:+$('sTame').value||0,quiet_db:+$('sQuiet').value||0,idle_db:+$('sIdle').value||0,crackle:(+$('sCrackle').value||0)/100,long:$('longS').checked,rpm:rpmSet,source_package:sp,source:rest.join('|')}}
  if($('pModel').checked&&!$('pModel').disabled)parts.model=true;
  return Object.assign({package:sel.pkg,model:sel.model,game,target:$('target').value,lang:I18N.lang,parts},extra||{})}
 function showPlan(p){
@@ -316,8 +317,8 @@ async function run(apply){if(!sel)return;if(!$('target').value){msg(esc(T('needT
   msg(h);await loadTargets(true).catch(()=>{})}
  catch(e){msg(esc(e.message),'bad')}finally{$('btnPlan').disabled=$('btnApply').disabled=false}}
 $('btnPlan').onclick=()=>run(false);$('btnApply').onclick=()=>run(true);
-const SPRE={plain:[100,0,0,0,0],clean:[35,4,8,4,0],fh6:[35,8,10,6,80]};
-$('sPreset').onchange=()=>{const v=SPRE[$('sPreset').value];['sEng','sBass','sTame','sQuiet','sCrackle'].forEach((id,n)=>$(id).value=v[n])};
+const SPRE={plain:[100,0,0,0,0,0],clean:[35,4,8,4,0,8],fh6:[35,8,10,6,80,8]};
+$('sPreset').onchange=()=>{const v=SPRE[$('sPreset').value];['sEng','sBass','sTame','sQuiet','sCrackle','sIdle'].forEach((id,n)=>$(id).value=v[n])};
 $('btnMeasure').onclick=async()=>{if(!$('target').value){msg(esc(T('needTarget')),'warn');return}
  msg(esc(T('busy')));try{const p=await post(A+'/plan',body({analyse:true}));msg(showPlan(p))}catch(e){msg(esc(e.message),'bad')}};
 
