@@ -129,7 +129,7 @@ let jobMax=10;
 const OP_KEY={'workbench-build':'build','automod-build':'build',build_project:'build','workbench-clone':'clone'};
 const opName=op=>{const k='op_'+(OP_KEY[op]||op),t=I18N.t(k);return t===k?op:t};
 async function loadJobs(){
- const all=await (await fetch('/api/jobs')).json();const lim=Date.now()/1000-OLD_DAYS*86400;
+ const all=await (await fetch('/api/jobs')).json();busy=all.some(r=>r.status==='queued'||r.status==='running');const lim=Date.now()/1000-OLD_DAYS*86400;
  const old=all.filter(r=>(r.status==='failed'||r.status==='interrupted')&&(r.created||0)<lim);
  $('oldWrap').style.display=old.length?'':'none';$('oldLbl').textContent=I18N.t('showOld',{n:old.length,d:OLD_DAYS});
  const rows=$('showOld').checked?all:all.filter(r=>!old.includes(r));
@@ -144,5 +144,6 @@ async function loadDetail(id){
  $('dlog').textContent=j.log||I18N.t('empty');
  $('dfiles').innerHTML=j.artifacts.map(a=>`<div><a href="/api/jobs/${encodeURIComponent(id)}/file?path=${encodeURIComponent(a)}">${escHtml(a)}</a></div>`).join('')||`<small>${I18N.t('none')}</small>`;
  clearTimeout(timer);if(j.status==='queued'||j.status==='running')timer=setTimeout(()=>{loadDetail(id);loadJobs()},1500)}
-loadJobs();setInterval(loadJobs,5000);I18N.onchange(()=>{loadJobs();if(cur)loadDetail(cur)});
+// every 5 s while a job runs; otherwise only when you come back to this page (or press refresh)
+let busy=false;loadJobs();setInterval(()=>{if(busy&&!document.hidden)loadJobs()},5000);document.addEventListener('visibilitychange',()=>{if(!document.hidden)loadJobs()});I18N.onchange(()=>{loadJobs();if(cur)loadDetail(cur)});
 </script></html>
