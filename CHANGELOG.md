@@ -25,6 +25,10 @@ All notable changes to ModLab are listed here. Versions follow [Semantic Version
   Forza, GTA), also finds games in the default Steam and Epic library folders, and shows how many folders it has
   searched. On a shared drive with 1600 other folders that takes a handful of folders instead of 1500. *Search all
   folders* continues when a game is missing from the list.
+- **Pages ask the game PC the same thing far less often.** Folder listings are remembered for 5 seconds and shared by
+  all requests; everything ModLab itself writes, renames or removes clears them at once. Opening FH6 Map takes 26
+  round trips to the game PC instead of 150, Weather 28 instead of 136. Answers that needed the game PC carry a
+  `Server-Timing` header, so the network tab of the browser shows how long that part took.
 
 ### Added
 - **GTA Menu: record in-game sound for audio mods** *(experimental; tested in San Andreas)*. The F2 mod menu of

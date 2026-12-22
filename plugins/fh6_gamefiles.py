@@ -11,6 +11,8 @@ from contextlib import contextmanager
 
 from fastapi import HTTPException
 
+from plugins import dircache
+
 GAME_EXE = "forzahorizon6.exe"
 CHUNK = 1 << 20
 
@@ -121,6 +123,19 @@ def smb_replace(sm, tmp, final, kw):
         except OSError:
             pass
         raise
+    finally:
+        dircache.changed()
+
+
+def rmdir(fs, rel):
+    """Remove an empty folder on the source."""
+    if not is_smb(fs):
+        fs._p(rel).rmdir()
+        return
+    try:
+        fs._smb().rmdir(fs._unc(rel), **fs._kw())
+    finally:
+        dircache.changed()
 
 
 @contextmanager
@@ -146,6 +161,7 @@ def open_write(fs, rel):
                     sm.remove(tmp, **kw)
                 except OSError:
                     pass
+                dircache.changed()
     else:
         p = fs._p(rel)
         p.parent.mkdir(parents=True, exist_ok=True)

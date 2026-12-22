@@ -22,6 +22,7 @@ from pathlib import Path
 from fastapi import HTTPException
 from fastapi.responses import Response, StreamingResponse
 
+from plugins import dircache
 from plugins import fh6_gamefiles as G
 from plugins import fh6_owncopy as OC
 
@@ -201,6 +202,13 @@ class SmbFS(GameFS):
         self._sm = None
 
     def _retry(self, fn):
+        t = time.monotonic()
+        try:
+            return self._retry_now(fn)
+        finally:
+            dircache.count("calls", time.monotonic() - t)
+
+    def _retry_now(self, fn):
         """Leesactie één keer opnieuw proberen op een verse verbinding als de oude vastzit (bv. 'Request requires 1
         credits but only 0 credits are available' na een afgebroken overdracht, of een door de pc gesloten sessie)."""
         try:
@@ -215,7 +223,9 @@ class SmbFS(GameFS):
         return "\\\\" + self.server + "\\" + "\\".join([self.share] + self.base + _parts(rel))
 
     def listdir(self, rel):
-        return self._retry(lambda sm: self._listdir(sm, rel))
+        """Folder listing, remembered for a few seconds (see dircache); ModLab's own changes clear it."""
+        key = (self.port, self.user, self.password, self._unc(rel).lower())
+        return dircache.get(key, lambda: self._retry(lambda sm: self._listdir(sm, rel)))
 
     def _listdir(self, sm, rel):
         out = []
@@ -267,11 +277,17 @@ def _smb_write(self, rel, data):
 
 
 def _smb_remove(self, rel):
-    self._smb().remove(self._unc(rel), **self._kw())
+    try:
+        self._smb().remove(self._unc(rel), **self._kw())
+    finally:
+        dircache.changed()
 
 
 def _smb_rename(self, rel, new_rel):
-    self._smb().rename(self._unc(rel), self._unc(new_rel), **self._kw())
+    try:
+        self._smb().rename(self._unc(rel), self._unc(new_rel), **self._kw())
+    finally:
+        dircache.changed()
 
 
 SmbFS.write_bytes = _smb_write
@@ -280,6 +296,7 @@ SmbFS.rename = _smb_rename
 
 
 def reset_smb_sessions():
+    dircache.changed()
     try:
         import smbclient
         smbclient.reset_connection_cache(fail_on_error=False)
@@ -419,6 +436,7 @@ def register(app, C, carindex, fsmod):
     @app.post("/api/source/test")
     def source_test(body: dict):
         cfg = merged(body)
+        dircache.changed()  # test the real connection, not the memory
         try:
             fs = make_fs(cfg)
             names = [e.name for e in fs.listdir("")][:40]

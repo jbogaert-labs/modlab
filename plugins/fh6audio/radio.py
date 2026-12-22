@@ -278,10 +278,7 @@ def register(app, C):
                 remove_empty_dirs(f, f"{real}/{e.name}")
         if f.listdir(real):
             return
-        if G.is_smb(f):
-            f._smb().rmdir(f._unc(real), **f._kw())
-        else:
-            f._p(real).rmdir()
+        G.rmdir(f, real)
 
     @app.post("/api/radio/uninstall")
     def uninstall(body: dict):
