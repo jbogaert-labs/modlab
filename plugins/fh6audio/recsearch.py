@@ -37,6 +37,7 @@ import numpy as np
 from fastapi import HTTPException
 
 from plugins.fh6audio import autoaudio as AA
+from plugins.inputs import whole
 
 ID = "fh6_recsearch"
 NAME = "FH6 Opname zoeken"
@@ -1149,7 +1150,7 @@ def register(app, C):
     def score_args(body):
         """Invoer van /score controleren; geeft de instellingen plus de cache-sleutel."""
         path = C.safe_path(body.get("path", ""))
-        cyl = int(body.get("cyl") or 8)
+        cyl = whole(body.get("cyl") or 8, "cyl")
         engine = body.get("engine") or "petrol"
         method = body.get("method") or "new"
         if engine not in rt.ENGINE_TYPES:

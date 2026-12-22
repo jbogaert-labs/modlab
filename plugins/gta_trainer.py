@@ -24,6 +24,7 @@ from fastapi import File, HTTPException, UploadFile
 
 from plugins import fh6_gamefiles as G
 from plugins import gta_trilogy as T
+from plugins.inputs import listed
 
 ID = "gta_trainer"
 NAME = "GTA Trainer & modmenu"
@@ -175,8 +176,8 @@ def register(app, C):
         return zipfile.ZipFile(io.BytesIO(data)).read(src)
 
     @app.post("/api/gta/trainer/upload")
-    async def upload(file: UploadFile = File(...)):
-        data = await file.read(MAX_UPLOAD + 1)
+    def upload(file: UploadFile = File(...)):
+        data = file.file.read(MAX_UPLOAD + 1)
         if len(data) > MAX_UPLOAD:
             raise HTTPException(400, "pakket is groter dan 300 MB")
         name = (file.filename or "").replace("\\", "/").rsplit("/", 1)[-1]
@@ -272,7 +273,7 @@ def register(app, C):
     def install(body: dict):
         """package, games (lijst), loader_name (optioneel), replace_foreign, dry_run (standaard true)."""
         p = pkg_file(str(body.get("package") or ""))
-        keys = [T.game_key(k) for k in (body.get("games") or [])]
+        keys = [T.game_key(k) for k in listed(body.get("games"), "games")]
         if not keys:
             raise HTTPException(400, "kies minstens één game")
         loader = body.get("loader_name") or None

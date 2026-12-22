@@ -32,6 +32,7 @@ from plugins import gta_modmenu_data as MD
 from plugins import gta_trainer as TR
 from plugins import gta_names
 from plugins import gta_trilogy as T
+from plugins.inputs import listed, table
 
 ID = "gta_menu"
 NAME = "GTA Modmenu"
@@ -333,7 +334,7 @@ def register(app, C):
             m = str(m).lower()
             if not MODEL_RE.fullmatch(m):
                 raise HTTPException(400, f"ongeldige modelnaam: {m}")
-            v = v or {}
+            v = table(v, m)
             entry = dict(cur.get(m, {}))   # andere velden (bv. 'lijkt op' en motorbank van de autolijst) blijven staan
             for kk in ("label", "description"):
                 if v.get(kk):
@@ -357,7 +358,7 @@ def register(app, C):
     @app.post("/api/gta/menu/install")
     def install(body: dict):
         """games (lijst), dry_run (standaard true). Schrijft de add-on en het gegevensbestand naar Win64."""
-        keys = [T.game_key(k) for k in (body.get("games") or [])]
+        keys = [T.game_key(k) for k in listed(body.get("games"), "games")]
         if not keys:
             raise HTTPException(400, "kies minstens één game")
         blob = addon_bytes()
@@ -447,7 +448,7 @@ def register(app, C):
 
     @app.post("/api/gta/menu/refresh")
     def refresh_ep(body: dict):
-        keys = [T.game_key(k) for k in (body.get("games") or [])]
+        keys = [T.game_key(k) for k in listed(body.get("games"), "games")]
         return {"refreshed": [k for k in keys if refresh(k)]}
 
     @app.post("/api/gta/menu/toggle")

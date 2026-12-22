@@ -32,9 +32,11 @@ import numpy as np
 from fastapi import HTTPException
 from fastapi.responses import Response
 
+from plugins import datafiles
 from plugins import fh6_gamefiles as G
 from plugins import fh6_livery_format as F
 from plugins import fh6_livery_planner as P
+from plugins.inputs import number, whole
 
 ID = "fh6_livery"
 NAME = "FH6 Paint jobs"
@@ -315,7 +317,7 @@ def register(app, C):
         car_side = body.get("side", meta.get("side")) or None
         if car_side is not None and car_side not in SIDES:
             raise HTTPException(400, "zijde: " + ", ".join(SIDES))
-        lim = int(body.get("layer_limit") or meta.get("layer_limit") or DEFAULT_LAYER_LIMIT)
+        lim = whole(body.get("layer_limit") or meta.get("layer_limit") or DEFAULT_LAYER_LIMIT, "layer_limit")
         if not 10 <= lim <= 10000:
             raise HTTPException(400, "laaglimiet tussen 10 en 10000")
         mc = bool(body.get("mirror_copy", meta.get("mirror_copy", False)))
@@ -327,18 +329,18 @@ def register(app, C):
     def plan_start(body: dict):
         src = C.safe_path(str(body.get("path") or ""))
         car_side, lim, mc = check_plan_opts(body)
-        n = int(body.get("shapes") or min(300, lim - 1))
+        n = whole(body.get("shapes") or min(300, lim - 1), "shapes")
         if not 1 <= n <= MAX_SHAPES:
             raise HTTPException(400, f"aantal vormen tussen 1 en {MAX_SHAPES}")
         if n + 1 > lim:
             raise HTTPException(400, f"{n} vormen + achtergrond is meer dan de laaglimiet van {lim}")
-        side = int(body.get("size") or 128)
+        side = whole(body.get("size") or 128, "size")
         if side not in (64, 96, 128, 160, 200, 256):
             raise HTTPException(400, "werkgrootte: 64, 96, 128, 160, 200 of 256")
         kinds = [k for k in (body.get("kinds") or [P.ELLIPSE, P.RECT]) if k in (P.ELLIPSE, P.RECT)]
         if not kinds:
             raise HTTPException(400, "kies minstens één vorm")
-        alpha = float(body.get("alpha") or 1.0)
+        alpha = number(body.get("alpha") or 1.0, "alpha")
         if not 0.1 <= alpha <= 1.0:
             raise HTTPException(400, "dekking tussen 0.1 en 1")
         quality = str(body.get("quality") or "normaal")
@@ -355,7 +357,7 @@ def register(app, C):
         meta = {"id": pid, "name": str(body.get("name") or "")[:80] or src.rsplit("/", 1)[-1], "created": time.time(),
                 "shapes": n, "size": side, "kinds": kinds, "alpha": alpha, "quality": quality, "orig": orig,
                 "side": car_side, "layer_limit": lim, "mirror_copy": mc}
-        (d / "meta.json").write_text(json.dumps(meta, indent=1))
+        datafiles.write_text(d / "meta.json", json.dumps(meta, indent=1))
         set_plan(pid, state="running", done=0, total=n, error=None, rmse=None)
 
         def go():
@@ -416,7 +418,7 @@ def register(app, C):
         if "name" in body:
             meta["name"] = str(body.get("name") or meta["name"])[:80]
         meta.update(side=car_side, layer_limit=lim, mirror_copy=mc)
-        (d / "meta.json").write_text(json.dumps(meta, indent=1))
+        datafiles.write_text(d / "meta.json", json.dumps(meta, indent=1))
         return meta
 
     PLAN_FILES = {"source.png": "image/png", "preview.svg": "image/svg+xml", "geometrize.json": "application/json",
@@ -691,7 +693,7 @@ def register(app, C):
             d = mbak_dir / f"{stamp}_{n}"
         d.mkdir(parents=True)
         (d / MANIFEST).write_bytes(f.read_bytes(real))
-        (d / "info.json").write_text(json.dumps({"label": label, "source": f.desc, "created": time.time()}))
+        datafiles.write_text(d / "info.json", json.dumps({"label": label, "source": f.desc, "created": time.time()}))
         return d.name
 
     def backup_targets(f, rels, label):

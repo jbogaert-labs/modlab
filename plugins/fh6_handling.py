@@ -33,6 +33,7 @@ import xml.etree.ElementTree as ET
 from fastapi import HTTPException, Request
 from fastapi.responses import Response
 
+from plugins import datafiles
 from plugins import fh6_gamefiles as gf
 from plugins import i18n_server as T
 
@@ -451,6 +452,7 @@ class Telemetry:
         with self.lock:
             self.cars.clear()
             self.current = None
+            self.last = self.last_derived = None      # hoort bij een auto die er niet meer in staat
             self.history.clear()
 
     def record(self, on: bool):
@@ -923,7 +925,7 @@ def register(app, C):
                "backed_up": [], "added": [], "removed": []}
 
         def save():
-            (bdir / "manifest.json").write_text(json.dumps(man, indent=1))
+            datafiles.write_text(bdir / "manifest.json", json.dumps(man, indent=1))
         try:
             for rel, data in writes:
                 real = f.find(rel)
@@ -1100,7 +1102,7 @@ def register(app, C):
         except Exception as e:
             raise HTTPException(502, f"terugzetten mislukt: {type(e).__name__}: {e}")
         man["restored"] = time.time()
-        (bdir / "manifest.json").write_text(json.dumps(man, indent=1))
+        datafiles.write_text(bdir / "manifest.json", json.dumps(man, indent=1))
         return {"restored": True, "actions": done}
 
 
@@ -1217,12 +1219,29 @@ def register(app, C):
             man = C.backup_to_game([g.find(p["target"])], f"handling auto inpakken: {p['target']}")
             log.append(f"back-up op de game-pc: {man['id']}")
         try:
-            if p["exists"]:
-                g.rename(g.find(p["target"]), p["bak"])
-                log.append(f"bestaande zip hernoemd naar {p['bak'].rsplit('/', 1)[1]}")
-            g.write_bytes(p["target"], data)
-            if g.size(p["target"]) != len(data):
-                raise HTTPException(502, f"controle mislukt: {p['target']} heeft na het schrijven een andere grootte")
+            # eerst volledig naast de oude zip schrijven, dan pas omwisselen: zo is de auto-zip nooit weg
+            fresh = p["target"] + ".new"
+            try:
+                g.write_bytes(fresh, data)
+                if g.size(fresh) != len(data):
+                    raise HTTPException(502, f"controle mislukt: {p['target']} heeft na het schrijven een andere grootte")
+                old = g.find(p["target"]) if p["exists"] else None
+                if old:
+                    g.rename(old, p["bak"])
+                    log.append(f"bestaande zip hernoemd naar {p['bak'].rsplit('/', 1)[1]}")
+                try:
+                    g.rename(fresh, p["target"])
+                except Exception:
+                    if old:
+                        g.rename(p["bak"], old)
+                    raise
+            except Exception:
+                try:
+                    if g.find(fresh):
+                        g.remove(fresh)
+                except Exception:
+                    pass
+                raise
         except HTTPException:
             raise
         except Exception as e:

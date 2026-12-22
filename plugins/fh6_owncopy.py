@@ -31,7 +31,9 @@ import zipfile
 
 from fastapi import HTTPException
 
+from plugins import datafiles
 from plugins import fh6_gamefiles as G
+from plugins.inputs import whole
 
 ID = "fh6_owncopy"
 NAME = "FH6 Eigen kopie per auto"
@@ -304,9 +306,7 @@ def register(app, C):
             raise HTTPException(404, "nog geen autolijst: klik eerst bij FH6 Audio op 'Scan autolijst'")
 
     def save_index(d):
-        tmp = IDX_FILE.with_suffix(".tmp")
-        tmp.write_text(json.dumps(d))
-        os.replace(tmp, IDX_FILE)
+        datafiles.write_text(IDX_FILE, json.dumps(d))
 
     def load_created():
         try:
@@ -362,7 +362,7 @@ def register(app, C):
     @app.post("/api/owncopy/preview")
     def preview(body: dict):
         d, plans = make_plans(body)
-        limit = max(1, min(int(body.get("limit") or 50), 1000))
+        limit = max(1, min(whole(body.get("limit") or 50, "limit"), 1000))
         shown = sorted(plans, key=lambda p: ({"te doen": 0, "overgeslagen": 1, "niets": 2, "klaar": 3}[p["status"]],
                                              p["code"]))[:limit]
         makes = sorted({c.get("make_code") for c in d["cars"] if c.get("make_code")})
@@ -390,13 +390,26 @@ def register(app, C):
         return f"{folder}/{f['file']}"
 
     def run(plans, d, stamp, bdir, g):
+        """De job zelf. Wat er ook misgaat (schijf vol, kapotte autolijst): hij eindigt altijd, anders weigert de
+        volgende met 'er loopt al een kopieerjob' tot een herstart."""
+        try:
+            run_job(plans, d, stamp, bdir, g)
+        except Exception as e:
+            with lock:
+                JOB["error"] = f"{type(e).__name__}: {str(getattr(e, 'detail', e))[:300]}"
+        finally:
+            with lock:
+                if JOB.get("state") == "running":
+                    JOB.update(state="error", finished=time.time(), current=None)
+
+    def run_job(plans, d, stamp, bdir, g):
         import core  # fh6synth (sys.path via fh6_audio)
         from plugins.fh6_sounds import rewrite_bytes
         man = {"id": stamp, "job": None, "label": f"eigen kopie per auto: {sum(1 for p in plans if p['status'] == 'te doen')} auto's",
                "source": g.desc, "created": time.time(), "backed_up": [], "added": [], "written": []}
 
         def save_man():
-            (bdir / "manifest.json").write_text(json.dumps(man, indent=1))
+            datafiles.write_text(bdir / "manifest.json", json.dumps(man, indent=1))
         save_man()
         created = load_created()
         es_folder = g.find(ES_DIR) or ES_DIR
@@ -501,22 +514,23 @@ def register(app, C):
         save_man()
         # autolijst bijwerken (nieuwe namen + verwijzingen), zodat Geluid per auto en een nieuwe preview kloppen
         if done_cars:
-            idx = load_index()
-            by = {c["code"]: c for c in idx["cars"]}
-            es = idx.setdefault("engsynth", {})
-            for p, dst in done_cars:
-                r = by.get(p["code"])
-                if r:
-                    r.update(p["changes"])
-                    r["source"], r["xml_rel"] = "mediapc", dst
-                    r["parts"] = rebuild_parts(r)   # FH6 Audio (auto kiezen) leest 'parts': anders oude bank tot rescan
-                for b in p["banks"]:
-                    if b["action"] in ("kloon", "kopie"):
-                        size = (created.get(b["target"].lower()) or {}).get("size", 0)
-                        es[b["target"].lower()] = {"name": b["target"],
-                                                   "zip": {"mediapc": {"file": b["target"] + ".zip", "size": size}},
-                                                   "xml": {"mediapc": {"file": b["target"] + ".xml", "size": 0}}}
-            save_index(idx)
+            with datafiles.car_index_lock:
+                idx = load_index()
+                by = {c["code"]: c for c in idx["cars"]}
+                es = idx.setdefault("engsynth", {})
+                for p, dst in done_cars:
+                    r = by.get(p["code"])
+                    if r:
+                        r.update(p["changes"])
+                        r["source"], r["xml_rel"] = "mediapc", dst
+                        r["parts"] = rebuild_parts(r)   # FH6 Audio (auto kiezen) leest 'parts': anders oude bank tot rescan
+                    for b in p["banks"]:
+                        if b["action"] in ("kloon", "kopie"):
+                            size = (created.get(b["target"].lower()) or {}).get("size", 0)
+                            es[b["target"].lower()] = {"name": b["target"],
+                                                       "zip": {"mediapc": {"file": b["target"] + ".zip", "size": size}},
+                                                       "xml": {"mediapc": {"file": b["target"] + ".xml", "size": 0}}}
+                save_index(idx)
         if getattr(C, "owncopy_register", None):
             for p, _ in done_cars:
                 C.owncopy_register("audio", [b["target"] for b in p["banks"] if b["action"] in ("kloon", "kopie", "hergebruik")],
@@ -764,7 +778,7 @@ def register(app, C):
         man["source"] = g.desc
         raw = g.read_bytes(mine)
         keep(g, bdir, man, mine)
-        (bdir / "manifest.json").write_text(json.dumps(man, indent=1))
+        datafiles.write_text(bdir / "manifest.json", json.dumps(man, indent=1))
         from plugins.fh6_sounds import rewrite_bytes
         new = rewrite_bytes(raw, changes)
         g.write_bytes(mine, new)
@@ -772,15 +786,18 @@ def register(app, C):
             raise HTTPException(502, f"controle mislukt: {mine} heeft na het schrijven een andere grootte "
                                      f"(terugzetten: back-up {man['id']})")
         man["written"].append(mine)
-        (bdir / "manifest.json").write_text(json.dumps(man, indent=1))
+        datafiles.write_text(bdir / "manifest.json", json.dumps(man, indent=1))
         before = {str(car.get(s) or "").lower() for s in changes if s in SLOTS}
-        for slot, v in changes.items():
-            if slot in PROPS:
-                car.setdefault("props", {})[slot] = v
-            else:
-                car[slot] = v
-        car["parts"] = rebuild_parts(car)
-        save_index(d)
+        with datafiles.car_index_lock:
+            d = load_index()        # opnieuw: het schrijven duurde even, een scan kan de lijst intussen vervangen hebben
+            car = next((c for c in d["cars"] if c["code"] == code), car)
+            for slot, v in changes.items():
+                if slot in PROPS:
+                    car.setdefault("props", {})[slot] = v
+                else:
+                    car[slot] = v
+            car["parts"] = rebuild_parts(car)
+            save_index(d)
         mine_names = [k for k in load_created_names(code) if k in before]
         return {**plan, "backup": man["id"], "names": mine_names,
                 "log": [f"back-up: {man['id']}"] + [f"{r['slot']}: {r['from']} -> {r['to']}" for r in rows]}
@@ -845,7 +862,7 @@ def register(app, C):
                 keep(g, bdir, man, mreal)
             else:
                 mnew = None
-        (bdir / "manifest.json").write_text(json.dumps(man, indent=1))
+        datafiles.write_text(bdir / "manifest.json", json.dumps(man, indent=1))
         log.append(f"back-up: {man['id']}")
         for real in files:
             g.remove(real)
@@ -854,17 +871,18 @@ def register(app, C):
             g.write_bytes(mreal, mnew)
             man["written"].append(mreal)
             log.append(f"{MANIFEST}: regel(s) verwijderd")
-        (bdir / "manifest.json").write_text(json.dumps(man, indent=1))
+        datafiles.write_text(bdir / "manifest.json", json.dumps(man, indent=1))
         with lock:
             c = load_created()
             for low in lows:
                 c.pop(low, None)
             save_created(c)
         if d.get("cars"):
-            d = load_index()   # mc_revert kan de autolijst al bijgewerkt hebben
-            for low in lows:
-                (d.get("engsynth") or {}).pop(low, None)
-            save_index(d)
+            with datafiles.car_index_lock:
+                d = load_index()   # mc_revert kan de autolijst al bijgewerkt hebben
+                for low in lows:
+                    (d.get("engsynth") or {}).pop(low, None)
+                save_index(d)
         return {**plan, "backup": man["id"], "names": [bank_name(d, low) for low in lows], "log": log}
 
     if getattr(C, "owncopy_handler", None):

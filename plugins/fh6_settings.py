@@ -30,6 +30,7 @@ import xml.etree.ElementTree as ET
 
 from fastapi import HTTPException
 
+from plugins import datafiles
 from plugins import fh6_gamefiles as G
 from plugins import ai_settings as AS
 from plugins import fh6_settings_info as I
@@ -77,6 +78,28 @@ def kind_of(v: str) -> str:
     return "text"
 
 
+# Een geheel getal in het bestand zegt niet dat het veld geheel móét zijn: een kommagetal kan toevallig op 1 staan.
+# Alleen aantallen, standen en aan/uit-velden (of een optie uit het grafische menu) zijn zeker geheel.
+WHOLE = {"count", "num", "noof", "number", "resolution", "res", "samples", "steps", "iterations", "levels", "level", "quality",
+         "mode", "index", "lod", "cars", "lights", "glows", "billboards", "cells", "frames", "enabled", "enable", "active",
+         "supported", "is", "use", "allow", "disable", "show", "draw", "render", "force", "priority", "seed", "version",
+         "flags", "checkerboard", "display", "include", "animated", "chromatic", "slices", "cascades", "interval", "drivers"}
+MEASURE = {"scale", "scalar", "dist", "distance", "sharpness", "intensity", "factor", "bias", "ratio", "percent", "percentage",
+           "strength", "threshold", "amount", "rate", "speed", "fade", "time", "power", "exposure", "radius", "opacity",
+           "alpha", "multiplier", "chance", "weight", "size", "length", "start", "end"}
+_WORD = re.compile(r"[A-Z]+(?![a-z])|[A-Z]?[a-z]+")
+
+
+def whole_number(path, attr):
+    """True als dit veld zeker een geheel getal (of 0/1) is; anders telt een '1' als kommagetal."""
+    if len(path) >= 2 and path[-2] == "selections" and path[-1].startswith("option[") and attr == "value":
+        return True
+    last = path[-1]
+    name = last[last.index("[") + 1:-1].split(".")[-1] if "[" in last else last
+    words = {w.lower() for w in _WORD.findall(name if attr == "value" else attr)}
+    return "mb" in words or bool(words & WHOLE) and not words & MEASURE
+
+
 def _label(tag, attrs):
     d = {a: v for a, v, *_ in attrs}
     for k in ("id", "name", "Name", "path"):
@@ -122,8 +145,11 @@ def scan(text: str):
         for ai, (a, v, s, e) in enumerate(attrs):
             if a in KEY_ATTRS or a.startswith("xmlns"):
                 continue
+            kind = kind_of(v)
+            if kind == "int" and not whole_number(path, a):
+                kind = "float"
             fields.append({"key": f"{n}.{ai}", "path": path, "tag": tag, "attr": a, "value": v,
-                           "kind": kind_of(v), "line": line, "section": section, "span": (s, e)})
+                           "kind": kind, "line": line, "section": section, "span": (s, e)})
         if not m.group("self"):
             stack.append((tag, label, {}))
         n += 1
@@ -185,7 +211,8 @@ def parse_check(text: str):
 
 
 def decode(raw: bytes):
-    """(tekst, bom) of (None, None) als het geen leesbare tekst-XML is (bv. versleuteld)."""
+    """(tekst, bom) of (None, None) als het geen leesbare tekst-XML is (bv. versleuteld). Een bestand in cp1252 geeft
+    bom = 'cp1252', zodat encode() het in dezelfde codering terugschrijft."""
     if not raw or b"\x00" in raw[:4096]:
         return None, None
     bom = raw.startswith(b"\xef\xbb\xbf")
@@ -193,7 +220,7 @@ def decode(raw: bytes):
         text = raw.decode("utf-8-sig")
     except UnicodeDecodeError:
         try:
-            text = raw.decode("cp1252")
+            text, bom = raw.decode("cp1252"), "cp1252"
         except UnicodeDecodeError:
             return None, None
     if not text.lstrip().startswith("<"):
@@ -201,7 +228,12 @@ def decode(raw: bytes):
     return text, bom
 
 
-def encode(text: str, bom: bool) -> bytes:
+def encode(text: str, bom) -> bytes:
+    if bom == "cp1252":
+        try:
+            return text.encode("cp1252")
+        except UnicodeEncodeError as e:
+            raise HTTPException(400, f"dit bestand is in Windows-codering (cp1252); dit teken kan daar niet in: {e.object[e.start]}")
     return (b"\xef\xbb\xbf" if bom else b"") + text.encode("utf-8")
 
 
@@ -364,7 +396,10 @@ def register(app, C):
         G.refuse_if_running(game())
 
     # ---------------------------------------------------------------- UserConfigSelections zoeken
-    def find_userconfig(s):
+    MANY_USERS = "meerdere Windows-gebruikers hebben dit bestand: kies hieronder welke van jou is"
+
+    def find_userconfig(s, choices=None):
+        """(pad of None, uitleg). Met meer dan één gebruiker kiest ModLab niet zelf; choices krijgt dan de paden."""
         cfg = load_cfg()
         if cfg.get("userconfig"):
             real = s.find(cfg["userconfig"])
@@ -385,16 +420,21 @@ def register(app, C):
                 hits.append((s.size(real) or 0, real))
         if not hits:
             return None, "geen UserConfigSelections gevonden onder Users/*/" + USERCONFIG_TAIL
-        return sorted(hits)[-1][1], "automatisch gevonden"
+        if len(hits) > 1:
+            if choices is not None:
+                choices += [p for _, p in sorted(hits, reverse=True)]
+            return None, MANY_USERS
+        return hits[0][1], "automatisch gevonden"
 
     @app.get("/api/settings/status")
     def status():
-        out = {"game_running": None, "userconfig": None, "userconfig_note": "", "source": None, "error": None}
+        out = {"game_running": None, "userconfig": None, "userconfig_note": "", "source": None, "error": None,
+               "userconfig_choices": []}
         try:
             g = game()
             out["source"] = g.desc
             out["game_running"] = G.game_running(g)
-            out["userconfig"], out["userconfig_note"] = find_userconfig(share())
+            out["userconfig"], out["userconfig_note"] = find_userconfig(share(), out["userconfig_choices"])
         except HTTPException as e:
             out["error"] = e.detail
         out["userconfig_setting"] = load_cfg().get("userconfig", "")
@@ -409,7 +449,7 @@ def register(app, C):
             raise HTTPException(400, "het pad moet eindigen op UserConfigSelections")
         cfg = load_cfg()
         cfg["userconfig"] = p
-        CFG.write_text(json.dumps(cfg, indent=1))
+        datafiles.write_text(CFG, json.dumps(cfg, indent=1))
         return status()
 
     # ---------------------------------------------------------------- bestanden
@@ -712,15 +752,14 @@ def register(app, C):
         for fsname, rel in items:
             if not allowed(fsname, rel):
                 raise HTTPException(400, f"back-up bevat een pad dat niet hersteld mag worden: {rel}")
+        for x in man.get("files", []):   # alles controleren vóór er iets overschreven wordt
+            if G.sha256_of(tfs, G.join(root, bid, "files", x["fs"], x["rel"]))[1] != x["sha256"]:
+                raise HTTPException(502, f"{x['rel']}: sha256 van de back-up klopt niet; er is niets teruggezet")
         pre = make_backup(items, f"automatisch vóór herstel van {bid}", auto=True)
         done = []
         for x in man.get("files", []):
             f = fs_by_name(x["fs"])
-            dst = f.find(x["rel"]) or x["rel"]
-            n, h = G.copy(tfs, G.join(root, bid, "files", x["fs"], x["rel"]), f, dst)
-            if h != x["sha256"]:
-                raise HTTPException(502, f"{x['rel']}: sha256 van de back-up klopt niet; gestopt. "
-                                         f"Staat van daarvoor: back-up {pre['id']}")
+            G.copy(tfs, G.join(root, bid, "files", x["fs"], x["rel"]), f, f.find(x["rel"]) or x["rel"])
             done.append("teruggezet: " + x["rel"])
         for x in man.get("absent", []):
             f = fs_by_name(x["fs"])
@@ -970,7 +1009,7 @@ def register(app, C):
              "created": time.time()}
         lst.append(p)
         IDX_DIR.mkdir(parents=True, exist_ok=True)
-        OWN_PRESETS.write_text(json.dumps(lst, indent=1))
+        datafiles.write_text(OWN_PRESETS, json.dumps(lst, indent=1))
         return preset_public(p, True)
 
     @app.delete("/api/settings/presets/own/{pid}")
@@ -979,7 +1018,7 @@ def register(app, C):
         new = [p for p in lst if p["id"] != pid]
         if len(new) == len(lst):
             raise HTTPException(404, "eigen preset niet gevonden")
-        OWN_PRESETS.write_text(json.dumps(new, indent=1))
+        datafiles.write_text(OWN_PRESETS, json.dumps(new, indent=1))
         return {"deleted": pid}
 
     @app.post("/api/settings/presets/preview")

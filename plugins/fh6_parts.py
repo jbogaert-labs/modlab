@@ -33,6 +33,7 @@ import xml.etree.ElementTree as ET
 from fastapi import HTTPException
 from fastapi.responses import Response
 
+from plugins import datafiles
 from plugins import fh6_gamefiles as G
 
 ID = "fh6_parts"
@@ -467,7 +468,7 @@ def register(app, C):
             d = mbak_dir / f"{stamp}_{n}"
         d.mkdir(parents=True)
         (d / MANIFEST).write_bytes(f.read_bytes(real))
-        (d / "info.json").write_text(json.dumps({"label": label, "source": f.desc, "created": time.time()}))
+        datafiles.write_text(d / "info.json", json.dumps({"label": label, "source": f.desc, "created": time.time()}))
         return d.name
 
     def backup_targets(f, rels, label):

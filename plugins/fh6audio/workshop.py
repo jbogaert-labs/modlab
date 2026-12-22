@@ -89,8 +89,10 @@ def _import_tool(C):
 
 # ---------------------------------------------------------------- audio-helpers
 # WAV-hulpfuncties staan in audiocore/wavio.py (spelonafhankelijk); hier onder dezelfde namen.
+from plugins import datafiles
 from plugins.audio_core import wavio as _wavio  # noqa: E402
 from plugins.audio_core import ffsafe as _ffsafe  # noqa: E402
+from plugins.inputs import number, whole
 
 FF_IN = _ffsafe.INPUT  # vóór elke -i: geen playlists/URLs uit een mediabestand (zie audiocore/ffsafe.py)
 
@@ -835,9 +837,9 @@ def register(app, C):
         else:
             raise HTTPException(400, "source.type moet 'zip' of 'dir' zijn")
         name = body.get("name") or srcs[0].split(":")[-1]
-        (d / "meta.json").write_text(json.dumps(
+        datafiles.write_text(d / "meta.json", json.dumps(
             {"meta": meta, "srcs": srcs, "name": name,
-             "cyl": int(body.get("cyl") or cyl_from_name(name))}))
+             "cyl": whole(body.get("cyl") or cyl_from_name(name), "cyl")}))
         return {"id": bid, "name": name, "wavs": len(list(o.glob("*.wav")))}
 
     C.review_create = bank_create  # audio_workbench koppelt hiermee een review-bank aan elke geïmporteerde bank
@@ -846,7 +848,13 @@ def register(app, C):
     def bank_list():
         out = []
         for m in sorted(BANKS.glob("*/meta.json")):
-            j = json.loads(m.read_text()); d = m.parent
+            d = m.parent
+            try:
+                j = json.loads(m.read_text())
+            except (OSError, ValueError):
+                j = None
+            if not isinstance(j, dict):     # één kapotte bank mag de lijst niet laten mislukken
+                continue
             out.append({"id": d.name, "name": j.get("name"), "cyl": j.get("cyl"),
                         "srcs": j.get("srcs"), "wavs": len(list((d / "orig").glob("*.wav"))),
                         "patches": len(list((d / "patch").glob("*.wav"))) if (d / "patch").is_dir() else 0})
@@ -895,7 +903,7 @@ def register(app, C):
 
     @app.post("/api/banks/{bid}/fixbatch")
     def bank_fixbatch(bid: str, body: dict):
-        thr = float(body.get("threshold", 1.5))
+        thr = number(body.get("threshold", 1.5), "threshold")
         ops = ([{"op": "dc"}, {"op": "declick", "amount": 6.0}, {"op": "loop", "amount": 15}]
                if body.get("mode") == "all" else [{"op": "dc"}, {"op": "loop", "amount": 15}])
         done, skipped = [], 0
@@ -925,7 +933,10 @@ def register(app, C):
                            capture_output=True, text=True)
         if r.returncode:
             raise HTTPException(400, r.stderr[-500:])
-        dur = float(r.stdout.strip())
+        try:
+            dur = float(r.stdout.strip())
+        except ValueError:      # ffprobe zegt N/A: geen geluid of een afgekapt bestand
+            raise HTTPException(400, "de lengte van dit bestand is niet te bepalen: het bevat geen (volledig) geluid")
         try:
             x, sr = read_pcm16(p)
         except Exception:
@@ -1020,13 +1031,13 @@ def register(app, C):
     def analyze_region(body: dict):
         try:
             path = C.safe_path(body.get("path", ""))
-            start = float(body["start"]) if body.get("start") not in (None, "") else None
-            end = float(body["end"]) if body.get("end") not in (None, "") else None
+            start = number(body["start"], "start") if body.get("start") not in (None, "") else None
+            end = number(body["end"], "end") if body.get("end") not in (None, "") else None
             if start is not None and start < 0:
                 raise ValueError("starttijd mag niet negatief zijn")
             if end is not None and (start is None or end <= start):
                 raise ValueError("eindtijd moet na de starttijd liggen")
-            cyl = int(body.get("cyl", 8))
+            cyl = whole(body.get("cyl", 8), "cyl")
             rpm_max = rpm_max_arg(body.get("rpm_max"))
             engine = body.get("engine") or "petrol"
             method = body.get("method") or "new"
@@ -1095,11 +1106,11 @@ def register(app, C):
         het best op elkaar aansluiten, zodat de loop zonder hoorbare naad herhaalt."""
         try:
             path = C.safe_path(body.get("path", ""))
-            start = float(body.get("start") or 0.0)
+            start = number(body.get("start") or 0.0, "start")
             end = body.get("end")
             end = float(end) if end not in (None, "") else None
             length = max(1.0, min(float(body.get("length") or 6.0), 20.0))
-            cyl = int(body.get("cyl", 8))
+            cyl = whole(body.get("cyl", 8), "cyl")
             if not 1 <= cyl <= 16:
                 raise ValueError("cilinders moet tussen 1 en 16 liggen")
             engine = body.get("engine") or "petrol"
@@ -1225,7 +1236,7 @@ def register(app, C):
         res = {}
         for s in segs:
             name = re.sub(r"[^A-Za-z0-9._-]", "_", s.get("name", "seg"))
-            a, b = float(s.get("start", 0)), float(s.get("end", 0))
+            a, b = number(s.get("start", 0), "start"), number(s.get("end", 0), "end")
             if b <= a:
                 raise HTTPException(400, f"segment {name}: end <= start")
             out = out_dir / f"{name}.wav"
@@ -1290,10 +1301,10 @@ def register(app, C):
         sluit aan op het begin. Alleen materiaal uit de opname zelf; er wordt niets verzonnen."""
         try:
             path = C.safe_path(body.get("path", ""))
-            start = float(body.get("start") or 0.0)
-            end = float(body.get("end"))
-            rpm = float(body.get("rpm") or 0) or None
-            cyl = int(body.get("cyl", 8))
+            start = number(body.get("start") or 0.0, "start")
+            end = number(body.get("end"), "end")
+            rpm = number(body.get("rpm") or 0, "rpm") or None
+            cyl = whole(body.get("cyl", 8), "cyl")
             target = max(4.0, min(float(body.get("seconds") or 12.0), 30.0))
             if end <= start or end - start < 1.5:
                 raise ValueError("kies in Idle een stabiel stuk van minstens 2 seconden")
@@ -1325,7 +1336,7 @@ def register(app, C):
                 c += 3.0 * abs(np.log(ln[j] / ln[i])) + 2.0 * abs(np.log(rms[j] / rms[i]))
                 return c
             C_ = np.array([[cost(i, j) if i != j else 1e9 for j in range(n)] for i in range(n)])
-            rng = np.random.default_rng(int(body.get("seed") or 1))
+            rng = np.random.default_rng(whole(body.get("seed") or 1, "seed"))
             N = max(8, int(round(target * SR / float(np.mean(ln)))))
             seq = [0]
             recent = [0]
@@ -1377,7 +1388,7 @@ def register(app, C):
         import resynth as RS
         try:
             path = C.safe_path(body.get("path", ""))
-            cyl = int(body.get("cyl", 8))
+            cyl = whole(body.get("cyl", 8), "cyl")
             if not 1 <= cyl <= 16:
                 raise ValueError("cilinders moet tussen 1 en 16 liggen")
             engine = str(body.get("engine") or "petrol")
@@ -1386,7 +1397,7 @@ def register(app, C):
             rpm_max = int(body.get("rpm_max") or 0) or None
             octave = str(body.get("octave") or "auto")
             rough = max(0.0, min(float(body.get("roughness", 1.0)), 2.0))
-            seed = int(body.get("seed") or 1)
+            seed = whole(body.get("seed") or 1, "seed")
             segs = body.get("segments") or {}
             acc = segs.get("Acc") or {}
             if acc.get("end") in (None, "") or float(acc["end"]) - float(acc.get("start") or 0) < 1.0:
@@ -1429,9 +1440,9 @@ def register(app, C):
             if m_dec is None:
                 m_dec = RS.derive_dec(m_acc)
             lo_m, hi_m = m_acc["rpm_range"]
-            rpm_lo = float(body.get("rpm_lo") or 0) or max(600.0, lo_m * 0.8)
-            rpm_hi = float(body.get("rpm_hi") or 0) or hi_m * 1.15
-            idle_rpm = float(body.get("idle_rpm") or 0) or max(600.0, min(rpm_lo, 1000.0))
+            rpm_lo = number(body.get("rpm_lo") or 0, "rpm_lo") or max(600.0, lo_m * 0.8)
+            rpm_hi = number(body.get("rpm_hi") or 0, "rpm_hi") or hi_m * 1.15
+            idle_rpm = number(body.get("idle_rpm") or 0, "idle_rpm") or max(600.0, min(rpm_lo, 1000.0))
             rpm_lo = max(rpm_lo, lo_m * RS.EXTRAP_LO, 300.0)
             rpm_hi = min(rpm_hi, hi_m * RS.EXTRAP_HI, 16000.0)
             idle_rpm = max(idle_rpm, lo_m * RS.EXTRAP_LO, 300.0)
@@ -1628,7 +1639,7 @@ def register(app, C):
         if not re.fullmatch(r"[A-Z]_[A-Z0-9]+_[A-Za-z0-9_]+", name):
             raise HTTPException(400, "Ongeldige motornaam. Gebruik bv. G_V8NM_BMW_S54_Race_1.")
         try:
-            cyl = int(body.get("cyl") or 8)
+            cyl = whole(body.get("cyl") or 8, "cyl")
             if not 1 <= cyl <= 16:
                 raise ValueError("cilinders moet tussen 1 en 16 liggen")
         except (TypeError, ValueError) as e:
@@ -1659,7 +1670,7 @@ def register(app, C):
             shutil.copyfile(s["path"], dst)
             chan[role] = {"sweep": dst.name, "rpm_start": s["rpm_start"],
                           "rpm_end": s["rpm_end"],
-                          "num_loops": int(s.get("num_loops") or 13)}
+                          "num_loops": whole(s.get("num_loops") or 13, "num_loops")}
             g = buildsrc.guide_cfg(s.get("guide"))
             if g:
                 chan[role]["guide"] = g  # dezelfde curve als in stap 03: cycli knippen langs die curve
@@ -1678,9 +1689,9 @@ def register(app, C):
                 raise HTTPException(400, "Ongeldige idle-versterking")
             if not 0.25 <= igain <= 8:
                 raise HTTPException(400, "Idle-versterking moet tussen 0,25 en 8 liggen")
-            chan["Idle"] = {"file": "idle.wav", "rpm": int(s.get("rpm") or 850),
-                            "cycles": int(s.get("cycles") or 32), "gain": igain}
-        c = {"name": name, "cylinders": cyl, "peak_db": float(body.get("peak_db", -3.0)),
+            chan["Idle"] = {"file": "idle.wav", "rpm": whole(s.get("rpm") or 850, "rpm"),
+                            "cycles": whole(s.get("cycles") or 32, "cycles"), "gain": igain}
+        c = {"name": name, "cylinders": cyl, "peak_db": number(body.get("peak_db", -3.0), "peak_db"),
              "out": "out", "channels": {"Exh": chan}}
         if body.get("spectacle"):
             c["channels"]["Exh"]["spectacle"] = body["spectacle"]
@@ -1691,7 +1702,7 @@ def register(app, C):
             shutil.copyfile(C.safe_path(body["car_xml"]), cfg / "car.xml")
             c["car"] = {"engine_xml": "car.xml",
                         "levels": body.get("levels") or ["Stock", "Street", "Sport", "Race"]}
-        (cfg / "config.json").write_text(json.dumps(c, indent=2))
+        datafiles.write_text(cfg / "config.json", json.dumps(c, indent=2))
         (C.JOBS / jid / "log.txt").write_text(f"automod build {name}\n")
         C.newjob(jid, ID, "automod-build", [name])
         asyncio.create_task(C.run_cli(jid, C.TOOL / SCRIPT,
@@ -1727,8 +1738,8 @@ def register(app, C):
         return {"groups": sorted(groups.values(), key=lambda x: x["group"].lower())}
 
     @app.post("/api/audio-library/upload")
-    async def audio_library_upload(kind: str = Form(...), group: str = Form(...),
-                                   file: UploadFile = File(...)):
+    def audio_library_upload(kind: str = Form(...), group: str = Form(...),
+                             file: UploadFile = File(...)):
         if kind not in ("original", "modded"):
             raise HTTPException(400, "Type moet original of modded zijn.")
         group = lib_group(group)
@@ -1745,7 +1756,7 @@ def register(app, C):
         size = 0
         try:
             with target.open("wb") as out:
-                while chunk := await file.read(1024 * 1024):
+                while chunk := file.file.read(1024 * 1024):
                     size += len(chunk)
                     if size > 500 * 1024 * 1024:
                         out.close()
@@ -1753,7 +1764,7 @@ def register(app, C):
                         raise HTTPException(413, "Bestand is groter dan 500 MB.")
                     out.write(chunk)
         finally:
-            await file.close()
+            file.file.close()
         return {"kind": kind, "group": group, "name": target.name, "size": size}
 
     @app.get("/api/audio-library/file")

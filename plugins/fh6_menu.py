@@ -190,7 +190,11 @@ def register(app, C):
         return P.reshade_build(log) or "unknown"
 
     def default_url(request: Request):
-        return str(request.base_url).rstrip("/")
+        """Adres zoals de browser ModLab ziet. Achter een reverse proxy die https afhandelt, weet alleen de proxy dat het
+        https is (X-Forwarded-Proto). Dit is een voorstel op de pagina: het adres is daar aan te passen."""
+        url = str(request.base_url).rstrip("/")
+        proto = request.headers.get("x-forwarded-proto", "").split(",")[0].strip().lower()
+        return f"{proto}://{url.split('://', 1)[1]}" if proto in ("http", "https") else url
 
     def write(f, rel, data):
         with G.open_write(f, rel) as out:
@@ -310,7 +314,7 @@ def register(app, C):
             raise HTTPException(400, {"nl": "bevestig eerst de waarschuwing (alleen offline)",
                                       "en": "confirm the warning first (offline only)"})
         if not ADDON.is_file():
-            raise HTTPException(500, "de add-on ontbreekt op de server: download het CI-artefact of bouw de add-on met build.sh")
+            raise HTTPException(503, "de add-on ontbreekt op de server: download het CI-artefact of bouw de add-on met build.sh")
         with lock:
             G.refuse_if_running(f)
             d = st["dir"].strip("/")

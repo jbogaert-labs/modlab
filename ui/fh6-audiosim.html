@@ -102,6 +102,7 @@ function render(j){$('jobBox').hidden=false;const L=I18N.lang==='en';
  $('log').textContent=j.log.map(x=>new Date(x.t*1000).toLocaleTimeString()+'  ['+x.step+'] '+(L?x.en:x.nl)).join('\n');
  let h='';
  if(j.state==='error')h+=`<p class="bad">${esc(t('error',{e:tr(j.error)}))}</p>`;
+ if(j.state==='interrupted')h+=`<p class="warn">${esc(tr(j.error))}</p>`;
  if(j.state==='cancelled')h+=`<p class="warn">${esc(t('cancelled'))}</p>`;
  const s0=j.score_start,s1=j.score_end;
  if(s0){h+=`<h3>${esc(t('sim'))}</h3><div class="row"><span class="score">${esc(s0.score)}</span>${s1&&j.rebuild?` → <span class="score ok">${esc(s1.score)}</span>`:''}${!j.rebuild&&j.rounds&&j.rounds[0]?` → <span class="score">${esc(j.rounds[0].predicted)}</span> <span class="muted">(${esc(t('pred'))})</span>`:''}</div>

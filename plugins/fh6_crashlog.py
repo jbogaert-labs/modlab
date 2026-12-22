@@ -22,6 +22,7 @@ Niets in de savegames, niets ontsleutelen, alleen lezen behalve bij 'terugzetten
 from __future__ import annotations
 
 import datetime as dt
+import errno
 import json
 import re
 import struct
@@ -265,17 +266,27 @@ def register(app, C):
     def game():
         return C.game_fs()
 
-    def ls(fs, rel):
+    def absent(e):
+        """Bestaat gewoon niet (deze gebruiker speelt geen FH6): geen storing."""
+        return isinstance(e, (FileNotFoundError, NotADirectoryError)) or getattr(e, "errno", None) == errno.ENOENT
+
+    def ls(fs, rel, errors):
         try:
             return fs.listdir(rel)
-        except Exception:
+        except HTTPException:
+            raise
+        except Exception as e:
+            if not absent(e):
+                errors.append(f"{rel}: {type(e).__name__}: {str(e)[:150]}")
             return []
 
-    def read_text(fs, rel, limit=2_000_000):
+    def read_text(fs, rel, limit=2_000_000, errors=None):
         try:
             with fs.open(rel) as f:
                 b = f.read(limit)
-        except Exception:
+        except Exception as e:
+            if errors is not None and not absent(e):
+                errors.append(f"{rel}: {type(e).__name__}: {str(e)[:150]}")
             return None
         if b[:2] in (b"\xff\xfe", b"\xfe\xff"):
             return b.decode("utf-16", "replace")
@@ -283,20 +294,21 @@ def register(app, C):
 
     def collect():
         fs = share()
-        users = [e.name for e in ls(fs, "Users") if e.is_dir and e.name.lower() not in SKIP_USERS]
         reports, dumps, wers, errors = [], [], [], []
+        users = [e.name for e in ls(fs, "Users", errors) if e.is_dir and e.name.lower() not in SKIP_USERS]
         for u in users:
             base = f"Users/{u}/AppData/Local"
-            for e in ls(fs, f"{base}/ForzaHorizon6"):
+            for e in ls(fs, f"{base}/ForzaHorizon6", errors):
                 if e.is_dir and REPORT_RE.search(e.name):
                     rel = f"{base}/ForzaHorizon6/{e.name}"
                     key = ("r", rel)
                     if key not in cache:
-                        txt = read_text(fs, rel + "/PreCrashReport.xml", 200_000)
-                        cache[key] = parse_report_xml(txt) if txt else {}
+                        txt = read_text(fs, rel + "/PreCrashReport.xml", 200_000, errors)
+                        if txt:     # mislukt of leeg: niet onthouden, volgende keer opnieuw proberen
+                            cache[key] = parse_report_xml(txt)
                     reports.append({"user": u, "folder": e.name, "path": rel, "time": report_time(e.name),
-                                    "info": cache[key]})
-            for e in ls(fs, f"{base}/CrashDumps"):
+                                    "info": cache.get(key, {})})
+            for e in ls(fs, f"{base}/CrashDumps", errors):
                 if e.is_dir or not DUMP_RE.search(e.name):
                     continue
                 rel = f"{base}/CrashDumps/{e.name}"
@@ -305,22 +317,25 @@ def register(app, C):
                     try:
                         with fs.open(rel) as f:
                             cache[key] = parse_minidump(f)
-                    except Exception as ex:
+                    except (ValueError, struct.error) as ex:    # geen leesbare dump: dat verandert niet meer
                         cache[key] = {"error": f"{type(ex).__name__}: {str(ex)[:150]}"}
-                dumps.append({"user": u, "file": e.name, "path": rel, "size": e.size, **cache[key]})
+                    except Exception as ex:
+                        errors.append(f"{rel}: {type(ex).__name__}: {str(ex)[:150]}")
+                dumps.append({"user": u, "file": e.name, "path": rel, "size": e.size, **cache.get(key, {})})
         for q in ("ReportArchive", "ReportQueue"):
             root = f"ProgramData/Microsoft/Windows/WER/{q}"
-            for e in ls(fs, root):
+            for e in ls(fs, root, errors):
                 if e.is_dir and EXE.split(".")[0] in e.name.lower():
                     rel = f"{root}/{e.name}/Report.wer"
                     key = ("w", rel)
                     if key not in cache:
-                        txt = read_text(fs, rel, 500_000)
-                        cache[key] = parse_wer(txt) if txt else {}
-                    wers.append({"folder": e.name, "queue": q, **cache[key]})
+                        txt = read_text(fs, rel, 500_000, errors)
+                        if txt:
+                            cache[key] = parse_wer(txt)
+                    wers.append({"folder": e.name, "queue": q, **cache.get(key, {})})
         gp = C.game_path() if getattr(C, "game_path", None) else ""
-        zl = read_text(fs, f"{gp}/fh6_ziploader.log") if gp else None
-        rs = read_text(fs, f"{gp}/ReShade.log") if gp else None
+        zl = read_text(fs, f"{gp}/fh6_ziploader.log", errors=errors) if gp else None
+        rs = read_text(fs, f"{gp}/ReShade.log", errors=errors) if gp else None
         return {"users": users, "reports": reports, "dumps": dumps, "wer": wers,
                 "ziploader": parse_ziploader(zl) if zl else None, "reshade": parse_reshade(rs) if rs else None,
                 "errors": errors}
@@ -411,7 +426,7 @@ def register(app, C):
         return {"crashes": items, "count": len(items), "game_running": running, "sessions": sess,
                 "ziploader": data["ziploader"], "reshade": data["reshade"], "users": data["users"],
                 "changes": chg[::-1][:80], "last_crash": last["time"] if last else None,
-                "now": time.time(), "job": dict(job)}
+                "errors": data["errors"][:20], "now": time.time(), "job": dict(job)}
 
     def plan(since, until=None):
         return [c for c in changes()[::-1]
@@ -460,7 +475,10 @@ def register(app, C):
         except (TypeError, ValueError):
             raise HTTPException(400, "since (tijdstip) ontbreekt")
         until = body.get("until")
-        until = float(until) if until not in (None, "") else None
+        try:
+            until = float(until) if until not in (None, "") else None
+        except (TypeError, ValueError):
+            raise HTTPException(400, "until (tijdstip) is ongeldig")
         items = plan(since, until)
         if body.get("dry_run", True):
             try:

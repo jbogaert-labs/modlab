@@ -146,8 +146,8 @@ def register(app, C):
         return {k: v for k, v in p.items() if k != "path"}
 
     @app.post("/api/radio/upload")
-    async def upload(file: UploadFile = File(...)):
-        data = await file.read(MAX_UPLOAD + 1)
+    def upload(file: UploadFile = File(...)):
+        data = file.file.read(MAX_UPLOAD + 1)
         if len(data) > MAX_UPLOAD:
             raise HTTPException(400, "zip is groter dan 200 MB")
         pkg = read_package(data)

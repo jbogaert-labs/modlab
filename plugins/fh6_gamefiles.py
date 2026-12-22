@@ -4,10 +4,13 @@ from __future__ import annotations
 
 import errno
 import hashlib
+import importlib.util
 import os
 import shutil
 import uuid
 from contextlib import contextmanager
+from functools import lru_cache
+from pathlib import Path
 
 from fastapi import HTTPException
 
@@ -290,6 +293,18 @@ MANIFEST_NAME = "zipmanifest.user.xml"
 _PATH_RE = __import__("re").compile(r'path="([^"]*)"')
 
 
+@lru_cache(maxsize=1)
+def zipmanifest():
+    """vendor/fh6synth/zipmanifest.py: de enige plek die regels in het manifest toevoegt, vervangt of weghaalt."""
+    dirs = [os.environ.get("MODLAB_TOOL"), "/app/tools/fh6synth",      # in de container staat de tool daar (zie app.py)
+            Path(__file__).resolve().parents[1] / "vendor" / "fh6synth"]
+    f = next(p for p in (Path(d) / "zipmanifest.py" for d in dirs if d) if p.is_file())
+    spec = importlib.util.spec_from_file_location("modlab_zipmanifest", f)
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    return mod
+
+
 def manifest_key(rel):
     """mediapc/Audio/EngineSynth/X.zip -> game:\\mediapc\\audio\\enginesynth\\x.zip (zoals in het manifest)."""
     return ("game:\\" + rel.replace("/", "\\")).lower()
@@ -310,7 +325,7 @@ def manifest_restore_lines(cur_raw, bak_raw, relevant):
         if m and relevant(m.group(1).lower()):
             bak[m.group(1).lower()] = line
     bom = cur_raw.startswith(b"\xef\xbb\xbf")
-    text = cur_raw.decode("utf-8-sig", "replace")
+    text = zipmanifest().opened(cur_raw.decode("utf-8-sig", "replace"))
     nl = "\r\n" if "\r\n" in text else "\n"
     out, seen, changes = [], set(), []
     for line in text.replace("\r\n", "\n").split("\n"):

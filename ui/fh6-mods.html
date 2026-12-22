@@ -91,7 +91,7 @@ I18N.add({
  dup:{nl:'Deze zip staat al in de lijst als: {n}',en:'This zip is already in the list as: {n}'},
  confirmForce:{nl:'{e}\n\nToch installeren?',en:'{e}\n\nInstall anyway?'},
  modsT:{nl:'Mijn mods',en:'My mods'},mod:{nl:'Mod',en:'Mod'},state:{nl:'Staat',en:'State'},files:{nl:'Bestanden',en:'Files'},
- on:{nl:'aan',en:'on'},off:{nl:'uit',en:'off'},enable:{nl:'Aanzetten',en:'Enable'},disable:{nl:'Uitzetten',en:'Disable'},del:{nl:'Verwijderen',en:'Delete'},ren:{nl:'Naam',en:'Name'},
+ on:{nl:'aan',en:'on'},off:{nl:'uit',en:'off'},half:{nl:'half geïnstalleerd: zet uit om alles terug te zetten',en:'half installed: disable to put everything back'},enable:{nl:'Aanzetten',en:'Enable'},disable:{nl:'Uitzetten',en:'Disable'},del:{nl:'Verwijderen',en:'Delete'},ren:{nl:'Naam',en:'Name'},
  overridden:{nl:'overschreven door een andere mod: {n}',en:'overridden by another mod: {n}'},shares:{nl:'deelt bestanden met: {m}',en:'shares files with: {m}'},
  noMods:{nl:'Nog geen mods toegevoegd.',en:'No mods added yet.'},
  confirmDisable:{nl:'Mod "{n}" uitzetten?\n\n{s}',en:'Disable mod "{n}"?\n\n{s}'},confirmDel:{nl:'Mod "{n}" verwijderen (eerst uitzetten, dan de zip van de server)?',en:'Delete mod "{n}" (disable first, then remove the zip from the server)?'},
@@ -173,8 +173,8 @@ async function add(install){
 function renderMods(){
  const l=MODS?MODS.mods:[];
  $('mods').innerHTML=l.length?l.map(m=>`<tr data-id="${esc(m.id)}"><td><b>${esc(m.name)}</b><br><small>${esc(I18N.date(m.installed_at||m.added))} · ${mb(m.size||0)}</small>${m.overridden.length?`<br><small class="warn">${esc(T('overridden',{n:m.overridden.length}))}</small>`:''}${m.shares_with.length?`<br><small class="muted">${esc(T('shares',{m:m.shares_with.join(', ')}))}</small>`:''}</td>`+
-  `<td class="${m.enabled?'on':'off'}">${esc(T(m.enabled?'on':'off'))}</td><td><details><summary>${m.n_files}</summary>${m.files.map(f=>`<div class="path"><small>${esc(f)}</small></div>`).join('')}${m.manifest.length?`<small class="muted">zipmanifest: ${m.manifest.length}</small>`:''}</details></td>`+
-  `<td><div class="row">${m.enabled?`<button class="mini" data-a="disable">${esc(T('disable'))}</button>`:`<button class="mini pri" data-a="enable">${esc(T('enable'))}</button>`}<button class="mini" data-a="rename">${esc(T('ren'))}</button><button class="mini" data-a="delete">${esc(T('del'))}</button></div></td></tr>`).join(''):`<tr><td class="muted">${esc(T('noMods'))}</td></tr>`;
+  `<td class="${m.enabled?'on':'off'}">${esc(T(m.partial?'half':m.enabled?'on':'off'))}</td><td><details><summary>${m.n_files}</summary>${m.files.map(f=>`<div class="path"><small>${esc(f)}</small></div>`).join('')}${m.manifest.length?`<small class="muted">zipmanifest: ${m.manifest.length}</small>`:''}</details></td>`+
+  `<td><div class="row">${m.enabled||m.partial?`<button class="mini" data-a="disable">${esc(T('disable'))}</button>`:`<button class="mini pri" data-a="enable">${esc(T('enable'))}</button>`}<button class="mini" data-a="rename">${esc(T('ren'))}</button><button class="mini" data-a="delete">${esc(T('del'))}</button></div></td></tr>`).join(''):`<tr><td class="muted">${esc(T('noMods'))}</td></tr>`;
  $('mods').querySelectorAll('button').forEach(b=>b.onclick=()=>modAct(b.closest('tr').dataset.id,b.dataset.a))}
 async function modAct(id,a){
  const m=MODS.mods.find(x=>x.id===id);const log=$('modlog');
