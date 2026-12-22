@@ -153,6 +153,9 @@ All notable changes to ModLab are listed here. Versions follow [Semantic Version
   is no longer much quieter than driving. Pops and crackles stand out above the engine and no longer turn it down.
 - **The update button** pulls the new image by its digest and gives the new container the permissions of the current
   `compose.yaml`. The button does not change your own `compose.yaml`: run the install command once for that.
+- **Sign-in limit**: counted per user name and client address, and the count goes down by itself after a wait. Behind
+  a reverse proxy, `MODLAB_TRUSTED_PROXIES` now also takes networks such as `192.0.2.0/24`; ModLab writes a hint to
+  the log when it is missing.
 
 ### Fixed
 - **GTA San Andreas engine banks follow what the game uses each sample for.** The engine note no longer drops before a
