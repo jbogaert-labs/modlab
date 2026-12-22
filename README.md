@@ -94,12 +94,12 @@ Then open the URL it prints. The first visit asks for the **setup code** that th
 | | Minimum | Recommended | With local AI on the same machine |
 |---|---|---|---|
 | CPU | 2 cores (amd64 or arm64) | 4 cores (audio analysis) | 4–8 cores |
-| RAM | 512 MB without audio analysis (Windows: 4 GB for Docker Desktop) | 4 GB for engine sounds (Windows: 8 GB) | 4–16 GB, depends on the model |
+| RAM | 512 MB without audio analysis (Windows: 4 GB for Docker Desktop) | 2 GB for engine sounds (Windows: 8 GB) | 4–16 GB, depends on the model |
 | Disk | 5 GB | 20 GB | 20–50 GB |
 | GPU | none | none | optional: NVIDIA with 8 GB VRAM |
 | Software | Windows 10/11 with Docker Desktop (WSL 2), or Linux with Docker and Compose v2 | | |
 
-Measured at rest after a fresh install: about 190 MB RAM and 1.8 GB disk. Analysing engine recordings takes far more: up to 1.8 GB for one recording of 15 minutes and 2.9 GB for two at the same time. Details: [Installation](https://docs.jbogaert.be/modlab/install/).
+Measured at rest after a fresh install: about 190 MB RAM and 1.8 GB disk. Analysing a recording of 15 minutes takes up to 0.5 GB on top of that; ModLab lets analyses wait for each other when memory is short. Details: [Installation](https://docs.jbogaert.be/modlab/install/).
 
 ## Other ways to install
 

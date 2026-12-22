@@ -89,8 +89,71 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
     await page.context().close();
   };
 
+  // Start page: recent work in plain words, and the car list is read right after the FH6 folder is saved.
+  const testStart = async () => {
+    const jobs = Array.from({ length: 23 }, (_, i) => ({ id: 'abc' + i, title: i ? 'Mod_' + i : 'My<b>Mod', plugin: 'audio_workbench', op: 'workbench-build', status: 'done', exit_code: 0, created: Date.now() / 1000 }));
+    const health = { configured: true, ok: true, desc: 'smb', server: 'pc', share: 'Games', username: 'u', has_password: true, fh6: { ok: true, path: 'FH6' }, gta: { ok: false, path: '' } };
+    const calls = [];
+    let scans = 0, scanError = false;
+    const ctx = await browser.newContext({ viewport: { width: 390, height: 844 } });
+    await ctx.addInitScript(() => localStorage.setItem('modlab-lang', 'en'));
+    const page = await ctx.newPage();
+    await page.route('**/api/**', r => {
+      const q = r.request(), p = new URL(q.url()).pathname, post = q.method() === 'POST';
+      if (p === '/api/jobs') return r.fulfill({ json: jobs });
+      if (p === '/api/source/health') return r.fulfill({ json: health });
+      if (p === '/api/source/detect') return r.fulfill({ json: { fh6: ['FH6'], gta: [], complete: true } });
+      if (post) calls.push(p);
+      if (p === '/api/source' || p === '/api/source/test') return r.fulfill({ json: {} });
+      if (p === '/api/cars/scan' && post) return r.fulfill({ json: { started: true } });
+      if (p === '/api/cars/scan') return r.fulfill({ json: scanError ? { state: 'error', error: 'share weg' } : ++scans < 2 ? { state: 'running', done: 5, total: 691 } : { state: 'done' } });
+      return r.continue();
+    });
+    await page.goto(BASE + '/'); await sleep(1200);
+    const rows = () => page.$$eval('#jobs tr', t => t.map(x => x.innerText));
+    let r = await rows();
+    check('start page: 10 rows with the name of the mod, no codes', r.length === 10 && /My<b>Mod/.test(r[0]) && /Audio mod built/.test(r[0]) && !/abc0|workbench/.test(r.join()), r[0]);
+    await page.click('#moreJobs'); await sleep(300);
+    r = await rows();
+    check('start page: "Show more" adds 10 rows', r.length === 20 && /\(3\)/.test(await page.textContent('#moreJobs')), String(r.length));
+
+    await page.click('#ssOpen'); await page.click('#ssGo'); await page.waitForSelector('#ssSave'); await page.click('#ssSave'); await sleep(300);
+    check('shared folder: saving starts reading the car list and shows progress', calls.includes('/api/cars/scan') && /5\/691/.test(await page.textContent('#ssMsg')), await page.textContent('#ssMsg'));
+    await sleep(2000);
+    check('shared folder: the window closes when the list is read', !(await page.evaluate(() => document.querySelector('dialog').open)));
+    scanError = true;
+    await page.click('#ssOpen'); await page.click('#ssGo'); await page.waitForSelector('#ssSave'); await page.click('#ssSave'); await sleep(1000);
+    check('shared folder: a failed scan says so and keeps the window open', /could not be read/.test(await page.textContent('#ssMsg')) && await page.evaluate(() => document.querySelector('dialog').open), await page.textContent('#ssMsg'));
+    await ctx.close();
+  };
+
+  // Language: the first visit follows the browser; texts that used to stay Dutch in English.
+  const testLanguage = async () => {
+    for (const [locale, want] of [['nl-BE', 'nl'], ['en-GB', 'en'], ['de-DE', 'en']]) {
+      const ctx = await browser.newContext({ locale });
+      const page = await ctx.newPage();
+      await page.goto(BASE + '/login.html'); await sleep(700);
+      const got = [await page.evaluate(() => I18N.lang), await page.title()];
+      check(`first visit with a ${locale} browser starts in ${want}`, got[0] === want && got[1] === (want === 'nl' ? 'ModLab · Aanmelden' : 'ModLab · Sign in'), got.join(' / '));
+      await ctx.close();
+    }
+    const ctx = await browser.newContext({ locale: 'en-GB' });
+    const page = await ctx.newPage();
+    await page.goto(BASE + '/engine-workbench.html'); await sleep(1000);
+    const pre = await page.$$eval('pre', p => p.map(x => x.textContent));
+    check('workbench: result boxes start in English', pre.includes('No analysis yet.') && pre.includes('No build started yet.'), pre.join(' | '));
+    let mode = 'source';
+    await page.route('**/api/update/status*', r => r.fulfill({ json: { current: '1', latest: '1', releases: [], error: 'GitHub is nu niet bereikbaar, probeer het later opnieuw', install: { mode, commands: ['git pull', '(herstart ModLab)'] } } }));
+    await page.goto(BASE + '/admin.html'); await sleep(1000);
+    const adm = await page.innerText('#about');
+    check('admin: short GitHub error and commands in English, no ClusterForge note', /cannot be reached right now/.test(adm) && /\(restart ModLab\)/.test(adm) && !/ClusterForge/.test(adm), adm.slice(0, 300));
+    mode = 'clusterforge'; await page.reload(); await sleep(1000);
+    check('admin: ClusterForge note on a ClusterForge install', await page.isVisible('#cfNote'));
+    await ctx.close();
+  };
+
   const worker = async () => { for (let f = queue.shift(); f; f = queue.shift()) await testPage(f); };
-  await Promise.all([worker(), worker(), worker(), worker(), testCards()]);
+  await Promise.all([worker(), worker(), worker(), worker(), testCards(), testStart(), testLanguage()]);
   check('the audio menu was found on the audio pages', menus >= 9, String(menus));
   await browser.close();
   console.log(fails.length ? `${fails.length} FAILED\n${fails.join("\n")}` : 'all passed');

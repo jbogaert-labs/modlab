@@ -97,7 +97,7 @@ def register(app, C):
         out = {"configured": configured, "mode": c.get("mode", "smb"), "server": c.get("server", ""),
                "share": c.get("share", ""), "username": c.get("username", ""), "has_password": c.get("has_password"),
                "ok": False, "desc": None, "error": None,
-               "fh6": {"path": c.get("game_path", ""), "ok": False, "error": None},
+               "fh6": {"path": c.get("game_path", ""), "ok": False, "error": None, "loader": None},
                "gta": {"path": None, "ok": False, "games": [], "error": None}}
         if not configured:
             out["error"] = "nog geen bron ingesteld"
@@ -114,10 +114,15 @@ def register(app, C):
             out["error"] = fs_error(e).detail
             return out
         try:
-            C.game_fs()
+            g = C.game_fs()
             out["fh6"]["ok"] = True
+            # zip-mods (motorgeluid, auto-zips) laadt de game alleen met de mod-lader en zijn lijst naast de exe
+            names = {e.name.lower() for e in g.listdir("")}
+            out["fh6"]["loader"] = {"dll": "wevtapi.dll" in names, "manifest": "zipmanifest.user.xml" in names}
         except HTTPException as e:
             out["fh6"]["error"] = e.detail
+        except Exception:  # noqa: BLE001  de maplijst mislukt: dan alleen geen melding over de mod-lader
+            pass
         if getattr(C, "gta", None):
             try:
                 rt = C.gta.root()

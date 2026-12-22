@@ -46,11 +46,11 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
 
   // ---- punt 5: oude mislukte jobs verborgen
   await page.goto(BASE + '/index.html'); await sleep(800);
-  let ids = await page.$$eval('#jobs tr td:first-child', t => t.map(x => x.textContent));
+  let ids = await page.$$eval('#jobs tr[data-job]', t => t.map(x => x.dataset.job));
   check('5: oude mislukte job standaard verborgen, recente zichtbaar', !ids.includes('old00001') && ids.includes('new00001'), ids.join(','));
-  check('5: vinkje toont het aantal', /1 mislukte job/.test(await page.textContent('#oldWrap')));
+  check('5: vinkje toont het aantal', /1 mislukte ouder/.test(await page.textContent('#oldWrap')));
   await page.check('#showOld'); await sleep(500);
-  ids = await page.$$eval('#jobs tr td:first-child', t => t.map(x => x.textContent));
+  ids = await page.$$eval('#jobs tr[data-job]', t => t.map(x => x.dataset.job));
   check('5: met vinkje weer zichtbaar', ids.includes('old00001'), ids.join(','));
   await page.uncheck('#showOld');
 

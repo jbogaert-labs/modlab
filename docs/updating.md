@@ -31,6 +31,9 @@ container with the same settings and starts the previous version again if the ne
 Docker socket gives root on the host: only do this on a machine you trust. Without the socket (or for an image you
 built yourself) the page shows the exact commands instead.
 
+The new container gets the permissions of the current `compose.yaml`; ports, volumes, networks and your own variables
+stay. The button does not change the `compose.yaml` in your install folder: run the install command for that.
+
 **Using ClusterForge?** Update ModLab in ClusterForge, never with this button: a container that replaces itself
 pulls it out from under ClusterForge and can damage the cluster. Set `MODLAB_INSTALL=clusterforge` (or a label with
 `clusterforge`) and the button stays off.
