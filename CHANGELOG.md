@@ -166,6 +166,8 @@ All notable changes to ModLab are listed here. Versions follow [Semantic Version
   the log when it is missing.
 - **Telemetry**: when the name of the game PC cannot be resolved, only its last known address is accepted, and the
   handling page says so.
+- **AI worker keys belong to one address.** `MODLAB_AI_WORKER_TOKEN` is used for the worker it was set up with; for
+  another address you enter the key on the AI page, which also shows which key each worker uses.
 
 ### Fixed
 - **GTA San Andreas engine banks follow what the game uses each sample for.** The engine note no longer drops before a

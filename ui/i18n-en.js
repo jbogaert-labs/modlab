@@ -4222,6 +4222,7 @@ I18N.phrases({
 "Weigering": "Refused",
 "pakketten van een ander adres genegeerd": "packets from another address ignored",
 "stel MODLAB_TELEMETRY_FROM in als dat je game-pc is": "set MODLAB_TELEMETRY_FROM if that is your game PC",
+"dit lijkt geen geldige sleutel voor de AI-worker": "this does not look like a valid key for the AI worker",
 "Naam van de game-pc niet gevonden": "Name of the game PC not found",
 "Alleen de adressen die ModLab al kent, worden aanvaard": "Only the addresses ModLab already knows are accepted",
 "Er wordt nu geen telemetrie van een ander toestel aanvaard": "No telemetry from another device is accepted now",

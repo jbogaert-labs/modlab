@@ -17,6 +17,7 @@ import threading
 import time
 import uuid
 from pathlib import Path
+from urllib.parse import urlparse
 
 CONNECT_TIMEOUT = float(os.environ.get("MODLAB_AI_CONNECT_S", "1.5"))
 DEFAULT_NUM_CTX = 8192
@@ -335,27 +336,52 @@ def cloud_health(provider: dict, key: str):
     return {"ok": r.status_code == 200, "reachable": True, "configured": True, "status": r.status_code}
 
 
-_worker_token = ""
+_worker_url = ""         # address of the default worker
 _worker_tokens = {}      # worker address -> its own saved key
+_env_urls = set()        # addresses that may get MODLAB_AI_WORKER_TOKEN, next to the ones from the environment
 
 
-def set_worker_token(token):
-    """Key saved with the worker address (for example the game PC worker); it wins over MODLAB_AI_WORKER_TOKEN."""
-    global _worker_token
-    _worker_token = (token or "").strip()
+def norm_url(url):
+    """Address in one spelling, so that 'http://Host:80/' and 'http://host' are the same worker."""
+    try:
+        u = urlparse(str(url or "").strip())
+        port = u.port or {"http": 80, "https": 443}.get(u.scheme)
+    except ValueError:
+        return ""
+    return f"{u.scheme}://{(u.hostname or '').lower()}:{port}{u.path.rstrip('/')}" if u.hostname else ""
 
 
-def set_worker_tokens(tokens: dict):
-    """Saved keys per worker address, so that the key of one worker is never sent to another."""
-    global _worker_tokens
-    _worker_tokens = {u.rstrip("/"): t.strip() for u, t in tokens.items() if u and t and t.strip()}
+def env_worker_token():
+    return os.environ.get("MODLAB_AI_WORKER_TOKEN", "").strip()
+
+
+def env_worker_urls():
+    """Worker addresses from the environment: MODLAB_AI_WORKER_TOKEN belongs to these."""
+    return {norm_url(os.environ.get(k)) for k in ("MODLAB_AI_WORKER_URL", "MODLAB_UPSCALE_URL")} - {""}
+
+
+def set_worker_keys(default, tokens: dict, env_urls=()):
+    """The default worker, the saved key per worker address, and the addresses MODLAB_AI_WORKER_TOKEN is meant for.
+    A key is only sent to its own address."""
+    global _worker_url, _worker_tokens, _env_urls
+    _worker_url = norm_url(default)
+    _worker_tokens = {norm_url(u): t.strip() for u, t in tokens.items() if norm_url(u) and t and t.strip()}
+    _env_urls = {norm_url(u) for u in env_urls} - {""}
+
+
+def worker_key(url=None):
+    """(key, where it comes from: 'own', 'env' or '') for a worker address; without an address: the default worker."""
+    u = _worker_url if url is None else norm_url(url)
+    if _worker_tokens.get(u):
+        return _worker_tokens[u], "own"
+    if u and env_worker_token() and u in (_env_urls | env_worker_urls()):
+        return env_worker_token(), "env"
+    return "", ""
 
 
 def worker_headers(url=None):
-    """Optional key for a worker that runs with AI_WORKER_TOKEN. With an address: the key saved for that address,
-    otherwise MODLAB_AI_WORKER_TOKEN. Without an address: the default worker."""
-    own = _worker_token if url is None else _worker_tokens.get(url.rstrip("/"), "")
-    t = own or os.environ.get("MODLAB_AI_WORKER_TOKEN", "").strip()
+    """Header with the key of the worker at this address; empty when ModLab has no key for that address."""
+    t = worker_key(url)[0]
     return {"Authorization": "Bearer " + t} if t else {}
 
 
