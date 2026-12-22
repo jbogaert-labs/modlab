@@ -85,6 +85,7 @@ check(".env.example: geheimen leeg", all(ex[k] == "" for k in ("MODLAB_SECRET_KE
 for name, text in [("README", readme), ("README.nl", (ROOT / "README.nl.md").read_text())]:
     dead = [t for t in re.findall(r"\]\(([^)#:]+)\)", text) if not (ROOT / t).exists()]
     check(f"{name}: links naar bestanden in de repo bestaan", not dead, dead)
+check("install.ps1: MODLAB_HTTPS=1 zet MODLAB_COOKIE_SECURE=1", "MODLAB_COOKIE_SECURE=$(if ($env:MODLAB_HTTPS -eq '1') { '1' })" in ps)
 check("LICENSE: AGPL-3.0", "GNU AFFERO GENERAL PUBLIC LICENSE" in (ROOT / "LICENSE").read_text())
 check("screenshots uit de README bestaan", all((ROOT / p).is_file() for p in re.findall(r"docs/assets/[\w/.-]+\.(?:png|svg)", readme)) and "home.png" in readme)
 win_nl = (ROOT / "docs/windows.nl.md").read_text()
@@ -191,6 +192,11 @@ if os.geteuid() == 0 and sys.platform.startswith("linux"):
                 print("OVERGESLAGEN Fernet-check (cryptography ontbreekt)")
             except Exception as e:  # noqa: BLE001
                 check(".env: geldige Fernet-sleutel", False, e)
+            check(".env: cookie-instelling leeg zonder MODLAB_HTTPS", "\nMODLAB_COOKIE_SECURE=\n" in first, first)
+            r6 = subprocess.run(["bash", str(ROOT / "docs/install.sh")], env=dict(env, MODLAB_HTTPS="1", MODLAB_DIR=str(td / "https")),
+                                capture_output=True, text=True, stdin=subprocess.DEVNULL)
+            check(".env: MODLAB_HTTPS=1 zet MODLAB_COOKIE_SECURE=1", r6.returncode == 0
+                  and "\nMODLAB_COOKIE_SECURE=1\n" in (td / "https/.env").read_text(), r6.stderr[-400:])
             check(".env: tijdzone van de machine", "\nTZ=America/New_York\n" in first, first)
             # account bestaat al: geen instelcode meer in de uitvoer
             (td / "modlab/data/auth/setup-code.txt").unlink()

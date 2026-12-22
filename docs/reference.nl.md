@@ -471,10 +471,17 @@ MODLAB_DATA=./data .venv/bin/uvicorn app:app --port 8000
 ## Achter Nginx Proxy Manager + Authentik
 
 ModLab heeft een ingebouwde login (`MODLAB_AUTH=local`, standaard: wachtwoord plus code uit een authenticator-app,
-sessies van 7 dagen, `MODLAB_SESSION_HOURS` verandert dat). Achter NPM met Authentik kun je beide houden, of Authentik
-alleen de login laten doen met `MODLAB_AUTH=off`. Het FH6-menu in de game leest `/api/tele/live` zonder login (alleen
-live telemetrie); `MODLAB_AUTH_PUBLIC` (paden met komma's) verandert die lijst. Over HTTPS krijgt de sessiecookie
-automatisch `Secure` (ook via `X-Forwarded-Proto`); `MODLAB_COOKIE_SECURE=1` dwingt het af.
+sessies van 7 dagen, `MODLAB_SESSION_HOURS` verandert dat). Een sessie die 48 uur niet gebruikt wordt, stopt ook
+(`MODLAB_SESSION_IDLE_HOURS`, 0 = geen limiet). Achter NPM met Authentik kun je beide houden, of Authentik alleen de
+login laten doen met `MODLAB_AUTH=off`.
+
+Het FH6-menu in de game leest `/api/tele/live` zonder login (alleen live telemetrie), en alleen de game-pc krijgt
+antwoord. Zolang ModLab de game-pc niet kent, zijn dat de machine waarop ModLab draait en het lokale adres waar de
+telemetrie vandaan komt. `MODLAB_AUTH_PUBLIC` (paden met komma's) verandert welke paden open staan.
+
+Over HTTPS krijgt de sessiecookie `Secure`, ook achter een proxy. `MODLAB_COOKIE_SECURE=1` doet dat ook als de browser
+en de proxy niet zeggen hoe de pagina geopend is; de installer zet het met `MODLAB_HTTPS=1`. Een pagina die je op je
+eigen netwerk over gewoon `http://` opent, krijgt nooit een `Secure`-cookie, want dan zou aanmelden mislukken.
 
 De container luistert op poort 8000 op alle netwerkkaarten, zodat NPM er vanaf een andere
 CT of VM bij kan. Dat betekent ook dat elk toestel dat poort 8000 bereikt, ModLab bereikt zonder langs NPM te gaan. Met de

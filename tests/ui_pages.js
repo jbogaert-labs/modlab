@@ -6,7 +6,7 @@ const BASE = process.env.MODLAB_URL;
 const TEXTS = process.env.MODLAB_SCREEN_TEXTS || '';
 if (TEXTS) fs.mkdirSync(TEXTS, { recursive: true });
 const fails = [];
-let menus = 0, fields = 0, unnamed = 0;
+let menus = 0, bars = 0, fields = 0, unnamed = 0;
 const check = (name, ok, extra = '') => { console.log((ok ? 'OK   ' : 'FAIL ') + name + (!ok && extra ? '  (' + extra + ')' : '')); if (!ok) fails.push(name + (extra ? `  (${extra})` : "")); };
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 
@@ -22,8 +22,13 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
     page.on('pageerror', e => errors.push(e.message));
     page.on('console', m => { if (m.type() === 'error' && /(Reference|Type|Range|Syntax)Error/.test(m.text())) errors.push(m.text().split('\n')[0]); });
     page.on('dialog', d => d.dismiss());
+    const failed = [];
+    page.on('response', r => { if (r.status() >= 400 && r.url().includes('/api/')) failed.push(r.status() + ' ' + new URL(r.url()).pathname); });
     await page.goto(BASE + '/' + file);
     await sleep(800);
+    const told = await page.evaluate(() => ({ bar: !!document.getElementById('i18nNoSrc'), again: (document.body.innerText.match(/Nog geen game-bron ingesteld/g) || []).length }));
+    check(`${file}: no failing requests without a game PC`, !failed.length, [...new Set(failed)].slice(0, 4).join(', '));
+    if (told.bar) { bars++; check(`${file}: one explanation without a game PC`, !told.again, String(told.again)); }
     const phone = await page.evaluate(() => {
       const W = document.documentElement.clientWidth, scrolls = e => { for (let x = e.parentElement; x; x = x.parentElement) if (x !== document.documentElement && getComputedStyle(x).overflowX !== 'visible') return true; return false; };
       const name = e => e.tagName.toLowerCase() + (e.id ? '#' + e.id : '') + ' ' + Math.round(e.getBoundingClientRect().right) + 'px';
@@ -70,6 +75,7 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
       await ctx.addInitScript(() => localStorage.setItem('modlab-lang', 'en'));
       const page = await ctx.newPage();
       await page.route(u => u.pathname in answers, r => r.fulfill({ json: answers[new URL(r.request().url()).pathname] }));
+      await page.route('**/' + file, async r => { const h = await r.fetch(); await r.fulfill({ response: h, body: (await h.text()).replace(' data-no-source', '') }); });   // as if a game PC is set up
       await page.goto(BASE + '/' + file); await sleep(1500);
       return page;
     };
@@ -165,6 +171,7 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
   const worker = async () => { for (let f = queue.shift(); f; f = queue.shift()) await testPage(f); };
   await Promise.all([worker(), worker(), worker(), worker(), testCards(), testStart(), testLanguage()]);
   check('the audio menu was found on the audio pages', menus >= 9, String(menus));
+  check('the pages that need the game PC say so', bars >= 21, String(bars));
   check('at least 9 in 10 form fields have a name for screen readers', fields > 500 && unnamed < fields / 10, `${unnamed} of ${fields} without a name`);
   await browser.close();
   console.log(fails.length ? `${fails.length} FAILED\n${fails.join("\n")}` : 'all passed');

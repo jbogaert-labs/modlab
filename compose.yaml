@@ -40,7 +40,11 @@ services:
       # address(es) of a reverse proxy in front of ModLab, so the login brake sees the real client address
       FORWARDED_ALLOW_IPS: ${MODLAB_TRUSTED_PROXIES:-127.0.0.1}
       MODLAB_TRUSTED_PROXIES: ${MODLAB_TRUSTED_PROXIES:-}
+      # 1 = ModLab is behind HTTPS; a page opened over plain http on the local network can still sign in
       MODLAB_COOKIE_SECURE: ${MODLAB_COOKIE_SECURE:-}
+      # sign in again after so many hours, and after so many hours without use (0 = no limit)
+      MODLAB_SESSION_HOURS: ${MODLAB_SESSION_HOURS:-168}
+      MODLAB_SESSION_IDLE_HOURS: ${MODLAB_SESSION_IDLE_HOURS:-48}
       FREESOUND_API_KEY: ${FREESOUND_API_KEY:-}
       MODLAB_TELEMETRY_PORT: "5685"
       # who may send telemetry (UDP 5685) and read /api/tele/live without a login: comma-separated addresses or

@@ -11,6 +11,11 @@ All notable changes to ModLab are listed here. Versions follow [Semantic Version
   when the titles tell them apart. On a BMW M4 the level steps between engine cycles at idle went from 4.3 to 0.2 dB and at
   full throttle from 2.2 to 0.9 dB, measured in a simulated drive. Sounds you already made stay as they are; make them
   again to use this. It takes a few minutes per car.
+- **One explanation when no game PC is set up.** Pages that read the game files say once that the game PC must be set up
+  first, with a link to do so, also on *Sound per car*. They no longer send requests that can only fail, and no longer
+  repeat the same error in every panel.
+- **A session ends after 48 hours without use**, next to the existing limit of 7 days. `MODLAB_SESSION_IDLE_HOURS`
+  changes it, 0 turns it off.
 - **Documentation** is published more reliably with a release: a deployment that fails at first is tried once more.
 - **Checks on GitHub** run less often for the same change. A new push or merge stops the older run of a pull request, a
   run that has started on `main` always finishes, every job has a time limit, and dependency updates come as one pull
@@ -20,6 +25,16 @@ All notable changes to ModLab are listed here. Versions follow [Semantic Version
 ### Fixed
 - **GTA engine synth:** every car on the page now shows which videos its sound was made from. That list was never
   filled.
+- **Themes added by a reverse proxy** load on every page: eight pages had no closing `</head>` tag, the place where such
+  a proxy adds its style sheet.
+
+### Security
+- **Live telemetry without a login** is only given to the game PC. When no game PC is set up yet, only the machine ModLab
+  runs on and the local address that sends the telemetry get an answer, so the in-game menu keeps working.
+- **Login cookie behind HTTPS**: ModLab now also goes by the address in the browser, so the cookie is `Secure` behind a
+  proxy that does not pass on the protocol. The installers set `MODLAB_COOKIE_SECURE=1` when you install with
+  `MODLAB_HTTPS=1`. Signing in over plain http on the local network keeps working.
+- A test guards that no `GET` request changes game files or settings.
 
 ## [1.24.0] - 2026-12-22
 

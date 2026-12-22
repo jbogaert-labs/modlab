@@ -38,10 +38,11 @@ def probe(env, code):
 out = probe({"MODLAB_AUTH": "off"}, """
 c = T()
 print(c.get('/api/jobs').status_code, c.post('/api/source', json={}).status_code, c.get('/i18n.js').status_code,
-      c.get('/api/tele/live').status_code)
+      T(client=('127.0.0.1', 1)).get('/api/tele/live').status_code, c.get('/api/tele/live').status_code)
 """)
 check("proxy mode without MODLAB_PROXY_SECRET: API refused with 503", out[:2] == ["503", "503"], out)
-check("proxy mode without secret: static files and the in-game telemetry stay open", out[2:] == ["200", "200"], out)
+check("proxy mode without secret: static files and the in-game telemetry stay open", out[2:4] == ["200", "200"], out)
+check("proxy mode without secret: no telemetry for an unknown address", out[4:] == ["403"], out)
 
 out = probe({"MODLAB_AUTH": "off", "MODLAB_PROXY_SECRET": "s3cret-value"}, """
 c = T()
