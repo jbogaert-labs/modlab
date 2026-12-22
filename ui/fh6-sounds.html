@@ -56,13 +56,13 @@ pre .a{color:var(--ok)}pre .d{color:var(--bad)}pre .h{color:var(--muted)}
    <label class="chk"><input type="checkbox" id="fChg" onchange="page=1;render()">alleen gewijzigd</label>
    <label class="chk" title="auto's waarvan de auto-xml in mediapc staat"><input type="checkbox" id="fMod" onchange="page=1;render()">alleen met mod</label>
    <span id="pager"></span></div></div>
- <div class="tbl"><table><thead><tr><th>auto</th><th>type</th>
+ <div class="tbl"><table class="cards brief"><thead><tr><th>auto</th><th>type</th>
   <th>Engine Stock</th><th>Engine Race</th><th>Exhaust Stock</th><th>Exhaust Race</th><th>Intake Stock</th><th>Intake Race</th>
   <th>Backfire</th><th>TurboBOV</th><th>GearCrack</th><th>Limiter</th><th>Turbo</th><th></th></tr></thead><tbody id="rows"></tbody></table></div>
  <small>Oranje = anders dan nu in de game (doorgestreept = huidige waarde). Klik een auto om hem aan te passen.</small>
 </div>
 
-<div class="section" id="edit" style="display:none"></div>
+<div class="section" id="edit" style="display:none;scroll-margin-top:60px"></div>
 
 <div class="section">
  <h2>Preview en toepassen</h2>
@@ -91,7 +91,7 @@ pre .a{color:var(--ok)}pre .d{color:var(--bad)}pre .h{color:var(--muted)}
  <div id="ocOut" class="status"></div>
  <div id="ocList" class="tbl"></div>
  <h3>Back-ups van eigen kopieën</h3>
- <table><thead><tr><th>id</th><th>omschrijving</th><th>overschreven</th><th>nieuw</th><th>status</th><th></th></tr></thead><tbody id="ocBak"></tbody></table>
+ <table class="cards"><thead><tr><th>id</th><th>omschrijving</th><th>overschreven</th><th>nieuw</th><th>status</th><th></th></tr></thead><tbody id="ocBak"></tbody></table>
  <small>Terugzetten verwijdert de kopieën en zet de auto-xml's en zipmanifest.user.xml terug. Daarna wordt de autolijst opnieuw gescand.</small>
 </div>
 
@@ -105,7 +105,7 @@ pre .a{color:var(--ok)}pre .d{color:var(--bad)}pre .h{color:var(--muted)}
 
 <div class="section">
  <div class="row" style="justify-content:space-between"><h2>Back-ups van toepassen</h2><button onclick="backups()">Ververs</button></div>
- <table><thead><tr><th>id</th><th>omschrijving</th><th>overschreven</th><th>nieuw</th><th>status</th><th></th></tr></thead><tbody id="bak"></tbody></table>
+ <table class="cards"><thead><tr><th>id</th><th>omschrijving</th><th>overschreven</th><th>nieuw</th><th>status</th><th></th></tr></thead><tbody id="bak"></tbody></table>
  <small>Terugzetten zet de xml's van vóór dat moment terug en verwijdert bestanden die toen nieuw waren (ook de .bak).</small>
 </div>
 </main>
@@ -115,7 +115,7 @@ const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&
 const CH=['Engine','Exhaust','Intake'],LV=['Stock','Street','Sport','Race'],PROPS=['Backfire','TurboBOV','GearCrack','Limiter'];
 // ronde 9 (1.11): profielen uit ModularCarConfig (turbo, compressor, transmissie): alleen kiezen, geen eigen geluid
 const PROFILES=['Turbo','SuperCSC','SuperDSC','Transmission'];
-const COLS=['Engine_Stock','Engine_Race','Exhaust_Stock','Exhaust_Race','Intake_Stock','Intake_Race',...PROPS,'Turbo'];
+const KEYS=['Engine_Stock','Exhaust_Stock','Intake_Stock'],COLS=['Engine_Stock','Engine_Race','Exhaust_Stock','Exhaust_Race','Intake_Stock','Intake_Race',...PROPS,'Turbo'];
 let S=null,page=1,cur=null;const PER=50;
 CarSearch.attach('q',()=>{page=1;render()});
 async function api(url,body){const r=await fetch(url,body===undefined?{}:{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
@@ -141,16 +141,16 @@ async function refreshIndex(){
   else{refreshNote=`Game-map gecontroleerd: niets veranderd sinds de vorige scan (${I18N.date(r.checked)}).`;const o=$('refreshOut');if(o)o.textContent=refreshNote}}
  catch(e){refreshNote='Game-map niet gecontroleerd: '+e.message;const o=$('refreshOut');if(o)o.textContent=refreshNote}}
 function cell(c,k){const t=c.target[k]||'',n=c.current[k]||'';
- return c.changed.includes(k)?`<td class="chg" title="nu: ${esc(n)}">${esc(t)}<small>${esc(n)}</small></td>`:`<td>${esc(t)}</td>`}
+ return c.changed.includes(k)?`<td class="chg" title="nu: ${esc(n)}">${esc(t)}<small>${esc(n)}</small></td>`:`<td${KEYS.includes(k)?' class="key"':''}>${esc(t)}</td>`}
 function render(){
  if(!S)return;const list=filtered(),pages=Math.max(1,Math.ceil(list.length/PER));page=Math.min(page,pages);
  $('pager').innerHTML=`<button onclick="page=Math.max(1,page-1);render()">‹</button> ${page}/${pages} (${list.length}) <button onclick="page=Math.min(${pages},page+1);render()">›</button>`;
- $('rows').innerHTML=list.slice((page-1)*PER,page*PER).map(c=>`<tr onclick="edit(${jsArg(c.code)})" class="${c.code===cur?'sel':''}"><td><b>${esc(c.code)}</b>${c.source==='media'?' <small>(media)</small>':''}</td><td>${esc(c.type||'?')}</td>${COLS.map(k=>cell(c,k)).join('')}<td>${c.locked?'🔒':''}</td></tr>`).join('')||'<tr><td colspan="14" class="muted">geen auto\'s</td></tr>'}
+ $('rows').innerHTML=list.slice((page-1)*PER,page*PER).map(c=>`<tr onclick="edit(${jsArg(c.code)},true)" class="${c.code===cur?'sel':''}"><td><b>${esc(c.code)}</b>${c.source==='media'?' <small>(media)</small>':''}</td><td class="key">${esc(c.type||'?')}</td>${COLS.map(k=>cell(c,k)).join('')}<td class="key">${c.locked?'🔒':''}</td></tr>`).join('')||'<tr><td colspan="14" class="muted">geen auto\'s</td></tr>'}
 function opts(c,k){
  const ch=k.split('_')[0],pool=((S.pools[c.type]||{})[PROPS.includes(k)||PROFILES.includes(k)?k:ch])||[];const t=c.target[k]||'',n=c.current[k]||'';
  const vals=[...new Set([n,t,...pool].filter(Boolean))];
  return vals.map(v=>`<option value="${esc(v)}" ${v===t?'selected':''}>${esc(v)}${v===n?' (nu)':''}</option>`).join('')}
-function edit(code){
+function edit(code,go){
  cur=code;const c=S.cars.find(x=>x.code===code);if(!c)return;render();
  const sel=k=>`<label>${k.replace('_',' ')}<select class="${c.changed.includes(k)?'chg':''}" onchange="setVal(${jsArg(c.code)},${jsArg(k)},this.value)">${opts(c,k)}</select></label>`;
  $('edit').style.display='block';
@@ -160,7 +160,9 @@ function edit(code){
   ${CH.map(ch=>`<h3>${ch}</h3><div class="grid">${LV.map(lv=>sel(ch+'_'+lv)).join('')}</div>`).join('')}
   <h3>Overig</h3><div class="grid">${PROPS.map(sel).join('')}</div>
   <h3>Turbo, compressor en transmissie</h3>${profBlock(c,sel)}
-  <small>De lijst toont geluiden van hetzelfde motortype die in de game bestaan; "(nu)" is wat er nu in de game staat.</small>`}
+  <small>De lijst toont geluiden van hetzelfde motortype die in de game bestaan; "(nu)" is wat er nu in de game staat.</small>`;
+ // op gsm staat het bewerkvak ver onder de lijst: ernaartoe schuiven na een tik
+ if(go&&matchMedia('(max-width:760px)').matches)$('edit').scrollIntoView()}
 function profBlock(c,sel){
  const have=PROFILES.filter(k=>c.current[k]||c.target[k]);
  if(!c.profiles_known)return '<p class="muted">Profielen onbekend: scan de autolijst opnieuw bij <a href="/fh6-audio.html?step=link">FH6 Audio</a>.</p>';

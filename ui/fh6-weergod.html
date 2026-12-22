@@ -63,7 +63,7 @@ pre{background:#0d0b12;border:1px solid var(--line);border-radius:7px;padding:10
  <h2>🌦️ <span data-i18n="mixT"></span></h2>
  <label class="row"><input type="checkbox" id="mixOn"> <span data-i18n="mixOn"></span></label>
  <small data-i18n="mixHelp"></small>
- <table style="margin-top:8px"><thead><tr><th data-i18n="season"></th><th data-i18n="kClear"></th><th data-i18n="kCloudy"></th><th data-i18n="kThreat"></th><th data-i18n="kStorm"></th><th data-i18n="now"></th></tr></thead><tbody id="mix"></tbody></table>
+ <table class="cards" style="margin-top:8px"><thead><tr><th data-i18n="season"></th><th data-i18n="kClear"></th><th data-i18n="kCloudy"></th><th data-i18n="kThreat"></th><th data-i18n="kStorm"></th><th data-i18n="now"></th></tr></thead><tbody id="mix"></tbody></table>
  <h3 data-i18n="rwT"></h3>
  <div class="grid2" id="rwctl"></div>
 </div>
@@ -97,7 +97,7 @@ pre{background:#0d0b12;border:1px solid var(--line);border-radius:7px;padding:10
 
 <div class="section">
  <h2>💾 <span data-i18n="bakT"></span></h2>
- <table><thead><tr><th data-i18n="when"></th><th data-i18n="what"></th><th></th></tr></thead><tbody id="bak"></tbody></table>
+ <table class="cards"><thead><tr><th data-i18n="when"></th><th data-i18n="what"></th><th></th></tr></thead><tbody id="bak"></tbody></table>
 </div>
 
 <script>
@@ -229,7 +229,7 @@ function renderStatus(){const s=STAT;if(!s)return;
 }
 async function refresh(){try{STAT=await api('/api/weergod/status')}catch(e){STAT={error:e.message}}renderStatus();loadBackups()}
 function sumTable(b,a){const row=(lab,x,y)=>`<tr><td>${esc(lab)}</td><td>${esc(x)}</td><td class="${x!==y?'chg':''}">${esc(y)}</td></tr>`;
- let h=`<table><thead><tr><th></th><th>${esc(T('before'))}</th><th>${esc(T('after'))}</th></tr></thead><tbody>`;
+ let h=`<table class="cards"><thead><tr><th></th><th>${esc(T('before'))}</th><th>${esc(T('after'))}</th></tr></thead><tbody>`;
  SEASONS.forEach(s=>{const f=z=>z&&z.seasons&&z.seasons[s]?KINDS.map(k=>fmt(z.seasons[s][k]??0)).join(' / ')+(z.seasons[s].special?` · ${T('special')} ${fmt(z.seasons[s].special)}`:''):'—';h+=row(T(s),f(b),f(a))});
  h+=row(T('lightNow'),lightStr(b&&b.lightning),lightStr(a&&a.lightning));
  const bs=z=>z&&z.bolts?[...new Set(Object.values(z.bolts))].join(', ')||T('none'):'—';h+=row(T('boltsNow'),bs(b),bs(a));

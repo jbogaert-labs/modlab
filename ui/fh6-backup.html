@@ -24,7 +24,7 @@ pre{background:#0d0b12;border:1px solid var(--line);border-radius:7px;padding:10
  <h2>Nieuwe back-up</h2>
  <p class="muted">De back-up komt <b>op de game-pc zelf</b>, in een map naast de game (<code>ModLab-backups</code>), niet op de server. De game-bron stel je in bij <a href="/fh6-audio.html?step=link">FH6 Audio → Bron</a>.</p>
  <div id="secs"></div>
- <div class="row" style="margin-top:8px"><input id="label" placeholder="omschrijving (optioneel), bv. 'voor Revolusound 2.1'" style="min-width:340px">
+ <div class="row" style="margin-top:8px"><input id="label" placeholder="omschrijving (optioneel), bv. 'voor Revolusound 2.1'" style="min-width:min(340px,100%)">
   <button onclick="plan()">Grootte berekenen</button><button class="pri" id="startBtn" onclick="start()" disabled title="Klik eerst op 'Grootte berekenen'">Back-up maken</button><small id="startWhy" class="muted">Klik eerst op 'Grootte berekenen'</small></div>
  <div id="planOut" class="status muted"></div>
 </div>
@@ -38,7 +38,7 @@ pre{background:#0d0b12;border:1px solid var(--line);border-radius:7px;padding:10
 <div class="section">
  <div class="row" style="justify-content:space-between"><h2>Back-ups</h2><button onclick="list()">Ververs</button></div>
  <div id="target" class="muted"></div>
- <table><thead><tr><th>id</th><th>omschrijving</th><th>inhoud</th><th>bestanden</th><th>grootte</th><th>status</th><th></th></tr></thead>
+ <table class="cards"><thead><tr><th>id</th><th>omschrijving</th><th>inhoud</th><th>bestanden</th><th>grootte</th><th>status</th><th></th></tr></thead>
  <tbody id="list"><tr><td colspan="7" class="muted">laden…</td></tr></tbody></table>
  <div class="tip"><b>Herstellen</b> maakt eerst automatisch een back-up van de huidige staat. Daarna worden alleen bestanden   teruggezet die anders zijn (sha256). Met het vinkje worden ook bestanden verwijderd die er sinds de back-up bij gekomen zijn   (die zitten dan in de automatische back-up). Sluit de game eerst af.</div>
  <div id="restoreOut"></div>

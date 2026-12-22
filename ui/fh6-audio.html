@@ -27,7 +27,7 @@ table{border-collapse:collapse;width:100%;font-size:13px}th,td{text-align:left;p
 .playhead{position:absolute;top:0;bottom:0;width:2px;background:#fff;z-index:2;pointer-events:none;display:none}
 #cmpSources,#instPlan,#backupList,#cmpSummary{overflow:auto;max-width:100%}
 .wavehint{font-size:12px;color:var(--muted);margin:2px 0 10px}
-@media(max-width:900px){main{padding:12px}.two{grid-template-columns:1fr}}
+@media(max-width:900px){main{padding:12px}.two{grid-template-columns:1fr}}@media(max-width:700px){#carsList .result{grid-template-columns:auto auto 1fr}#carsList .result>div{grid-column:1/-1}}
 /* webronde 3 punt 8: lange bestandsnamen (YouTube-titels zonder spaties) maken de pagina niet breder */
 main td,main th,main li,main small,.result>*{overflow-wrap:anywhere}
 #srcMatrix table,#readyCheck table{table-layout:fixed}#srcMatrix th:first-child,#readyCheck th:first-child{width:110px}#srcMatrix select{width:100%}
@@ -35,7 +35,7 @@ main td,main th,main li,main small,.result>*{overflow-wrap:anywhere}
 progress.scoreBar{width:160px;height:10px;vertical-align:middle;accent-color:var(--accent)}
 .chip{display:inline-block;padding:1px 7px;margin:3px 4px 0 0;border:1px solid var(--line);border-radius:10px;font-size:11px;color:var(--muted);white-space:nowrap}.chip.ok{border-color:var(--ok);color:var(--ok)}.chip.warn{border-color:var(--warn);color:var(--warn)}.chip.bad{border-color:var(--bad);color:var(--bad)}.chip.score{font-size:12px;font-weight:700}
 #ytTerms .termrow{display:inline-block;margin:2px 10px 2px 0}#ytTerms button{padding:3px 8px;font-size:12px}#ytTerms button.hl{border-color:var(--warn);color:var(--warn);font-weight:600}#recoCard .result{grid-template-columns:minmax(220px,1fr) auto auto}#recoCard{max-height:420px;overflow:auto}
-#carsList,#searchResults,#ytResults{max-height:300px;overflow:auto}#carsList .result{padding:4px 0;font-size:13px;gap:8px}#carsList .result button,#carsList .result a{padding:4px 8px;font-size:12px}
+#carsList,#searchResults,#ytResults{max-height:300px;overflow:auto}#carsList .result{grid-template-columns:minmax(0,1fr) auto auto auto;padding:4px 0;font-size:13px;gap:8px}#carsList .result button,#carsList .result a{padding:4px 8px;font-size:12px}
 details.fold>summary{cursor:pointer;color:var(--muted);padding:4px 0;font-weight:600}
 .savedGroup{margin:10px 0}.savedGroup>summary{cursor:pointer;font-weight:600;padding:6px 0}.savedCard{border:1px solid var(--line);border-radius:10px;padding:12px;margin:8px 0;background:#1d1a27}.savedCard .srcrow{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin:4px 0}.savedCard audio{height:32px;max-width:340px}.savedCard .verline{margin:4px 0}.savedCard details.versions{margin-top:10px;padding-left:12px;border-left:3px solid var(--line)}.savedCard details.versions>summary{cursor:pointer;font-weight:600}.savedCard .savedCard{background:#221e2e}.badge{display:inline-block;background:#2e2a3d;border-radius:12px;padding:2px 9px;font-size:12px;margin-right:4px}
 </style></head><body>

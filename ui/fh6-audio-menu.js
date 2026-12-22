@@ -9,7 +9,7 @@
  margin:-.2rem 0 1rem;padding:.35rem .8rem;background:rgba(24,21,33,.97);border:1px solid var(--ln,#3a3446);
  border-radius:10px;font-size:.95rem}
 #fh6AudioMenu .am-home{font-weight:700;color:var(--ac,#ff7a3c);margin-right:.7rem;white-space:nowrap}
-#fh6AudioMenu a,#fh6AudioMenu summary{display:flex;align-items:center;min-height:44px;color:#e6e1ee;text-decoration:none;
+#fh6AudioMenu a,#fh6AudioMenu summary{box-sizing:border-box;display:flex;align-items:center;min-height:44px;color:#e6e1ee;text-decoration:none;
  padding:.2rem .8rem;border-radius:8px;border:1px solid transparent;cursor:pointer;white-space:nowrap}
 #fh6AudioMenu a:hover,#fh6AudioMenu summary:hover{border-color:var(--ln,#3a3446);background:#26222f}
 #fh6AudioMenu :focus-visible{outline:2px solid var(--ac,#ff7a3c);outline-offset:1px}
