@@ -23,23 +23,21 @@ from __future__ import annotations
 import base64
 import hashlib
 import io
-import ipaddress
 import json
 import os
 from pathlib import Path
 import re
 import shutil
-import socket
 import threading
 import time
 import uuid
-from urllib.parse import urlparse
 
 from fastapi import HTTPException
 from fastapi.responses import Response
 
 from plugins import fh6_gamefiles as G
 from plugins import fh6_textures_format as T
+from plugins import netsafe
 from plugins.fh6_livery_format import BundleError
 
 ID = "fh6_branding"
@@ -139,22 +137,6 @@ def fit(img, w, h, mode="cover", px=0.5, py=0.5, bg=None):
 
 def strip_html(s):
     return re.sub(r"\s+", " ", re.sub(r"<[^>]+>", "", str(s or ""))).strip()[:200]
-
-
-def check_public_url(url):
-    """Alleen http(s) naar publieke adressen (de server staat online: geen verzoeken naar het eigen netwerk)."""
-    u = urlparse(str(url or ""))
-    if u.scheme not in ("http", "https") or not u.hostname or u.username or u.password:
-        raise HTTPException(400, "alleen een gewone http(s)-link naar een afbeelding")
-    try:
-        infos = socket.getaddrinfo(u.hostname, u.port or (443 if u.scheme == "https" else 80), proto=socket.IPPROTO_TCP)
-    except OSError:
-        raise HTTPException(400, f"{u.hostname} niet gevonden")
-    for info in infos:
-        ip = ipaddress.ip_address(info[4][0])
-        if not ip.is_global:
-            raise HTTPException(400, "links naar het eigen netwerk zijn niet toegestaan")
-    return u
 
 
 class Secrets:
@@ -312,37 +294,24 @@ def register(app, C):
 
     def download(url):
         """Afbeelding van een publieke link ophalen (max 25 MB, redirects opnieuw gecontroleerd)."""
-        import requests
-        for _ in range(4):
-            check_public_url(url)
-            try:
-                r = requests.get(url, headers={"User-Agent": UA, "Accept": "image/*"}, timeout=20, stream=True,
-                                 allow_redirects=False)
-            except Exception as e:
-                raise HTTPException(502, f"downloaden mislukt: {type(e).__name__}")
-            from plugins.netsafe import peer_ip, _public
-            ip = peer_ip(r)
-            if ip is not None and not _public(ip):    # DNS gaf na de controle een ander (intern) adres
+        try:
+            r = netsafe.public_get(url, headers={"User-Agent": UA, "Accept": "image/*"}, timeout=20)
+        except HTTPException:
+            raise
+        except Exception as e:
+            raise HTTPException(502, f"downloaden mislukt: {type(e).__name__}")
+        if r.status_code != 200:
+            raise HTTPException(502, f"de site gaf {r.status_code}")
+        ctype = r.headers.get("content-type", "").split(";")[0].strip().lower()
+        if ctype and not ctype.startswith("image/") and ctype != "application/octet-stream":
+            raise HTTPException(415, f"geen afbeelding ({ctype})")
+        buf = bytearray()
+        for chunk in r.iter_content(1 << 16):
+            buf += chunk
+            if len(buf) > MAX_DOWNLOAD:
                 r.close()
-                raise HTTPException(400, "links naar het eigen netwerk zijn niet toegestaan")
-            if r.status_code in (301, 302, 303, 307, 308) and r.headers.get("location"):
-                from urllib.parse import urljoin
-                url = urljoin(url, r.headers["location"])
-                r.close()
-                continue
-            if r.status_code != 200:
-                raise HTTPException(502, f"de site gaf {r.status_code}")
-            ctype = r.headers.get("content-type", "").split(";")[0].strip().lower()
-            if ctype and not ctype.startswith("image/") and ctype != "application/octet-stream":
-                raise HTTPException(415, f"geen afbeelding ({ctype})")
-            buf = bytearray()
-            for chunk in r.iter_content(1 << 16):
-                buf += chunk
-                if len(buf) > MAX_DOWNLOAD:
-                    r.close()
-                    raise HTTPException(413, "afbeelding groter dan 25 MB")
-            return bytes(buf)
-        raise HTTPException(502, "te veel doorverwijzingen")
+                raise HTTPException(413, "afbeelding groter dan 25 MB")
+        return bytes(buf)
 
     @app.post("/api/branding/library/fetch")
     def library_fetch(body: dict):

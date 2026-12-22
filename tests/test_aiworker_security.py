@@ -85,5 +85,13 @@ for bad in (64, 4096, "256", True, None):
 check("tile size set and shown in /health", c.post("/tile", headers=K, json={"tile": 256}).json() == {"tile": 256}
       and c.get("/health", headers=K).json()["tile"] == 256)
 
+import yaml  # noqa: E402
+for f in ("compose.yml", "docker-compose.yaml", "docker-compose.nodriver.yaml"):
+    s = yaml.safe_load((ROOT / "upscaler" / f).read_text())["services"]["ai-worker"]
+    check(f"{f}: port only on this host unless WORKER_BIND is set",
+          [p.startswith("${WORKER_BIND:-127.0.0.1}:") for p in s["ports"]] == [True], s["ports"])
+    check(f"{f}: passes the key on", s["environment"].get("AI_WORKER_TOKEN") == "${AI_WORKER_TOKEN:-}")
+check("compose.yml: no old version as default", "${WORKER_VERSION:?" in (ROOT / "upscaler/compose.yml").read_text())
+
 print("\n" + ("ALLES OK" if not fails else f"{len(fails)} FOUT(EN): " + ", ".join(fails)))
 sys.exit(1 if fails else 0)
