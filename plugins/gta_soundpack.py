@@ -3,7 +3,7 @@
 Welke geluiden zitten er in de game, per groep (motoren, wapens, botsingen, ...) en per bank, hoe lang zijn ze, op welke
 samplerate, herhaalt de game ze, en wat is er al vervangen in GTA Geluid?
 
-  - De lijst met namen en groottes komt uit de pak-index (C.gta_audio.all_sounds) en is er meteen.
+  - De lijst met namen en groottes komt uit de pak-index (pak_index, bewaard in index.json) en is er meteen.
   - Niet elk bestand is een geluid: Bank_<naam> en PAK_<naam> zijn lijsten, en S_001 naast S_001_Start/S_001_Loop is een
     cue die die twee na elkaar speelt. Die worden apart geteld (split_files) en nooit gelezen.
   - Samplerate, kanalen, lengte en loop staan in de bestanden zelf. De game heeft er ruim 60.000, vooral stemmen, dus het
@@ -255,6 +255,41 @@ def register(app, C):
             from plugins.fh6_cars import fs_error
             raise fs_error(e) from None
 
+    # -------------------------------------------------------------- lijst uit de pak-index
+    def pak_index(k, f, g):
+        """(alle bestanden onder Audio/SFX, aantal bestanden van radio en andere streams). Bewaard per versie van de game."""
+        if not g.get("base_pak"):
+            raise HTTPException(404, "basis-pak niet gevonden")
+        size = f.size(g["base_pak"])
+        cache = root / k / "index.json"
+        try:
+            d = json.loads(cache.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            d = {}
+        if d.get("size") != size:
+            with closing(f.open(g["base_pak"])) as h:
+                entries = list(ue4pak.Pak(h, size).entries.values())
+            items = []
+            for e in entries:
+                m = A.AUDIO_RE.match(e.path)
+                if m:
+                    group, _, name = m.group(3).rpartition("/")
+                    items.append({"path": e.path, "group": group, "name": name, "size": e.usize, "method": e.method})
+            items.sort(key=lambda x: x["path"].lower())
+            d = {"size": size, "radio": sum(1 for e in entries if RADIO_RE.match(e.path)), "items": items}
+            cache.parent.mkdir(exist_ok=True)
+            tmp = cache.with_suffix(".part")
+            tmp.write_text(json.dumps(d), encoding="utf-8")
+            tmp.replace(cache)
+        # of Oodle hier werkt weet GTA Geluid: vraag het aan één geluid per compressiemethode
+        ok = {}
+        for x in d["items"]:
+            if x["method"] not in ok:
+                ok[x["method"]] = next((y["readable"] for y in audio().bank_sounds(k, x["group"])
+                                        if y["path"] == x["path"]), False)
+            x["readable"] = ok[x["method"]]
+        return d["items"], d["radio"]
+
     # -------------------------------------------------------------- bewaarde inventaris
     def scan_file(k):
         (root / k).mkdir(exist_ok=True)
@@ -268,7 +303,7 @@ def register(app, C):
                 return d
         except (OSError, ValueError):
             pass
-        return {"v": SCAN_VERSION, "size": size, "at": None, "radio": None, "sounds": {}}
+        return {"v": SCAN_VERSION, "size": size, "at": None, "sounds": {}}
 
     def save_scan(k, d):
         d["at"] = time.time()
@@ -305,8 +340,9 @@ def register(app, C):
         a = api()
         f = a.fs()
         g = a.game(k, f)
-        items, cues, lists = split_files(audio().all_sounds(k))
-        scan = load_scan(k, f.size(g["base_pak"]) if g.get("base_pak") else None)
+        files, radio = pak_index(k, f, g)
+        items, cues, lists = split_files(files)
+        scan = load_scan(k, f.size(g["base_pak"]))
         replaced = audio().replaced(k)
         cars = vehicles(k, f, g)
         banks, cue_count = {}, {}
@@ -324,7 +360,7 @@ def register(app, C):
             gr["banks"].append(row)
             for x in ("sounds", "bytes", "scanned", "errors", "replaced"):
                 gr[x] += row[x]
-        groups["radio"].update(sounds=scan["radio"], bytes=None)     # alleen geteld, staat niet in de lijst
+        groups["radio"].update(sounds=radio, bytes=None)     # alleen geteld, staat niet in de lijst
         return {"game": g["name"], "total": len(items), "cues": len(cues), "lists": len(lists),
                 "scanned": sum(x["scanned"] for x in groups.values()),
                 "scanned_at": scan["at"], "groups": list(groups.values())}
@@ -340,11 +376,10 @@ def register(app, C):
             a = api()
             f = a.fs()
             g = a.game(k, f)
-            if not g.get("base_pak"):
-                raise HTTPException(404, "basis-pak niet gevonden")
+            files = pak_index(k, f, g)[0]
             size = f.size(g["base_pak"])
             d = load_scan(k, size)
-            mine = [it for it in split_files(audio().all_sounds(k))[0] if group_of(it["group"]) == j["group"]]
+            mine = [it for it in split_files(files)[0] if group_of(it["group"]) == j["group"]]
             if j["fresh"]:
                 for it in mine:
                     d["sounds"].pop(it["path"], None)
@@ -358,7 +393,6 @@ def register(app, C):
             saved, lost = time.time(), 0
             with closing(f.open(g["base_pak"])) as h:
                 pak = ue4pak.Pak(h, size)
-                d["radio"] = sum(1 for e in pak.entries.values() if RADIO_RE.match(e.path))
                 for path in sorted(todo, key=lambda p: pak.info(p).offset):
                     if j["cancel"]:
                         break
@@ -458,9 +492,10 @@ def register(app, C):
         else:
             a = api()
             f = a.fs()
-            scan = wrap(lambda: load_scan(k, f.size(a.game(k, f)["base_pak"])))["sounds"]
+            g = a.game(k, f)
+            scan = wrap(lambda: load_scan(k, f.size(g["base_pak"])))["sounds"]
             sounds = {}
-            for it in split_files(audio().all_sounds(k))[0]:
+            for it in split_files(wrap(lambda: pak_index(k, f, g))[0])[0]:
                 sounds.setdefault(it["group"], []).append(
                     {"name": it["name"], "path": it["path"], "bytes": it["size"],
                      **(scan.get(it["path"]) or {"state": "unread"})})

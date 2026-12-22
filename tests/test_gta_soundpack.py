@@ -130,7 +130,7 @@ def test_inventory(c, sa):
     assert groups["engines"]["sounds"] == 9 and groups["engines"]["banks"][0]["cues"] == 1
     for bad in ({}, {"group": "radio"}, {"group": "nope"}):
         assert c.post(url + "/scan", json=bad).status_code == 400, "reading starts per group"
-    assert inv["scanned"] == 0 and inv["job"] is None and groups["radio"]["sounds"] is None
+    assert inv["scanned"] == 0 and inv["job"] is None and groups["radio"]["sounds"] == 1
 
     # a job that is cancelled keeps what it read, the next one continues
     real, gate, seen = S.read_sound, threading.Event(), []
