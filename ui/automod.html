@@ -2,17 +2,17 @@
 <meta name="viewport" content="width=device-width,initial-scale=1"><title>ModLab · Automod (oud)</title><script src="/i18n.js" data-auto></script><script src="/fh6-audio-menu.js"></script>
 <style>
 :root{--bg:#14121a;--pnl:#1d1a26;--ln:#332f40;--ac:#ff7a3c;--ok:#6cc24a;--bad:#ff5d5d;--warn:#ffc04d}
-body{font:14px system-ui,sans-serif;background:var(--bg);color:#eee;margin:0;padding:1.2rem;max-width:1400px}
-h1{font-size:1.3rem}h2{font-size:1rem;color:var(--ac);margin:1rem 0 .4rem}
+body{font:14px system-ui,sans-serif;background:var(--bg);color:var(--text,#eee);margin:0;padding:1.2rem;max-width:1400px}
+h1{font-size:1.3rem}h2{font-size:1rem;color:var(--ac-ink,var(--ac));margin:1rem 0 .4rem}
 .panel{background:var(--pnl);border:1px solid var(--ln);border-radius:8px;padding:1rem;margin-bottom:1rem}
-label{display:block;margin:.5rem 0 .2rem;font-size:.85rem;color:#b9b3c6}
-input,select,button{font:inherit;padding:.35rem .55rem;background:#26222f;color:#eee;border:1px solid var(--ln);border-radius:4px}
-button{cursor:pointer}button.pri{background:var(--ac);color:#1a1010;border-color:var(--ac);font-weight:600}
+label{display:block;margin:.5rem 0 .2rem;font-size:.85rem;color:var(--soft,#b9b3c6)}
+input,select,button{font:inherit;padding:.35rem .55rem;background:var(--field,#26222f);color:var(--text,#eee);border:1px solid var(--ln);border-radius:4px}
+button{cursor:pointer}button.pri{background:var(--ac);color:var(--on-ac,#1a1010);border-color:var(--ac-ink,var(--ac));font-weight:600}
 .row{display:flex;gap:.6rem;flex-wrap:wrap;align-items:flex-end}
 table{border-collapse:collapse;width:100%;font-size:.84rem}
 td,th{padding:.32rem .45rem;border-bottom:1px solid var(--ln);text-align:left}
-th{color:#9d96ad}pre{background:#0d0b12;padding:.8rem;border-radius:6px;overflow:auto;max-height:300px;font-size:.78rem;white-space:pre-wrap}
-a{color:var(--ac)}small{color:#8d869c}#msg{color:var(--ac);margin:.4rem 0}
+th{color:var(--faint,#9d96ad)}pre{background:var(--sunken,#0d0b12);padding:.8rem;border-radius:6px;overflow:auto;max-height:300px;font-size:.78rem;white-space:pre-wrap}
+a{color:var(--ac-ink,var(--ac))}small{color:var(--faint,#8d869c)}#msg{color:var(--ac-ink,var(--ac));margin:.4rem 0}
 
 /* waveform + RPM curve */
 .wfwrap{position:relative;height:160px;background:#0d0b12;border-radius:4px;cursor:crosshair;user-select:none;margin:.4rem 0}
@@ -20,20 +20,20 @@ canvas.wf{width:100%;height:100%}
 canvas.rpm{position:absolute;top:0;left:0;width:100%;height:100%;pointer-events:none}
 .marker{position:absolute;top:0;bottom:0;width:2px;pointer-events:none}
 .marker.idle{background:#5db0ff}.marker.acc{background:#ff7a3c}.marker.dec{background:#6cc24a}
-.marker .lbl{position:absolute;top:-20px;left:50%;transform:translateX(-50%);font-size:11px;color:inherit;white-space:nowrap;
+.marker .lbl{position:absolute;top:-20px;left:50%;transform:translateX(-50%);font-size:11px;color:#eeeeee;white-space:nowrap;
   background:rgba(0,0,0,.6);padding:1px 4px;border-radius:2px}
 .playhead{position:absolute;top:0;bottom:0;width:1px;background:#fff;pointer-events:none}
-.timebar{display:flex;justify-content:space-between;font-size:.75rem;color:#8d869c;margin-top:.2rem}
-.region-info{font-size:.8rem;color:#b9b3c6;margin:.2rem 0}
+.timebar{display:flex;justify-content:space-between;font-size:.75rem;color:var(--faint,#8d869c);margin-top:.2rem}
+.region-info{font-size:.8rem;color:var(--soft,#b9b3c6);margin:.2rem 0}
 .region-info .ok{color:var(--ok)}
 .region-info .warn{color:var(--warn)}
 .region-info .bad{color:var(--bad)}
 .segbar{display:flex;gap:.4rem;flex-wrap:wrap;margin:.5rem 0}
 .segbar button{font-size:.8rem;padding:.25rem .5rem}
-.segbar button.sel{border-color:var(--ac);color:var(--ac)}
+.segbar button.sel{border-color:var(--ac-ink,var(--ac));color:var(--ac-ink,var(--ac))}
 .segbar button.detected,.segtab button.detected{border-color:var(--ok)}
 .segtab{width:auto;margin:.5rem 0}.segtab td,.segtab th{border:0;padding:.2rem .5rem .2rem 0}
-.segtab input{width:90px}.segtab button.sel{border-color:var(--ac);color:var(--ac)}
+.segtab input{width:90px}.segtab button.sel{border-color:var(--ac-ink,var(--ac));color:var(--ac-ink,var(--ac))}
 </style>
 </head>
 <h1>✂️ Auto-mod: zoeken, knippen, bouwen</h1><p><a href="/fh6.html">← Forza Horizon 6</a> · <a href="/">ModLab</a> · <a href="/audio-library.html">🎧 Audiobibliotheek: originele en gemodde bestanden beheren</a></p>
@@ -434,7 +434,7 @@ async function build(){
 let jid=null,timer=null;
 async function poll(){
   const j=await responseJson(await fetch('/api/jobs/'+jid));
-  $('stat').innerHTML=`<span style="color:${j.status==='done'?'#6cc24a':j.status==='failed'?'#ff5d5d':'#ffc04d'}">${j.status}</span> (exit ${j.exit_code})`;
+  $('stat').innerHTML=`<span style="color:${j.status==='done'?'var(--ok)':j.status==='failed'?'var(--bad)':'var(--warn)'}">${j.status}</span> (exit ${j.exit_code})`;
   $('log').textContent=j.log||'(leeg)';
   $('files').innerHTML=j.artifacts.map(a=>`<div><a href="/api/jobs/${jid}/file?path=${encodeURIComponent(a)}">${esc(a)}</a></div>`).join('');
   clearTimeout(timer);

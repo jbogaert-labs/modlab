@@ -2,22 +2,22 @@
 <meta name="viewport" content="width=device-width,initial-scale=1"><title>ModLab · Bank nakijken</title><script src="/i18n.js" data-auto></script><script src="/fh6-audio-menu.js"></script>
 <style>
 :root{--bg:#14121a;--pnl:#1d1a26;--ln:#332f40;--ac:#ff7a3c;--ok:#6cc24a;--bad:#ff5d5d;--warn:#ffc04d}
-body{font:14px system-ui,sans-serif;background:var(--bg);color:#eee;margin:0;padding:1.2rem}
-h1{font-size:1.2rem}h2{font-size:1rem;color:var(--ac);margin:1rem 0 .4rem}
+body{font:14px system-ui,sans-serif;background:var(--bg);color:var(--text,#eee);margin:0;padding:1.2rem}
+h1{font-size:1.2rem}h2{font-size:1rem;color:var(--ac-ink,var(--ac));margin:1rem 0 .4rem}
 .tabs{display:flex;gap:.4rem;margin:.8rem 0;align-items:center}
-.tabs button.on{background:var(--ac);color:#1a1010;border-color:var(--ac)}
+.tabs button.on{background:var(--ac);color:var(--on-ac,#1a1010);border-color:var(--ac-ink,var(--ac))}
 .bar{display:flex;gap:.5rem;align-items:center;flex-wrap:wrap;margin-bottom:.8rem}
-button,select,input{font:inherit;padding:.3rem .55rem;background:#26222f;color:#eee;border:1px solid var(--ln);border-radius:4px}
-button{cursor:pointer}button:hover{border-color:var(--ac)}button.pri{background:var(--ac);color:#1a1010;border-color:var(--ac)}
+button,select,input{font:inherit;padding:.3rem .55rem;background:var(--field,#26222f);color:var(--text,#eee);border:1px solid var(--ln);border-radius:4px}
+button{cursor:pointer}button:hover{border-color:var(--ac-ink,var(--ac))}button.pri{background:var(--ac);color:var(--on-ac,#1a1010);border-color:var(--ac-ink,var(--ac))}
 table{border-collapse:collapse;width:100%;font-size:.84rem}
 td,th{padding:.32rem .45rem;border-bottom:1px solid var(--ln);text-align:left;vertical-align:middle}
-th{color:#9d96ad;cursor:pointer;white-space:nowrap}
+th{color:var(--faint,#9d96ad);cursor:pointer;white-space:nowrap}
 canvas{background:#0d0b12;border-radius:3px;display:block}
 .bad{color:var(--bad);font-weight:700}.warn{color:var(--warn)}.ok{color:var(--ok)}
-tr.tools td{background:#1a1723}.tin{display:flex;gap:.45rem;align-items:center;flex-wrap:wrap;padding:.3rem 0}
-.tin label{color:#9d96ad;font-size:.78rem}.tin input[type=number]{width:66px}
-small{color:#8d869c}#msg{color:var(--ac);margin:.4rem 0}.grp{background:#241f31;font-weight:600;color:var(--ac)}
-.hide{display:none}a{color:var(--ac)}
+tr.tools td{background:var(--inset,#1a1723)}.tin{display:flex;gap:.45rem;align-items:center;flex-wrap:wrap;padding:.3rem 0}
+.tin label{color:var(--faint,#9d96ad);font-size:.78rem}.tin input[type=number]{width:66px}
+small{color:var(--faint,#8d869c)}#msg{color:var(--ac-ink,var(--ac));margin:.4rem 0}.grp{background:var(--field,#241f31);font-weight:600;color:var(--ac-ink,var(--ac))}
+.hide{display:none}a{color:var(--ac-ink,var(--ac))}
 </style>
 </head>
 <h1>🔍 Bank nakijken</h1>

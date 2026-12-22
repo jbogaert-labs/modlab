@@ -64,7 +64,7 @@ PROXY_HEADER = b"x-modlab-proxy-secret"
 SCRYPT = {"n": 2 ** 15, "r": 8, "p": 1, "maxmem": 64 * 1024 * 1024, "dklen": 32}
 STATIC_EXT = (".js", ".css", ".png", ".svg", ".ico", ".woff", ".woff2", ".webmanifest")
 OPEN_API = ("/api/auth/status", "/api/auth/login", "/api/auth/logout", "/api/auth/setup", "/api/auth/setup/begin")
-OPEN_PAGES = ("/login.html", "/.well-known/security.txt")
+OPEN_PAGES = ("/login.html", "/.well-known/security.txt", "/appearance.json", "/appearance/logo", "/appearance/background")
 
 MSG = {
     "login": ("Niet aangemeld. Meld je eerst aan", "Not signed in. Sign in first"),

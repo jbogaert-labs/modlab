@@ -4423,4 +4423,8 @@ I18N.phrases({
 "Deze AI-worker kan geen opnames opschonen: het onderdeel Demucs ontbreekt (de worker op de game-pc doet alleen textures). Kies op de AI-pagina de Docker-worker": "This AI worker cannot clean recordings: the Demucs component is missing (the worker on the game PC only does textures). Choose the Docker worker on the AI page",
 "vering slaat door (voor, #%": "suspension bottoms out (front, #%",
 "vering slaat door (achter, #%": "suspension bottoms out (rear, #%",
+"Een kleur schrijf je als #rrggbb": "Write a colour as #rrggbb",
+"Er is nog geen achtergrond geüpload": "No background has been uploaded yet",
+"Het bestand is groter dan {} MB": "The file is larger than {} MB",
+"Alleen PNG, JPEG of WebP": "Only PNG, JPEG or WebP",
 });

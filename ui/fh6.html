@@ -3,20 +3,20 @@
 <script src="/i18n.js"></script>
 <style>
 :root{--bg:#14121a;--pnl:#1d1a26;--ln:#332f40;--ac:#ff7a3c}
-body{font:15px system-ui,sans-serif;background:var(--bg);color:#eee;margin:0;padding:1.5rem;max-width:1400px}
-h1{font-size:1.5rem;margin:0}a{color:var(--ac)}
+body{font:15px system-ui,sans-serif;background:var(--bg);color:var(--text,#eee);margin:0;padding:1.5rem;max-width:1400px}
+h1{font-size:1.5rem;margin:0}a{color:var(--ac-ink,var(--ac))}
 .top{display:flex;justify-content:space-between;align-items:center;gap:1rem;flex-wrap:wrap;margin-bottom:.4rem}
-.sub{color:#b9b3c6;margin:0 0 1.2rem}
+.sub{color:var(--soft,#b9b3c6);margin:0 0 1.2rem}
 .plugin-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:1rem}
 .plugin-card{background:var(--pnl);border:1px solid var(--ln);border-radius:8px;padding:1.2rem;cursor:pointer;transition:border-color .2s;text-decoration:none;color:inherit;display:block}
-.plugin-card:hover{border-color:var(--ac)}
+.plugin-card:hover{border-color:var(--ac-ink,var(--ac))}
 .plugin-card h3{margin:0 0 .5rem;font-size:1.1rem}
-.plugin-card p{margin:0;color:#b9b3c6;font-size:.9rem}
-.new{font-size:.7rem;background:var(--ac);color:#1a1010;border-radius:9px;padding:1px 7px;margin-left:6px;vertical-align:middle;font-weight:700}
-button{font:inherit;padding:.3rem .6rem;background:#26222f;color:#eee;border:1px solid var(--ln);border-radius:5px;cursor:pointer}
-.audio-hub{grid-column:span 2;cursor:default}.audio-hub a.hub-title{color:inherit;text-decoration:none;display:block}.audio-hub .hub-parts{margin-top:.8rem;font-size:.86rem;line-height:1.9}.audio-hub .hub-parts b{color:#9d96ad;font-weight:600;margin-right:.3rem}.audio-hub .hub-parts a{color:#ddd;text-decoration:none;border:1px solid var(--ln);border-radius:6px;padding:.1rem .5rem;margin-right:.2rem}.audio-hub .hub-parts a:hover{border-color:var(--ac)}
+.plugin-card p{margin:0;color:var(--soft,#b9b3c6);font-size:.9rem}
+.new{font-size:.7rem;background:var(--ac);color:var(--on-ac,#1a1010);border-radius:9px;padding:1px 7px;margin-left:6px;vertical-align:middle;font-weight:700}
+button{font:inherit;padding:.3rem .6rem;background:var(--field,#26222f);color:var(--text,#eee);border:1px solid var(--ln);border-radius:5px;cursor:pointer}
+.audio-hub{grid-column:span 2;cursor:default}.audio-hub a.hub-title{color:inherit;text-decoration:none;display:block}.audio-hub .hub-parts{margin-top:.8rem;font-size:.86rem;line-height:1.9}.audio-hub .hub-parts b{color:var(--faint,#9d96ad);font-weight:600;margin-right:.3rem}.audio-hub .hub-parts a{color:var(--text,#ddd);text-decoration:none;border:1px solid var(--ln);border-radius:6px;padding:.1rem .5rem;margin-right:.2rem}.audio-hub .hub-parts a:hover{border-color:var(--ac-ink,var(--ac))}
 @media(max-width:700px){.audio-hub{grid-column:auto}.audio-hub .hub-parts a{display:inline-block;padding:.25rem .6rem;margin:.15rem .1rem}}
-h2.more{font-size:1.1rem;color:var(--ac);margin:1.8rem 0 .3rem}.plugin-card.old{opacity:.9}
+h2.more{font-size:1.1rem;color:var(--ac-ink,var(--ac));margin:1.8rem 0 .3rem}.plugin-card.old{opacity:.9}
 </style>
 </head>
 <div class="top"><h1>🏁 Forza Horizon 6 modding tool</h1><div style="display:flex;gap:1rem;align-items:center"><a href="/" data-i18n="back"></a><span id="langsw"></span></div></div>

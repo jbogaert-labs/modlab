@@ -3,26 +3,26 @@
 <title>ModLab · FH6 Handling</title><script src="/i18n.js" data-auto></script><script src="/carsearch.js"></script>
 <style>
 :root{color-scheme:dark;--bg:#111018;--panel:#1b1924;--panel2:#242130;--line:#393447;--ac:#ff7a3c;--muted:#a9a2b6;--ok:#78d16b;--warn:#ffc45e;--bad:#ff6b6b;--blue:#5db0ff}
-*{box-sizing:border-box}body{margin:0;background:var(--bg);color:#eee;font:14px/1.5 system-ui,Segoe UI,sans-serif}
-main{max-width:1500px;margin:auto;padding:20px}a{color:#ffad83}
-h1{font-size:23px;margin:0}h2{font-size:17px;margin:0 0 6px}h3{font-size:14px;margin:12px 0 6px;color:var(--ac)}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--text,#eee);font:14px/1.5 system-ui,Segoe UI,sans-serif}
+main{max-width:1500px;margin:auto;padding:20px}a{color:var(--link,#ffad83)}
+h1{font-size:23px;margin:0}h2{font-size:17px;margin:0 0 6px}h3{font-size:14px;margin:12px 0 6px;color:var(--ac-ink,var(--ac))}
 .top{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:14px}
-.tabs{display:flex;gap:6px;flex-wrap:wrap;margin:12px 0}.tabs button.on{background:var(--ac);color:#1a1010;border-color:var(--ac);font-weight:700}
+.tabs{display:flex;gap:6px;flex-wrap:wrap;margin:12px 0}.tabs button.on{background:var(--ac);color:var(--on-ac,#1a1010);border-color:var(--ac-ink,var(--ac));font-weight:700}
 button,input,select{font:inherit;color:inherit;background:var(--panel2);border:1px solid var(--line);border-radius:7px;padding:7px 10px}
-button{cursor:pointer}button:hover{border-color:var(--ac)}button.pri{background:var(--ac);border-color:var(--ac);color:#1a1010;font-weight:700}button.danger:hover{border-color:var(--bad);color:var(--bad)}
+button{cursor:pointer}button:hover{border-color:var(--ac-ink,var(--ac))}button.pri{background:var(--ac);border-color:var(--ac-ink,var(--ac));color:var(--on-ac,#1a1010);font-weight:700}button.danger:hover{border-color:var(--bad);color:var(--bad)}
 .section{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:16px;margin:12px 0}
 .muted,small{color:var(--muted)}.ok{color:var(--ok)}.warn{color:var(--warn)}.bad{color:var(--bad)}
 .row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:12px}
 table{border-collapse:collapse;width:100%;font-size:13px}th,td{text-align:left;padding:6px 8px;border-bottom:1px solid var(--line);vertical-align:middle}th{color:var(--muted);font-weight:600}
-td input{width:110px}.chg{color:var(--ac);font-weight:700}
+td input{width:110px}.chg{color:var(--ac-ink,var(--ac));font-weight:700}
 .big{font-size:30px;font-weight:700;line-height:1.1}.lbl{font-size:12px;color:var(--muted)}
-.card{background:#211e2b;border:1px solid var(--line);border-radius:9px;padding:12px}
-.bar{height:10px;background:#0d0b12;border-radius:5px;overflow:hidden;margin:3px 0 7px}.bar i{display:block;height:100%;background:var(--ac)}
-.wheels{display:grid;grid-template-columns:1fr 1fr;gap:10px}.wheel{background:#211e2b;border:1px solid var(--line);border-radius:9px;padding:10px;font-size:12px}
+.card{background:var(--note,#211e2b);border:1px solid var(--line);border-radius:9px;padding:12px}
+.bar{height:10px;background:var(--sunken,#0d0b12);border-radius:5px;overflow:hidden;margin:3px 0 7px}.bar i{display:block;height:100%;background:var(--ac)}
+.wheels{display:grid;grid-template-columns:1fr 1fr;gap:10px}.wheel{background:var(--note,#211e2b);border:1px solid var(--line);border-radius:9px;padding:10px;font-size:12px}
 .wheel b{font-size:13px}.state{font-size:20px;font-weight:700}
 canvas{width:100%;height:170px;background:#0d0b12;border:1px solid var(--line);border-radius:8px;display:block}
-.tip{border-left:3px solid var(--ac);padding:6px 10px;margin:8px 0;background:#211e2b;border-radius:0 8px 8px 0}.tip ul{margin:4px 0 0 18px;padding:0}
-pre{background:#0d0b12;border:1px solid var(--line);border-radius:7px;padding:10px;white-space:pre-wrap;max-height:280px;overflow:auto;font-size:12px}
+.tip{border-left:3px solid var(--ac-ink,var(--ac));padding:6px 10px;margin:8px 0;background:var(--note,#211e2b);border-radius:0 8px 8px 0}.tip ul{margin:4px 0 0 18px;padding:0}
+pre{background:var(--sunken,#0d0b12);border:1px solid var(--line);border-radius:7px;padding:10px;white-space:pre-wrap;max-height:280px;overflow:auto;font-size:12px}
 .hidden{display:none}.status{min-height:20px;margin:8px 0}
 </style></head><body><main>
 <div class="top"><div><h1>🏎️ FH6 Handling</h1><div class="muted">Telemetrie en tuning-advies, ondergrond-grip en force feedback</div></div>
@@ -54,7 +54,7 @@ pre{background:#0d0b12;border:1px solid var(--line);border-radius:7px;padding:10
   </div>
   <div class="section"><div class="lbl">Invoer</div>
    <div class="lbl">gas</div><div class="bar"><i id="inAcc" style="width:0"></i></div>
-   <div class="lbl">rem</div><div class="bar"><i id="inBrk" style="width:0;background:var(--bad)"></i></div>
+   <div class="lbl">rem</div><div class="bar"><i id="inBrk" style="width:0;background:var(--bad-fill,var(--bad))"></i></div>
    <div class="lbl">stuur</div><div class="bar" style="position:relative"><i id="inSteer" style="width:0;margin-left:50%;background:var(--blue)"></i></div>
    <div class="lbl">g-krachten: <span id="telG">–</span></div>
   </div>
@@ -301,7 +301,7 @@ async function surfInstall(){try{const b={kind:'surfaces',edits:clean(EDIT)};con
  const r=await post('/api/handling/install',{...b,dry_run:false});say('surfOut',`<span class="ok">Geïnstalleerd.</span> Back-up: ${esc(r.backup)} (${r.where==='game-pc'?'op de game-pc':'op de server'}). Herstart de game om het te testen.`);loadSurf()}catch(e){say('surfOut',esc(e.message),'bad')}}
 // R5-5: kapotte NatalSurfaceTypes.xml groot bovenaan, met de foute regel en "herstel uit media"
 function showBroken(m){const b=$('brokenBanner');if(!b)return;if(!m||!m.exists||m.valid!==false){b.style.display='none';return}
- const ctx=(m.context||[]).map(l=>`<div${l.n===m.line?' style="background:#4a1f25"':''}><small>${l.n}</small> ${esc(l.text)}</div>`).join('');
+ const ctx=(m.context||[]).map(l=>`<div${l.n===m.line?' style="background:var(--badbg,#4a1f25)"':''}><small>${l.n}</small> ${esc(l.text)}</div>`).join('');
  const err=esc(tl(m.error,m.error_en||m.error));
  b.innerHTML='<b class="bad">'+esc(tl('⚠ Kapotte ondergrond-instellingen in de game','⚠ Broken surface settings in the game'))+'</b><br>'+tl(`<code>${esc(m.path)}</code> is geen geldige XML (${err}). De game leest dan mogelijk geen grip-waarden. Vaak komt dit van een mod (bv. via Vortex).`,`<code>${esc(m.path)}</code> is not valid XML (${err}). The game may then not read any grip values. This often comes from a mod (e.g. via Vortex).`)+
   (ctx?`<pre style="white-space:pre-wrap;margin:8px 0">${ctx}</pre>`:'')+
@@ -384,7 +384,7 @@ async function loadSheets(){try{const l=await api('/api/tuning/sheets');const v=
 const nv=v=>v==null?'':String(v);
 function renderSheet(s){SHEET=s;$('tuneBox').classList.remove('hidden');$('tuneName').value=s.name||'';$('tuneCode').value=s.code||'';$('tuneNotes').value=s.notes||'';
  const sm=s.summary_used;say('tuneInfo',sm?`Advies uit ${s.live?'de telemetrie van deze sessie':'de bewaarde telemetrie'}: ${sm.samples} samples, ${(sm.car||{}).drivetrain||''}, klasse ${(sm.car||{}).class??'?'} PI ${(sm.car||{}).pi??'?'} · ${s.advice_count} instellingen met advies`+(s.summary_at?` · bewaard ${I18N.date(s.summary_at)}`:''):'Nog geen telemetrie voor deze auto: rijd een stuk met Data Out aan.','muted');
- let g=null;$('tuneTable').innerHTML='<table><tr><th>instelling</th><th>basis (nu in de game)</th><th>advies</th><th>geadviseerd</th><th>eigen waarde</th><th>waarom</th></tr>'+s.rows.map(r=>{let h='';if(r.group!==g){g=r.group;h=`<tr><td colspan="6"><b style="color:var(--ac)">${esc(g)}</b></td></tr>`}
+ let g=null;$('tuneTable').innerHTML='<table><tr><th>instelling</th><th>basis (nu in de game)</th><th>advies</th><th>geadviseerd</th><th>eigen waarde</th><th>waarom</th></tr>'+s.rows.map(r=>{let h='';if(r.group!==g){g=r.group;h=`<tr><td colspan="6"><b style="color:var(--ac-ink,var(--ac))">${esc(g)}</b></td></tr>`}
   return h+`<tr><td>${esc(r.label)} <small>${esc(r.unit)}</small></td><td><input data-k="${r.key}" data-t="base" value="${nv(r.base)}" inputmode="decimal"></td>
   <td class="${r.advice?'chg':''}">${esc(r.advice)}</td><td>${r.advised!=null?r.advised:''}</td><td><input data-k="${r.key}" data-t="own" value="${nv(r.own)}" inputmode="decimal"></td><td><small>${esc(r.why)}</small></td></tr>`}).join('')+'</table>';
  const o=s.ordinal;$('tuneCsv').href=`/api/tuning/sheet/${o}/export?fmt=csv`;$('tuneJson').href=`/api/tuning/sheet/${o}/export?fmt=json`;$('tunePrint').href=`/api/tuning/sheet/${o}/print`}

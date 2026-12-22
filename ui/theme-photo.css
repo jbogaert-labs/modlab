@@ -1,0 +1,8 @@
+/* A background picture behind every page, with the content on a panel. The blur sits on ::before: on the panel itself it
+   would become the reference for position:fixed inside the page. */
+html:not([data-plain]){background:var(--bg)}
+html:not([data-plain])::before{content:"";position:fixed;inset:0;z-index:-2;background:url("/appearance/background?v={version}") center/cover no-repeat}
+html[data-theme]:not([data-plain]) body{position:relative;background:none}
+html:not([data-plain]) :is(body:not(:has(>main)),body>main){position:relative}
+html:not([data-plain]) :is(body:not(:has(>main)),body>main)::before{content:"";position:absolute;inset:0;z-index:-1;border-radius:14px;
+ background:color-mix(in srgb,var(--bg) 90%,transparent);-webkit-backdrop-filter:blur(12px);backdrop-filter:blur(12px)}

@@ -4,6 +4,13 @@ All notable changes to ModLab are listed here. Versions follow [Semantic Version
 
 ## [Unreleased]
 
+### Added
+- **Light theme.** Every page can be dark, light or like the system. Each visitor chooses with the button at the top
+  right; ModLab stays dark until you choose.
+- **House style** on the Admin page: an accent colour, a background picture (which can be switched off without losing
+  it) and a logo, for everyone and on the login page. Links and borders are adjusted per theme so that they stay
+  readable. Nothing changes until you set something.
+
 ### Changed
 - **One explanation when no game PC is set up.** Pages that read the game files say once that the game PC must be set up
   first, with a link to do so, also on *Sound per car*. They no longer send requests that can only fail, and no longer
