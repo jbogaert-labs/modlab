@@ -11,7 +11,7 @@ sys.path.insert(0, str(ROOT))
 from fastapi import FastAPI  # noqa: E402
 from fastapi.responses import FileResponse, Response, StreamingResponse  # noqa: E402
 from fastapi.testclient import TestClient  # noqa: E402
-from plugins.webfiles import GzipText, UiFiles  # noqa: E402
+from plugins.webfiles import THEME, GzipText, UiFiles  # noqa: E402
 
 TMP = Path(tempfile.mkdtemp())
 (TMP / "ui").mkdir()
@@ -97,7 +97,7 @@ def test_app():
     for p in sorted((ROOT / "ui").glob("*.html")):
         r = m.get("/" + p.name)
         assert r.status_code == 200 and not re.search(r'<script[^>]*src="/[^"?]*\.js"', r.text), p.name
-        assert re.sub(r"(\.js)\?v=\w{12}", r"\1", r.text) == p.read_text("utf-8"), p.name
+        assert re.sub(r"(\.js)\?v=\w{12}", r"\1", r.text).replace(THEME, "", 1) == p.read_text("utf-8"), p.name
     r = m.get("/i18n-en.js")
     assert r.headers["content-encoding"] == "gzip" and r.num_bytes_downloaded * 2 < len(r.content)
     print("OK   every page of ModLab")

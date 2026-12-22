@@ -1,6 +1,6 @@
 /* Colours come from plugins/appearance.py; ui/theme.js sets data-theme. data-plain: full-screen pages without a bar. */
 html[data-theme=light]{color-scheme:light}
-.theme-btn{width:auto;margin:0;font:inherit;font-size:14px;line-height:1;min-width:30px;padding:4px 6px;cursor:pointer}
+.theme-btn{width:auto;margin:0;font:inherit;font-size:14px;line-height:1;min-width:30px;height:22px;padding:0 6px;cursor:pointer}
 .theme-logo{display:block;max-height:34px;max-width:200px;object-fit:contain}
 .login-logo{display:block;max-height:80px;max-width:100%;object-fit:contain;margin:0 auto 18px}
-@media(max-width:760px){.theme-btn{min-width:42px;min-height:34px}.theme-logo{max-width:110px}}
+@media(max-width:760px){.theme-btn{min-width:42px;height:34px}.theme-logo{max-width:110px}}
