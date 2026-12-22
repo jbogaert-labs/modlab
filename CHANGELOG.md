@@ -10,6 +10,11 @@ All notable changes to ModLab are listed here. Versions follow [Semantic Version
   repeat the same error in every panel.
 - **A session ends after 48 hours without use**, next to the existing limit of 7 days. `MODLAB_SESSION_IDLE_HOURS`
   changes it, 0 turns it off.
+- **Documentation** is published more reliably with a release: a deployment that fails at first is tried once more.
+- **Checks on GitHub** run less often for the same change. A new push or merge stops the older run of a pull request, a
+  run that has started on `main` always finishes, every job has a time limit, and dependency updates come as one pull
+  request per kind.
+- **README**: the local AI project is now called HomeNeuron.
 
 ### Fixed
 - **Themes added by a reverse proxy** load on every page: eight pages had no closing `</head>` tag, the place where such

@@ -12,6 +12,7 @@ permissions:
 jobs:
   image:
     runs-on: ubuntu-latest
+    timeout-minutes: 25
     permissions:
       contents: read
       packages: write
@@ -63,7 +64,7 @@ jobs:
       pages: write
       id-token: write
       attestations: write
-    uses: jbogaert-labs/.github/.github/workflows/public-release.yml@2a4a56ced5306c94be836540ed961555bdbbc243 # main, 2026-12-21
+    uses: jbogaert-labs/.github/.github/workflows/public-release.yml@559691d91fa3fdb4d8591573d82d3a5d6085ba0d # main, 2026-12-22
     with:
       image: false
       docs: true

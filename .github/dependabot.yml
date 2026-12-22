@@ -1,4 +1,4 @@
-# Weekly updates for Python packages, the Docker base images and GitHub Actions.
+# Weekly updates for Python packages, the Docker base images and GitHub Actions: one pull request per kind.
 version: 2
 updates:
   # requirements.in and the requirements.txt made from it with uv
@@ -6,12 +6,15 @@ updates:
     directory: /
     schedule: {interval: weekly}
     open-pull-requests-limit: 5
+    groups:
+      python: {patterns: ["*"]}
   - package-ecosystem: docker
-    directory: /
+    directories: [/, /upscaler]
     schedule: {interval: weekly}
+    groups:
+      docker: {patterns: ["*"]}
   - package-ecosystem: github-actions
     directory: /
     schedule: {interval: weekly}
-  - package-ecosystem: docker
-    directory: /upscaler
-    schedule: {interval: weekly}
+    groups:
+      actions: {patterns: ["*"]}
