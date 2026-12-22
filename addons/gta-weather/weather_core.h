@@ -58,6 +58,12 @@ inline Colour sky_colour(int cls, int field, float hours, const Tuning &t) {
     return c;
 }
 
+// How bright the middle of the day is, compared with the game. Its own sun bleaches the sky and light ground.
+inline float day_of(int cls, int field) {
+    if (cls != EXTRASUNNY && cls != SUNNY && cls != SMOG) return 1;
+    return field == SUN ? 0.85f : field == AMBIENT ? 1.0f : 0.75f;
+}
+
 // How thick the haze of the game is per weather (1 = as the game has it), and how strong the effects of ReShade are.
 inline float haze_of(int cls) {
     static const float h[CLASSES] = {0.30f, 0.40f, 0.90f, 0.55f, 0.90f, 1.20f, 1.20f};

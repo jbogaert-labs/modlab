@@ -2,7 +2,8 @@
 
 The add-on (addons/gta-weather, a ReShade add-on next to dxgi.dll) replaces the colours of the sky, the haze, the sun and the
 clouds and the order of the weather types while the game runs. No file of the game changes. This plugin puts the add-on in
-the game after a backup, switches it off and on (.off behind its name) and removes it again. The sliders are in the game
+the game after a backup, switches it off and on (.off behind its name) and removes it again. A small CLEO Redux script
+loads it, because the standard version of ReShade does not load add-ons by itself. The sliders are in the game
 itself (ReShade, Home key) and are kept in modlab-weather.ini, which an update leaves as it is.
 """
 from __future__ import annotations
@@ -21,7 +22,9 @@ OPS = []
 
 ROOT = Path(__file__).resolve().parent.parent
 ADDON = ROOT / "vendor" / "gta-weather" / "modlab_gta_weather.addon64"
+SCRIPT_SRC = ROOT / "addons" / "gta-weather" / "cleo" / "modlab-gta-weather.js"
 ADDON_NAME, INI_NAME, LOG_NAME = "modlab_gta_weather.addon64", "modlab-weather.ini", "modlab-weather.log"
+SCRIPT_NAME = "CLEO/modlab-gta-weather[mem][dll].js"
 OFF = ADDON_NAME + ".off"
 
 
@@ -38,13 +41,22 @@ def register(app, C):
             raise HTTPException(404, f"{g['name']}: map Gameface/Binaries/Win64 niet gevonden")
         return a, f, g
 
+    def cleo_ready(f, g) -> bool:
+        try:
+            st = C.gta_menu.win_state(f, g)["cleo"]
+            return bool(st.get("asi") and st.get("dylib"))
+        except Exception:   # noqa: BLE001
+            return False
+
     def state(f, g) -> dict:
         names = {e.name.lower() for e in f.listdir(g["win64"])}
         on, off = ADDON_NAME in names, OFF in names
         st = {"installed": on or off, "enabled": on, "ini": INI_NAME in names,
-              "reshade": "dxgi.dll" in names and any(n.startswith("reshade") for n in names), "current": False}
+              "reshade": "dxgi.dll" in names and any(n.startswith("reshade") for n in names), "cleo": cleo_ready(f, g), "current": False}
         if st["installed"] and ADDON.is_file():
-            st["current"] = f.read_bytes(f.find(G.join(g["win64"], ADDON_NAME if on else OFF))) == ADDON.read_bytes()
+            script = f.find(G.join(g["win64"], SCRIPT_NAME))
+            st["current"] = bool(script) and f.read_bytes(script) == SCRIPT_SRC.read_bytes() and \
+                f.read_bytes(f.find(G.join(g["win64"], ADDON_NAME if on else OFF))) == ADDON.read_bytes()
         return st
 
     def rel(a, f, p):
@@ -52,7 +64,8 @@ def register(app, C):
         return p[len(rt):].lstrip("/") if rt else p
 
     def last_run(f, g) -> str:
-        """What the add-on did in the last session, from its log: working, off, classic, missing (unknown game version) or ''."""
+        """What the add-on did in the last session, from its log: working, off, classic, missing (unknown game version)
+        or '' when it was never loaded."""
         p = f.find(G.join(g["win64"], LOG_NAME))
         try:
             lines = f.read_bytes(p).decode("utf-8", "replace").splitlines() if p and (f.size(p) or 0) < 4 << 20 else []
@@ -63,20 +76,22 @@ def register(app, C):
                                     ("working", "working")) if w in said), "")
 
     def install(dry_run: bool = True, dutch: bool = True) -> dict:
-        if not ADDON.is_file():
-            raise HTTPException(500, "modlab_gta_weather.addon64 ontbreekt op de server (addons/gta-weather)")
+        if not ADDON.is_file() or not SCRIPT_SRC.is_file():
+            raise HTTPException(500, "modlab_gta_weather.addon64 of het CLEO-script ontbreekt op de server (addons/gta-weather)")
         a, f, g = place()
         st = state(f, g)
         if not st["reshade"]:
-            raise HTTPException(409, "ReShade ontbreekt in deze game: zet eerst ReShade met add-on-ondersteuning in de game")
+            raise HTTPException(409, "ReShade ontbreekt in deze game: zet eerst ReShade in de game")
+        if not st["cleo"]:
+            raise HTTPException(409, "CLEO Redux ontbreekt in deze game: zet het erin via GTA Menu")
         plan = {"dry_run": True, "update": st["installed"]}
         if dry_run:
             return plan
         a.refuse_if_running(f, g)
         todo = [] if st["ini"] else [(INI_NAME, f"[weather]\r\ndutch={int(dutch)}\r\n".encode())]
-        todo.append((ADDON_NAME, ADDON.read_bytes()))
+        todo += [(SCRIPT_NAME, SCRIPT_SRC.read_bytes()), (ADDON_NAME, ADDON.read_bytes())]
         with lock:
-            man = a.backup([rel(a, f, G.join(g["win64"], n)) for n in (ADDON_NAME, OFF, INI_NAME)], f"Weer installeren ({g['name']})")
+            man = a.backup([rel(a, f, G.join(g["win64"], n)) for n in (ADDON_NAME, OFF, INI_NAME, SCRIPT_NAME)], f"Weer installeren ({g['name']})")
             try:
                 for name, blob in todo:
                     p = G.join(g["win64"], name)
@@ -94,7 +109,7 @@ def register(app, C):
     def restore() -> dict:
         a, f, g = place()
         a.refuse_if_running(f, g)
-        files = [p for n in (ADDON_NAME, OFF, INI_NAME, LOG_NAME) if (p := f.find(G.join(g["win64"], n)))]
+        files = [p for n in (ADDON_NAME, OFF, INI_NAME, LOG_NAME, SCRIPT_NAME) if (p := f.find(G.join(g["win64"], n)))]
         if not files:
             return {"removed": 0, "backup": None}
         with lock:

@@ -269,7 +269,7 @@ void apply_colours(uint8_t *tod) {
             const float noon = noon_levels(tod, types[k])[i];
             if (noon < 0) { keep = true; break; }
             const Colour col = sky_colour(c, p.field, hours, tune);
-            const float level = noon * col.level * share[k] / ours * (p.field == SUN ? g_cfg.sun.load() : 1.0f);
+            const float level = noon * day_of(c, p.field) * col.level * share[k] / ours * (p.field == SUN ? g_cfg.sun.load() : 1.0f);
             for (int n = 0; n < 3; ++n) sum[n] += col.rgb[n] * level;
         }
         if (keep) continue;

@@ -17,6 +17,13 @@ from test_gta import make_share  # noqa: E402
 SA = "GTA San Andreas - The Definitive Edition"
 
 
+def add_cleo(win):
+    """CLEO Redux with its Dylib plugin, as far as ModLab looks at it."""
+    (win / "CLEO/CLEO_PLUGINS").mkdir(parents=True)
+    (win / "cleo_redux64.asi").write_bytes(b"cleo")
+    (win / "CLEO/CLEO_PLUGINS/dylib64.cleo").write_bytes(b"dylib")
+
+
 def test_core():
     """Colours and the order of the weather, without Windows or the game."""
     cxx = shutil.which("g++") or shutil.which("clang++")
@@ -31,7 +38,8 @@ def test_core():
 
 
 def test_app():
-    assert W.ADDON.is_file() and "COPY vendor/gta-weather/ " in (ROOT / "Dockerfile").read_text(), "the image must hold the add-on"
+    assert W.ADDON.is_file() and all(
+        f"COPY {d}/ " in (ROOT / "Dockerfile").read_text() for d in ("vendor/gta-weather", "addons/gta-weather/cleo")), "the image must hold the add-on"
     tmp = Path(tempfile.mkdtemp(prefix="modlab_gtaweather_"))
     share, tri = make_share(tmp)
     win = tri / SA / "Gameface/Binaries/Win64"
@@ -43,7 +51,10 @@ def test_app():
     url = "/api/gta/weather/sa"
     post = lambda path, **b: c.post(url + path, json=b)     # noqa: E731
     files = lambda: {p: p.read_bytes() for p in win.rglob("*") if p.is_file()}      # noqa: E731
+    assert post("/install", dry_run=False).status_code == 409 and not c.get(url).json()["cleo"]     # nothing would load it
+    add_cleo(win)
     before = files()
+    script = win / W.SCRIPT_NAME
     addon, off, ini, log = (win / n for n in (W.ADDON_NAME, W.OFF, W.INI_NAME, W.LOG_NAME))
 
     ov = c.get(url).json()
@@ -53,6 +64,7 @@ def test_app():
     r = post("/install", dry_run=False)
     assert r.status_code == 200 and (share / "Games/ModLab-backups/gta-trilogy" / r.json()["backup"] / "manifest.json").is_file(), r.text
     assert addon.read_bytes() == W.ADDON.read_bytes() and ini.read_text().split() == ["[weather]", "dutch=1"]
+    assert script.read_bytes() == W.SCRIPT_SRC.read_bytes()
     ov = c.get(url).json()
     assert ov["installed"] and ov["enabled"] and ov["current"], ov
     for text, want in (("ModLab weather: ready\nModLab weather: working\n12:00 region 1\n", "working"), ("ModLab weather: waiting, Classic Lighting is on\n", "classic"),
@@ -70,7 +82,7 @@ def test_app():
     print("OK   on, off and update")
 
     r = post("/restore").json()
-    assert r["removed"] == 3 and files() == before, r
+    assert r["removed"] == 4 and files() == before, r
     real = W.G.open_write
 
     def broken(f, rel):

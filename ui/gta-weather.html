@@ -48,7 +48,9 @@ I18N.add({
  stNone:{nl:'Het ModLab-weer staat niet in de game.',en:'The ModLab weather is not in the game.'},stOn:{nl:'Het ModLab-weer staat aan in de game.',en:'The ModLab weather is on in the game.'},stOff:{nl:'Het ModLab-weer staat uit: de game gebruikt zijn eigen weer.',en:'The ModLab weather is off: the game uses its own weather.'},
  stOld:{nl:'Er is een nieuwere versie. Zet het opnieuw in de game; je instellingen blijven staan.',en:'There is a newer version. Put it in the game again; your settings stay.'},
  stRun:{nl:'San Andreas draait: sluit de game af voor je iets verandert.',en:'San Andreas is running: close the game before you change anything.'},
- stShade:{nl:'ReShade ontbreekt in de game. Zet eerst ReShade met add-on-ondersteuning in de game via',en:'ReShade is missing in the game. First install ReShade with add-on support through'},
+ stShade:{nl:'ReShade ontbreekt in de game. Zet ReShade eerst in de game via',en:'ReShade is missing in the game. First install ReShade through'},
+ stCleo:{nl:'CLEO Redux ontbreekt in de game. Zet dat er eerst in via',en:'CLEO Redux is missing in the game. Install it first through'},
+ last_never:{nl:'Het heeft nog niet gedraaid. Start de game en kijk hier daarna opnieuw.',en:'It has not run yet. Start the game and look here again afterwards.'},
  last_working:{nl:'De laatste keer in de game werkte het.',en:'It worked the last time in the game.'},last_off:{nl:'De laatste keer in de game stond het uit met F9.',en:'The last time in the game it was switched off with F9.'},
  last_classic:{nl:'De laatste keer in de game deed het niets omdat Classic Lighting aan stond.',en:'The last time in the game it did nothing because Classic Lighting was on.'},
  last_missing:{nl:'Het werkt niet met deze versie van de game en doet dan niets.',en:'It does not work with this version of the game, and then does nothing.'},
@@ -73,10 +75,10 @@ function render(){
  for(const b of ['btnToggle','btnRestore'])$(b).classList.toggle('hidden',!D||!D.installed);
  for(const b of ['btnInstall','btnToggle','btnRestore'])$(b).disabled=working||!D||D.running;
  if(!D)return;
- if(!D.reshade)$('btnInstall').disabled=true;
+ if(!D.reshade||!D.cleo)$('btnInstall').disabled=true;
  const line=(c,k,x='')=>`<div class="${c}">${T(k)}${x}</div>`;$('state').className='';
- $('state').innerHTML=line(D.enabled?'ok':'muted',!D.installed?'stNone':D.enabled?'stOn':'stOff')+(D.installed&&D.last_run?line(D.last_run==='working'?'muted':'warn','last_'+D.last_run):'')+
-  (D.installed&&!D.current?line('warn','stOld'):'')+(D.running?line('warn','stRun'):'')+(D.reshade?'':line('warn','stShade',' <a href="/reshade.html">ReShade</a>.'))}
+ $('state').innerHTML=line(D.enabled?'ok':'muted',!D.installed?'stNone':D.enabled?'stOn':'stOff')+(D.installed&&D.enabled?line(['working',''].includes(D.last_run)?'muted':'warn','last_'+(D.last_run||'never')):'')+
+  (D.installed&&!D.current?line('warn','stOld'):'')+(D.running?line('warn','stRun'):'')+(D.reshade?'':line('warn','stShade',' <a href="/reshade.html">ReShade</a>.'))+(D.cleo?'':line('warn','stCleo',' <a href="/gta-menu.html">GTA Menu</a>.'))}
 async function load(){try{D=await api(BASE)}catch(e){D=null;say('state',e.message,'bad')}render()}
 async function act(f){working=true;render();say('msg',T('busy'));try{const t=await f();await load();say('msg',t||'',t?'ok':'')}catch(e){say('msg',e.message,'bad')}finally{working=false;render()}}
 $('btnInstall').onclick=()=>act(async()=>confirm(T('confirm'))?T('done',{b:(await post('/install',{dry_run:false,lang:I18N.lang})).backup}):'');
