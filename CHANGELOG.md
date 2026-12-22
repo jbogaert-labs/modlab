@@ -5,6 +5,14 @@ All notable changes to ModLab are listed here. Versions follow [Semantic Version
 ## [Unreleased]
 
 ### Added
+- **GTA Menu: record in-game sound for audio mods** *(experimental; tested in San Andreas)*. The F2 mod menu of
+  GTA III, Vice City and San Andreas (Definitive Edition) gets the same *Record sound* section as the FH6 menu. The
+  CLEO Redux bridge now also reports, while in a vehicle, its speed, model, damage and the throttle and brake buttons
+  (0-255; Vice City only pressed or not), and the recording's `.csv` holds these next to position and heading. ModLab
+  lists and analyses the recordings per game (`GET /api/gta/menu/recordings/{game}`,
+  `POST /api/gta/menu/recordings/{game}/analyze`) per speed band, with on- and off-throttle taken from the throttle
+  button (controller, or the default W/S and arrow keys), or from the change in speed when neither was measured. The recorder is
+  shared by both menus (`addons/common/modlab_audio_rec.h`).
 - **FH6 Menu: record in-game sound for audio mods** *(experimental; sound recording tested in the game, speed and rpm
   stay empty until the menu has found their addresses)*. *Start recording* in the
   *Live* tab records the sound of FH6 only (WASAPI process loopback; falls back to all PC sound on older Windows) to

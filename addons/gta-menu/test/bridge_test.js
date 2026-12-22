@@ -37,6 +37,10 @@ function sandbox(state) {
         case "CREATE_CAR": return 44;
         case "STORE_WANTED_LEVEL": return 2;
         case "GET_CAR_SPEED": return 10;
+        case "GET_CAR_MODEL": return 411;
+        case "GET_CAR_HEALTH": return 950;
+        case "GET_PAD_STATE": return 200;
+        case "IS_BUTTON_PRESSED": return true;
         case "GET_GROUND_Z_FOR_3D_COORD": return 12;
         case "GET_CHAR_HEALTH": return 87;
         case "IS_PLAYER_PLAYING": return !state.dead;
@@ -257,6 +261,23 @@ for (const [game, host] of [["gta3", 1], ["vc", 2], ["sa", 3]]) {
   check(fnCalls[0][1] === t.M.BRIDGE_VERSION && fnCalls[1][1] === 2 && fnCalls[1][2] === 12, "functies van de add-on aangeroepen, status als geheel getal");
   t.ctx.DynamicLibrary = { Load: () => null };
   check(t.M.loadAddon("x") === null, "zonder add-on: null (het script probeert later opnieuw)");
+}
+
+// ------------------------------------------------------------------ telemetrie voor de geluidsopname
+for (const [game, host] of [["gta3", 1], ["vc", 2], ["sa", 3]]) {
+  for (const inCar of [true, false]) {
+    const t = fresh(game, { inCar });
+    const status = {};
+    t.M.makeGame(host).report({ status: (k, v) => { status[k] = v; } }, 1);
+    const S = t.M.STAT;
+    if (inCar)
+      check(status[S.IN_CAR] === 1 && status[S.SPEED] === 1000 && status[S.MODEL] === 411 && status[S.CAR_HEALTH] === 950 &&
+            status[S.THROTTLE] === (game === "vc" ? 255 : 200) && status[S.BRAKE] === status[S.THROTTLE],
+            game + ": in een auto snelheid, model, schade, gas en rem gemeld");
+    else
+      check(status[S.IN_CAR] === 0 && status[S.SPEED] === 0 && status[S.THROTTLE] === 0 && !t.calls.some((c) => c[0] === "GET_PAD_STATE"),
+            game + ": te voet nullen, geen knoppen gelezen");
+  }
 }
 
 console.log();

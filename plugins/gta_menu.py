@@ -289,6 +289,32 @@ def register(app, C):
         save(CFG, c)
         return c
 
+    # ------------------------------------------------------------------ geluidsopnames van het menu (audiomods)
+    def rec_call(fn, *args):
+        from plugins.fh6audio import ingame_rec as IR
+        try:
+            return getattr(IR, fn)(*args)
+        except IR.RecError as e:
+            raise HTTPException(e.status, e.detail) from None
+
+    @app.get("/api/gta/menu/recordings/{k}")
+    def recordings(k: str):
+        """Opnames uit modlab-audio naast de add-on (Gameface/Binaries/Win64) van deze game."""
+        T.game_key(k)
+        a = api()
+        f = a.fs()
+        g = a.game(k, f)
+        return {"dir": "modlab-audio", "recordings": rec_call("list_recordings", f, g["win64"], base / "recordings" / k)}
+
+    @app.post("/api/gta/menu/recordings/{k}/analyze")
+    def recordings_analyze(k: str, body: dict):
+        """{"name": "rec_..."} -> analyse per snelheid, gas/gas los uit de gasknop; met "ref" ook de vergelijking."""
+        T.game_key(k)
+        a = api()
+        f = a.fs()
+        g = a.game(k, f)
+        return rec_call("analyze_request", f, g["win64"], body, base / "recordings" / k)
+
     @app.get("/api/gta/menu/cars/{k}")
     def cars(k: str):
         T.game_key(k)

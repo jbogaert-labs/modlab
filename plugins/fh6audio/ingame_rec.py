@@ -14,7 +14,9 @@ from __future__ import annotations
 
 import csv
 import io
+import json
 import math
+import re
 
 import numpy as np
 from scipy.io import wavfile
@@ -61,6 +63,21 @@ def read_csv(text: str):
     return out
 
 
+def _pedals(tel):
+    """True als gas of rem ergens in de opname ingedrukt was."""
+    return any(k in tel and tel[k].max() > 0 for k in ("throttle", "brake"))
+
+
+def _phase(tel, tc, acc_long):
+    """acc/dec/steady per venster: uit de gasknop als die er is (GTA), anders uit de lengteversnelling (FH6, en GTA met
+    het toetsenbord: daar blijven gas en rem de hele opname 0)."""
+    if _pedals(tel):
+        thr = np.interp(tc, tel["t"], tel["throttle"])
+        brk = np.interp(tc, tel["t"], tel.get("brake", np.zeros(len(tel["t"]))))
+        return np.where(thr >= 128, "acc", np.where((thr < 30) & (brk < 128), "dec", "steady"))
+    return np.where(acc_long > ACC_MS2, "acc", np.where(acc_long < -ACC_MS2, "dec", "steady"))
+
+
 def _axis(tel):
     """Welke grootheid de banden bepaalt: ('rpm', waarden) of ('speed_kmh', waarden)."""
     n = len(tel.get("t", []))
@@ -102,8 +119,10 @@ def analyze(wav_bytes: bytes, csv_text: str):
     speed = np.interp(tc, tel["t"], tel.get("game_speed", zeros) if game else tel.get("speed", zeros))
     acc = np.interp(tc, tel["t"], tel.get("acc_long", zeros))
     moving = speed > MOVING_MS
+    if "in_car" in tel:
+        moving &= np.interp(tc, tel["t"], tel["in_car"]) > 0.5
     loud = db > SILENT_DB
-    phase = np.where(acc > ACC_MS2, "acc", np.where(acc < -ACC_MS2, "dec", "steady"))
+    phase = _phase(tel, tc, acc)
     step = RPM_BAND if axis == "rpm" else SPEED_BAND
     band = (np.floor(val / step) * step).astype(int)
 
@@ -120,6 +139,14 @@ def analyze(wav_bytes: bytes, csv_text: str):
             bands.append(row)
 
     findings = []
+    if not val.any():
+        findings.append({"kind": "no_telemetry",
+                         "nl": "geen snelheid of toerental in de opname: alleen het geluid is bruikbaar, niet de banden",
+                         "en": "no speed or rpm in the recording: only the sound is usable, not the bands"})
+    elif "throttle" in tel and not _pedals(tel):
+        findings.append({"kind": "no_pedals",
+                         "nl": "gas en rem niet gemeten (toetsenbord?): gas geven en gas los zijn uit de snelheid afgeleid",
+                         "en": "throttle and brake not measured (keyboard?): on and off throttle are derived from the speed"})
     # gaten: stil terwijl de auto rijdt
     gap_s, gaps = 0.0, []
     for i in range(len(tc)):
@@ -178,3 +205,72 @@ def compare(a: dict, b: dict):
         if len(row) > 2:
             rows.append(row)
     return {"ok": True, "axis": a["axis"], "bands": rows}
+
+
+# ------------------------------------------------------------------------------------------------ opnames op de game-pc
+# Gedeeld door FH6 Menu en GTA Menu: de map modlab-audio naast de add-on, via de bestandstoegang van ModLab (SMB/lokaal).
+REC_DIR = "modlab-audio"
+REC_RE = re.compile(r"rec_\d{8}_\d{6}")
+REC_MAX = 400 * 1024 * 1024        # ~35 min stereo 48 kHz 16 bit; de menu's stoppen zelf na 10 min
+
+
+class RecError(Exception):
+    def __init__(self, status, detail):
+        super().__init__(detail["en"])
+        self.status, self.detail = status, detail
+
+
+def rec_name(name):
+    name = str(name or "").removesuffix(".wav")
+    if not REC_RE.fullmatch(name):
+        raise RecError(400, {"nl": "ongeldige opname", "en": "invalid recording"})
+    return name
+
+
+def _join(*parts):
+    return "/".join(p.strip("/") for p in parts if p and p.strip("/"))
+
+
+def list_recordings(f, addon_dir, cache):
+    try:
+        ents = f.listdir(_join(addon_dir, REC_DIR))
+    except Exception:
+        ents = []
+    names = {e.name for e in ents}
+    out = []
+    for e in ents:
+        n = e.name.removesuffix(".wav")
+        if e.name.endswith(".wav") and REC_RE.fullmatch(n):
+            out.append({"name": n, "csv": f"{n}.csv" in names, "analyzed": (cache / f"{n}.json").is_file()})
+    return sorted(out, key=lambda r: r["name"], reverse=True)
+
+
+def report(f, addon_dir, name, cache):
+    """Analyse van een opname (gecachet als <cache>/<naam>.json)."""
+    name = rec_name(name)
+    cache.mkdir(parents=True, exist_ok=True)
+    cached = cache / f"{name}.json"
+    if cached.is_file():
+        return json.loads(cached.read_text())
+    d = _join(addon_dir, REC_DIR)
+    wav, csvp = _join(d, f"{name}.wav"), _join(d, f"{name}.csv")
+    if f.find(wav) is None or f.find(csvp) is None:
+        raise RecError(404, {"nl": "opname niet gevonden", "en": "recording not found"})
+    if (f.size(wav) or 0) > REC_MAX:
+        raise RecError(413, {"nl": "opname te groot", "en": "recording too large"})
+    rep = analyze(f.read_bytes(wav), f.read_bytes(csvp).decode("utf-8", "replace"))
+    rep["name"] = name
+    if rep.get("ok"):
+        cached.write_text(json.dumps(rep))
+    return rep
+
+
+def analyze_request(f, addon_dir, body, cache):
+    """{"name": ...} -> {"report"}; met "ref" ook {"ref", "compare"} (ref = bv. het originele geluid)."""
+    rep = report(f, addon_dir, body.get("name"), cache)
+    out = {"report": rep}
+    if body.get("ref") and rep.get("ok"):
+        ref = report(f, addon_dir, body.get("ref"), cache)
+        out["ref"] = ref
+        out["compare"] = compare(ref, rep) if ref.get("ok") else None
+    return out
