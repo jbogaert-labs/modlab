@@ -40,6 +40,13 @@ All notable changes to ModLab are listed here. Versions follow [Semantic Version
 - **The car list scan only reads what changed.** Files with the same size and date as in the previous scan are skipped,
   the others are read six at a time: 2 s instead of 8 s for 691 cars at 2.5 ms delay per request, and 0.4 s for the
   next scan. The list of back-ups only reads the manifests that are new or changed.
+- **Pages and data are compressed.** Sound per car sends 43 kB instead of 1 MB. The browser keeps scripts until the next
+  update, and the English dictionary only loads in English.
+- **Less background traffic.** The Handling page asks for telemetry four times per second only while the game sends data
+  (every 2 seconds otherwise, never in a hidden tab), and the start page only refreshes the jobs while one is running.
+  `compose.yaml` limits the container log to 30 MB.
+- Downloading a build as `mediapc.zip` no longer keeps the whole mod in memory, and when GitHub does not answer the mod
+  catalog waits a minute before it tries again.
 
 ### Added
 - **GTA Menu: record in-game sound for audio mods** *(experimental; tested in San Andreas)*. The F2 mod menu of

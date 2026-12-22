@@ -76,7 +76,7 @@ window.jsArg = v => window.escHtml(JSON.stringify(String(v ?? '')).replace(/[\u2
   const me = document.currentScript;
   const AUTO = !!(me && me.hasAttribute('data-auto'));
   // data-phrases: alleen het woordenboek laden (voor I18N.err), zonder de pagina zelf te vertalen
-  // webcheck ronde 2: het woordenboek laadt op elke pagina, zodat serverfouten overal vertaald kunnen worden
+  // webcheck ronde 2: het woordenboek laadt op elke pagina (in het Engels), zodat serverfouten overal vertaald kunnen worden
   const PHRASES = true;
   setCookie(I.lang);
   const PH = {}, PHL = {}, frags = [], cache = new Map(), orig = new WeakMap(), oattr = new WeakMap();
@@ -375,9 +375,13 @@ window.jsArg = v => window.escHtml(JSON.stringify(String(v ?? '')).replace(/[\u2
     };
     if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', show); else show();
   }
-  if (PHRASES) {
+  // the dictionary (335 kB) is only needed in English: loaded at the start or when the language is switched
+  let phrasesAsked = false;
+  function loadPhrases() {
+    if (!PHRASES || phrasesAsked || I.lang !== 'en') return;
+    phrasesAsked = true;
     const sc = document.createElement('script');
-    sc.src = '/i18n-en.js';
+    sc.src = '/i18n-en.js' + (me && me.src ? new URL(me.src).search : '');  // same ?v= as this script
     sc.onerror = () => phrasesLoaded();
     sc.onload = () => {
       phrasesLoaded();
@@ -387,6 +391,8 @@ window.jsArg = v => window.escHtml(JSON.stringify(String(v ?? '')).replace(/[\u2
     };
     document.head.appendChild(sc);
   }
+  loadPhrases();
+  I.onchange(loadPhrases);
   // alle pagina's: data-auto vertaalt alles, de andere pagina's alleen tekst die er Nederlands uitziet (I18N.trSafe)
   for (const f of ['alert', 'confirm', 'prompt']) {
     const o = window[f].bind(window);
