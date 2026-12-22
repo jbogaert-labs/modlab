@@ -33,7 +33,7 @@
     $NonInteractive = ($env:NONINTERACTIVE -eq '1')
 
     # Requirements "without optional parts" (same values as the first table in README.md and docs/install.md).
-    # ModLab itself needs ~190 MB RAM at rest and 2-3 GB while it analyses long recordings; Windows needs more because Docker Desktop runs a WSL 2 virtual machine.
+    # ModLab itself needs ~190 MB RAM at rest and up to 0.5 GB more while it analyses a long recording; Windows needs more because Docker Desktop runs a WSL 2 virtual machine.
     # Local AI on the same PC: see "With everything" (8 GB minimum, 16 GB recommended).
     $MinCpus = 2;     $RecCpus = 4
     $MinRamGB = 4;    $RecRamGB = 8

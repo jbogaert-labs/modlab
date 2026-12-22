@@ -26,9 +26,9 @@ Run the same command again to **update**. The installer never overwrites an exis
 ## Minimum requirements
 
 Measured on a fresh install (Debian 13, idle after setup): about **190 MB RAM** and **1.8 GB disk**. The minimum is
-that plus a margin, enough for everything except audio analysis. Analysing engine recordings takes far more memory: up
-to 1.8 GB for one recording of 15 minutes and 2.9 GB for two at the same time. With less memory than that, the system
-can stop ModLab in the middle of an analysis, so use 4 GB if you make engine sounds.
+that plus a margin, enough for everything except audio analysis. Analysing a recording of
+15 minutes takes up to 0.5 GB on top of that. ModLab sizes the budget for analyses to the memory of the machine and lets
+them wait for each other above it, so 2 GB is enough for engine sounds and 4 GB is comfortable.
 
 **Without optional parts** — ModLab itself: all FH6 and ReShade tools, audio analysis and building; AI off or via a
 cloud API. This is what the one-line installers set up and check.
@@ -36,7 +36,7 @@ cloud API. This is what the one-line installers set up and check.
 | | Minimum | Recommended |
 |---|---|---|
 | CPU | 2 cores, 64-bit (amd64 or arm64) | 4 cores |
-| RAM, Linux | 512 MB | 4 GB (audio analysis) |
+| RAM, Linux | 512 MB | 2 GB (audio analysis) |
 | RAM, Windows (Docker Desktop + WSL 2) | 4 GB | 8 GB |
 | Free disk space | 5 GB | 20 GB (recordings, banks, backups) |
 | Software, Linux | Docker Engine with Compose v2 | latest Docker Engine |

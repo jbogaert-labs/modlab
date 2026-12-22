@@ -27,9 +27,9 @@ geheimen) of de map `data` (banken, opnames, instellingen).
 ## Minimale vereisten
 
 Gemeten op een verse installatie (Debian 13, in rust na het inrichten): ongeveer **190 MB RAM** en **1,8 GB schijf**.
-Het minimum is dat plus marge, genoeg voor alles behalve audio-analyse. Motoropnames analyseren vraagt veel meer
-geheugen: tot 1,8 GB voor één opname van 15 minuten en 2,9 GB voor twee tegelijk. Met minder geheugen kan het systeem
-ModLab midden in een analyse stoppen, dus neem 4 GB als je motorgeluid maakt.
+Het minimum is dat plus marge, genoeg voor alles behalve audio-analyse. Een opname van 15 minuten
+analyseren vraagt daar tot 0,5 GB bovenop. ModLab stemt het budget voor analyses af op het geheugen van de machine en laat
+ze daarboven op elkaar wachten, dus 2 GB is genoeg voor motorgeluid en 4 GB is ruim.
 
 **Zonder optionele onderdelen** — ModLab zelf: alle FH6- en ReShade-tools, audio-analyse en bouwen; AI uit of via
 een cloud-API. Dit is wat de 1-regel-installers opzetten en controleren.
@@ -37,7 +37,7 @@ een cloud-API. Dit is wat de 1-regel-installers opzetten en controleren.
 | | Minimum | Aanbevolen |
 |---|---|---|
 | CPU | 2 kernen, 64-bit (amd64 of arm64) | 4 kernen |
-| RAM, Linux | 512 MB | 4 GB (audio-analyse) |
+| RAM, Linux | 512 MB | 2 GB (audio-analyse) |
 | RAM, Windows (Docker Desktop + WSL 2) | 4 GB | 8 GB |
 | Vrije schijfruimte | 5 GB | 20 GB (opnames, banken, back-ups) |
 | Software, Linux | Docker Engine met Compose v2 | nieuwste Docker Engine |
