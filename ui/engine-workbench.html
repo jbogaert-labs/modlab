@@ -50,5 +50,5 @@ async function build(){try{if(!sources.Acc||!sources.Dec)throw Error('Upload Acc
 loadBanks();loadAssets();
 // R5-6: <pre>-vakken worden niet automatisch vertaald: hun begintekst hier wel
 function trPre(){document.querySelectorAll('pre').forEach(p=>{if(!p.dataset.nl)p.dataset.nl=p.textContent;const en=I18N.err(p.dataset.nl)||p.dataset.nl;if(p.textContent===p.dataset.nl||p.textContent===en)p.textContent=I18N.lang==='en'?en:p.dataset.nl})}
-trPre();I18N.onchange(trPre);
+I18N.ready.then(trPre);I18N.onchange(trPre);
 </script></html>

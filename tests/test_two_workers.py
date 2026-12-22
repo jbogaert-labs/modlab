@@ -269,5 +269,47 @@ def always_away(*a):
 cell.cell_contents = always_away
 check(wait("s", "m", "ai", 2, True) is False, "FH6: waiting can be stopped")
 
+# MODLAB_AI_WORKER_TOKEN stays with the worker it was set up for
+os.environ["MODLAB_AI_WORKER_TOKEN"] = "S" * 40
+bearer = {"Authorization": "Bearer " + "S" * 40}
+put = lambda c, url, **kw: c.put("/api/ai/config", json={"worker": {"url": url, **kw}}).json()["worker"]  # noqa: E731
+
+
+def restart(C):
+    app = FastAPI()
+    ai_assistant.register(app, C)
+    return TestClient(app)
+
+
+C, c = start({"ai/config.json": {"worker": {"url": srv_url}, "worker2": {"url": ""}}})
+check(A.worker_headers(srv_url) == bearer and c.get("/api/ai/config").json()["worker"]["key"] == "env",
+      "existing worker keeps the key from .env")
+check(put(c, "http://192.0.2.9:7860")["key"] == "" and A.worker_headers("http://192.0.2.9:7860") == {}
+      and A.worker_headers() == {}, "another address does not get it")
+c = restart(C)
+check(A.worker_headers("http://192.0.2.9:7860") == {}, "not after a restart either")
+check(put(c, srv_url + "/")["key"] == "env" and A.worker_headers() == bearer, "back to the first address: key again")
+put(c, "http://192.0.2.9:7860")
+os.environ["MODLAB_AI_WORKER_TOKEN"] = "N" * 40
+c = restart(C)
+check(A.worker_headers("http://192.0.2.9:7860") == {"Authorization": "Bearer " + "N" * 40} and A.worker_headers(srv_url) == {},
+      "a new key in .env belongs to the worker set at that moment")
+os.environ["MODLAB_AI_WORKER_TOKEN"] = "S" * 40
+C, c = start({})
+raw = json.loads((C.DATA / "ai/config.json").read_text())
+check(set(raw) == {"env_key"}, "first start: no defaults written to the settings")
+put(c, srv_url)
+check(A.worker_headers(srv_url) == bearer, "new installation: the first worker gets the key from .env")
+put(c, pc_url)
+check(A.worker_headers(pc_url) == {}, "the next one does not")
+check(put(c, pc_url, token="P" * 40)["key"] == "own" and A.worker_headers(pc_url) == {"Authorization": "Bearer " + "P" * 40}
+      and A.worker_headers(srv_url) == bearer, "a key entered on the page belongs to its own address")
+os.environ["MODLAB_AI_WORKER_URL"] = srv_url
+C, c = start({})
+put(c, pc_url)
+restart(C)
+check(A.worker_headers(srv_url) == bearer and A.worker_headers(pc_url) == {}, "address from .env: the key stays there")
+os.environ.pop("MODLAB_AI_WORKER_URL")
+
 print(f"\n{fails} failed" if fails else "\nall passed")
 sys.exit(bool(fails))
