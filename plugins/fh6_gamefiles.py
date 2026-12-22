@@ -24,12 +24,15 @@ def join(*parts):
 
 
 def locked(fs, rel):
-    """True als een ander programma het bestand open heeft (SMB: exclusief openen lukt niet),
-    False als het vrij is, None als dit niet te bepalen is (lokale bron of bestand ontbreekt)."""
+    """True als een ander programma het bestand gebruikt (SMB: exclusief openen lukt niet),
+    False als het vrij is, None als dit niet te bepalen is (lokale bron of bestand ontbreekt).
+
+    Bewust "r+b": van een draaiende .exe sluit Windows het bestand na het laden, dus alleen-lezen openen
+    lukt gewoon. Openen met schrijfrecht geeft wél een sharing violation. Er wordt niets geschreven."""
     if not is_smb(fs):
         return None
     try:
-        with fs._smb().open_file(fs._unc(rel), mode="rb", share_access=None, **fs._kw()):
+        with fs._smb().open_file(fs._unc(rel), mode="r+b", share_access=None, **fs._kw()):
             return False
     except Exception as e:
         low = (type(e).__name__ + str(e)).lower()
