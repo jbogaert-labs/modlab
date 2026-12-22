@@ -424,6 +424,11 @@ class Channel:
             best = max(range(1, len(sc) - k), key=lambda i: np.mean(sc[i:i + k]))
             # idle: zoveel mogelijk verschillende stationaire cycli (zelfde pool-aanpak als de loops)
             t = ingame.granule_table([(sx - np.mean(sx), so)])
+            nu = int(t['use'].sum())
+            if nu < 12:
+                # december 2026 (LC 500): 4 cycli uit 1,2 s, steeds herhaald; met muziek eronder klonk dat als een beat
+                self.log(f'     ! idle: maar {nu} bruikbare cycli in het stuk ({len(sx) / SR:.1f} s): de lus herhaalt een '
+                         f'kort patroon; kies een langer, stabiel stuk zonder muziek of spraak')
             seq, _, _ = ingame.pick_loop_granules(t, rpm, cyc, tol=0.04, seed=7) if t['use'].sum() >= 4 \
                 else (list(range(best, best + k)), 0, 0)
             y = ingame.build_loop(t, seq, loop_len(rpm, cyc), cyc) if t['use'].sum() >= 4 \

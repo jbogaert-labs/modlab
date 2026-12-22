@@ -1311,6 +1311,124 @@ def register(app, C, carindex, fsmod):
         except (OSError, ValueError):
             raise HTTPException(404, "back-up niet gevonden")
 
+    def slow_climb_plan(fs, code, limiter):
+        """Per eigen bank van een auto: wat 'bestaande mod aanpassen' zou doen (alleen lezen)."""
+        from plugins import audio_core as AC
+        SC, M = AC.slowclimb, AC.msadpcm
+        car_rel = fs.find(f"mediapc/Audio/ModularCars/{code}-Engine.xml")
+        if not car_rel:
+            raise HTTPException(404, f"geen auto-xml voor {code}")
+        car = fs.read_bytes(car_rel).decode("utf-8-sig", "replace")
+        banks = []
+        for ch in ("Engine", "Exhaust", "Intake"):
+            m = re.search(rf'<Channel Name="{ch}"([^>]*)/>', car)
+            for lv in ("Stock", "Street", "Sport"):
+                b = re.search(rf'{lv}="([^"]*)"', m.group(1)) if m else None
+                if b and b.group(1) and b.group(1) not in banks:
+                    banks.append(b.group(1))
+        rows = []
+        for bank in banks:
+            row = {"bank": bank}
+            rows.append(row)
+            if "RST" in bank or (re.match(r"^[GE]_", bank) and "_Mod_" not in bank):
+                row.update(action="skip", reason="bank van de game of RST: niet aangepast")
+                continue
+            xml_rel, zip_rel = fs.find(f"mediapc/Audio/EngineSynth/{bank}.xml"), fs.find(f"mediapc/Audio/EngineSynth/{bank}.zip")
+            if not xml_rel or not zip_rel:
+                row.update(action="skip", reason="geen eigen zip en xml in mediapc/Audio/EngineSynth")
+                continue
+            raw = fs.read_bytes(xml_rel)
+            text = raw.decode("utf-8-sig", "replace")
+            row.update(xml=xml_rel, forced_from=SC.forced_from(text))
+            if row["forced_from"] is None:
+                row.update(action="none", reason="de sweep is al niet verplicht")
+                continue
+            import zipfile
+            z = zipfile.ZipFile(io.BytesIO(fs.read_bytes(zip_rel)))
+            loops = sorted((int(m.group(1)), n) for n in z.namelist()
+                           for m in [re.match(r"Acc_\d+_Acc_(\d+)_ADPCM\.wav$", n)] if m)
+            top = loops[-1][0] if loops else None
+            ref = limiter or None
+            un = SC.cycle_unrest([(r, M.decode(z.read(n)).astype(float)) for r, n in loops
+                                  if ref is None or r >= 0.7 * ref], ref or top or 1) if loops else None
+            row.update(loops_top=top, limiter=ref, unrest=list(un) if un else None)
+            why = []
+            if not loops:
+                why.append("geen Acc-lussen")
+            elif ref is None:
+                why.append("begrenzer onbekend: geef limiter_rpm mee (de eigen sweep telt niet, die kan zelf te kort zijn)")
+            elif top < 0.9 * ref:
+                why.append(f"de lussen reiken maar tot {top} van ~{round(ref)} rpm (begrenzer)")
+            if un and (un[0] > SC.UNREST_BAD[0] or un[1] > SC.UNREST_BAD[1]):
+                why.append(f"de lussen zijn onrustig ({un[0]} dB, {un[1]}%)")
+            if why:
+                row.update(action="rebuild", reason="; ".join(why) + ": opnieuw bouwen in plaats van aanpassen")
+                continue
+            new = SC.patch_xml(text)
+            row.update(action="patch", reason="lussen dragen traag optrekken: blend 934/1150, GranularBalanceMin 0",
+                       _raw=raw, _new=(b"\xef\xbb\xbf" if raw.startswith(b"\xef\xbb\xbf") else b"") + new.encode("utf-8"))
+        return rows
+
+    @app.post("/api/game/slow-climb-fix")
+    def slow_climb_fix(body: dict):
+        """Bestaande mods aanpassen voor traag optrekken (zoals GT3 '21 versie B): alleen de bank-xml's van eigen banken,
+        alleen als de lussen tot de begrenzer reiken en rustig zijn.
+
+        Invoer: vehicles = [{"vehicle": "BMW_M3_21", "limiter_rpm": 7200}, ...] (of vehicle + limiter_rpm voor één auto),
+        dry_run (standaard true), series (optioneel kenmerk van de reeks). Uitvoer: {series, dry_run, cars: [{vehicle,
+        banks: [{bank, action patch|rebuild|none|skip, reason, xml, forced_from, loops_top, limiter, unrest}], backup,
+        written}]}. Echt schrijven: per auto eerst een eigen back-up (terug te zetten via Back-up alles); het label van
+        elke back-up noemt de reeks, zodat een hele reeks terug te vinden is. Elk bestand wordt nagelezen."""
+        items = body.get("vehicles")
+        if not isinstance(items, list):
+            items = [{"vehicle": body.get("vehicle"), "limiter_rpm": body.get("limiter_rpm")}]
+        if not 1 <= len(items) <= 200:
+            raise HTTPException(400, "geef 1 tot 200 auto's")
+        cars = []
+        for it in items:
+            code = str((it or {}).get("vehicle") or "").strip()
+            if not re.fullmatch(r"[A-Za-z0-9_]{3,64}", code):
+                raise HTTPException(400, "ongeldige autocode")
+            try:
+                limiter = float((it or {}).get("limiter_rpm") or 0) or None
+            except (TypeError, ValueError):
+                raise HTTPException(400, "ongeldige limiter_rpm")
+            cars.append((code, limiter))
+        dry = bool(body.get("dry_run", True))
+        series = re.sub(r"[^A-Za-z0-9_.-]", "", str(body.get("series") or "")) [:40] or time.strftime("trageklim-%Y%m%d-%H%M%S")
+        fs = game_fs()
+        out = {"series": series, "dry_run": dry, "cars": []}
+        plans = []
+        for code, limiter in cars:
+            try:
+                rows = slow_climb_plan(fs, code, limiter)
+            except HTTPException:
+                raise
+            except Exception as e:
+                raise fs_error(e)
+            plans.append((code, rows))
+            out["cars"].append({"vehicle": code, "banks": [{k: v for k, v in r.items() if not k.startswith("_")}
+                                                           for r in rows]})
+        if dry or not any(r["action"] == "patch" for _, rows in plans for r in rows):
+            return out
+        G.refuse_if_running(fs)
+        if not getattr(C, "backup_to_game", None):
+            raise HTTPException(503, "back-up niet beschikbaar: niets geschreven")
+        for (code, rows), car in zip(plans, out["cars"]):
+            todo = [r for r in rows if r["action"] == "patch"]
+            if not todo:
+                continue
+            car["backup"] = C.backup_to_game([r["xml"] for r in todo], f"vóór trage-klimaanpassing {code} (reeks {series})")["id"]
+            car["written"] = []
+            for r in todo:
+                if fs.read_bytes(r["xml"]) != r["_raw"]:
+                    raise HTTPException(409, f"{r['xml']} veranderde sinds het lezen: gestopt (back-up {car['backup']})")
+                fs.write_bytes(r["xml"], r["_new"])
+                if fs.read_bytes(r["xml"]) != r["_new"]:
+                    raise HTTPException(502, f"{r['xml']}: nalezen klopt niet; zet back-up {car['backup']} terug")
+                car["written"].append(r["xml"])
+        return out
+
     @app.get("/api/game/backups")
     def game_backups():
         out = []
