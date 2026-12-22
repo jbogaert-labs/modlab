@@ -141,6 +141,42 @@ r = s.post("/api/auth/login", headers={"X-Forwarded-Proto": "https"},
            json={"username": "alex", "password": PW, "totp": code_at(secret, 1)})
 check(r.status_code == 200 and "Secure" in r.headers.get("set-cookie", ""), "behind HTTPS (X-Forwarded-Proto): cookie is Secure")
 
+# the browser's own address decides, so signing in over plain http keeps working with MODLAB_COOKIE_SECURE=1
+os.environ["MODLAB_COOKIE_SECURE"] = "1"
+for origin, want in (("http://192.0.2.7:8000", False), ("https://modlab.example", True), (None, True)):
+    statej = json.loads(statef.read_text())
+    statej["users"]["alex"]["last_step"] = -1
+    statef.write_text(json.dumps(statej))
+    host = (origin or "http://testserver").split("//")[1]
+    r = TestClient(modlab.app).post("/api/auth/login", headers={"Host": host, **({"Origin": origin} if origin else {})},
+                                    json={"username": "alex", "password": PW, "totp": code_at(secret)})
+    check(r.status_code == 200 and ("Secure" in r.headers.get("set-cookie", "")) == want,
+          f"MODLAB_COOKIE_SECURE=1, page at {origin}: Secure={want} ({r.status_code})")
+del os.environ["MODLAB_COOKIE_SECURE"]
+
+# ---------------------------------------------------------------- session ends when it is not used
+sess = lambda f: [f(v) for v in statej["sessions"].values()]  # noqa: E731
+statej = json.loads(statef.read_text())
+sess(lambda v: v.update(seen=time.time() - 47 * 3600))
+statef.write_text(json.dumps(statej))
+check(c.get("/api/jobs").status_code == 200, "session used 47 hours ago still works")
+seen = json.loads(statef.read_text())["sessions"][auth._sha(c.cookies.get("modlab_session"))]["seen"]
+check(time.time() - seen < 60, "use of a session is written down")
+raw = statef.read_text()
+c.get("/api/jobs")
+check(statef.read_text() == raw, "not on every request")
+statej = json.loads(raw)
+sess(lambda v: v.update(seen=time.time() - 49 * 3600))
+statef.write_text(json.dumps(statej))
+check(c.get("/api/jobs").status_code == 401, "session not used for 48 hours: sign in again")
+modlab.C.auth.idle = 0
+check(c.get("/api/jobs").status_code == 200, "MODLAB_SESSION_IDLE_HOURS=0: no limit")
+modlab.C.auth.idle = 48
+statej = json.loads(statef.read_text())
+sess(lambda v: v.pop("seen", None))
+statef.write_text(json.dumps(statej))
+check(c.get("/api/jobs").status_code == 200, "session from before this limit keeps working after an update")
+
 # ---------------------------------------------------------------- password change
 r = c.post("/api/auth/password", json={"current": "wrong wrong wrong", "new": "another long phrase", "totp": code_at(secret, 1)})
 check(r.status_code == 401, "password change: needs the current password")

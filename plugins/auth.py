@@ -13,8 +13,12 @@ Security choices:
 - passwords: scrypt (stdlib hashlib), per-user salt, constant-time compare;
 - the TOTP secret is stored encrypted (plugins/secretstore.py: MODLAB_SECRET_KEY or data/ai/secret.key);
 - TOTP: RFC 6238 (SHA-1, 30 s, 6 digits), one step of clock drift either way, a code is accepted only once;
-- sessions: 256-bit random token in an HttpOnly, SameSite=Lax cookie (Secure over HTTPS or with
-  MODLAB_COOKIE_SECURE=1); only its SHA-256 is stored, so the session file cannot be replayed;
+- sessions: 256-bit random token in an HttpOnly, SameSite=Lax cookie; only its SHA-256 is stored, so the session file
+  cannot be replayed. A session ends after MODLAB_SESSION_HOURS (default 168) and earlier when it is not used for
+  MODLAB_SESSION_IDLE_HOURS (default 48, 0 = no limit);
+- the cookie is Secure when the browser or the proxy says that the page came over HTTPS, or with MODLAB_COOKIE_SECURE=1.
+  A page that the browser opened over plain http never gets a Secure cookie: the browser would drop it, and signing in
+  on the local network would fail without a message;
 - brute force: every failure costs a short fixed delay, without holding up other requests; after 5 failed attempts for
   a user name from one client address that pair waits 1 minute, doubling up to 1 hour; a second limit per address (25
   failures) slows down guessing many names. An attempt counts from the moment it starts, so parallel attempts do not
@@ -51,6 +55,7 @@ from fastapi.responses import JSONResponse
 COOKIE = "modlab_session"
 MIN_PASSWORD = 12
 STEP = 30
+SEEN_S = 300               # how often the last use of a session is written to disk
 MAX_FAILS = 5              # per user name + client address
 MAX_FAILS_ADDR = 25        # per client address, over all names
 FORGET_S = 180             # after the wait, one failure is forgotten every so many seconds
@@ -219,6 +224,7 @@ class Store:
         self.code_file = self.dir / "setup-code.txt"
         self.lock = threading.RLock()
         self.hours = float(os.environ.get("MODLAB_SESSION_HOURS", "168") or 168)
+        self.idle = float(os.environ.get("MODLAB_SESSION_IDLE_HOURS", "48") or 48)     # 0 = no limit
         self.fails: dict[str, list] = {}      # key -> [count, blocked_until, last failure]
         self.fail_lock = threading.Lock()     # only for the counters: never held while working or waiting
         self._cache = None
@@ -268,18 +274,31 @@ class Store:
         with self.lock:
             st = self.load()
             now = time.time()
-            st["sessions"] = {k: v for k, v in st.get("sessions", {}).items() if v.get("exp", 0) > now}
-            st["sessions"][_sha(token)] = {"user": user, "exp": now + self.hours * 3600, "at": now}
+            st["sessions"] = {k: v for k, v in st.get("sessions", {}).items() if self._alive(v, now)}
+            st["sessions"][_sha(token)] = {"user": user, "exp": now + self.hours * 3600, "at": now, "seen": now}
             self.save(st)
         return token
+
+    def _alive(self, s: dict, now: float) -> bool:
+        """Not expired and used recently. A session from before the idle limit has no "seen" yet: it starts now."""
+        return s.get("exp", 0) > now and (self.idle <= 0 or now - s.get("seen", now) < self.idle * 3600)
 
     def session_user(self, token: str | None):
         if not token or len(token) > 200:
             return None
-        st = self.load()
-        s = st.get("sessions", {}).get(_sha(token))
-        if not s or s.get("exp", 0) <= time.time() or s.get("user") not in st.get("users", {}):
+        st, now, key = self.load(), time.time(), _sha(token)
+        s = st.get("sessions", {}).get(key)
+        if not s or not self._alive(s, now) or s.get("user") not in st.get("users", {}):
             return None
+        if now - s.get("seen", 0) >= SEEN_S:
+            with self.lock:
+                st = self.load()
+                if key in st.get("sessions", {}):      # not signed out in the meantime
+                    st["sessions"][key]["seen"] = now
+                    try:
+                        self.save(st)
+                    except OSError:                    # disk full: signing in and working must go on
+                        pass
         return s["user"]
 
     def end_session(self, token: str | None):
@@ -454,6 +473,9 @@ def setup(app, data_dir: Path):
         return JSONResponse({"detail": nl.format(*args), "detail_en": en.format(*args)}, status_code=status_code)
 
     def secure(request: Request) -> bool:
+        page = request.headers.get("origin", "").lower()      # the address in the browser, also behind a proxy
+        if page.startswith(("https://", "http://")):
+            return page.startswith("https://")
         if os.environ.get("MODLAB_COOKIE_SECURE", "") == "1":
             return True
         return request.url.scheme == "https" or request.headers.get("x-forwarded-proto", "").lower() == "https"

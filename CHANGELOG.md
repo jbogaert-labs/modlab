@@ -4,6 +4,21 @@ All notable changes to ModLab are listed here. Versions follow [Semantic Version
 
 ## [Unreleased]
 
+### Changed
+- **One explanation when no game PC is set up.** Pages that read the game files say once that the game PC must be set up
+  first, with a link to do so, also on *Sound per car*. They no longer send requests that can only fail, and no longer
+  repeat the same error in every panel.
+- **A session ends after 48 hours without use**, next to the existing limit of 7 days. `MODLAB_SESSION_IDLE_HOURS`
+  changes it, 0 turns it off.
+
+### Security
+- **Live telemetry without a login** is only given to the game PC. When no game PC is set up yet, only the machine ModLab
+  runs on and the local address that sends the telemetry get an answer, so the in-game menu keeps working.
+- **Login cookie behind HTTPS**: ModLab now also goes by the address in the browser, so the cookie is `Secure` behind a
+  proxy that does not pass on the protocol. The installers set `MODLAB_COOKIE_SECURE=1` when you install with
+  `MODLAB_HTTPS=1`. Signing in over plain http on the local network keeps working.
+- A test guards that no `GET` request changes game files or settings.
+
 ## [1.24.0] - 2026-12-22
 
 ### FH6 Audio
@@ -216,9 +231,6 @@ All notable changes to ModLab are listed here. Versions follow [Semantic Version
   Markdown. Read only; voices and radio are marked as staying original.
 
 ### Changed
-- **One explanation when no game PC is set up.** Pages that read the game files say once that the game PC must be set up
-  first, with a link to do so, also on *Sound per car*. They no longer send requests that can only fail, and no longer
-  repeat the same error in every panel.
 - **FH6 Audio menu**: *My cars*, *New mod* and *More* instead of ten links, also on phones. Rare settings on the car
   page are folded in, the connection to the gaming PC has its own screen, and *All steps on one page* keeps the old
   long page.

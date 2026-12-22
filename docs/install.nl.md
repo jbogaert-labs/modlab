@@ -162,4 +162,6 @@ login over te slaan, samen met `MODLAB_PROXY_SECRET=<lange willekeurige waarde>`
 header `X-ModLab-Proxy-Secret: <dezelfde waarde>` meesturen (zie [de referentie](reference.nl.md#achter-nginx-proxy-manager-authentik)).
 Zonder dat geheim kan ModLab een verzoek via de proxy niet onderscheiden van een verzoek dat rechtstreeks op poort 8000
 binnenkomt, en weigert hij in proxymodus te werken. Zet poort 8000 hoe dan ook niet rechtstreeks open naar internet: zet
-er een reverse proxy met HTTPS voor, en zet `MODLAB_ALLOWED_HOSTS` op de namen waarmee je ModLab opent.
+er een reverse proxy met HTTPS voor, en zet `MODLAB_ALLOWED_HOSTS` op de namen waarmee je ModLab opent. Installeer met
+zo'n proxy met `MODLAB_HTTPS=1`, of zet `MODLAB_COOKIE_SECURE=1` in een bestaande `.env`. Aanmelden over `http://` op je
+eigen netwerk blijft werken.
