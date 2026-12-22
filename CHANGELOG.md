@@ -4,6 +4,15 @@ All notable changes to ModLab are listed here. Versions follow [Semantic Version
 
 ## [Unreleased]
 
+### Performance
+- **Audio analysis needs up to 70 % less memory.** Every recording is now read in blocks and converted while streaming,
+  not only 16-bit WAV files at 48 kHz. The RPM curve of a 15-minute stereo WAV at 44.1 kHz peaks at about 0.4 GB
+  instead of 1.4 GB, with the same result. Cutting a part out of a long recording no longer loads the whole file.
+- **The memory budget for audio analysis follows the machine.** Without `MODLAB_ANALYSIS_MB`, ModLab uses what the
+  container or machine has left next to ModLab itself (at most 2000 MB, as before), so on a small server long
+  recordings wait for each other instead of running out of memory. The length of MP3, FLAC, video and other formats is
+  now known up front, so short ones no longer reserve the whole budget.
+
 ### Added
 - **GTA Menu: record in-game sound for audio mods** *(experimental; tested in San Andreas)*. The F2 mod menu of
   GTA III, Vice City and San Andreas (Definitive Edition) gets the same *Record sound* section as the FH6 menu. The

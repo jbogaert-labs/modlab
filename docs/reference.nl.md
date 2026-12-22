@@ -44,7 +44,7 @@ modding tool** (`ui/fh6.html`, alle FH6-tools hieronder) en **ReShade**. De pagi
   Kiest de score een ander stuk dan in de editor staat, dan biedt elk rolpaneel "Gebruik het stuk van de score" aan.
   Lange opnames (tot 30 min): de RPM-curve loopt op de achtergrond (`GET /api/audio/rpm-curve?bg=1` geeft 202 met
   voortgang tot de curve klaar is), zonder lang open verzoek dat een proxy kan afbreken. Zware analyses delen een
-  geheugenbudget (`MODLAB_ANALYSIS_MB`, standaard 2000; ~1 MB per seconde audio): daarboven wachten ze op volgorde.
+  geheugenbudget (`MODLAB_ANALYSIS_MB`, standaard wat er vrij is, hoogstens 2000; ~0,45 MB per seconde audio): daarboven wachten ze op volgorde.
   De autolijst toont de aanzuiging van de auto: zegt de auto-xml turbo of compressor, dan beslist de bank van de auto
   welke (bv. Supra RZ: xml compressor, bank biturbo); werkt ook op een oude scan zonder opnieuw te scannen.
   Test: `python tests/test_fh6_recsearch.py` en `python tests/test_ui_recsearch.py`.
