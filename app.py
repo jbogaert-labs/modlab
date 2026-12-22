@@ -45,6 +45,7 @@ from plugins import fh6audio  # noqa: E402  FH6 Audio: alle audio-onderdelen in 
 from plugins import gta_trilogy, gta_handling, gta_trainer, gta_cars, gta_menu, gta_audio, gta_carlist, gta_prereq, gta_map, gta_satmap, gta_automod, gta_bankrec, gta_audioslots, gta_soundpack, gta_hdtex, unreal_engine, source_health  # noqa: E402
 from plugins import mod_catalog  # noqa: E402
 from plugins import gamepc_errors  # noqa: E402  leesbare 409/503/502 voor fouten van de game-pc
+from plugins import dircache  # noqa: E402
 from plugins import auth  # noqa: E402  ingebouwde login met MFA
 
 SAFE = re.compile(r"[^A-Za-z0-9._-]")
@@ -329,6 +330,7 @@ ALLOWED_HOSTS = [h.strip() for h in os.environ.get("MODLAB_ALLOWED_HOSTS", "").s
 if ALLOWED_HOSTS:
     from starlette.middleware.trustedhost import TrustedHostMiddleware
     app.add_middleware(TrustedHostMiddleware, allowed_hosts=ALLOWED_HOSTS + ["127.0.0.1", "localhost", "testserver"])
+app.add_middleware(dircache.ServerTiming)  # time spent on the game PC, for the browser's network tab
 # SecurityHeaders als laatste toegevoegd = buitenste laag: ook een 403 van de guard krijgt de headers
 if os.environ.get("MODLAB_SECURITY_HEADERS", "1") != "0":
     app.add_middleware(SecurityHeaders)
