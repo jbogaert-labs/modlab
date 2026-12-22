@@ -352,6 +352,17 @@ De pagina's zijn NL/EN (`ui/i18n.js`).
   de AI is bezig) en JavaScript-fouten van de pagina's in `data/crashlog/crashlog.jsonl` (geheimen gemaskeerd, geen
   querystrings), bekijken, exporteren, wissen, uitzetten en een vooringevulde bugmelding op GitHub. Test: `python
   tests/test_admin.py`.
+- **Huisstijl** (op de pagina Beheer; `plugins/appearance.py`): een accentkleur, een achtergrond en een logo, voor
+  iedereen gelijk en ook op de loginpagina. ModLab heeft één account, dus wie aangemeld is kan dit wijzigen; met
+  `MODLAB_AUTH=off` is dat iedereen die de proxy doorlaat. Afbeeldingen zijn PNG, JPEG of WebP (herkend aan de eerste
+  bytes, geen SVG), tot 1 MB voor het logo en 5 MB voor de achtergrond, en zijn zonder aanmelden op te vragen. Alles
+  staat in de database (tabel `appearance`) en zit dus in een back-up van de map `data`. Elk onderdeel heeft een eigen
+  knop om de standaard terug te zetten; zonder keuze ziet ModLab eruit zoals altijd.
+- **Donker, licht of volgens het systeem** (`ui/theme.js`): elke bezoeker kiest met de knop rechtsboven; de keuze blijft
+  in de browser bewaard en donker is de standaard. Het dashboard voor de telefoon (`fh6-dash.html`) is altijd zwart.
+  Links en randen in de accentkleur worden per modus lichter of donkerder gemaakt tot het contrast 4,5:1 is.
+  Schrijf kleuren in een pagina als `var(--token,#kleur)`: `#kleur` is de donkere modus en `plugins/appearance.py` bevat
+  de lichte waarde van elk token. Tests: `python tests/test_appearance.py`, `python tests/test_ui_theme.py`.
 - **GTA V-automod: cookset** (`plugins/gta_cookkit.py`, `plugins/ue4asset.py`, `plugins/gta5/fbx.py`,
   `addons/unreal/`): maakt `ModLab-cook/<auto>/` naast de game: UE 4.26-project `Gameface`, `modlab/car.fbx` op het
   originele skelet (botnamen, hiërarchie en materiaalslots gelezen uit de gecookte `SKR_<auto>(_skel)`-bestanden),

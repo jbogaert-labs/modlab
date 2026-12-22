@@ -9,6 +9,11 @@ All notable changes to ModLab are listed here. Versions follow [Semantic Version
   clouds and haze come from a calculation of real daylight, without the green and orange glow of some weather types, and
   the order of the weather is chosen per region. F9 compares it with the weather of the game, and ReShade has sliders for
   it. Installed as a ReShade add-on, with a backup, on/off and one button to restore.
+- **Light theme.** Every page can be dark, light or like the system. Each visitor chooses with the button at the top
+  right; ModLab stays dark until you choose.
+- **House style** on the Admin page: an accent colour, a background picture (which can be switched off without losing
+  it) and a logo, for everyone and on the login page. Links and borders are adjusted per theme so that they stay
+  readable. Nothing changes until you set something.
 
 ### Changed
 - **One explanation when no game PC is set up.** Pages that read the game files say once that the game PC must be set up

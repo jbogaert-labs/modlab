@@ -4,24 +4,25 @@
 <script src="/i18n.js" data-phrases></script>
 <style>
 :root{color-scheme:dark;--bg:#111018;--panel:#1b1924;--panel2:#242130;--line:#393447;--ac:#ff7a3c;--muted:#a9a2b6;--ok:#78d16b;--warn:#ffc45e;--bad:#ff6b6b}
-*{box-sizing:border-box}body{margin:0;background:var(--bg);color:#eee;font:14px/1.5 system-ui,Segoe UI,sans-serif}
-main{max-width:1000px;margin:auto;padding:20px}a{color:#ffad83}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--text,#eee);font:14px/1.5 system-ui,Segoe UI,sans-serif}
+main{max-width:1000px;margin:auto;padding:20px}a{color:var(--link,#ffad83)}
 h1{font-size:23px;margin:0}h2{font-size:17px;margin:0 0 8px}h3{font-size:15px;margin:10px 0 4px}
 .top{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:14px}
 button{font:inherit;color:inherit;background:var(--panel2);border:1px solid var(--line);border-radius:7px;padding:6px 10px;cursor:pointer}
-button:hover{border-color:var(--ac)}button.pri{background:var(--ac);border-color:var(--ac);color:#1a1010;font-weight:700}button:disabled{opacity:.5;cursor:default}
-a.btn{display:inline-block;text-decoration:none;color:inherit;background:var(--panel2);border:1px solid var(--line);border-radius:7px;padding:6px 10px}a.btn:hover{border-color:var(--ac)}
+button:hover{border-color:var(--ac-ink,var(--ac))}button.pri{background:var(--ac);border-color:var(--ac-ink,var(--ac));color:var(--on-ac,#1a1010);font-weight:700}button:disabled{opacity:.5;cursor:default}
+a.btn{display:inline-block;text-decoration:none;color:inherit;background:var(--panel2);border:1px solid var(--line);border-radius:7px;padding:6px 10px}a.btn:hover{border-color:var(--ac-ink,var(--ac))}
 .section{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:16px;margin:12px 0}
 .muted,small{color:var(--muted)}.ok{color:var(--ok)}.warn{color:var(--warn)}.bad{color:var(--bad)}
 .row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
-.note{border-left:3px solid var(--ac);padding:6px 10px;margin:8px 0;background:#211e2b;border-radius:0 8px 8px 0;font-size:13px}
+.note{border-left:3px solid var(--ac-ink,var(--ac));padding:6px 10px;margin:8px 0;background:var(--note,#211e2b);border-radius:0 8px 8px 0;font-size:13px}
 .note.cf{border-left-color:var(--warn)}
 .kv{display:grid;grid-template-columns:170px 1fr;gap:4px 12px}
-pre{background:#0d0b12;border:1px solid var(--line);border-radius:7px;padding:10px;white-space:pre-wrap;max-height:360px;overflow:auto;font-size:12px;margin:6px 0}
-code{background:#0d0b12;padding:1px 5px;border-radius:4px}
+pre{background:var(--sunken,#0d0b12);border:1px solid var(--line);border-radius:7px;padding:10px;white-space:pre-wrap;max-height:360px;overflow:auto;font-size:12px;margin:6px 0}
+code{background:var(--sunken,#0d0b12);padding:1px 5px;border-radius:4px}
 .rel{border-top:1px solid var(--line);padding-top:6px;margin-top:6px}
 table{width:100%;border-collapse:collapse;font-size:13px}td,th{border-bottom:1px solid var(--line);padding:4px 6px;text-align:left;vertical-align:top}
 tr.e{cursor:pointer}tr.e:hover{background:var(--panel2)}
+#hsHex,#hsRgb input{font:inherit;color:inherit;background:var(--panel2);border:1px solid var(--line);border-radius:7px;padding:6px 8px}
 </style></head><body><main>
 <div class="top"><div><h1>⚙️ <span data-i18n="title"></span></h1><div class="muted" data-i18n="sub"></div></div>
 <div class="row"><span id="langsw"></span><a href="/" data-i18n="back"></a></div></div>
@@ -42,6 +43,39 @@ tr.e{cursor:pointer}tr.e:hover{background:var(--panel2)}
  <h3 data-i18n="supT"></h3>
  <div class="row" id="sponsors"></div>
  <p style="margin:.5rem 0 0"><small data-i18n="coffeeTxt"></small></p>
+</div>
+
+<div class="section" id="style">
+ <h2 data-i18n="hsT"></h2>
+ <p class="muted" style="margin:.2rem 0 .8rem" data-i18n="hsD"></p>
+ <h3 data-i18n="hsAc"></h3>
+ <div class="row">
+  <input type="color" id="hsPick" data-i18n-title="hsPick" style="width:52px;height:34px;padding:2px">
+  <input id="hsHex" maxlength="7" spellcheck="false" autocomplete="off" data-i18n-title="hsHex" style="width:7.5em">
+  <span class="row" id="hsRgb"></span>
+  <button class="pri" id="hsSave" data-i18n="hsSave"></button>
+  <button id="hsAcReset" data-i18n="hsReset"></button>
+ </div>
+ <div class="row" style="margin-top:8px"><button class="pri" type="button" id="hsDemo" tabindex="-1" data-i18n="hsDemo"></button><a href="#style" data-i18n="hsLink"></a><span id="hsSel" style="padding:4px 8px;border-radius:6px;background:var(--sel,#3a2a26)" data-i18n="hsSel"></span></div>
+ <small id="hsNote"></small>
+ <h3 data-i18n="hsBg"></h3>
+ <div class="row">
+  <img id="hsBgImg" alt="" style="height:60px;border-radius:6px;display:none">
+  <label id="hsOnL"><input type="checkbox" id="hsOn"> <span data-i18n="hsOn"></span></label>
+  <button id="hsBgUp" data-i18n="hsUp"></button><button id="hsBgReset" data-i18n="hsReset"></button>
+ </div>
+ <small data-i18n="hsBgD"></small>
+ <h3 data-i18n="hsLogo"></h3>
+ <div class="row">
+  <img id="hsLogoImg" alt="" style="max-height:44px;max-width:200px;display:none">
+  <button id="hsLogoUp" data-i18n="hsUp"></button><button id="hsLogoReset" data-i18n="hsReset"></button>
+ </div>
+ <small data-i18n="hsLogoD"></small>
+ <input type="file" id="hsFile" accept="image/png,image/jpeg,image/webp" hidden data-i18n-title="hsUp">
+ <div id="hsMsg" role="status" style="margin-top:8px"></div>
+ <h3 data-i18n="hsMode"></h3>
+ <div class="row" id="hsModes" role="radiogroup"></div>
+ <small data-i18n="hsModeD"></small>
 </div>
 
 <div class="section" id="storage">
@@ -75,7 +109,7 @@ tr.e{cursor:pointer}tr.e:hover{background:var(--panel2)}
 
 <script>
 I18N.add({
- title:{nl:'Beheer',en:'Admin'},sub:{nl:'Versie en updates, crashlog',en:'Version and updates, crash log'},back:{nl:'← Start',en:'← Home'},
+ title:{nl:'Beheer',en:'Admin'},sub:{nl:'Versie en updates, huisstijl, opslag, crashlog',en:'Version and updates, house style, storage, crash log'},back:{nl:'← Start',en:'← Home'},
  aboutT:{nl:'Over & updates',en:'About & updates'},cur:{nl:'Huidige versie',en:'Current version'},lat:{nl:'Nieuwste versie',en:'Latest version'},
  inst:{nl:'Installatie',en:'Installation'},unknown:{nl:'onbekend',en:'unknown'},upToDate:{nl:'je bent bij',en:'up to date'},
  newAvail:{nl:'nieuwe versie beschikbaar',en:'new version available'},
@@ -99,6 +133,16 @@ I18N.add({
  clOn:{nl:'crashlog aan',en:'crash log on'},refresh:{nl:'Ververs',en:'Refresh'},export:{nl:'⬇ Exporteren',en:'⬇ Export'},report:{nl:'🐞 Bug melden op GitHub',en:'🐞 Report a bug on GitHub'},
  clear:{nl:'Wissen',en:'Clear'},clearQ:{nl:'Het hele crashlog wissen?',en:'Clear the whole crash log?'},
  clCount:{nl:'{n} fout(en)',en:'{n} error(s)'},clNone:{nl:'geen fouten 🎉',en:'no errors 🎉'},clOff:{nl:'De crashlog staat uit.',en:'The crash log is off.'},
+ hsT:{nl:'Huisstijl',en:'House style'},hsD:{nl:'Geldt voor iedereen die ModLab opent, ook op de loginpagina.',en:'Applies to everyone who opens ModLab, also on the login page.'},
+ hsAc:{nl:'Accentkleur',en:'Accent colour'},hsPick:{nl:'Kleur kiezen',en:'Pick a colour'},hsHex:{nl:'Kleur als #rrggbb',en:'Colour as #rrggbb'},
+ hsSave:{nl:'Bewaren',en:'Save'},hsReset:{nl:'Standaard terugzetten',en:'Back to the default'},hsDemo:{nl:'Knop',en:'Button'},hsLink:{nl:'Een link',en:'A link'},hsSel:{nl:'Geselecteerd',en:'Selected'},
+ hsUnsaved:{nl:'Voorbeeld, nog niet bewaard. ',en:'Preview, not saved yet. '},
+ hsAdj:{nl:'Links en randen worden iets aangepast om leesbaar te blijven: {d} in donker, {l} in licht.',en:'Links and borders are adjusted a little to stay readable: {d} in dark, {l} in light.'},
+ hsBg:{nl:'Achtergrond',en:'Background'},hsOn:{nl:'achtergrond tonen',en:'show the background'},hsUp:{nl:'Afbeelding kiezen…',en:'Choose a picture…'},
+ hsBgD:{nl:'PNG, JPEG of WebP, tot 5 MB. Uitzetten bewaart de foto. De foto is ook zonder aanmelden op te vragen, met de gegevens die erin zitten (zoals de plaats).',en:'PNG, JPEG or WebP, up to 5 MB. Switching it off keeps the picture. The picture can also be fetched without signing in, including the data inside it (such as the location).'},
+ hsLogo:{nl:'Logo',en:'Logo'},hsLogoD:{nl:'PNG, JPEG of WebP, tot 1 MB. Staat in de balk bovenaan en op de loginpagina.',en:'PNG, JPEG or WebP, up to 1 MB. Shown in the bar at the top and on the login page.'},
+ hsMode:{nl:'Donker of licht',en:'Dark or light'},hsModeD:{nl:'Alleen voor jou, in deze browser. Ook te wisselen met de knop rechtsboven op elke pagina.',en:'Only for you, in this browser. You can also switch with the button at the top right of every page.'},
+ hsOk:{nl:'Bewaard.',en:'Saved.'},hsBad:{nl:'Een kleur schrijf je als #rrggbb',en:'Write a colour as #rrggbb'},hsBig:{nl:'Het bestand is groter dan {m} MB',en:'The file is larger than {m} MB'},
  stT:{nl:'Opslag',en:'Storage'},
  stD:{nl:'Opruimen verwijdert alleen uploads en jobs die nergens meer genoemd worden: niet in een auto, project of andere job. Je ziet eerst hoeveel het is.',en:'Cleaning up only removes uploads and jobs that nothing mentions any more: no car, project or other job. You first see how much it is.'},
  stUp:{nl:'ongebruikte uploads',en:'unused uploads'},stFail:{nl:'mislukte jobs',en:'failed jobs'},stDone:{nl:'afgewerkte jobs met hun resultaat',en:'finished jobs with their result'},
@@ -161,4 +205,43 @@ $('stGo').onclick=async()=>{const kinds=[['stUp','uploads'],['stFail','failed'],
   else $('stMsg').textContent=''}catch(e){$('stMsg').innerHTML=`<span class="bad">${esc(e.message)}</span>`}
  $('stGo').disabled=false};
 loadUpd(false);loadCl();loadSt();I18N.onchange(()=>{renderUpd();renderCl();renderSt()});
+
+// ---- house style: the server works out the colours (also for the preview), the page only shows them
+let HS=null,hsStyle=document.createElement('style'),hsSeq=0,hsFor='';document.head.appendChild(hsStyle);
+$('hsRgb').innerHTML=['R','G','B'].map(c=>`<label>${c} <input type="number" min="0" max="255" id="hs${c}" style="width:4.6em"></label>`).join('');
+const hsRgbIn=['hsR','hsG','hsB'].map($);
+const hsMsg=(t,c)=>{$('hsMsg').className=c||'ok';$('hsMsg').textContent=t};
+async function hsPreview(c,from){
+ if(!/^#[0-9a-f]{6}$/i.test(c))return;
+ c=c.toLowerCase();$('hsPick').value=c;if(from!=='hex')$('hsHex').value=c;
+ if(from!=='rgb')hsRgbIn.forEach((e,i)=>e.value=parseInt(c.slice(1+2*i,3+2*i),16));
+ const n=++hsSeq,saved=c===(HS.accent||HS.default_accent);
+ $('hsNote').textContent=saved?'':I18N.t('hsUnsaved');
+ if(saved&&!HS.accent){hsStyle.textContent='';return}
+ const p=await api('/api/appearance/preview?accent='+encodeURIComponent(c));
+ if(n!==hsSeq)return;                               // a newer colour was chosen meanwhile
+ hsStyle.textContent=saved?'':p.css;
+ $('hsNote').textContent=(saved?'':I18N.t('hsUnsaved'))+(p.links.dark!==c||p.links.light!==c?I18N.t('hsAdj',{d:p.links.dark,l:p.links.light}):'');
+}
+function hsDraw(){
+ for(const [k,img] of [['background','hsBgImg'],['logo','hsLogoImg']]){$(img).style.display=HS[k]?'':'none';if(HS[k])$(img).src=`/appearance/${k}?v=${HS[k]}`}
+ $('hsOn').checked=HS.background_on;$('hsOnL').style.display=HS.background?'':'none';
+ $('hsBgReset').disabled=!HS.background;$('hsLogoReset').disabled=!HS.logo;$('hsAcReset').disabled=!HS.accent;
+ hsPreview(HS.accent||HS.default_accent);
+}
+async function hsDo(name,opt){try{HS=await api('/api/appearance/'+name,opt);hsStyle.textContent='';ModLabTheme.refresh();hsDraw();hsMsg(I18N.t('hsOk'))}catch(e){hsMsg(e.message,'bad');$('hsOn').checked=HS.background_on}}
+const hsJson=b=>({method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify(b)});
+$('hsPick').oninput=e=>hsPreview(e.target.value);
+$('hsHex').oninput=e=>hsPreview(e.target.value.trim(),'hex');
+hsRgbIn.forEach(e=>e.oninput=()=>hsPreview('#'+hsRgbIn.map(x=>Math.min(255,Math.max(0,x.value|0)).toString(16).padStart(2,'0')).join(''),'rgb'));
+$('hsSave').onclick=()=>{const c=$('hsHex').value.trim();/^#[0-9a-f]{6}$/i.test(c)?hsDo('accent',hsJson({color:c})):hsMsg(I18N.t('hsBad'),'bad')};
+$('hsOn').onchange=e=>hsDo('background-on',hsJson({on:e.target.checked}));
+for(const [k,b,r] of [['background','hsBgUp','hsBgReset'],['logo','hsLogoUp','hsLogoReset']]){$(b).onclick=()=>{hsFor=k;$('hsFile').value='';$('hsFile').click()};$(r).onclick=()=>hsDo(k,{method:'DELETE'})}
+$('hsAcReset').onclick=()=>hsDo('accent',{method:'DELETE'});
+$('hsFile').onchange=e=>{const f=e.target.files[0];if(!f)return;const m=HS.limits[hsFor];
+ if(f.size>m)return hsMsg(I18N.t('hsBig',{m:m>>20}),'bad');hsDo(hsFor,{method:'PUT',body:f,headers:{'Content-Type':'application/octet-stream'}})};
+function hsModes(){$('hsModes').innerHTML=['dark','light','system'].map(m=>`<label><input type="radio" name="hsMode" value="${m}" ${ModLabTheme.mode===m?'checked':''}> ${esc(ModLabTheme.name(m))}</label>`).join('');
+ $('hsModes').querySelectorAll('input').forEach(i=>i.onchange=()=>ModLabTheme.set(i.value))}
+hsModes();ModLabTheme.onchange(hsModes);I18N.onchange(()=>{hsModes();if(HS)hsDraw()});
+api('/api/appearance').then(s=>{HS=s;hsDraw()}).catch(e=>hsMsg(e.message,'bad'));
 </script></main></body></html>

@@ -325,6 +325,17 @@ Code: `plugins/ai_*.py`, `ui/ai.html`; test: `tests/test_ai_assistant.py`.
   unexpected server errors, 500 responses (not 502-504: the game PC is off or the AI is busy) and JavaScript errors of
   the pages in `data/crashlog/crashlog.jsonl` (secrets masked, no query strings), view, export, clear, switch off, and
   a pre-filled bug report on GitHub. Test: `python tests/test_admin.py`.
+- **House style** (on the Admin page; `plugins/appearance.py`): an accent colour, a background picture and a logo, the
+  same for every visitor and also on the login page. ModLab has one account, so whoever is signed in can change it; with
+  `MODLAB_AUTH=off` that is everyone the proxy lets through. Pictures are PNG, JPEG or WebP (recognised by their first
+  bytes, no SVG), up to 1 MB for the logo and 5 MB for the background, and can be read without signing in. Everything
+  is stored in the database (table `appearance`), so it is in a backup of the `data` folder. Each part has its own
+  button to go back to the default; without any choice ModLab looks as it always did.
+- **Dark, light or like the system** (`ui/theme.js`): every visitor chooses with the button at the top right; the choice
+  is kept in the browser and dark is the default. The dashboard for the phone (`fh6-dash.html`) is always black.
+  Links and borders in the accent colour are made lighter or darker per theme until they reach a contrast of 4.5:1.
+  In a page, write colours as `var(--token,#colour)`: `#colour` is the dark theme and `plugins/appearance.py` holds the
+  light value of each token. Tests: `python tests/test_appearance.py`, `python tests/test_ui_theme.py`.
 
 ### Turning on FH6 telemetry
 

@@ -2,15 +2,15 @@
 <title>ModLab · Audiobibliotheek</title><script src="/i18n.js" data-auto></script><script src="/fh6-audio-menu.js"></script>
 <style>
 :root{color-scheme:dark;--bg:#14121a;--panel:#1d1a26;--line:#332f40;--accent:#ff7a3c;--muted:#aaa2b8;--ok:#6cc24a}
-*{box-sizing:border-box}body{font:14px system-ui,sans-serif;background:var(--bg);color:#eee;margin:0;padding:24px;max-width:1500px;margin:auto}
-h1{font-size:1.45rem}h2{font-size:1rem;color:var(--accent);margin:0 0 12px}.panel{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:16px;margin:14px 0}
+*{box-sizing:border-box}body{font:14px system-ui,sans-serif;background:var(--bg);color:var(--text,#eee);margin:0;padding:24px;max-width:1500px;margin:auto}
+h1{font-size:1.45rem}h2{font-size:1rem;color:var(--ac-ink,var(--accent));margin:0 0 12px}.panel{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:16px;margin:14px 0}
 .row{display:flex;gap:12px;flex-wrap:wrap;align-items:end}label{display:block;color:var(--muted);font-size:.82rem;margin-bottom:5px}
-input,select,button,textarea{font:inherit;background:#26222f;color:#eee;border:1px solid var(--line);border-radius:6px;padding:9px}
-input[type=file]{max-width:100%}button{cursor:pointer}button.primary{background:var(--accent);color:#171119;font-weight:650;border-color:var(--accent)}
+input,select,button,textarea{font:inherit;background:var(--field,#26222f);color:var(--text,#eee);border:1px solid var(--line);border-radius:6px;padding:9px}
+input[type=file]{max-width:100%}button{cursor:pointer}button.primary{background:var(--accent);color:var(--on-ac,#171119);font-weight:650;border-color:var(--ac-ink,var(--accent))}
 button:disabled{opacity:.5;cursor:not-allowed}small,.muted{color:var(--muted)}table{width:100%;border-collapse:collapse}th,td{text-align:left;padding:9px;border-bottom:1px solid var(--line);vertical-align:top}th{color:var(--muted)}
-a{color:var(--accent)}pre,textarea{width:100%;white-space:pre-wrap;overflow:auto;background:#0d0b12;border-radius:6px;padding:12px}textarea{min-height:320px;font:12px ui-monospace,monospace}
-.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:12px}.file{padding:10px;border:1px solid var(--line);border-radius:7px;margin:6px 0}.tag{color:var(--muted);font-size:.8rem}#message{color:var(--accent);min-height:20px}
-audio{width:100%;margin-top:8px}.diff{max-height:420px;overflow:auto}.added{color:#8ee28e}.removed{color:#ff9292}
+a{color:var(--ac-ink,var(--accent))}pre,textarea{width:100%;white-space:pre-wrap;overflow:auto;background:var(--sunken,#0d0b12);border-radius:6px;padding:12px}textarea{min-height:320px;font:12px ui-monospace,monospace}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:12px}.file{padding:10px;border:1px solid var(--line);border-radius:7px;margin:6px 0}.tag{color:var(--muted);font-size:.8rem}#message{color:var(--ac-ink,var(--accent));min-height:20px}
+audio{width:100%;margin-top:8px}.diff{max-height:420px;overflow:auto}.added{color:var(--ok-ink,#8ee28e)}.removed{color:var(--bad-ink,#ff9292)}
 </style>
 </head>
 <h1>🎧 Audiobibliotheek</h1>

@@ -4,15 +4,15 @@
 <script src="/i18n.js" data-phrases></script>
 <style>
 :root{color-scheme:dark;--bg:#111018;--panel:#1b1924;--panel2:#242130;--line:#393447;--ac:#ff7a3c;--muted:#a9a2b6;--ok:#78d16b;--warn:#ffc45e;--bad:#ff6b6b}
-*{box-sizing:border-box}body{margin:0;background:var(--bg);color:#eee;font:14px/1.5 system-ui,Segoe UI,sans-serif}
-main{max-width:900px;margin:auto;padding:20px}a{color:#ffad83}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--text,#eee);font:14px/1.5 system-ui,Segoe UI,sans-serif}
+main{max-width:900px;margin:auto;padding:20px}a{color:var(--link,#ffad83)}
 h1{font-size:23px;margin:0}h2{font-size:17px;margin:0 0 8px}
 .top{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:14px}
-button{font:inherit;color:inherit;background:var(--panel2);border:1px solid var(--line);border-radius:7px;padding:6px 10px;cursor:pointer}button:hover{border-color:var(--ac)}button.pri{background:var(--ac);border-color:var(--ac);color:#1a1010;font-weight:700}button.mini{padding:2px 8px;font-size:12px}button:disabled{opacity:.5;cursor:default}
+button{font:inherit;color:inherit;background:var(--panel2);border:1px solid var(--line);border-radius:7px;padding:6px 10px;cursor:pointer}button:hover{border-color:var(--ac-ink,var(--ac))}button.pri{background:var(--ac);border-color:var(--ac-ink,var(--ac));color:var(--on-ac,#1a1010);font-weight:700}button.mini{padding:2px 8px;font-size:12px}button:disabled{opacity:.5;cursor:default}
 .section{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:16px;margin:12px 0}
 .muted{color:var(--muted)}.ok{color:var(--ok)}.warn{color:var(--warn)}.bad{color:var(--bad)}.hidden{display:none!important}
 .row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
-.note{border-left:3px solid var(--warn);padding:6px 10px;background:#211e2b;border-radius:0 8px 8px 0;margin-top:10px}
+.note{border-left:3px solid var(--warn);padding:6px 10px;background:var(--note,#211e2b);border-radius:0 8px 8px 0;margin-top:10px}
 p{margin:0}li{margin:4px 0}ul{margin:0;padding-left:20px}
 @media(max-width:760px){main{padding:12px}}
 </style></head><body><main>

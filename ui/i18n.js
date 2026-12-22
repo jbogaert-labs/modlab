@@ -383,7 +383,7 @@ window.jsArg = v => window.escHtml(JSON.stringify(String(v ?? '')).replace(/[\u2
       if (!document.body || document.getElementById('i18nNoSrc')) return;
       const d = document.createElement('div');
       d.id = 'i18nNoSrc'; d.setAttribute('role', 'status'); d.setAttribute('data-no-i18n', '');
-      d.style.cssText = 'background:#3a2a10;color:#ffd58a;border:1px solid #6b4a14;border-radius:6px;padding:8px 12px;margin:44px 10px 8px;font-size:14px';
+      d.style.cssText = 'background:var(--warnbg,#3a2a10);color:var(--warn-ink,#ffd58a);border:1px solid var(--warn-line,#6b4a14);border-radius:6px;padding:8px 12px;margin:44px 10px 8px;font-size:14px';
       const draw = () => {
         const en = I.lang === 'en';
         d.textContent = (en ? 'Set up your game PC first: ModLab cannot read the game files yet. ' : 'Stel eerst je game-pc in: ModLab kan de gamebestanden nog niet lezen. ');
@@ -428,7 +428,7 @@ window.jsArg = v => window.escHtml(JSON.stringify(String(v ?? '')).replace(/[\u2
   });
   window.I18N = I;
   const st = document.createElement('style');
-  st.textContent = '.i18n-sw{display:inline-flex;gap:2px}.i18n-sw button{padding:3px 8px;font-size:12px}.i18n-float{position:absolute;top:8px;right:10px;z-index:9999;background:rgba(20,20,24,.85);border-radius:6px;padding:3px;display:flex;flex-direction:row-reverse;align-items:center;gap:6px}.i18n-ver{font-size:11px;opacity:.85;padding:0 3px;white-space:nowrap}.i18n-out{padding:3px 8px;font-size:12px}.i18n-sw button.on{background:var(--ac,#ff7a3c);color:#1a1010;border-color:var(--ac,#ff7a3c);font-weight:700}'
+  st.textContent = '.i18n-sw{display:inline-flex;gap:2px}.i18n-sw button{padding:3px 8px;font-size:12px}.i18n-float{position:absolute;top:8px;right:10px;z-index:9999;background:var(--bar,rgba(20,20,24,.85));border-radius:6px;padding:3px;display:flex;flex-direction:row-reverse;align-items:center;gap:6px}.i18n-ver{font-size:11px;opacity:.85;padding:0 3px;white-space:nowrap}.i18n-out{padding:3px 8px;font-size:12px}.i18n-sw button.on{background:var(--ac,#ff7a3c);color:var(--on-ac,#1a1010);border-color:var(--ac,#ff7a3c);font-weight:700}'
     // smal scherm (telefoon): brede tabellen scrollen binnen zichzelf, de pagina zelf niet (webronde 3 punt 10)
     + '@media (max-width:760px){.i18n-float{position:static;display:flex;justify-content:flex-end;background:none}table{display:block;max-width:100%;overflow-x:auto}input,select,textarea,figure,img,canvas,video,iframe{max-width:100%}input,select,textarea{box-sizing:border-box}pre,code{white-space:pre-wrap;overflow-wrap:anywhere}figure{margin-left:0;margin-right:0}details,summary{overflow-wrap:anywhere}.row,.top,.toolbar{flex-wrap:wrap}'
     // iOS zooms in on every field below 16px; labels must not push a long select out of view; touch targets of 32px or more
@@ -438,7 +438,7 @@ window.jsArg = v => window.escHtml(JSON.stringify(String(v ?? '')).replace(/[\u2
     // with "brief" only the first cell and the cells with class key or chg are shown
     + 'table.cards{overflow:visible}table.cards>:is(thead,tbody),table.cards>:is(thead,tbody)>tr{display:block}table.cards>thead th:not([onclick]){display:none}table.cards>thead th[onclick]{display:inline-block;position:static;border:0;padding:6px 10px 6px 0}'
     + 'table.cards>tbody>tr{border:1px solid var(--line,var(--ln,#393447));border-radius:10px;padding:8px 10px;margin:8px 0}table.cards>tbody>tr>*{display:block;width:auto!important;min-width:0!important;border:0;padding:4px 0;white-space:normal;overflow-wrap:anywhere;text-align:left}'
-    + 'table.cards td[data-th]{position:relative;padding-left:8.5em;min-height:1.5em}table.cards td[data-th]::before{content:attr(data-th);position:absolute;left:0;top:4px;width:8em;color:#a9a2b6;font-size:12px;font-weight:400}'
+    + 'table.cards td[data-th]{position:relative;padding-left:8.5em;min-height:1.5em}table.cards td[data-th]::before{content:attr(data-th);position:absolute;left:0;top:4px;width:8em;color:var(--faint,#a9a2b6);font-size:12px;font-weight:400}'
     + 'table.cards>tbody>tr>td:empty{display:none}table.cards.brief>tbody>tr>td:not(:first-child):not(.key):not(.chg){display:none}table.cards td button{min-height:34px}}';
   document.head.appendChild(st);
   // cards on phones: copy the column names of <table class="cards"> to its cells, also for rows added or translated later
@@ -515,6 +515,7 @@ window.jsArg = v => window.escHtml(JSON.stringify(String(v ?? '')).replace(/[\u2
       b.onclick = () => fetch('/api/auth/logout', {method: 'POST'}).finally(() => location.assign('/login.html'));
       d.appendChild(b);
     }).catch(() => {});
+    if (window.ModLabTheme) { d.appendChild(ModLabTheme.button()); ModLabTheme.logo(); }
     document.body.insertBefore(d, document.body.firstChild);
     I.apply();
   }

@@ -1,0 +1,7 @@
+/* The bar at the top of every page, when there is a logo or a background picture. */
+html:not([data-plain]) body{position:relative;display:flow-root;margin-top:52px}
+html:not([data-plain]) body .i18n-float{--c:color-mix(in srgb,var(--bar,var(--bg)) 82%,transparent);position:absolute;top:-52px;left:0;right:0;height:52px;
+ box-sizing:border-box;padding:0 14px;justify-content:flex-start;border-radius:0;background:var(--c);box-shadow:0 0 0 100vmax var(--c);clip-path:inset(0 -100vmax)}
+.i18n-float .i18n-ver{opacity:1}
+.i18n-float .theme-home{margin-right:auto}
+@media(max-width:760px){.i18n-float:has(.theme-home) .i18n-ver{display:none}}
