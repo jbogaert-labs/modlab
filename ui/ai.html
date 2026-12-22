@@ -63,8 +63,10 @@ small,.muted{color:#8d869c}.ok{color:var(--ok)}.bad{color:var(--bad)}.warn{color
  </div>
  <div class="panel"><h3 data-i18n="worker"></h3>
   <label data-i18n="workerUrl"></label><input id="workerUrl" placeholder="http://ai-server:7860" style="width:100%;box-sizing:border-box">
+  <label data-i18n="workerKey" for="workerKey"></label><input id="workerKey" type="password" autocomplete="off" style="width:100%;box-sizing:border-box"><small id="workerKeyState"></small>
   <label data-i18n="worker2Url"></label><input id="worker2Url" placeholder="http://game-pc:7860" style="width:100%;box-sizing:border-box">
   <small data-i18n="worker2Hint"></small>
+  <label data-i18n="workerKey" for="worker2Key"></label><input id="worker2Key" type="password" autocomplete="off" style="width:100%;box-sizing:border-box"><small id="worker2KeyState"></small>
   <label data-i18n="wForFh6"></label><div class="row" data-ai-worker="fh6"></div>
   <label data-i18n="wForGta"></label><div class="row" data-ai-worker="gta"></div>
   <label data-i18n="wWhich"></label><select id="workerWhich" onchange="loadWorker()"><option value="main" data-i18n="wMain"></option><option value="second" data-i18n="wSecond"></option></select>
@@ -155,6 +157,8 @@ I18N.add({
  showModels:{nl:'Modellen tonen',en:'Show models'},unloadAll:{nl:'ModLab-modellen uit VRAM halen',en:'Unload ModLab models from VRAM'},pull:{nl:'Model downloaden',en:'Download model'},
  provCloud:{nl:'Cloud (optioneel)',en:'Cloud (optional)'},cloudType:{nl:'Soort',en:'Type'},cloudUrl:{nl:'Adres (leeg = standaard)',en:'Address (empty = default)'},cloudModel:{nl:'Standaardmodel',en:'Default model'},
  apiKey:{nl:'API-sleutel (wordt versleuteld bewaard en nooit getoond)',en:'API key (stored encrypted, never shown)'},saveKey:{nl:'Sleutel bewaren',en:'Save key'},clearKey:{nl:'Wissen',en:'Clear'},
+ workerKey:{nl:'Sleutel van deze worker (AI_WORKER_TOKEN; leeg = ongewijzigd)',en:'Key of this worker (AI_WORKER_TOKEN; empty = unchanged)'},
+ wk_own:{nl:'Eigen sleutel bewaard voor dit adres.',en:'Own key saved for this address.'},wk_env:{nl:'Gebruikt MODLAB_AI_WORKER_TOKEN uit .env.',en:'Uses MODLAB_AI_WORKER_TOKEN from .env.'},wk_none:{nl:'Geen sleutel voor dit adres. Een sleutel hoort bij één adres: na een ander adres vul je hem opnieuw in.',en:'No key for this address. A key belongs to one address: enter it again after changing the address.'},
  keySet:{nl:'Sleutel ingesteld: {k}',en:'Key set: {k}'},keyNone:{nl:'Geen sleutel ingesteld',en:'No key set'},
  worker:{nl:'AI-worker (GPU-taken)',en:'AI worker (GPU tasks)'},workerUrl:{nl:'Adres van de worker',en:'Worker address'},worker2Url:{nl:'Adres van een tweede worker (optioneel)',en:'Address of a second worker (optional)'},worker2Hint:{nl:'Zo kun je per game kiezen, bijvoorbeeld je game-pc voor GTA en je AI-server voor Forza. Opslaan met de knop onderaan.',en:'Lets you choose per game, for example your game PC for GTA and your AI server for Forza. Save with the button below.'},wForFh6:{nl:'Textures van Forza Horizon 6',en:'Forza Horizon 6 textures'},wForGta:{nl:'Textures en scherpe kaart van GTA',en:'GTA textures and sharp map'},wWhich:{nl:'Status en model van',en:'Status and model of'},wMain:{nl:'eerste worker',en:'first worker'},wSecond:{nl:'tweede worker',en:'second worker'},workerStatus:{nl:'Status',en:'Status'},freeVram:{nl:'VRAM vrijgeven',en:'Free VRAM'},useModel:{nl:'Dit model gebruiken',en:'Use this model'},
  wTile:{nl:'Tegelgrootte (px)',en:'Tile size (px)'},wTileSave:{nl:'Opslaan',en:'Save'},wTileOwn:{nl:'instelling van de worker',en:'the worker\'s own setting'},
@@ -233,6 +237,7 @@ async function loadCfg(){CFG=await api('/api/ai/config');fillCfg()}
 function fillCfg(){const c=CFG;$('ollamaUrl').value=c.ollama.url;$('keepAlive').value=c.ollama.keep_alive;$('numCtx').value=c.ollama.num_ctx||8192;$('numPredict').value=c.ollama.num_predict||1500;$('timeoutS').value=c.ollama.timeout_s||180;$('shareAllow').checked=c.ollama.share==='allow';$('winMinutes').value=c.window.minutes||'';
  $('cloudType').value=c.cloud.type;$('cloudUrl').value=c.cloud.url;$('cloudModel').value=c.cloud.model;
  $('keyState').textContent=c.cloud.key_set?I18N.t('keySet',{k:c.cloud.key_last4}):I18N.t('keyNone');
+ for(const [f,w] of [['workerKey',c.worker],['worker2Key',c.worker2||{}]]){$(f).value='';$(f+'State').textContent=w.url?I18N.t('wk_'+(w.key||'none')):'';$(f+'State').className=w.url&&!w.key?'warn':'muted'}
  $('workerUrl').value=c.worker.url;$('worker2Url').value=(c.worker2||{}).url||'';$('minFree').value=c.worker.min_free_mb??2500;$('winMode').value=c.window.mode;$('winStart').value=c.window.start;$('winEnd').value=c.window.end;$('freeVram').checked=!!c.free_vram;
  $('plugRows').innerHTML=['reshade','audio','settings','audio_clean','textures'].filter(n=>c.plugins[n]).map(n=>{const p=c.plugins[n];const tx=n==='textures'||n==='audio_clean',ac=n==='audio_clean';
   const prov=tx?`<select data-k="provider"><option value="worker">worker</option></select>`:`<select data-k="provider"><option value="ollama">Ollama</option><option value="cloud">Cloud</option></select>`;
@@ -243,7 +248,7 @@ function fillCfg(){const c=CFG;$('ollamaUrl').value=c.ollama.url;$('keepAlive').
  $('rsMax').value=c.plugins.reshade.max_effects||8}
 async function saveCfg(){try{const plugins={};document.querySelectorAll('#plugRows tr').forEach(tr=>{const o={};tr.querySelectorAll('[data-k]').forEach(e=>{o[e.dataset.k]=e.type==='checkbox'?e.checked:e.value});plugins[tr.dataset.p]=o});
  CFG=await api('/api/ai/config',{method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify({
-  ollama:{url:$('ollamaUrl').value.trim(),keep_alive:$('keepAlive').value.trim(),num_ctx:+$('numCtx').value||8192,num_predict:+$('numPredict').value||1500,timeout_s:+$('timeoutS').value||180,share:$('shareAllow').checked?'allow':'wait'},worker2:{url:$('worker2Url').value.trim()},worker:{url:$('workerUrl').value.trim(),min_free_mb:$('minFree').value===''?2500:+$('minFree').value},
+  ollama:{url:$('ollamaUrl').value.trim(),keep_alive:$('keepAlive').value.trim(),num_ctx:+$('numCtx').value||8192,num_predict:+$('numPredict').value||1500,timeout_s:+$('timeoutS').value||180,share:$('shareAllow').checked?'allow':'wait'},worker2:{url:$('worker2Url').value.trim(),token:$('worker2Key').value.trim()},worker:{url:$('workerUrl').value.trim(),token:$('workerKey').value.trim(),min_free_mb:$('minFree').value===''?2500:+$('minFree').value},
   cloud:{type:$('cloudType').value,url:$('cloudUrl').value.trim(),model:$('cloudModel').value.trim()},
   window:{mode:$('winMode').value,start:$('winStart').value||'01:00',end:$('winEnd').value||'17:00',minutes:$('winMinutes').value.trim()},free_vram:$('freeVram').checked,plugins})});
  fillCfg();AiWorker.load();$('saveState').textContent=I18N.t('saved');$('saveState').className='ok';loadStatus(true)}catch(e){$('saveState').textContent=e.message;$('saveState').className='bad'}}

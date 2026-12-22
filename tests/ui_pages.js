@@ -5,7 +5,7 @@ const path = require('path');
 const BASE = process.env.MODLAB_URL;
 const fails = [];
 let menus = 0, fields = 0, unnamed = 0;
-const check = (name, ok, extra = '') => { console.log((ok ? 'OK   ' : 'FAIL ') + name + (!ok && extra ? '  (' + extra + ')' : '')); if (!ok) fails.push(name); };
+const check = (name, ok, extra = '') => { console.log((ok ? 'OK   ' : 'FAIL ') + name + (!ok && extra ? '  (' + extra + ')' : '')); if (!ok) fails.push(name + (extra ? `  (${extra})` : "")); };
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 
 (async () => {
@@ -160,6 +160,6 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
   check('the audio menu was found on the audio pages', menus >= 9, String(menus));
   check('at least 9 in 10 form fields have a name for screen readers', fields > 500 && unnamed < fields / 10, `${unnamed} of ${fields} without a name`);
   await browser.close();
-  console.log(fails.length ? `${fails.length} FAILED` : 'all passed');
+  console.log(fails.length ? `${fails.length} FAILED\n${fails.join("\n")}` : 'all passed');
   process.exit(fails.length ? 1 : 0);
 })().catch(e => { console.error(e); process.exit(1); });

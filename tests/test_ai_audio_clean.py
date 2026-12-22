@@ -164,6 +164,7 @@ import os  # noqa: E402
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from plugins import ai_core  # noqa: E402
 os.environ.pop("MODLAB_AI_WORKER_TOKEN", None)
+ai_core.set_worker_keys("http://w.example:7860", {}, ["http://w.example:7860"])
 check("ModLab: zonder sleutel geen header", ai_core.worker_headers() == {})
 os.environ["MODLAB_AI_WORKER_TOKEN"] = " abc "
 check("ModLab: sleutel als Bearer-header", ai_core.worker_headers() == {"Authorization": "Bearer abc"})

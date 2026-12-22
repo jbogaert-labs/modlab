@@ -27,6 +27,19 @@ All notable changes to ModLab are listed here. Versions follow [Semantic Version
   container or machine has left next to ModLab itself (at most 2000 MB, as before), so on a small server long
   recordings wait for each other instead of running out of memory. The length of MP3, FLAC, video and other formats is
   now known up front, so short ones no longer reserve the whole budget.
+- **"Connect and find games" stops once your games are found.** It looks in likely folders first (Games, Steam, Epic,
+  Forza, GTA), also finds games in the default Steam and Epic library folders, and shows how many folders it has
+  searched. On a shared drive with 1600 other folders that takes a handful of folders instead of 1500. *Search all
+  folders* continues when a game is missing from the list.
+- **Pages ask the game PC the same thing far less often.** Folder listings are remembered for 5 seconds and shared by
+  all requests; everything ModLab itself writes, renames or removes clears them at once. Opening FH6 Map takes 26
+  round trips to the game PC instead of 150, Weather 28 instead of 136. Answers that needed the game PC carry a
+  `Server-Timing` header, so the network tab of the browser shows how long that part took.
+- **A full back-up is two to three times as fast.** It needs 6 round trips to the game PC per file instead of 19, and
+  files of 8 MB and more are copied by the game PC itself. All sizes are still checked, now at the end.
+- **The car list scan only reads what changed.** Files with the same size and date as in the previous scan are skipped,
+  the others are read six at a time: 2 s instead of 8 s for 691 cars at 2.5 ms delay per request, and 0.4 s for the
+  next scan. The list of back-ups only reads the manifests that are new or changed.
 
 ### Added
 - **GTA Menu: record in-game sound for audio mods** *(experimental; tested in San Andreas)*. The F2 mod menu of
@@ -165,6 +178,13 @@ All notable changes to ModLab are listed here. Versions follow [Semantic Version
   is no longer much quieter than driving. Pops and crackles stand out above the engine and no longer turn it down.
 - **The update button** pulls the new image by its digest and gives the new container the permissions of the current
   `compose.yaml`. The button does not change your own `compose.yaml`: run the install command once for that.
+- **Sign-in limit**: counted per user name and client address, and the count goes down by itself after a wait. Behind
+  a reverse proxy, `MODLAB_TRUSTED_PROXIES` now also takes networks such as `192.0.2.0/24`; ModLab writes a hint to
+  the log when it is missing.
+- **Telemetry**: when the name of the game PC cannot be resolved, only its last known address is accepted, and the
+  handling page says so.
+- **AI worker keys belong to one address.** `MODLAB_AI_WORKER_TOKEN` is used for the worker it was set up with; for
+  another address you enter the key on the AI page, which also shows which key each worker uses.
 
 ### Fixed
 - **GTA San Andreas engine banks follow what the game uses each sample for.** The engine note no longer drops before a
