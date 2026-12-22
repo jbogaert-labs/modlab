@@ -13,7 +13,7 @@ button{cursor:pointer}button:hover{border-color:var(--ac)}button.pri{background:
 .section{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:16px;margin:12px 0}
 .muted,small{color:var(--muted)}.ok{color:var(--ok)}.warn{color:var(--warn)}.bad{color:var(--bad)}
 .row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
-.layout{display:grid;grid-template-columns:300px 1fr;gap:12px}@media(max-width:900px){.layout{grid-template-columns:1fr}}
+.layout{display:grid;grid-template-columns:300px 1fr;gap:12px}@media(max-width:900px){.layout{grid-template-columns:minmax(0,1fr)}}
 .cars{max-height:640px;overflow:auto;border:1px solid var(--line);border-radius:8px}
 .cars div{padding:5px 9px;cursor:pointer;border-bottom:1px solid #2a2635;font-size:13px}.cars div:hover,.cars div.sel{background:#2b2738;color:var(--ac)}
 .cars div b{font-weight:500}.cars div small{float:right}
@@ -320,6 +320,6 @@ document.querySelectorAll('.bk,#bmethod,#bscale,#bmin').forEach(el=>el.onchange=
 $('method').onchange=()=>{if($('method').value==='upload')$('scale').value='1';hint()};$('scale').onchange=hint;
 $('bstage').onclick=stage;$('bunstage').onclick=unstage;$('bbatch').onclick=batch;
 $('bplan').onclick=showPlan;$('binstall').onclick=doInstall;$('imode').onchange=()=>{$('plan').innerHTML='';$('binstall').disabled=true};$('bunplan').onclick=unPlan;$('buninstall').onclick=doUninstall;$('bclear').onclick=clearStaged;$('bstop').onclick=()=>post('/api/textures/batch/stop',{}).then(pollBatch).catch(()=>{});
-I18N.onchange(()=>{renderAi();if(SRC)$('carlinks').querySelectorAll('a').forEach((a,i)=>a.textContent=t(i?'linkHandling':'linkSounds'));renderCars();if(LIST)renderGrid();if(SEL){select(SEL.path)}});
+I18N.onchange(()=>{if(SRC)$('carlinks').querySelectorAll('a').forEach((a,i)=>a.textContent=t(i?'linkHandling':'linkSounds'));renderCars();if(LIST)renderGrid();if(SEL){select(SEL.path)}});
 loadStatus();loadCars();pollBatch().catch(()=>{});
 </script></body></html>

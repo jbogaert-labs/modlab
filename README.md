@@ -56,6 +56,14 @@
 - **Unreal Engine** (optional, experimental): ModLab sets up its own Unreal container through Docker; the ModLab image stays light.
 - English and Dutch interface.
 
+## Before you start
+
+- **Use mods offline only.** Forza Horizon 6 has an anti-cheat that detects prohibited software and leads to warnings, suspensions and permanent bans ([Forza anti-cheat update](https://forza.net/news/forza-horizon-6-anti-cheat-update)). It does not say which mods count, so nobody can promise that a mod is safe.
+- **Know where your game folder is**: the folder with `forzahorizon6.exe` and `media`. Steam: *Manage › Browse local files*, usually `…\steamapps\common\ForzaHorizon6`. Xbox app: *Manage › Files › Browse*, usually `…\XboxGames\Forza Horizon 6\Content`.
+- **Engine sounds and other zip mods need a mod loader** in that folder: `wevtapi.dll` with `zipmanifest.user.xml`. ModLab does not include it; it comes with the [RevoluSound Team Pack](https://www.nexusmods.com/forzahorizon6/mods/56). The FH6 Menu needs [ReShade](https://reshade.me) with full add-on support, which ModLab can install for you.
+- **Have an authenticator app ready** (Aegis, Google Authenticator, 1Password, …). ModLab asks for it when you create your account.
+- **Make a backup first**: *Forza Horizon 6 › FH6 Backup all*, and copy your save folder yourself.
+
 ## Quick start
 
 **Linux** (Debian, Ubuntu, Proxmox LXC, … with or without Docker installed):
@@ -70,13 +78,15 @@ irm https://docs.jbogaert.be/modlab/install.ps1 | iex
 
 The script checks your system, offers to install Docker, creates a `.env` with random secrets and starts ModLab.
 Running the same command again updates it; your `.env` is never overwritten. Or use **Admin › About & updates** in ModLab (one click with the optional `compose.update.yaml`; with ClusterForge, update through ClusterForge).
-Then open the URL it prints.
+
+Then open the URL it prints. The first visit asks for the **setup code** that the installer shows at the end, a user name and password, and a code from your authenticator app. After that ModLab opens a window to connect your game folder.
 
 ## Windows setup
 
 1. **Docker Desktop** (with WSL 2) is needed. The Windows one-liner offers to install it with `winget`.
 2. **Share your mods/game folder over SMB** on the gaming PC: right-click the folder → *Properties* → *Sharing* → *Advanced Sharing* → *Share this folder*, and give access to a separate **local** user (not your Microsoft account).
-3. In ModLab: *Forza Horizon 6 → FH6 Audio → 01 · Game source* → source type SMB, server `GAME-PC`, share `Mods` (`\\GAME-PC\Mods`) with that user. All FH6 tools use this source.
+   Share only the folder that holds your games, not a whole drive.
+3. **Connect it in ModLab**: the window *Shared folder on the game PC* opens by itself after the first sign-in (later: *Change* on the start page). Fill in the game PC `GAME-PC`, share `Mods` (`\\GAME-PC\Mods`) and that user, click **Connect and find games**, pick your game and click **Save**. All tools use this one setting.
 4. **Local AI on the same PC works** (GPU via Docker Desktop/WSL), but **don't run it while you game**: the game and the AI share the same video memory and both will stutter. The AI page has a pause button and a tip to pause the AI while a game is running.
 
 ## Requirements
@@ -84,12 +94,12 @@ Then open the URL it prints.
 | | Minimum | Recommended | With local AI on the same machine |
 |---|---|---|---|
 | CPU | 2 cores (amd64 or arm64) | 4 cores (audio analysis) | 4–8 cores |
-| RAM | 512 MB (Windows: 4 GB for Docker Desktop) | 2 GB (Windows: 8 GB) | 4–16 GB, depends on the model |
+| RAM | 512 MB without audio analysis (Windows: 4 GB for Docker Desktop) | 4 GB for engine sounds (Windows: 8 GB) | 4–16 GB, depends on the model |
 | Disk | 5 GB | 20 GB | 20–50 GB |
 | GPU | none | none | optional: NVIDIA with 8 GB VRAM |
 | Software | Windows 10/11 with Docker Desktop (WSL 2), or Linux with Docker and Compose v2 | | |
 
-Measured at rest after a fresh install: about 170 MB RAM and 1.8 GB disk. Details: [Installation](https://docs.jbogaert.be/modlab/install/).
+Measured at rest after a fresh install: about 190 MB RAM and 1.8 GB disk. Analysing engine recordings takes far more: up to 1.8 GB for one recording of 15 minutes and 2.9 GB for two at the same time. Details: [Installation](https://docs.jbogaert.be/modlab/install/).
 
 ## Other ways to install
 
@@ -102,7 +112,11 @@ Measured at rest after a fresh install: about 170 MB RAM and 1.8 GB disk. Detail
 [Windows & SMB](https://docs.jbogaert.be/modlab/windows/) ·
 [Audio mods](https://docs.jbogaert.be/modlab/audio/) ·
 [Backups](https://docs.jbogaert.be/modlab/backups/) ·
-[Updating](https://docs.jbogaert.be/modlab/updating/)
+[Mod catalog](https://docs.jbogaert.be/modlab/catalog/) ·
+[HD textures](https://docs.jbogaert.be/modlab/hd-textures/) ·
+[Game PC control](https://docs.jbogaert.be/modlab/gamepc/) ·
+[Updating](https://docs.jbogaert.be/modlab/updating/) ·
+[Reference](https://docs.jbogaert.be/modlab/reference/)
 
 ## Security
 

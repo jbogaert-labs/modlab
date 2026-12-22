@@ -25,8 +25,10 @@ Run the same command again to **update**. The installer never overwrites an exis
 
 ## Minimum requirements
 
-Measured on a fresh install (Debian 13, idle after setup): about **170 MB RAM** and **1.8 GB disk**. The minimum is
-that plus a margin; the recommended values are comfortable with real data and heavy audio analyses.
+Measured on a fresh install (Debian 13, idle after setup): about **190 MB RAM** and **1.8 GB disk**. The minimum is
+that plus a margin, enough for everything except audio analysis. Analysing engine recordings takes far more memory: up
+to 1.8 GB for one recording of 15 minutes and 2.9 GB for two at the same time. With less memory than that, the system
+can stop ModLab in the middle of an analysis, so use 4 GB if you make engine sounds.
 
 **Without optional parts** — ModLab itself: all FH6 and ReShade tools, audio analysis and building; AI off or via a
 cloud API. This is what the one-line installers set up and check.
@@ -34,7 +36,7 @@ cloud API. This is what the one-line installers set up and check.
 | | Minimum | Recommended |
 |---|---|---|
 | CPU | 2 cores, 64-bit (amd64 or arm64) | 4 cores |
-| RAM, Linux | 512 MB | 2 GB (audio analysis) |
+| RAM, Linux | 512 MB | 4 GB (audio analysis) |
 | RAM, Windows (Docker Desktop + WSL 2) | 4 GB | 8 GB |
 | Free disk space | 5 GB | 20 GB (recordings, banks, backups) |
 | Software, Linux | Docker Engine with Compose v2 | latest Docker Engine |
@@ -61,9 +63,12 @@ recommended value they warn.
 2. If Docker is missing, asks (on your terminal) to install it with the official script from get.docker.com.
    `NONINTERACTIVE=1` skips the question and installs it.
 3. Checks that Docker runs and that Compose v2 (`docker compose`) is there.
-4. Downloads `compose.yaml` from `jbogaert-labs/modlab` (branch `main`) into `/opt/modlab`.
-5. Creates `/opt/modlab/.env` with random secrets (`chmod 600`), only if it does not exist yet.
-6. Runs `docker compose pull` and `docker compose up -d`, then shows the URL and this documentation link.
+4. Downloads `compose.yaml` from `jbogaert-labs/modlab` (the latest release) into `/opt/modlab`, without
+   the `build:` section, because there is no source code in that folder.
+5. Creates `/opt/modlab/.env` with random secrets and the time zone of the machine (`chmod 600`), only if it does
+   not exist yet.
+6. Runs `docker compose pull` and `docker compose up -d`, then shows the URL, the one-time setup code for
+   the first visit (see [Login](#login)) and this documentation link.
 
 Options: `MODLAB_DIR` (install folder), `MODLAB_PORT` (web port for a new `.env`), `MODLAB_BRANCH`, `NONINTERACTIVE=1`.
 Example: `curl -fsSL https://docs.jbogaert.be/modlab/install.sh | MODLAB_PORT=8080 bash`.
@@ -76,7 +81,15 @@ Example: `curl -fsSL https://docs.jbogaert.be/modlab/install.sh | MODLAB_PORT=80
 3. Stops with a clear message if Docker is installed but not running.
 4. Installs into `%USERPROFILE%\modlab`: `compose.yaml` plus a `.env` with secrets from `RandomNumberGenerator`
    (readable by your user only).
-5. Runs `docker compose pull` and `up -d` and opens ModLab in your browser.
+5. Runs `docker compose pull` and `up -d`, shows the one-time setup code for the first visit and opens ModLab in your
+   browser.
+
+## By hand with Docker Compose
+
+Download [`compose.yaml`](https://github.com/jbogaert-labs/modlab/blob/main/compose.yaml) and
+[`.env.example`](https://github.com/jbogaert-labs/modlab/blob/main/.env.example) into an empty folder, save the second
+one as `.env`, set your time zone in it and run `docker compose up -d`. The secrets may stay empty: ModLab then makes its
+own key in `data/ai/secret.key`.
 
 ## Windows, SMB share and local AI
 
@@ -90,9 +103,11 @@ Set up the game share, add it in ModLab and run local AI on the same PC: see [Wi
 | `.env` | your settings and secrets; created once, never overwritten |
 | `data/` | all ModLab data; back it up together with `.env` |
 
-**Login.** ModLab has its own login with a password and a code from an authenticator app (MFA). On the first visit
-it asks for a one-time **setup code**: run `docker compose logs modlab | grep "Setup code"` in the install folder, or
-read `data/auth/setup-code.txt`. Then you pick a user name and password and scan a QR code with an app such as Aegis,
+## Login
+
+ModLab has its own login with a password and a code from an authenticator app (MFA). On the first visit it asks for a
+one-time **setup code**. The installer shows it at the end; you can also run `docker compose logs modlab` in the install
+folder and look for `Setup code`, or read `data/auth/setup-code.txt`. Then you pick a user name and password and scan a QR code with an app such as Aegis,
 Google Authenticator or 1Password. Lost the password or the app? `docker compose exec modlab python -m plugins.auth
 reset` removes the account and prints a new setup code.
 

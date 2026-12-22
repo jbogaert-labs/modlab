@@ -33,7 +33,7 @@
     $NonInteractive = ($env:NONINTERACTIVE -eq '1')
 
     # Requirements "without optional parts" (same values as the first table in README.md and docs/install.md).
-    # ModLab itself needs ~170 MB RAM; Windows needs more because Docker Desktop runs a WSL 2 virtual machine.
+    # ModLab itself needs ~190 MB RAM at rest and 2-3 GB while it analyses long recordings; Windows needs more because Docker Desktop runs a WSL 2 virtual machine.
     # Local AI on the same PC: see "With everything" (8 GB minimum, 16 GB recommended).
     $MinCpus = 2;     $RecCpus = 4
     $MinRamGB = 4;    $RecRamGB = 8
@@ -60,6 +60,35 @@
         return ,$b
     }
     function FernetKey { [Convert]::ToBase64String((RandomBytes 32)).Replace('+', '-').Replace('/', '_') }
+    # time zone of this PC as an IANA name (Europe/Brussels); UTC when it cannot be read
+    function LocalTz {
+        $z = $null
+        try {   # PowerShell 7
+            $iana = ''
+            if ([TimeZoneInfo]::TryConvertWindowsIdToIanaId([TimeZoneInfo]::Local.Id, [ref]$iana)) { $z = $iana }
+            elseif ([TimeZoneInfo]::Local.HasIanaId) { $z = [TimeZoneInfo]::Local.Id }
+        } catch { $z = $null }
+        if (-not $z) {
+            try {   # Windows PowerShell 5.1
+                $null = [Windows.Globalization.Calendar, Windows.Globalization, ContentType = WindowsRuntime]
+                $z = (New-Object Windows.Globalization.Calendar).GetTimeZone()
+            } catch { $z = $null }
+        }
+        if ($z -match '^[A-Za-z][A-Za-z0-9_+/-]*$') { return $z }
+        return 'Etc/UTC'
+    }
+    # The installed compose.yaml has no build: section, because there is no source code in the install folder. With it,
+    # Compose answers a failed download with "must be built from source", which cannot work there.
+    function RemoveBuild([string]$text) {
+        $skip = $false
+        $keep = foreach ($line in ($text -split "`r?`n")) {
+            if ($line -match '^    build:') { $skip = $true; continue }
+            if ($skip -and $line -match '^     ') { continue }
+            $skip = $false
+            $line
+        }
+        return ($keep -join "`n")
+    }
     function RandomHex([int]$n) { -join ((RandomBytes $n) | ForEach-Object { $_.ToString('x2') }) }
 
     try {
@@ -124,7 +153,7 @@
         if ($yaml -is [byte[]]) { $yaml = [Text.Encoding]::UTF8.GetString($yaml) }
         if ($yaml -notmatch '(?m)^services:') { Fail "Downloaded compose.yaml is not valid ($ComposeUrl)." }
         $utf8 = New-Object System.Text.UTF8Encoding($false)
-        [IO.File]::WriteAllText($composeFile, $yaml, $utf8)
+        [IO.File]::WriteAllText($composeFile, (RemoveBuild $yaml), $utf8)
 
         # 7. .env with random secrets - never overwrite an existing one
         $envFile = Join-Path $Dir '.env'
@@ -144,7 +173,7 @@
                 'FREESOUND_API_KEY=',
                 'MODLAB_OLLAMA_URL=http://host.docker.internal:11434',
                 'MODLAB_AI_WORKER_URL=',
-                'TZ=Europe/Brussels'
+                "TZ=$(LocalTz)"
             )
             [IO.File]::WriteAllText($envFile, (($lines -join "`n") + "`n"), $utf8)
             # only the current user may read it (like chmod 600)
@@ -160,11 +189,27 @@
         try {
             $old = $ErrorActionPreference; $ErrorActionPreference = 'Continue'
             docker compose pull
-            if ($LASTEXITCODE -ne 0) { $ErrorActionPreference = $old; Fail 'docker compose pull failed (see above).' }
+            if ($LASTEXITCODE -ne 0) { $ErrorActionPreference = $old; Fail 'Could not download the ModLab image from ghcr.io (see above). Check the internet connection and run this command again.' }
             docker compose up -d
             if ($LASTEXITCODE -ne 0) { $ErrorActionPreference = $old; Fail 'docker compose up failed (see above).' }
             $ErrorActionPreference = $old
         } finally { Pop-Location }
+
+        # The first visit asks for a one-time setup code, which ModLab writes when it starts without an account
+        $codeFile = Join-Path $Dir 'data\auth\setup-code.txt'
+        $stateFile = Join-Path $Dir 'data\auth\state.json'
+        $setupCode = ''
+        if (-not (Select-String -Path $envFile -Pattern '^MODLAB_AUTH=.?off' -Quiet)) {
+            $hasUser = $false
+            foreach ($i in 1..60) {
+                try { $hasUser = [bool](Select-String -Path $stateFile -Pattern '"users": \{$' -Quiet -ErrorAction Stop) } catch { $hasUser = $false }
+                if ($hasUser) { break }
+                try { $setupCode = ([IO.File]::ReadAllText($codeFile)).Trim() } catch { $setupCode = '' }
+                if ($setupCode) { break }
+                Start-Sleep -Seconds 1
+            }
+            if (-not $hasUser -and -not $setupCode) { $setupCode = 'unknown' }
+        }
 
         $portNow = $Port
         $m = Select-String -Path $envFile -Pattern '^MODLAB_PORT=(\d+)' | Select-Object -Last 1
@@ -173,6 +218,14 @@
         Write-Host ''
         Ok 'ModLab is running.'
         Write-Host "   Open:   $url"
+        if ($setupCode -eq 'unknown') {
+            Write-Host "   Setup code: not there yet. In a minute, run: cd '$Dir'; docker compose logs modlab | Select-String 'Setup code'"
+        } elseif ($setupCode) {
+            Write-Host "   Setup code: $setupCode  (asked on the first visit)" -ForegroundColor White
+        }
+        if ($setupCode) {
+            Write-Host '   You also need an authenticator app on your phone, such as Aegis or Google Authenticator.'
+        }
         Write-Host "   Docs:   $DocsUrl"
         Write-Host "   Folder: $Dir  (update: run the same command again)"
         Write-Host '   Next:   share your game folder over SMB and add it in ModLab (see the docs).'

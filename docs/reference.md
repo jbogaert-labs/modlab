@@ -6,38 +6,179 @@ Details for advanced users and developers: what each tool does, how ModLab is bu
 
 ## What it does
 
-ModLab puts a set of modding tools behind one web page. The start page has two cards: the **Forza Horizon 6 modding
-tool** (`ui/fh6.html`, all FH6 tools below) and **ReShade**. Every page is available in Dutch and English: use the
-NL/EN button at the top right (the choice is stored per browser in `localStorage['modlab-lang']`).
+ModLab puts a set of modding tools behind one web page. The start page has a card per part: Forza Horizon 6, GTA
+Trilogy, ReShade, the AI assistant, game PC control, the mod catalog and Unreal Engine. Every page is available in Dutch
+and English: use the NL/EN button at the top right (the choice is stored per browser).
 
-The detailed feature descriptions are in the [Dutch reference](reference.nl.md#wat-het-doet). In short:
+Each entry says what the tool does first and names the code and its test at the end. Tools marked *experimental* are not
+confirmed in the game yet.
 
-- **FH6 Audio** (one plugin: `plugins/fh6audio/`, page `ui/fh6-audio.html` with the same menu on every audio page,
-  `ui/fh6-audio-menu.js`): everything for sound in FH6. *Make a mod*: step by step (`workshop.py`: recording, RPM
-  curve, cut Idle/Acc/Dec or resynthesis, build the MS-ADPCM zip + EngineSynth xml, install with a backup including
-  `zipmanifest.user.xml`), automatic (`autoaudio.py`, with recording search `recsearch.py`) and the simulator
-  (`audiosim.py`). *Per car & effects*: sound per car (`sounds.py`), effect sounds in FMOD banks (`fxsounds.py`),
-  radio (`radio.py`). *Banks & files*: workbench, review, old automod and library (`workbench.py`). The FH6-specific
-  build (EngineSynth, in-game finish, game emulator) is the CLI tool `vendor/fh6synth`.
-- **audiocore** (`audiocore/`, bridge `plugins/audio_core.py`): the game-independent audio core that FH6 Audio uses
-  and other games can reuse: RPM tracking, cycle analysis, resynthesis, granules (alignment, sound model, sweeps,
-  loops), wav i/o, MS-ADPCM, FMOD/FSB5 banks, Freesound. See `audiocore/README.md`.
-- **Back up everything** (`plugins/fh6_backup.py`), **Crash log /
-  roll back** (`plugins/fh6_crashlog.py`) and **Mod manager & health check** (`plugins/fh6_mods.py`).
-- **Handling** (`plugins/fh6_handling.py`): live telemetry and tuning advice, surface grip and force feedback editor,
-  pack a car.
-- **Game settings, weather, sky & time, lights, tyre smoke, HUD, quick start, map, liveries, textures, logos &
-  loading screens, parts, pause menu addon**: one plugin each in `plugins/fh6_*.py` with a page in `ui/`.
-- **ReShade** (`plugins/reshade.py`, `plugins/reshade_ingame.py`): preset builder, INI editor, live preview and
-  in-game testing. *Download all effects* in the editor (`plugins/reshade_packs.py`) shows the list from the
-  ReShade installer ("Select effect packages to install") and downloads the ticked packages from GitHub to
-  `data/reshade/shaders/<package>/`, so the editor knows every effect. Nothing changes on the game PC.
-  *Example presets* loads one of the presets in `reshade/` (listed in `reshade/examples.json`) and can tick the
-  packages it needs.
-- **FH6 Menu** (experimental, offline only; `plugins/fh6_menu.py`, add-on in `addons/fh6-menu/`): an in-game mod menu
-  as a ReShade add-on (F2) with live telemetry, an automatic address finder with pointer chains, teleport and
-  freezing values. Installing asks you to confirm a ban warning; it only writes its own files next to ReShade. No
-  credits, cars or garage, and nothing that bypasses anti-cheat.
+### Rules every Forza Horizon 6 tool follows
+
+- Files in the game's own `media/` folder are never overwritten. ModLab writes its own version in `mediapc/`, which the
+  game prefers. The one exception is the experimental *in place* mode of Map, which keeps the original and writes it back.
+- Before each write there is a backup, on the game PC in `ModLab-backups/` next to the game folder or, for *Sound per car*,
+  on the ModLab server. Every tool can put back what was there.
+- Nothing is written while `forzahorizon6.exe` is running.
+- Encrypted files (such as `gamedbRC.slt`, which holds the real car data, prices and PI) are not decrypted. ModLab shows
+  them as not readable.
+- New zips are added to `zipmanifest.user.xml`, because the mod loader only loads zips from that list.
+- *My own copies* lists everything ModLab placed in the game, per kind.
+
+### Forza Horizon 6: sound
+
+**FH6 Audio** is one plugin with one menu on every audio page: *Make a mod* (step by step, automatic, simulator), *Per
+car & effects* (sound per car, effect sounds, radio) and *Banks & files* (workbench, review, old automod, library).
+Code: `plugins/fh6audio/`, menu `ui/fh6-audio-menu.js`. The game-independent part (RPM tracking, cycle analysis,
+resynthesis, granules, wav, MS-ADPCM, FMOD banks, Freesound) is in `audiocore/`, so other games can use it too.
+
+- **Step by step**: pick a recording (your own wav, Freesound or YouTube), analyse the RPM curve, cut Idle, Acc and Dec
+  pieces, build loops and granules, compare with the original and install, including `zipmanifest.user.xml`. *Dec louder
+  (dB)* in step 04 (default +6) makes the off-throttle sound louder than in the original balance, where it is about 3 dB
+  below on-throttle and hard to hear; 0 keeps the original balance. An existing build can be rebuilt with another value.
+  Code: `workshop.py`, `workbench.py`, `plugins/fh6_cars.py` and the command line tool `vendor/fh6synth`.
+- **Recording search** (step 03): search terms per role (Acc, Idle, Dec) with the model of the car. Results get a first
+  score from title, channel and length, with badges such as onboard, music, talking, aftermarket exhaust and Doppler.
+  Tuned cars lose points: 20 for a stage 1-3 tune, a remap, E85 or more power in the title than the factory figure, and
+  30 for another exhaust; *also aftermarket* turns that off. *Recommended for this car* shows reviewed videos and the
+  recordings of earlier builds. After the download each role gets a score and the best piece as a proposal; *Apply and
+  cut* uses it at once. The button for gentle acceleration (1000-3500 rpm) helps with turbo cars, where full-throttle
+  recordings often only start to be usable around 3700 rpm. Code: `recsearch.py`; tests: `tests/test_fh6_recsearch.py`,
+  `tests/test_ui_recsearch.py`.
+- **Long recordings** (up to 30 minutes) are analysed in the background with a progress bar. Heavy analyses share a memory
+  budget (`MODLAB_ANALYSIS_MB`, default 2000) and wait for each other above it.
+- **Sound per car**: a table of all cars with their Engine, Exhaust and Intake sound per upgrade level, plus Backfire,
+  TurboBOV, GearCrack and Limiter. *Assign uniquely* gives each car its own combination within the same engine type, with a
+  fixed seed so the result can be repeated; cars you set by hand stay as they are. Only changed files are written to
+  `mediapc/Audio/ModularCars`. Export and import as CSV to apply it again after a game update. Code: `sounds.py`; test:
+  `tests/test_fh6_sounds.py`.
+- **Radio**: installs the mod **FH6 Universal Radio** (by g0ldyy, GPLv3): your own station through Streamer Mode with
+  YouTube links, internet radio, your own music, Spotify and Jellyfin, with a dashboard on port 8420 of the game PC.
+  Version 1.1.10 is included unchanged in `vendor/universal-radio/`, with its licence and source link; upload a newer
+  release zip on the page. A `version.dll` of another mod is only replaced after you confirm, and your settings in
+  `fh6-radio/config.toml` stay. Code: `radio.py`; test: `tests/test_fh6_radio.py`.
+- **Effect sounds**: horn, blow-off valve, backfire, gear crack and limiter from the FMOD banks. Keep the original, use your
+  own recording or take a sound from another bank of the game. Code: `fxsounds.py`; test: `tests/test_fh6_fxsounds.py`.
+- **Car search**: the search box in Sound per car, Handling, Textures and the car list matches every word against the car
+  code, the make (AUD = Audi) and the engine names: `audi r8`, `nissan`, `v10`. Code: `ui/carsearch.js`; test:
+  `tests/test_carsearch.py`.
+
+### Forza Horizon 6: driving and telemetry
+
+- **Handling**: live telemetry through the official Data Out (UDP) with tuning advice, an editor for grip and steering
+  feel per surface (`NatalSurfaceTypes.xml`) and force feedback per wheel, and *Pack and install* for a car folder. Shows
+  the difference with what the game uses now before it writes. *Per car* lists the cars with their own zip or engine xml in
+  `mediapc`. *Tuning sheet* gives advice per car for the game's tuning menu (tyres, alignment, anti-roll bars, springs,
+  damping, aero, brakes, differential, final drive) with the reason, exported as CSV, JSON or a printable page; it changes
+  no game files. Code: `plugins/fh6_handling.py`, `fh6_handling_overview.py`, `fh6_tuning.py`; tests:
+  `tests/test_fh6_handling.py`, `tests/test_fh6_handling_game.py`.
+- **Telemetry 2.0**: a phone dashboard (revs with shift light, gear, speed, pedals, G-forces, tyres, lap and delta), rides
+  with the driven line and CSV export, laps from a race or over your own start/finish line in free roam, the difference to
+  your best lap over the same distance, and the line on the map tiles after you match 2-3 points. Changes no game files.
+  Code: `plugins/fh6_telemetry2.py`, `ui/fh6-telemetry.html`, `ui/fh6-dash.html`; test: `tests/test_fh6_telemetry2.py`.
+- **Parts & tuning**: the *rim swapper* (experimental) gives rim X the model of rim Y, for looks only, installed or as a
+  package to place yourself. *Parts per car* reads `Manifest.xml` from the car zip. The *tune calculator* gives starting
+  values from weight, balance, drivetrain, goal and the slider ranges of the game. Code: `plugins/fh6_parts.py`; test:
+  `tests/test_fh6_parts.py`.
+- **FH6 Menu** *(experimental, offline only)*: an in-game mod menu as a ReShade add-on (F2) with live telemetry, a finder
+  for the addresses of position, RPM and speed with pointer chains, teleport, and reading, writing and freezing values.
+  Installing asks you to confirm a ban warning, and the menu can be switched off (`.off`) for online play. It only writes
+  its own files next to ReShade. No credits, wheelspins, cars or garage, and nothing that bypasses anti-cheat. Code:
+  `plugins/fh6_menu.py`, `addons/fh6-menu/`; tests: `tests/test_fh6_menu.py`, `addons/fh6-menu/test.sh`.
+
+### Forza Horizon 6: looks
+
+- **Textures**: view textures (`.swatchbin`) from unencrypted zips, mainly `media/Cars/<car>.zip` and
+  `media/WeatherTextures.zip`. Export as PNG, replace with your own PNG or upscale 2x/4x (Lanczos, or AI through the GPU
+  container in `upscaler/`), also for a whole car. ModLab writes the texture back in its own format (BC7, BC5, BC4, BC3,
+  BC1, R8 or RGBA8) with new mip levels. *Upscale all* first shows a plan with the number, size and extra video memory.
+  Loose car textures are not confirmed in the game yet: use *Trial: put only this one in the game* first. Xbox textures and
+  encrypted zips are only recognised. Code: `plugins/fh6_textures.py`, `fh6_textures_format.py`; test:
+  `tests/test_fh6_textures.py`.
+- **Paint jobs**: a library of all vinyl shapes and decals from `media/Livery`, to download. The *vinyl planner* turns a
+  picture into ellipses and rectangles, with a step list to build it yourself in the game's editor and a checklist mode; it
+  puts nothing in the running game. *Own decals* (experimental) replaces a decal texture. Your own vinyl groups and
+  liveries are in the encrypted save or online, so ModLab cannot read them. Code: `plugins/fh6_livery*.py`; test:
+  `tests/test_fh6_livery.py`.
+- **Logos & loading screens**: replace the splash screen, interface pictures and loading videos. Through the API
+  (`POST /api/branding/library/upload {"upload": path}`) only a path in the container under `/data` works, as
+  `POST /api/uploads` returns it. Code: `plugins/fh6_branding.py`; test: `tests/test_fh6_branding.py`.
+- **HUD and button icons**: finds button and HUD textures by name, replaces Xbox buttons with PlayStation-style icons drawn
+  for ModLab, and colours the HUD and gauges. Code: `plugins/fh6_hud.py`; test: `tests/test_fh6_hud.py`.
+- **Lights**: brightness per lamp group, LED or bulb behaviour, blink rate and emergency brake light for all cars
+  (`DefaultLightControllers.xml`), and colour and strength of the headlights and tail lights per car (experimental; from
+  `LightPresets.bin` in the car zip). Code: `plugins/fh6_lights.py`, `fh6_lights_build.py`, `fh6_lightpresets.py`; test:
+  `tests/test_fh6_lights.py`.
+- **Tyre smoke & spray**: more or less, longer, larger or coloured smoke, dust, spray, snow, mud and debris. The file
+  format is not documented, so ModLab recognises values by name and place; presets are factors on the original and do not
+  add up. Code: `plugins/fh6_tirefx.py`; test: `tests/test_fh6_tirefx.py`.
+
+- **Map**: another look for the world map per season and a car as the player icon on the minimap. The map is installed as a
+  full zip with a line in `zipmanifest.user.xml`. Code: `plugins/fh6_map.py`; test: `tests/test_fh6_map.py`.
+- **Effects (PopcornFX)** *(experimental)*: change numbers in exhaust flames, backfire, sparks and rain, or replace an effect
+  with another one from the game. Code: `plugins/fh6_fxvalues.py`; test: `tests/test_fh6_fxvalues.py`.
+
+### Forza Horizon 6: weather, settings and menus
+
+- **Weather God**: visible lightning, thunder, rain and wind, the chance of each weather type per season and special storms
+  (experimental), through `WeatherManager.ppr` and `StormEffects.xml`. Can also install a weather mod from a zip unchanged.
+  Code: `plugins/fh6_weergod.py`, `fh6_weergod_build.py`, `fh6_ppr.py`; test: `tests/test_fh6_weergod.py`.
+- **Sky & time** *(experimental)*: sky, fog, sun, moon and clouds over the day (`TimeOfDay_Brio.ppr`), with presets, sliders
+  that show how many fields they touch, and your own rules. Whether the game loads a `.ppr` from `mediapc` is not confirmed
+  yet. Code: `plugins/fh6_lucht.py`, `fh6_lucht_build.py`; test: `tests/test_fh6_lucht.py`.
+- **Game settings**: the graphics menu and hidden values (field of view per camera, mirrors, cubemaps) and the plain XML
+  files for weather, time and rendering. Edits single values, so layout and comments stay. *Presets*: Realistic, Spectacle,
+  Clear view, Cinematic, Lighter on the PC, and your own. *AI help*: describe a problem in plain language; the model
+  proposes changes from X to Y with an explanation, ModLab checks them, and nothing changes until you confirm. Code:
+  `plugins/fh6_settings.py`, `fh6_settings_presets.py`, `ai_settings.py`; tests: `tests/test_fh6_settings.py`,
+  `tests/test_fh6_settings_presets_ai.py`.
+- **Quick start**: replaces the intro videos with an empty Bink 2 video (made once with RAD Video Tools and uploaded) or the
+  shortest video of the game. Code: `plugins/fh6_quickstart.py`; test: `tests/test_fh6_quickstart.py`.
+- **Pause menu add-on**: your own tab (up to 10 tiles) and pages (up to 9 cards each) in the pause menu, on top of the
+  Season Changer mod, which must be in `mediapc/`. Cards change season, weather, time and traffic only outside a network
+  session. Can also install a menu mod from a zip unchanged; `.dll` and `.exe` files are refused. Code:
+  `plugins/fh6_addon.py`, `fh6_addon_build.py`; test: `tests/test_fh6_addon.py`.
+
+### Forza Horizon 6: backups and mod health
+
+- **Backup all**: a full copy of `mediapc/Audio/EngineSynth`, `mediapc/Audio/ModularCars` and `zipmanifest.user.xml`
+  (optionally the car zips in `media/Cars`, about 17 GB) with a sha256 list. Restore first makes a backup of the current
+  state and puts back only the files that changed. Code: `plugins/fh6_backup.py`; test: `tests/test_fh6_backup.py`.
+- **Crash log**: game crashes with error code and module, next to what ModLab changed just before, and one button to undo
+  everything since a chosen moment. Code: `plugins/fh6_crashlog.py`; test: `tests/test_fh6_crashlog.py`.
+- **Mod manager & health check**: a read-only check of `mediapc/` and `zipmanifest.user.xml`: broken XML or `.ppr` files,
+  lines that do not match their zip, zips without a line, missing zips, empty files, leftovers and conflicts between mods.
+  Installs community mods from a zip unchanged, on/off/remove, with a backup of what was there. Never writes to `media/`
+  and never installs `.exe`, `.dll` or scripts. Code: `plugins/fh6_mods.py`; test: `tests/test_fh6_mods.py`.
+
+### ReShade
+
+**Preset builder** with an INI editor, live preview and in-game testing. *Download all effects* shows the list of the
+ReShade installer and downloads the packages you tick from GitHub to `data/reshade/shaders/<package>/`, so the editor knows
+every effect; nothing changes on the game PC. A package that fails does not stop the rest, and your own folders stay.
+*Example presets* loads a preset from `reshade/` and ticks the packages it needs. Code: `plugins/reshade.py`,
+`reshade_ingame.py`, `reshade_packs.py`; tests: `tests/test_reshade_packs.py`, `tests/test_reshade_examples.py`.
+
+### AI assistant (optional)
+
+Settings per tool (ReShade, engine sound, textures): on or off, provider (a local **Ollama** server, or a cloud API from
+Anthropic or an OpenAI-compatible service), model and a fixed instruction. A cloud key is stored encrypted and only its
+last four characters are shown.
+
+- All AI jobs go through one **queue** with one GPU job at a time and a **GPU window**: always, between two times, certain
+  minutes of each hour, or never, plus a pause button for gaming. Before a worker job ModLab checks the free video memory
+  (2500 MB by default) and waits when there is too little. When the AI server is off, jobs can wait for it.
+- **ReShade generator**: a description becomes a new preset or a changed copy, with a diff. The model picks from a small
+  set of effects and ModLab keeps the values within their limits.
+- **Engine sound**: a description becomes search terms, a recording per role and a mix, saved as a plan.
+- **Clean recordings**: *AI processing* removes voices (Demucs) and noise while building. The build uses a cleaned copy and
+  the original stays.
+- **Textures**: upscaling through the AI worker in `upscaler/`. To set it up: `upscaler/DEPLOY.md`.
+
+Code: `plugins/ai_*.py`, `ui/ai.html`; test: `tests/test_ai_assistant.py`.
+
+### GTA Trilogy: Definitive Edition
+
 - **GTA satellite map** (`plugins/gta_satmap.py`, recording in `addons/gta-menu`): F2 › *Record satellite map* flies a
   top-down camera over a grid (from the `satmap` line in `modlab-gta-menu.txt`, `SATMAP` in `plugins/gta_menu.py`) and
   saves one cropped screenshot per tile in `Gameface/Binaries/Win64/modlab-satmap/`. The map page fetches them, measures
@@ -130,7 +271,9 @@ The detailed feature descriptions are in the [Dutch reference](reference.nl.md#w
   the arrow keys (spawn any vehicle, player, weapons, world, teleport); F1 the cheat menu. The add-on queues commands
   and a CLEO Redux script (`CLEO/modlab-menu[mem][dll].js`) runs them with the game's script commands. Needs the ASI
   loader and CLEO Redux (`plugins/gta_prereq.py` installs both). Single player only.
-- **AI assistant** (`plugins/ai_*.py`): Ollama or a cloud API on the AI server, with a queue and a GPU window.
+
+### Admin
+
 - **Admin** (`ui/admin.html`): *About & updates* (`plugins/self_update.py`) shows the current and latest version, the
   changelog of every newer release (GitHub releases), the sponsor buttons and an **Update** button with a live log.
   The button works when ModLab runs the GitHub image and has the Docker socket (`compose.update.yaml`): a helper
@@ -140,8 +283,6 @@ The detailed feature descriptions are in the [Dutch reference](reference.nl.md#w
   unexpected server errors, 500 responses and JavaScript errors of the pages in `data/crashlog/crashlog.jsonl`
   (secrets masked, no query strings), view, export, clear, switch off, and a pre-filled bug report on GitHub. Test:
   `python tests/test_admin.py`.
-
-ModLab never writes game files without a backup first, and refuses to install while `forzahorizon6.exe` is running.
 
 ### Turning on FH6 telemetry
 

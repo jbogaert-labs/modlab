@@ -265,7 +265,7 @@ _CURVE_ERRORS = {}  # R8-2: sleutel -> foutmelding van een curve die op de achte
 
 class AnalysisGate:
     """R8-2: zware analyses (RPM-curve, snelle ronde van de score) samen binnen een geheugenbudget
-    (MODLAB_ANALYSIS_MB, standaard 2000 MB). Korte opnames lopen naast elkaar, lange na elkaar: sinds ronde 9 (1.9,
+    (MODLAB_ANALYSIS_MB; standaard wat er naast ModLab zelf vrij is, hoogstens 2000 MB). Korte opnames lopen naast elkaar, lange na elkaar: sinds ronde 9 (1.9,
     stuksgewijs rekenen) piekt een curve van 15 min op ~0,4 GB (was ~1 GB), de snelle ronde op ~0,3 GB. Wie eerst
     aanschuift, gaat eerst (FIFO); een analyse die alleen al groter is dan het budget mag lopen als er niets anders
     loopt."""
@@ -303,26 +303,37 @@ class AnalysisGate:
             self.cv.notify_all()
 
 
+BASE_MB = 700.0       # ModLab itself, outside the analyses: 200 MB at start, up to ~470 MB later, plus some room
+BUDGET_MAX_MB = 2000.0
+
+
 def _budget_mb():
+    """MODLAB_ANALYSIS_MB, or when that is not set: what the container or machine has left next to ModLab itself, at
+    most 2000 MB. So on a machine with 2 GB two long recordings are analysed one after the other."""
     try:
-        return max(256.0, float(os.environ.get("MODLAB_ANALYSIS_MB") or 2000))
+        v = float(os.environ.get("MODLAB_ANALYSIS_MB") or 0)
     except ValueError:
-        return 2000.0
+        v = 0.0
+    if v > 0:
+        return max(256.0, v)
+    have = _wavio.memory_limit_mb()
+    return BUDGET_MAX_MB if have is None else max(256.0, min(BUDGET_MAX_MB, have - BASE_MB))
 
 
 GATE = AnalysisGate(_budget_mb())
 
 
-def analysis_mb(path, quick=False):
-    """Geschat piekgeheugen (MB) van een analyse (16-bit-WAV op 48 kHz). Ronde 9 (1.9): gemeten op opnames van 3, 8
+def analysis_mb(path, quick=False, method="new"):
+    """Geschat piekgeheugen (MB) van een analyse. Ronde 9 (1.9): gemeten op opnames van 3, 8
     en 15 min (bovenop het proces): curve 144/234/408 MB, snelle ronde met score 93/171/297 MB; met marge 100 MB plus
-    0,45 (curve) of 0,35 (snelle ronde) MB per seconde audio. Vroeger 1,05 en 0,9 MB/s. Geen WAV: het hele budget
-    (loopt dan alleen)."""
-    try:
-        with wave.open(str(path), "rb") as w:
-            dur = w.getnframes() / float(w.getframerate() or 1)
-    except (OSError, EOFError, wave.Error):
+    0,45 (curve) of 0,35 (snelle ronde) MB per seconde audio. Vroeger 1,05 en 0,9 MB/s. Lengte onbekend: het hele budget
+    (loopt dan alleen). Elk formaat wordt in blokken ingelezen (load_curve_audio), dus de schatting geldt voor elke
+    opname; de oude methode (method "old") rekent nog op de hele opname in float64."""
+    dur = _wavio.duration(path)
+    if dur is None:
         return GATE.budget
+    if method == "old":
+        return 100.0 + 1.8 * dur
     return 100.0 + (0.35 if quick else 0.45) * dur
 QUICK_HOP = 0.08  # R6-3: snelle eerste ronde met een kwart van de meetpunten (4 x 20 ms) en zonder verfijningsronde
 # met 4 x zo grote stappen mag het pad per stap ook 4 x zo ver springen; bij 7/s (standaard) bijna een octaaf, waardoor
@@ -522,21 +533,25 @@ def curve_new(rt, x, cyl, engine="petrol", rpm_max=0, octave="auto", method="new
 
 
 def load_curve_audio(core, p):
-    """Audio voor de curve op int16-schaal. Een 16-bit-WAV op 48 kHz (zoals de YouTube-downloads) als float32: half
-    zo groot als core.load_audio (24 min: 276 i.p.v. 553 MB, en zonder de piek van ~1 GB bij het inlezen) met exact
-    dezelfde waarden (gehele getallen), dus dezelfde curve. Andere bestanden zoals vroeger via core.load_audio."""
+    """Audio voor de curve op int16-schaal, als float32 in blokken ingelezen (audiocore/wavio.stream_mono): half zo
+    groot als core.load_audio en zonder de piek bij het inlezen (15 min op 44,1 kHz: ~1,4 GB). Een 16-bit-WAV op
+    48 kHz geeft exact dezelfde waarden. Lukt dat niet (MS-ADPCM, geen ffmpeg), dan zoals vroeger."""
     try:
-        x, sr = read_pcm16(p)
-        if sr == SR:
-            x *= 32768.0
-            return x
+        return _wavio.stream_mono(p)
     except Exception:
-        pass
-    return core.load_audio(str(p))
+        return core.load_audio(str(p))
+
+
+def load_part(core, p, start=None, end=None):
+    """Like core.load_audio(p, start, end) (float64, int16 scale), but only the selected part is kept in memory."""
+    try:
+        return _wavio.stream_mono(p, start, end).astype(np.float64)
+    except Exception:
+        return core.load_audio(str(p), start, end)
 
 
 def _compute_curve(core, rt, p, key, cyl, engine, rpm_max, octave, method, idle_hint=0):
-    ticket = GATE.enqueue(analysis_mb(p))
+    ticket = GATE.enqueue(analysis_mb(p, method=method))
     _CURVE_QUEUED.add(key)
     try:
         GATE.acquire(ticket)
@@ -597,7 +612,7 @@ def _compute_curve_now(core, rt, p, key, cyl, engine, rpm_max, octave, method, i
         except Exception:
             c["quality"] = None
         return _keep_curve(key, c)
-    x = core.load_audio(str(p)) if method == "old" else load_curve_audio(core, p)
+    x = load_part(core, p) if method == "old" else load_curve_audio(core, p)
     if method == "old":
         c = rt.curve(x, int(cyl), engine, int(rpm_max or 12000), octave)
         c["regions"] = rt.detect_regions(c["times"], c["rpms"], rt.level_at(x, c["times"]), engine)
@@ -1021,7 +1036,7 @@ def register(app, C):
                 raise ValueError("methode moet new, blip of old zijn")
             if not 1 <= cyl <= 16:
                 raise ValueError("cilinders moet tussen 1 en 16 liggen")
-            x = core.load_audio(path, start, end)
+            x = load_part(core, path, start, end)
             min_s = 1.0 if method == "old" else 0.3
             if x.size < SR * min_s:
                 raise ValueError(f"selectie is te kort: selecteer minstens {min_s:g} seconde audio")
@@ -1098,7 +1113,7 @@ def register(app, C):
             if body.get("after_start"):
                 # ronde 9 (1.5): cold start-video: eerst het stuk direct na de startpiek (Mustang: 5-20 s na het
                 # starten ~1250 rpm), niet een rustiger stuk minuten later
-                after = engine_start(core.load_audio(path, start, min(b, start + 120.0)), ct, cr, c.get("conf"), t0=start)
+                after = engine_start(load_part(core, path, start, min(b, start + 120.0)), ct, cr, c.get("conf"), t0=start)
                 if not after:
                     raise ValueError("geen motorstart gevonden in deze opname (koude start): kies het idle-stuk zelf")
                 start = after["settle"] + 0.3
@@ -1107,7 +1122,7 @@ def register(app, C):
                 length = max(1.0, b - start - 0.2)
             if b - start < 1.0:
                 raise ValueError("de zoekrange is te kort; kies in Idle een langer stuk (liefst 5 sec of meer)")
-            x = core.load_audio(path, start, b)
+            x = load_part(core, path, start, b)
             n, e = int(length * SR), int(0.3 * SR)
             win = np.hanning(e)
 
@@ -1229,7 +1244,7 @@ def register(app, C):
         try:
             from scipy import signal
             path = C.safe_path(body.get("path", ""))
-            x = np.asarray(core.load_audio(path, 0.0, None), dtype=np.float64)
+            x = load_part(core, path)
             if len(x) < SR:
                 raise ValueError("opname is te kort (minder dan 1 seconde)")
             steps = []
@@ -1284,7 +1299,7 @@ def register(app, C):
                 raise ValueError("kies in Idle een stabiel stuk van minstens 2 seconden")
             if not 1 <= cyl <= 16:
                 raise ValueError("cilinders moet tussen 1 en 16 liggen")
-            x = core.load_audio(path, start, end)
+            x = load_part(core, path, start, end)
             if not rpm:
                 raise ValueError("vul eerst het idle-toerental in (Analyseer Idle of Beste loop zoeken)")
             offs, sc = an.segment(x, rpm, rpm, cylinders=cyl)
@@ -1382,7 +1397,7 @@ def register(app, C):
                 a, b = float(sg.get("start") or 0), float(sg["end"])
                 if b - a > RS.MAX_SECONDS:
                     raise ValueError(f"{label}-stuk langer dan {RS.MAX_SECONDS:.0f} s; kies een korter stuk")
-                x = core.load_audio(path, a, b) / 32768.0
+                x = load_part(core, path, a, b) / 32768.0
                 m = RS.analyze(x, cyl, engine=engine, rpm_max=rpm_max, octave=octave,
                                rpm_start=sg.get("rpm_start"), rpm_end=sg.get("rpm_end"))
                 if m["curve"].get("rescaled"):

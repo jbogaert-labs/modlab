@@ -31,18 +31,35 @@ opstartmappen en geplande taken, en dus de hele pc. ModLab waarschuwt als de roo
 bevat. In de gamemap zelf schrijven betekent altijd code bij de volgende start van de game (zo werken mods), dus houd de
 ModLab-login sterk.
 
-## De share toevoegen in ModLab
+## De share verbinden in ModLab
 
-Open ModLab → **Forza Horizon 6** → **FH6 Audio** → **01 · Game-bron**:
+Na de eerste aanmelding opent de startpagina vanzelf het venster **Gedeelde map op de game-pc (SMB)**. Later open je het
+met **Instellen** of **Wijzigen** op de startpagina.
 
-- Soort bron: **SMB (Windows-share)**
-- Server: `GAME-PC`
-- Share: `Mods`
-- Gebruiker / wachtwoord: de lokale gebruiker uit stap 1
-- Game-map op de share: bv. `Forza Horizon 6` (de map met `media` en `mediapc`)
+1. **Game-pc**: `GAME-PC` (de computernaam of het IP-adres). **Share**: `Mods`.
+2. **Gebruiker** en **Wachtwoord**: de lokale gebruiker uit stap 1 hierboven.
+3. Klik op **Verbinden en games zoeken**. ModLab test de verbinding en zoekt Forza Horizon 6 en de GTA Trilogy, tot drie
+   mappen diep.
+4. Kies de map van elke game en klik op **Opslaan**. Voor FH6 is dat de map met `forzahorizon6.exe` en `media`.
 
-Klik **Test verbinding** en daarna **Opslaan**. Alle FH6-tools gebruiken deze bron en maken een back-up op de game-pc
-voordat ze iets schrijven.
+Alle tools gebruiken deze ene instelling en maken een back-up op de game-pc voordat ze iets schrijven. Dezelfde
+instellingen staan in **FH6 Audio → 01**, met daar ook de keuze *Lokale map* voor een gamemap die onder `/data` gekoppeld is.
+
+## Wat er in de gamemap moet staan
+
+| Voor | In de map met `forzahorizon6.exe` | Waar je het haalt |
+|---|---|---|
+| Motorgeluid, auto-zips en andere zip-mods | de mod-lader `wevtapi.dll` en zijn lijst `zipmanifest.user.xml` | zit in het [RevoluSound Team Pack](https://www.nexusmods.com/forzahorizon6/mods/56) op Nexus Mods; ModLab levert hem niet mee |
+| ReShade-presets | ReShade | [reshade.me](https://reshade.me) |
+| FH6-menu | ReShade **met volledige add-on-ondersteuning** | de pagina FH6-menu kan het installeren |
+
+De mod-lader laadt alleen zips die in `zipmanifest.user.xml` staan. ModLab zet zijn eigen zips in die lijst. De pagina
+*Modbeheer & gezondheidscheck* vindt regels die niet kloppen.
+
+**Speel met mods alleen offline.** De anti-cheat van Forza Horizon 6 herkent verboden software, met waarschuwingen,
+schorsingen en permanente bans als gevolg
+([Forza anti-cheat-update](https://forza.net/news/forza-horizon-6-anti-cheat-update)). Er staat niet bij welke mods
+meetellen.
 
 ## FH6-telemetrie
 

@@ -37,6 +37,8 @@ def check(ok, name):
 def make_worker(key):
     class W(BaseHTTPRequestHandler):
         hits = []
+        info = {}               # extra /health fields: model and tile of a real worker
+        have = ["default.pth", "good.pth"]
 
         def log_message(self, *a):
             pass
@@ -49,13 +51,19 @@ def make_worker(key):
             self.wfile.write(body)
 
         def do_GET(self):
-            self.send(200, json.dumps({"ok": True, "gpu": "GPU " + key[0], "models": []}).encode())
+            self.send(200, json.dumps({"ok": True, "gpu": "GPU " + key[0], "models": [], **self.info}).encode())
 
         def do_POST(self):
             raw = self.rfile.read(int(self.headers["Content-Length"]))
             self.hits.append((self.path, self.headers.get("Authorization")))
             if self.headers.get("Authorization") != "Bearer " + key:
                 return self.send(401, b'{"detail":"key"}')
+            if self.path == "/model" and self.info:
+                if json.loads(raw)["name"] not in self.have:
+                    return self.send(404, b'{"detail":"no"}')
+                self.info["model"] = json.loads(raw)["name"]
+            if self.path == "/tile":
+                self.info["tile"] = json.loads(raw)["tile"]
             if self.path != "/upscale":
                 return self.send(200, b"{}")
             m = BytesParser().parsebytes(b"Content-Type: " + self.headers["Content-Type"].encode() + b"\r\n\r\n" + raw)
@@ -164,6 +172,61 @@ check(c2.post("/api/textures/config", json={"upscale_url": ""}).status_code == 2
 C.ai.set_worker(srv_url, "")
 check(C.ai.worker_url("gta") == C.ai.worker_url("fh6") == srv_url and c.get("/api/ai/workers").json()["workers"][1]["url"] == pc_url
       and A.worker_headers(pc_url) == {"Authorization": "Bearer " + "P" * 40}, "back to the AI server: game PC stays available with its key")
+
+# model and tile size are remembered per worker and set again after a restart of the worker
+C.ai.set_worker_for("fh6", pc_url)
+check(c.post("/api/ai/workers/use", json={"game": "gta", "worker": "main"}).status_code == 200, "GTA on the AI server")
+for W in (PC, SRV):
+    W.info = {"model": "default.pth", "tile": 512}
+check(c.post("/api/ai/worker/model?which=main", json={"name": "good.pth"}).status_code == 200
+      and c.post("/api/ai/worker/tile?which=main", json={"tile": 256}).json()["supported"], "model and tile chosen")
+check(c.post("/api/ai/worker/tile?which=main", json={"tile": 7}).status_code == 400, "odd tile size refused")
+SRV.info = {"model": "default.pth", "tile": 512}        # restart
+SRV.hits.clear()
+gta_up(img, 4)
+check([h[0] for h in SRV.hits] == ["/model", "/tile", "/upscale"] and SRV.info == {"model": "good.pth", "tile": 256},
+      "after a restart: model and tile set before the first upscale")
+SRV.hits.clear()
+gta_up(img, 4)
+check([h[0] for h in SRV.hits] == ["/upscale"], "nothing to set: straight to the upscale")
+fh6_up(img, 4)
+check(PC.info == {"model": "default.pth", "tile": 512}, "the other worker keeps its own model and tile")
+SRV.info = {"model": "default.pth"}                     # older worker without a tile setting
+SRV.hits.clear()
+gta_up(img, 4)
+check([h[0] for h in SRV.hits] == ["/model", "/upscale"]
+      and not c.post("/api/ai/worker/tile?which=main", json={"tile": 256}).json()["supported"], "older worker: model only")
+SRV.hits.clear()
+with C.ai.gpu_gate(url=srv_url, model="default.pth"):
+    check(SRV.info["model"] == "default.pth", "a task can prefer another model")
+with C.ai.gpu_gate(url=srv_url, model="missing.pth"):
+    check(SRV.info["model"] == "good.pth", "preferred model missing: the saved one")
+SRV.info, SRV.have = {"model": "default.pth"}, ["default.pth"]
+SRV.hits.clear()
+try:
+    gta_up(img, 4)
+    check(False, "chosen model missing")
+except HTTPException as e:
+    check(e.status_code == 400 and "good.pth" in e.detail and "/upscale" not in [h[0] for h in SRV.hits],
+          "chosen model missing: stop, never another model silently")
+SRV.have = PC.have
+C.ai.set_worker(pc_url, "P" * 40)
+sec = c.get("/api/ai/config").json()
+check(sec["worker"]["model"] == "" and sec["worker2"]["model"] == "good.pth" and sec["worker2"]["tile"] == 256,
+      "the choice moves along with its worker")
+C.ai.set_worker(srv_url, "")
+sec = c.get("/api/ai/config").json()
+check(sec["worker"]["model"] == "good.pth" and sec["worker"]["tile"] == 256 and sec["worker2"]["model"] == "", "and back")
+sec = c.put("/api/ai/config", json={"worker": {"url": "http://127.0.0.1:9"}}).json()
+check(sec["worker"]["model"] == "" and sec["worker"]["tile"] == 0, "another address: choice cleared")
+c.post("/api/ai/worker/tile?which=main", json={"tile": 256})
+try:
+    with C.ai.gpu_gate(url="http://127.0.0.1:9"):
+        check(False, "worker away")
+except HTTPException as e:
+    check(e.status_code == 503, "worker away: 503, so tasks wait")
+for W in (PC, SRV):
+    W.info = {}
 
 # locks: other machine = side by side, same machine as Ollama = one at a time
 c.put("/api/ai/config", json={"ollama": {"url": "http://127.0.0.1:1"}, "worker": {"min_free_mb": 0}})

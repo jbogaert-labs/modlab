@@ -6,8 +6,9 @@ Details voor gevorderden en ontwikkelaars: wat elke tool doet, hoe ModLab gebouw
 
 ## Wat het doet
 
-ModLab bundelt een reeks modding-tools achter één webpagina. Op de startpagina staan twee kaarten: **Forza Horizon 6
-modding tool** (`ui/fh6.html`, alle FH6-tools hieronder) en **ReShade**. De pagina's zijn NL/EN (`ui/i18n.js`).
+ModLab bundelt een reeks modding-tools achter één webpagina. De startpagina heeft een kaart per
+onderdeel: Forza Horizon 6, GTA Trilogy, ReShade, de AI-assistent, game-pc beheer, de mod-catalogus en Unreal Engine.
+De pagina's zijn NL/EN (`ui/i18n.js`).
 
 
 - **FH6 Audio** is één plugin (`plugins/fh6audio/`) met één menu bovenaan elke audiopagina (`ui/fh6-audio-menu.js`,
@@ -44,7 +45,7 @@ modding tool** (`ui/fh6.html`, alle FH6-tools hieronder) en **ReShade**. De pagi
   Kiest de score een ander stuk dan in de editor staat, dan biedt elk rolpaneel "Gebruik het stuk van de score" aan.
   Lange opnames (tot 30 min): de RPM-curve loopt op de achtergrond (`GET /api/audio/rpm-curve?bg=1` geeft 202 met
   voortgang tot de curve klaar is), zonder lang open verzoek dat een proxy kan afbreken. Zware analyses delen een
-  geheugenbudget (`MODLAB_ANALYSIS_MB`, standaard 2000; ~1 MB per seconde audio): daarboven wachten ze op volgorde.
+  geheugenbudget (`MODLAB_ANALYSIS_MB`, standaard wat er vrij is, hoogstens 2000; ~0,45 MB per seconde audio): daarboven wachten ze op volgorde.
   De autolijst toont de aanzuiging van de auto: zegt de auto-xml turbo of compressor, dan beslist de bank van de auto
   welke (bv. Supra RZ: xml compressor, bank biturbo); werkt ook op een oude scan zonder opnieuw te scannen.
   Test: `python tests/test_fh6_recsearch.py` en `python tests/test_ui_recsearch.py`.

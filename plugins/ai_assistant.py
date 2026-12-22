@@ -46,8 +46,8 @@ DEFAULT_CFG = {
     "ollama": {"url": A.DEFAULT_OLLAMA, "keep_alive": "5m", "num_ctx": A.DEFAULT_NUM_CTX,
                "num_predict": A.DEFAULT_NUM_PREDICT, "timeout_s": int(A.LLM_TIMEOUT), "share": "wait"},
     "cloud": {"type": "anthropic", "url": "", "model": "", "key_enc": ""},
-    "worker": {"url": A.DEFAULT_WORKER, "min_free_mb": 2500},
-    "worker2": {"url": ""},                         # optional second worker (AI server next to the game PC)
+    "worker": {"url": A.DEFAULT_WORKER, "min_free_mb": 2500, "model": "", "tile": 0},   # model/tile: empty = the worker's own
+    "worker2": {"url": "", "model": "", "tile": 0},   # optional second worker (AI server next to the game PC)
     "worker_for": {"fh6": "main", "gta": "main"},   # which one each game's textures use: main | second
     "window": {"mode": "always", "start": "01:00", "end": "17:00", "minutes": "15-20,35-45", "paused": False},
     "free_vram": True,
@@ -59,6 +59,7 @@ DEFAULT_CFG = {
         "settings": {"enabled": True, "provider": "ollama", "model": "", "instruction": ""},
     },
 }
+TILES = (128, 192, 256, 384, 512, 768, 1024)
 UNREACHABLE = {"nl": "AI niet bereikbaar: de AI-server staat uit of antwoordt niet. Probeer het later, of zet "
                      "de taak in de wachtrij.",
                "en": "AI not reachable: the AI server is off or not answering. Try again later, or queue the task."}
@@ -158,6 +159,13 @@ def register(app, C):
         if which not in ("main", "second"):
             raise HTTPException(400, "worker: main of second")
         return "worker2" if which == "second" else "worker"
+
+    def prepare_worker(url, prefer=""):
+        """Set the model and tile size saved for the worker at this address (it forgets them after a restart)."""
+        cfg = load()
+        url = url.rstrip("/")
+        sec = next((cfg[s] for s in ("worker", "worker2") if cfg[s]["url"].rstrip("/") == url), {})
+        A.prepare_worker(url, sec.get("model") or "", int(sec.get("tile") or 0), prefer)
 
     # ---------------------------------------------------------------- bereikbaarheid
     def h_ollama(fresh=False):
@@ -360,6 +368,7 @@ def register(app, C):
         if load().get("free_vram"):
             free_ollama()
         url = load()["worker"]["url"].rstrip("/")
+        prepare_worker(url)
         r = A.http_json("POST", url + "/upscale", timeout=900, headers=A.worker_headers(url),
                         files={"image": ("in.png", src.read_bytes(), "image/png")}, data={"scale": str(prm["scale"])})
         if r.status_code in (500, 503) and "out of memory" in r.text.lower():
@@ -471,15 +480,17 @@ def register(app, C):
             with lock:
                 cfg = load()
                 old, second = dict(cfg["worker"]), dict(cfg["worker2"])
+                choice = lambda s: {k: s.get(k) or DEFAULT_CFG["worker2"][k] for k in ("model", "tile")}  # noqa: E731
                 enc = box.enc(token) if token else second.get("token_enc", "") if second["url"] == url else ""
                 if old["url"] and old["url"] != url and second["url"] in ("", url):
                     # the replaced worker stays available as the second one
-                    cfg["worker2"] = {"url": old["url"], "token_enc": old.get("token_enc", "")}
+                    cfg["worker2"] = {"url": old["url"], "token_enc": old.get("token_enc", ""), **choice(old)}
                     cfg["worker_for"] = {g: "main" for g in cfg["worker_for"]}
                 elif second["url"] == url:
-                    cfg["worker2"] = {"url": "", "token_enc": ""}
+                    cfg["worker2"] = {"url": "", "token_enc": "", **choice({})}
                 cfg["worker"]["url"] = url
                 cfg["worker"]["token_enc"] = enc
+                cfg["worker"].update(choice(old if old["url"] == url else second if second["url"] == url else {}))
                 save(cfg)
             apply_worker_token(cfg)
 
@@ -494,18 +505,20 @@ def register(app, C):
                 if not url or url == cfg["worker"]["url"].rstrip("/"):
                     cfg["worker_for"][game] = "main"
                 elif not cfg["worker"]["url"]:
-                    cfg["worker"].update(url=url, token_enc="")
+                    cfg["worker"].update(url=url, token_enc="", model="", tile=0)
                     cfg["worker_for"][game] = "main"
                 else:
                     if url != cfg["worker2"]["url"]:
-                        cfg["worker2"] = {"url": url, "token_enc": ""}
+                        cfg["worker2"] = {"url": url, "token_enc": "", "model": "", "tile": 0}
                     cfg["worker_for"][game] = "second"
                 save(cfg)
             apply_worker_token(cfg)
 
         @staticmethod
         @contextmanager
-        def gpu_gate(label="textures", timeout=600, ollama_plugin=None, url=None):
+        def gpu_gate(label="textures", timeout=600, ollama_plugin=None, url=None, model=""):
+            """url: the worker for this task; its saved model and tile size are set first. model: preferred model for
+            this task only, used if the worker has it."""
             ok, why = window()
             if not ok:
                 msg = {"paused": "AI is gepauzeerd (gamen)", "outside": "buiten het GPU-venster",
@@ -527,6 +540,13 @@ def register(app, C):
                         raise HTTPException(503, f"AI-worker kan nu niet: {why}. Andere diensten op de AI-server houden "
                                                  "het videogeheugen vast; probeer het later of zet de taak in de "
                                                  "wachtrij op de AI-pagina.")
+                    if url:
+                        try:
+                            prepare_worker(url, model)
+                        except A.AIUnavailable as e:
+                            raise HTTPException(503, f"AI-worker niet bereikbaar: {str(e)[:160]}")
+                        except ValueError as e:
+                            raise HTTPException(400, str(e))
                 yield
             finally:
                 gpu.release()
@@ -672,7 +692,7 @@ def register(app, C):
                 if url and not A.URL_RE.fullmatch(url):
                     raise HTTPException(400, f"{sec}: adres als http://host:poort")
                 if sec != "ollama" and url != cfg[sec]["url"]:
-                    cfg[sec]["token_enc"] = ""   # a saved key belongs to the old worker only
+                    cfg[sec].update(token_enc="", model="", tile=0)   # these belong to the old worker only
                 cfg[sec]["url"] = url
                 if sec == "ollama" and body[sec].get("keep_alive"):
                     ka = str(body[sec]["keep_alive"]).strip()
@@ -877,10 +897,12 @@ def register(app, C):
 
     @app.get("/api/ai/worker")
     def worker_info(which: str = "main"):
-        url = load()[slot_of(which)]["url"].rstrip("/")
+        sec = load()[slot_of(which)]
+        url = sec["url"].rstrip("/")
+        saved = {"model": sec.get("model") or "", "tile": int(sec.get("tile") or 0)}
         h = h_worker(True, url)
         if not h.get("ok"):
-            return {"reachable": False, "configured": h.get("configured", False)}
+            return {"reachable": False, "configured": h.get("configured", False), "saved": saved, "tiles": TILES}
         models = []
         try:
             r = A.http_json("GET", url + "/models", timeout=5, headers=A.worker_headers(url))
@@ -888,7 +910,30 @@ def register(app, C):
                 models = r.json().get("models", [])
         except A.AIUnavailable:
             pass
-        return {"reachable": True, "configured": True, "info": h.get("info", {}), "models": models}
+        return {"reachable": True, "configured": True, "info": h.get("info", {}), "models": models, "saved": saved,
+                "tiles": TILES}
+
+    def remember(which, url, **choice):
+        with lock:
+            cfg = load()
+            if cfg[slot_of(which)]["url"].rstrip("/") == url:
+                cfg[slot_of(which)].update(choice)
+                save(cfg)
+
+    @app.post("/api/ai/worker/tile")
+    def worker_tile(body: dict, which: str = "main"):
+        """Tile size for this worker (0 = the worker's own setting). Kept in ModLab and set again before each task, so
+        it can also be chosen while the worker is away."""
+        tile = body.get("tile")
+        if tile != 0 and tile not in TILES or isinstance(tile, bool):
+            raise HTTPException(400, "tegelgrootte: kies een waarde uit de lijst")
+        url = load()[slot_of(which)]["url"].rstrip("/")
+        if not url:
+            raise HTTPException(400, "worker-adres niet ingesteld")
+        remember(which, url, tile=tile)
+        h = h_worker(True, url)
+        info = h.get("info") or {}
+        return {"ok": True, "tile": tile, "reachable": bool(h.get("ok")), "supported": "tile" in info}
 
     @app.post("/api/ai/worker/{action}")
     def worker_action(action: str, body: dict | None = None, which: str = "main"):
@@ -904,6 +949,8 @@ def register(app, C):
         health.forget()
         if r.status_code != 200:
             raise HTTPException(502, f"worker gaf {r.status_code}: {r.text[:200]}")
+        if action == "model":
+            remember(which, url, model=str((body or {}).get("name") or ""))
         return {"ok": True, **(r.json() if r.headers.get("content-type", "").startswith("application/json") else {})}
 
     # ---------------------------------------------------------------- wachtrij

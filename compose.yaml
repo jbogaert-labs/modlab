@@ -41,8 +41,8 @@ services:
       # who may send telemetry (UDP 5685) and read /api/tele/live without a login: comma-separated addresses or
       # networks; empty = the game PC known from the game source or game PC control; '*' = anyone
       MODLAB_TELEMETRY_FROM: ${MODLAB_TELEMETRY_FROM:-}
-      # memory budget (MB) for heavy audio analyses
-      MODLAB_ANALYSIS_MB: ${MODLAB_ANALYSIS_MB:-2000}
+      # memory budget (MB) for heavy audio analyses; empty = based on the memory of the container or machine (max 2000)
+      MODLAB_ANALYSIS_MB: ${MODLAB_ANALYSIS_MB:-}
       # optional: AI upscaling of textures through a separate GPU container (see upscaler/)
       MODLAB_UPSCALE_URL: ${MODLAB_UPSCALE_URL:-}
       # AI assistant (/ai.html): Ollama and the AI worker; everything can also be set on the page
