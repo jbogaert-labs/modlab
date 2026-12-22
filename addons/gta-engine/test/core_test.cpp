@@ -91,6 +91,9 @@ int main(int, char **argv)
         float pull = 0;
         for (int i = 0; i < 400; ++i) { q.speed += .05f; run(u, q, .01f); pull += u.drive.load > .9f; }
         assert(pull > 280 && u.drive.gear >= 2);
+        while (q.speed < c.wheel_top * .83f) { q.speed += .02f; run(u, q, .01f); }
+        run(u, q, 3);                       // at top speed the car no longer accelerates, but the throttle is still open
+        assert(u.drive.load > .9f);
         for (int i = 0; i < 100; ++i) { q.speed -= .02f; run(u, q, .01f); }
         assert(u.drive.load < .1f);
     }

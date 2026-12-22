@@ -64,6 +64,7 @@ struct Config {                 // the car; ModLab writes these next to the reco
     int gears = 5;
     std::array<float, 10> ratio{.24f, .40f, .58f, .79f, 1.f, 1.f, 1.f, 1.f, 1.f, 1.f};     // top speed per gear / wheel_top
     float engine_db = -8, exhaust_db = 0, intake_db = -6, decel_db = -6, idle_db = -6, volume_db = 0, pops = .8f;
+    float top_speed = 0;                            // m/s the car reaches in the game (0: 83% of wheel_top)
 };
 
 struct Pack {
@@ -89,7 +90,7 @@ inline bool read_pack(const std::vector<uint8_t> &b, Pack &out, std::string &err
     c.idle_rpm = f[0]; c.redline = f[1]; c.launch_rpm = f[2]; c.shift_s = f[3]; c.wheel_top = f[4]; c.gears = (int)f[5];
     for (int i = 0; i < 10; ++i) c.ratio[i] = f[6 + i];
     c.engine_db = f[16]; c.exhaust_db = f[17]; c.intake_db = f[18]; c.decel_db = f[19]; c.idle_db = f[20]; c.volume_db = f[21];
-    c.pops = f[22];             // f[23] is reserved
+    c.pops = f[22]; c.top_speed = f[23];
     if (c.idle_rpm < 300 || c.redline < c.idle_rpm * 2 || c.redline > 20000 || c.launch_rpm < c.idle_rpm || c.launch_rpm > c.redline ||
         c.shift_s < 0 || c.shift_s > 1 || c.wheel_top < 5 || c.wheel_top > 200 || c.gears < 1 || c.gears > 10)
         return fail("setting out of range");
@@ -97,7 +98,7 @@ inline bool read_pack(const std::vector<uint8_t> &b, Pack &out, std::string &err
         if (c.ratio[i] < .02f || c.ratio[i] > 2 || (i && c.ratio[i] <= c.ratio[i - 1])) return fail("gear ratios out of order");
     for (float v : {c.engine_db, c.exhaust_db, c.intake_db, c.decel_db, c.idle_db, c.volume_db})
         if (v < -60 || v > 24) return fail("level out of range");
-    if (c.pops < 0 || c.pops > 2) return fail("setting out of range");
+    if (c.top_speed < 0 || c.top_speed > 200 || c.pops < 0 || c.pops > 2) return fail("setting out of range");
     if (!u32(n) || n < 1 || n > 32) return fail("wrong number of layers");
     std::vector<Layer> ls(n);
     bool has[LOADS] = {};
@@ -150,7 +151,7 @@ struct Input {
 struct Drivetrain {
     float rpm = 0, load = 0, v = 0, clutch = 0, since = 9, still = 0, acc = 0, guess = 0, pulls = 0;
     int gear = 1;
-    bool reverse = false, on = false, shifting = false;
+    bool reverse = false, on = false, shifting = false, blind = false;
     float shift_left = 0;
     bool shifted_up = false;    // set for one step: the synth adds a bang
 
@@ -175,14 +176,18 @@ struct Drivetrain {
         // Pulling hard takes throttle, holding a speed takes a little, losing speed takes none.
         // The faster the car, the less it still accelerates at full throttle.
         float fast = ramp(v, 8, 30);
-        float aim_t = std::max(ramp(acc, mixf(.4f, .05f, fast), mixf(1.4f, .5f, fast)), v > 3 ? .3f * ramp(acc, -.7f, -.3f) : 0.f);
-        guess += (aim_t - guess) * (1 - std::exp(-dt / (aim_t < guess && acc > -.3f ? .35f : .08f)));
-        pulls = guess > .9f && throttle < .05f && brake < .05f ? pulls + dt : 0;
-        if (throttle < 0) {
+        // Near its top speed the car stops accelerating, but keeping that speed still takes full throttle.
+        float top_v = c.top_speed > 0 ? c.top_speed : c.wheel_top * .83f;
+        float keep = mixf(.3f, 1.f, ramp(v, top_v * .6f, top_v * .93f));
+        float pull = ramp(acc, mixf(.4f, .05f, fast), mixf(1.4f, .5f, fast));
+        float aim_t = std::max(pull, v > 3 ? keep * ramp(acc, mixf(-.7f, -1.5f, fast), mixf(-.3f, -.7f, fast)) : 0.f);
+        guess += (aim_t - guess) * (1 - std::exp(-dt / (aim_t < guess && acc > mixf(-.3f, -.7f, fast) ? .35f : .08f)));
+        pulls = pull > .9f && guess > .9f && throttle < .05f && brake < .05f ? pulls + dt : 0;
+        if (pulls > .4f) blind = true;      // no throttle seen, yet the car keeps pulling: a button that the game does not report
+        if (throttle >= .05f || brake >= .05f) blind = false;
+        if (throttle < 0 || blind) {
             throttle = guess < .05f ? 0 : guess;
             brake = 0;
-        } else if (pulls > .4f) {   // no throttle seen, yet the car keeps pulling: a button that the game does not report
-            throttle = guess;
         }
         still = v < .6f ? still + dt : 0;
         if (still > .15f && brake > .3f && throttle < .1f) reverse = true;

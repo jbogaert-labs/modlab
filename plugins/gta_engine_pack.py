@@ -19,7 +19,7 @@ PARTS = {"engine": 0, "exhaust": 1, "intake": 2}
 LOADS = {"accel": 0, "decel": 1, "idle": 2}
 DEFAULTS = {"idle_rpm": 720.0, "redline": 6200.0, "launch_rpm": 2300.0, "shift_s": 0.16, "wheel_top": 50.0,
             "ratios": [0.24, 0.40, 0.58, 0.79, 1.0], "engine_db": -8.0, "exhaust_db": 0.0, "intake_db": -6.0,
-            "decel_db": -6.0, "idle_db": -6.0, "volume_db": 0.0, "pops": 0.8}
+            "decel_db": -6.0, "idle_db": -6.0, "volume_db": 0.0, "pops": 0.8, "top_speed": 0.0}
 
 
 class PackError(ValueError):
@@ -106,7 +106,7 @@ def write_pack(layers: list, settings: dict | None = None) -> bytes:
     if not 1 <= len(r) <= 10 or any(b <= a for a, b in zip(r, r[1:])):
         raise PackError("ratios must rise, for one to ten gears")
     vals = [s["idle_rpm"], s["redline"], s["launch_rpm"], s["shift_s"], s["wheel_top"], len(r), *r, *[r[-1]] * (10 - len(r)),
-            s["engine_db"], s["exhaust_db"], s["intake_db"], s["decel_db"], s["idle_db"], s["volume_db"], s["pops"], 0.0]
+            s["engine_db"], s["exhaust_db"], s["intake_db"], s["decel_db"], s["idle_db"], s["volume_db"], s["pops"], s["top_speed"]]
     out = [b"MLES", struct.pack("<II", 1, len(vals)), struct.pack(f"<{len(vals)}f", *vals), struct.pack("<I", len(check(layers)))]
     for la in layers:
         out.append(struct.pack("<5If", PARTS[la["part"]], LOADS[la["load"]], RATE, len(la["x"]), len(la["pos"]), la["gain"]))
