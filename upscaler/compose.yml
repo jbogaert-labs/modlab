@@ -1,7 +1,7 @@
 # ModLab-AI-worker als kant-en-klare image (geen build nodig). Publiek: geen adressen of sleutels hierin,
 # alles via env-variabelen (.env naast dit bestand of de omgeving van de plugin-installer).
 #
-#   docker compose -f compose.yml up -d
+#   WORKER_VERSION=<versie> AI_WORKER_TOKEN=<sleutel> WORKER_BIND=<adres van deze host> docker compose -f compose.yml up -d
 #   curl http://<host>:${WORKER_PORT:-7860}/health      -> {"ok": true, "device": "cuda", "audio": true, ...}
 #
 # GPU zonder nvidia-container-toolkit: de GPU-apparaten en de driver-bibliotheken van de host gaan rechtstreeks de
@@ -9,12 +9,14 @@
 # bestaan). Andere lib-map (bv. /usr/lib64)? Zet NVIDIA_LIB_DIR. Tweede kaart? Zet NVIDIA_DEVICE=/dev/nvidia1 of laat
 # CUDA_VISIBLE_DEVICES kiezen.
 #
-# Env-variabelen (allemaal optioneel):
-#   WORKER_VERSION   image-tag (standaard de vastgezette versie hieronder; nooit 'latest')
+# Env-variabelen (optioneel, behalve de eerste twee):
+#   WORKER_VERSION   image-tag (VERPLICHT): een gepubliceerde versie vanaf 1.1.0, nooit 'latest'. 1.0.0 is van vóór ModLab
+#                    1.23 en mist de sleutelplicht en de limieten
 #   WORKER_PORT      poort op de host en in de container (7860)
 #   AI_WORKER_TOKEN  sleutel (VERPLICHT); ModLab moet MODLAB_AI_WORKER_TOKEN met dezelfde waarde hebben. Zonder sleutel
 #                    start de worker alleen met AI_WORKER_ALLOW_NO_KEY=1 (alleen als niets anders dan ModLab erbij kan)
-#   WORKER_BIND      adres van deze host waarop de poort gepubliceerd wordt (0.0.0.0 = alle; liever het LAN-adres)
+#   WORKER_BIND      adres van deze host waarop de poort gepubliceerd wordt (standaard 127.0.0.1: alleen
+#                    deze host). Draait ModLab op een andere machine: het LAN-adres van deze host
 #   AI_WORKER_MAX_MB grootste upload in MB (200)
 #   AI_WORKER_GPU    CUDA_VISIBLE_DEVICES in de container (0)
 #   NVIDIA_DEVICE    GPU-apparaat van de host (/dev/nvidia0)
@@ -24,12 +26,12 @@
 #   UPSCALE_TILE     tegelgrootte voor opschalen; lager bij weinig VRAM (512)
 services:
   ai-worker:
-    image: ghcr.io/jbogaert-labs/modlab-ai-worker:${WORKER_VERSION:-1.0.0}
+    image: ghcr.io/jbogaert-labs/modlab-ai-worker:${WORKER_VERSION:?set WORKER_VERSION to a published version, 1.1.0 or newer}
     container_name: modlab-ai-worker
     restart: unless-stopped
     # WORKER_BIND: the address of this host that ModLab uses (e.g. 192.0.2.20); a port published by Docker is not
-    # filtered by the host firewall, so do not leave it on every interface when the network is shared
-    ports: ["${WORKER_BIND:-0.0.0.0}:${WORKER_PORT:-7860}:${WORKER_PORT:-7860}"]
+    # filtered by the host firewall, so it is only reachable from this host until you set it
+    ports: ["${WORKER_BIND:-127.0.0.1}:${WORKER_PORT:-7860}:${WORKER_PORT:-7860}"]
     devices:
       - ${NVIDIA_DEVICE:-/dev/nvidia0}:/dev/nvidia0
       - /dev/nvidiactl:/dev/nvidiactl

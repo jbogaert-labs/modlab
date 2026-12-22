@@ -183,6 +183,8 @@ All notable changes to ModLab are listed here. Versions follow [Semantic Version
   another address you enter the key on the AI page, which also shows which key each worker uses.
 - **The update button checks where the image comes from**: it only installs an image that the release workflow on
   GitHub built.
+- **AI worker**: its compose files publish the port on this host only. When ModLab runs on another machine, set `WORKER_BIND`
+  to the LAN address of the worker's host. `compose.yml` asks for `WORKER_VERSION` (1.1.0 or newer).
 
 ### Fixed
 - **GTA San Andreas engine banks follow what the game uses each sample for.** The engine note no longer drops before a

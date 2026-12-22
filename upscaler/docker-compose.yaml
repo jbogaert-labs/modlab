@@ -7,11 +7,16 @@ services:
     image: modlab-ai-worker:latest
     container_name: modlab-ai-worker
     restart: unless-stopped
-    ports: ["7860:7860"]
+    # WORKER_BIND: het adres van deze host dat ModLab gebruikt (LAN-adres); standaard alleen bereikbaar vanaf deze host
+    ports: ["${WORKER_BIND:-127.0.0.1}:7860:7860"]
     volumes:
       # eigen modellen (.pth/.safetensors, bv. 4x texture-ESRGAN) -> verschijnen in ModLab als extra/<naam>
       - ./models:/models/extra:ro
     environment:
+      # verplicht, dezelfde waarde als MODLAB_AI_WORKER_TOKEN in ModLab (zet hem in .env naast dit bestand)
+      AI_WORKER_TOKEN: ${AI_WORKER_TOKEN:-}
+      AI_WORKER_ALLOW_NO_KEY: ${AI_WORKER_ALLOW_NO_KEY:-}
+      AI_WORKER_MAX_MB: ${AI_WORKER_MAX_MB:-200}
       UPSCALE_TILE: "512"
       # welke GPU (0 = eerste). Met twee kaarten: zet hier de kaart die niet voor gamen/Ollama gebruikt wordt
       NVIDIA_VISIBLE_DEVICES: ${AI_WORKER_GPU:-0}
