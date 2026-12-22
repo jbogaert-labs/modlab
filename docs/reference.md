@@ -27,17 +27,22 @@ confirmed in the game yet.
 
 ### Forza Horizon 6: sound
 
-**FH6 Audio** is one plugin with one menu on every audio page: *Make a mod* (step by step, automatic, simulator), *Per
-car & effects* (sound per car, effect sounds, radio) and *Banks & files* (workbench, review, old automod, library).
+**FH6 Audio** is one plugin with one menu on every audio page: *My cars*, *New mod* and *More* (sound per car, effect
+sounds, radio, automatic audio mod, simulator, workbench, bank review, library, old automod and the connection to the
+gaming PC).
 Code: `plugins/fh6audio/`, menu `ui/fh6-audio-menu.js`. The game-independent part (RPM tracking, cycle analysis,
 resynthesis, granules, wav, MS-ADPCM, FMOD banks, Freesound) is in `audiocore/`, so other games can use it too.
 
-- **Step by step**: pick a recording (your own wav, Freesound or YouTube), analyse the RPM curve, cut Idle, Acc and Dec
+- **My cars**: the list of cars with their own engine sound and one page per car with five steps: Recording, Cut,
+  Build, Listen, In the game. `GET /api/fh6audio/cars` and `/api/fh6audio/cars/{code}` combine the builds, the installs
+  with their backups, the car list and the stored checks (`jobs/<id>/cfg/checks.json`), without reading the gaming PC.
+  Code: `mycars.py`, `ui/fh6-mycars.html`, `ui/fh6-audio-steps.js`.
+- **The five steps**: pick a recording (your own wav, Freesound or YouTube), analyse the RPM curve, cut Idle, Acc and Dec
   pieces, build loops and granules, compare with the original and install, including `zipmanifest.user.xml`. *Dec louder
-  (dB)* in step 04 (default +6) makes the off-throttle sound louder than in the original balance, where it is about 3 dB
+  (dB)* in the Cut step (default +6) makes the off-throttle sound louder than in the original balance, where it is about 3 dB
   below on-throttle and hard to hear; 0 keeps the original balance. An existing build can be rebuilt with another value.
   Code: `workshop.py`, `workbench.py`, `plugins/fh6_cars.py` and the command line tool `vendor/fh6synth`.
-- **Recording search** (step 03): search terms per role (Acc, Idle, Dec) with the model of the car. Results get a first
+- **Recording search** (step Recording): search terms per role (Acc, Idle, Dec) with the model of the car. Results get a first
   score from title, channel and length, with badges such as onboard, music, talking, aftermarket exhaust and Doppler.
   Tuned cars lose points: 20 for a stage 1-3 tune, a remap, E85 or more power in the title than the factory figure, and
   30 for another exhaust; *also aftermarket* turns that off. *Recommended for this car* shows reviewed videos and the

@@ -5,31 +5,40 @@
 ModLab builds engine sound mods for Forza Horizon 6. Everything for sound is one plugin, **FH6 Audio**: one card on
 the Forza Horizon 6 page, and the same menu at the top of every audio page:
 
-| Make a mod | Per car & effects | Banks & files |
-|---|---|---|
-| Step by step · Automatic · Simulator | Sound per car · Effect sounds · Radio | Workbench · Review · Automod (old) · Library |
+| Always visible | Behind *More* |
+|---|---|
+| My cars · New mod | Tools: All cars and engine sounds, Effect sounds, Radio, Automatic audio mod, Simulator · Banks and files: Workbench, Bank review, Library, Automod (old) · Setup: Connection to the gaming PC, All steps on one page |
 
 First set the game source (SMB share or local folder): see [Windows & SMB](windows.md).
 
-## FH6 Audio (step by step)
+## My cars
 
-1. **Game, files & cars**: connect the game folder and scan the car list.
-2. **Car & base mod**: pick the car whose engine you want to change, or start from an existing mod zip.
-3. **Find audio**: upload your own recordings, or search Freesound and YouTube. *Recording search* scores the results.
-4. **Analyse & cut**: ModLab detects the RPM curve and cuts Idle, Acc (on throttle) and Dec (off throttle) pieces.
-5. **Bank review**: listen to the loops and compare them with the original.
-6. **Build mod**: builds the EngineSynth zip and XML. **Install** puts it in the game folder with a backup first;
-   **Download** gives you the files to copy yourself.
+The list shows every car with its own engine sound: whether it is in the game, with which upgrades you hear it, how far
+the acceleration sound reaches and its status (*OK*, *Adjust*, *Rebuild* or *Not checked*). Tick several cars to undo
+their last change in the game at once. *Open* shows the page of the car.
 
-Built mods stay under *Saved mods & sources*: compare, rebuild with other settings or install again without cutting
-again.
+## One page per car
+
+Choose *New mod* and pick a car, or open one from the list. Every car has the same five steps, one at a time:
+
+1. **Recording**: get the base sound from the game, then let ModLab search, paste a YouTube link, search Freesound or
+   upload your own recording. *Recording search* scores the results.
+2. **Cut**: ModLab detects the RPM curve and cuts Idle, Acc (on throttle) and Dec (off throttle) pieces.
+3. **Build**: choose with which upgrades you hear the sound and build. Rare options are behind *More settings*.
+4. **Listen**: switch between two builds while playing. Here you also compare with the original and rebuild with other
+   settings, without cutting again.
+5. **In the game**: puts the build in the game folder with a backup first, downloads the files to copy yourself, and
+   restores earlier changes.
+
+*Checks* at the bottom of a step shows what ModLab found in the build. *More › All steps on one page* shows
+everything below each other, for all cars.
 
 ## The other parts
 
 - **Sound per car**: give each car its own engine sound, with CSV export/import.
 - **Automatic audio mod** *(Experimental)*: searches, scores, cuts and builds a complete sound set in one go.
 - **Audio mod simulator** *(Experimental)*: plays a bank offline next to the recording.
-- **Resynthesis** *(Experimental)*, in *Analyse & cut*: ModLab measures the sound of one engine cycle per RPM from
+- **Resynthesis** *(Experimental)*, in *Cut*: ModLab measures the sound of one engine cycle per RPM from
   the recording and makes new, clean Acc/Dec sweeps and an idle with it. Wind, voices and music drop out, and RPMs
   the recording does not reach are filled in. The result goes into the build like a normal cut.
 - **AI processing** (optional): removes voices and background noise from recordings through the AI worker.

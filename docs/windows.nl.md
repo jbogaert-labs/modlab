@@ -43,7 +43,7 @@ met **Instellen** of **Wijzigen** op de startpagina.
 4. Kies de map van elke game en klik op **Opslaan**. Voor FH6 is dat de map met `forzahorizon6.exe` en `media`.
 
 Alle tools gebruiken deze ene instelling en maken een back-up op de game-pc voordat ze iets schrijven. Dezelfde
-instellingen staan in **FH6 Audio → 01**, met daar ook de keuze *Lokale map* voor een gamemap die onder `/data` gekoppeld is.
+instellingen staan in **FH6 Audio → Meer → Koppeling met de game-pc**, met daar ook de keuze *Lokale map* voor een gamemap die onder `/data` gekoppeld is.
 
 ## Wat er in de gamemap moet staan
 

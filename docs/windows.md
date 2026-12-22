@@ -42,7 +42,7 @@ open it with **Set up** or **Change** on the start page.
 4. Pick the folder of each game and click **Save**. For FH6 that is the folder with `forzahorizon6.exe` and `media`.
 
 All tools use this one setting, and make a backup on the game PC before they write anything. The same
-settings are in **FH6 Audio → 01**, with the extra choice *Local folder* for a game folder mounted under `/data`.
+settings are in **FH6 Audio → More → Connection to the gaming PC**, with the extra choice *Local folder* for a game folder mounted under `/data`.
 
 ## What the game folder needs
 

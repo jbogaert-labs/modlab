@@ -16,7 +16,7 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
   page.on('pageerror', e => errors.push(String(e)));
   const curveReqs = [];
   page.on('request', r => { if (r.url().includes('/api/audio/rpm-curve')) curveReqs.push(r.url()); });
-  await page.goto(URL + '/fh6-audio.html');
+  await page.goto(URL + '/fh6-audio.html?view=all');
   await page.waitForFunction(() => typeof sessReady !== 'undefined' && sessReady === true, null, { timeout: 15000 });
 
   // S1: na het toevoegen van een opname start de RPM-curve meteen op de achtergrond
@@ -43,7 +43,7 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
   const ctx2 = await browser.newContext({ locale: 'nl-BE' });
   await nl(ctx2);
   const p2 = await ctx2.newPage();
-  await p2.goto(URL + '/fh6-audio.html');
+  await p2.goto(URL + '/fh6-audio.html?view=all');
   await p2.waitForFunction(() => sessReady === true && recordings.length === 1, null, { timeout: 20000 }).catch(() => {});
   const r2 = await p2.evaluate(() => ({ n: recordings.length, unused: recordings[0] && recordings[0].unused, msg: document.getElementById('sourceState').textContent }));
   check('U4: ander toestel krijgt de opname terug', r2.n === 1 && r2.unused === true && /server/.test(r2.msg), JSON.stringify(r2));

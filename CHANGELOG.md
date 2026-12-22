@@ -28,6 +28,11 @@ All notable changes to ModLab are listed here. Versions follow [Semantic Version
   now known up front, so short ones no longer reserve the whole budget.
 
 ### Added
+- **FH6 Audio: My cars, with one page per car.** A list shows every car with its own engine sound: whether it is in the
+  game, with which upgrades you hear it, how far the acceleration sound reaches and whether the build needs attention.
+  Several cars can be restored at once. Each car has its own page with five steps (Recording, Cut, Build, Listen, In
+  the game) that show one at a time, with the checks and backups of that car only. `GET /api/fh6audio/cars` and
+  `GET /api/fh6audio/cars/{code}` return the same overview without reading the gaming PC.
 - **GTA Menu: record in-game sound for audio mods** *(experimental; tested in San Andreas)*. The F2 mod menu of
   GTA III, Vice City and San Andreas (Definitive Edition) gets the same *Record sound* section as the FH6 menu. The
   CLEO Redux bridge now also reports, while in a vehicle, its speed, model, damage and the throttle and brake buttons
@@ -141,6 +146,9 @@ All notable changes to ModLab are listed here. Versions follow [Semantic Version
   Markdown. Read only; voices and radio are marked as staying original.
 
 ### Changed
+- **FH6 Audio menu**: *My cars*, *New mod* and *More* instead of ten links, also on phones. Rare settings on the car
+  page are folded in, the connection to the gaming PC has its own screen, and *All steps on one page* keeps the old
+  long page.
 - **GTA HD textures skip textures that another mod replaces** (for example a car from a GTA V automod), both when
   making and when installing a pack, so no GPU time goes into textures the game never shows. Search marks them with
   the mod's name and can show the mod's version next to the original.
