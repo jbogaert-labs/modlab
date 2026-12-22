@@ -25,6 +25,12 @@ td input,td select{width:100%;padding:3px 6px}.wrap{max-height:640px;overflow:au
 <div class="row"><span id="langsw"></span><a href="/gta.html" data-i18n="back"></a></div></div>
 <div class="section"><div class="note" data-i18n-html="what"></div></div>
 <div id="packs"></div>
+<div class="section" id="one"><h2 data-i18n="oneT"></h2><div class="note" data-i18n="oneWhat"></div>
+ <div class="row"><select id="oGame"><option value="sa">San Andreas</option><option value="vc">Vice City</option><option value="gta3">GTA III</option></select>
+  <input id="oQ" style="flex:1;min-width:220px" data-i18n-ph="oPh"><select id="oSrc"><option value="all" data-i18n="oAll"></option><option value="game" data-i18n="oGameOnly"></option><option value="mod" data-i18n="oModOnly"></option></select>
+  <button id="oGo" data-i18n="oSearch"></button></div>
+ <div id="oCount" class="muted" style="margin-top:6px"></div><div id="oRes" class="grid"></div>
+ <div id="oDet" style="margin-top:12px"></div></div>
 <div class="section"><h2 data-i18n="jobT"></h2><div class="row"><div class="bar"><div id="bar" style="width:0"></div></div><span id="jobtxt" class="muted"></span><button id="btnStop" data-i18n="stop"></button></div><div id="msg" class="muted" style="margin-top:8px"></div></div>
 </main>
 <script>
@@ -46,6 +52,18 @@ I18N.add({
  jobRun:{nl:'{k}: {d} van {t}',en:'{k}: {d} of {t}'},jobEnd:{nl:'klaar',en:'finished'},jobErr:{nl:'fouten: {e}',en:'errors: {e}'},
  k_local:{nl:'maken',en:'creating'},k_download:{nl:'downloaden',en:'downloading'},k_import:{nl:'importeren',en:'importing'},k_install:{nl:'installeren',en:'installing'},
  preview:{nl:'Voorbeelden',en:'Previews'},saved:{nl:'Opgeslagen.',en:'Saved.'},
+ oneT:{nl:'Eén texture',en:'One texture'},
+ oneWhat:{nl:'Zoek een texture, bekijk hem en schaal hem op wanneer je wil, één voor één. Textures die een andere mod vervangt (bv. een auto uit een GTA V-mod) zie je met de naam van die mod: die worden niet opgeschaald, ook niet in de pakketten, want de mod overschrijft ze toch. Wat je opschaalt, komt in het pakket "eigen keuze" hierboven; dat installeer je zoals elk pakket.',
+  en:'Search a texture, look at it and upscale it whenever you like, one by one. Textures that another mod replaces (for example a car from a GTA V mod) show that mod\'s name: they are not upscaled, not in the packs either, because the mod overwrites them anyway. What you upscale goes into the pack "your own picks" above, which you install like any pack.'},
+ oPh:{nl:'zoekwoorden, bv. grove wall of admiral',en:'search words, e.g. grove wall or admiral'},oSearch:{nl:'Zoeken',en:'Search'},
+ oAll:{nl:'alle textures',en:'all textures'},oGameOnly:{nl:'alleen origineel',en:'originals only'},oModOnly:{nl:'alleen uit mods',en:'from mods only'},
+ oCount:{nl:'{n} gevonden, {s} getoond',en:'{n} found, {s} shown'},oFromMod:{nl:'uit mod {m}',en:'from mod {m}'},oOrig:{nl:'origineel',en:'original'},
+ oInPack:{nl:'in {p}',en:'in {p}'},oOwn:{nl:'eigen keuze',en:'own pick'},oLoading:{nl:'laden…',en:'loading…'},
+ oInfo:{nl:'{w} × {h} px · {f}',en:'{w} × {h} px · {f}'},oUp:{nl:'Opschalen {s}×',en:'Upscale {s}×'},oBusy:{nl:'AI-worker is bezig… (een texture van 1024 px kan een minuut duren)',en:'AI worker is working… (a 1024 px texture can take a minute)'},
+ oModNote:{nl:'Deze texture komt in de game uit de mod {m}. Die vervangt het origineel, dus opschalen heeft geen zin. Links het origineel, rechts de versie uit de mod.',en:'In the game this texture comes from the mod {m}. It replaces the original, so upscaling makes no sense. Left the original, right the version from the mod.'},
+ oBig:{nl:'Al 2048 px of groter: opschalen heeft geen zin (de game toont hoogstens 2048 px).',en:'Already 2048 px or larger: upscaling makes no sense (the game shows at most 2048 px).'},
+ oBefore:{nl:'origineel',en:'original'},oAfter:{nl:'opgeschaald',en:'upscaled'},oModV:{nl:'uit de mod',en:'from the mod'},
+ oForget:{nl:'Uit eigen keuze halen',en:'Remove from own picks'},oDone:{nl:'Opgeschaald en bewaard in "eigen keuze". Installeer dat pakket hierboven om het in de game te zien.',en:'Upscaled and kept in "your own picks". Install that pack above to see it in the game.'},
 });
 const T=(k,v)=>I18N.t(k,v);const $=id=>document.getElementById(id);
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -87,6 +105,31 @@ $('packs').addEventListener('click',async ev=>{const b=ev.target.closest('button
 $('packs').addEventListener('change',async ev=>{const f=ev.target.closest('[data-file]');if(!f||!f.files[0])return;const pid=f.closest('[data-p]').dataset.p;
  const fd=new FormData();fd.append('file',f.files[0]);try{job(await api(`/api/gta/hdtex/${pid}/import`,{method:'POST',body:fd}))}catch(e){msg(e.message,'bad')}});
 $('packs').addEventListener('toggle',ev=>{const d=ev.target.closest('[data-prev]');if(d&&d.open)previews(d,d.closest('[data-p]').dataset.p).catch(e=>msg(e.message,'bad'))},true);
+// ---------------------------------------------------------------- one texture
+const GAMES=['sa','vc','gta3'];const OG=()=>GAMES.includes($('oGame').value)?$('oGame').value:'sa';const enc=encodeURIComponent;
+const orig=(path,max,mod)=>`/api/gta/hdtex/tex/original.png?game=${enc(OG())}&max=${+max}&path=${enc(path)}${mod?'&mod=true':''}`;
+async function oSearch(){$('oRes').innerHTML='';$('oDet').innerHTML='';$('oCount').textContent=T('oLoading');
+ try{const r=await api(`/api/gta/hdtex/tex/search?game=${enc(OG())}&source=${enc($('oSrc').value)}&q=${enc($('oQ').value)}`);
+  $('oCount').textContent=T('oCount',{n:r.total,s:r.textures.length});
+  $('oRes').innerHTML=r.textures.map(t=>`<figure data-path="${esc(t.path)}" style="cursor:pointer"><img loading="lazy" src="${esc(orig(t.path,128))}"><figcaption>${esc(t.path.split('/').pop())}<br>
+   ${t.mod?`<span class="b other">${esc(T('oFromMod',{m:t.mod}))}</span>`:`<span class="b stock">${T('oOrig')}</span>`}${t.own?` <span class="b mod">${T('oOwn')}</span>`:''}${t.packs.length?` <span class="b">${esc(T('oInPack',{p:t.packs.join(', ')}))}</span>`:''}</figcaption></figure>`).join('')}
+ catch(e){$('oCount').textContent='';msg(e.message,'bad')}}
+async function oDetail(path){const D=$('oDet');D.innerHTML=T('oLoading');
+ try{const i=await api(`/api/gta/hdtex/tex/info?game=${enc(OG())}&path=${enc(path)}`);const side=Math.max(i.width,i.height);
+  const fig=(src,cap)=>`<figure style="margin:0;width:480px;max-width:100%"><img src="${esc(src)}" style="width:100%"><figcaption class="muted">${esc(cap)}</figcaption></figure>`;
+  let h=`<h3 style="margin:0 0 4px">${esc(path.split('/').pop())}</h3><div class="muted">${esc(path)} · ${esc(T('oInfo',{w:+i.width,h:+i.height,f:i.format||''}))}</div>`;
+  if(i.mod){h+=`<div class="note">${esc(T('oModNote',{m:i.mod}))}</div><div class="row" style="align-items:flex-start">${fig(orig(path,512),T('oBefore'))}${fig(orig(path,512,true),T('oModV'))}</div>`}
+  else{h+=`<div class="row" style="margin:8px 0">`+(i.suggest?[2,4].filter(s=>side*s<=4096).map(s=>`<button data-up="${s}" class="${s===i.suggest?'on':''}">${T('oUp',{s})}</button>`).join(''):`<span class="muted">${T('oBig')}</span>`)
+    +(i.own?`<button data-forget>${T('oForget')}</button>`:'')+`<span id="oMsg" class="muted"></span></div>
+    <div class="row" style="align-items:flex-start">${fig(orig(path,1024),T('oBefore')+` (${+i.width}×${+i.height})`)}<span id="oAfter">${i.own?fig(`/api/gta/hdtex/${enc(OG())}-hd-own/preview.png?max=1024&path=${enc(path)}&t=${Date.now()}`,T('oAfter')+` (${+i.own}×)`):''}</span></div>`}
+  D.innerHTML=h;D.dataset.path=path}catch(e){D.innerHTML='';msg(e.message,'bad')}}
+$('oGo').onclick=oSearch;$('oQ').addEventListener('keydown',e=>{if(e.key==='Enter')oSearch()});
+$('oRes').addEventListener('click',e=>{const f=e.target.closest('[data-path]');if(f)oDetail(f.dataset.path)});
+$('oDet').addEventListener('click',async e=>{const D=$('oDet'),path=D.dataset.path;const b=e.target.closest('button');if(!b)return;
+ try{if(b.dataset.up){D.querySelectorAll('button').forEach(x=>x.disabled=true);$('oMsg').textContent=T('oBusy');
+   await post('/api/gta/hdtex/tex/upscale',{game:OG(),path,scale:+b.dataset.up});await oDetail(path);msg(T('oDone'),'ok');load()}
+  else if(b.hasAttribute('data-forget')){await post('/api/gta/hdtex/tex/forget',{game:OG(),path});await oDetail(path);load()}}
+ catch(err){D.querySelectorAll('button').forEach(x=>x.disabled=false);const m=$('oMsg');if(m)m.textContent='';msg(err.message,'bad')}});
 $('btnStop').onclick=async()=>{try{job(await post('/api/gta/hdtex/stop'))}catch(e){msg(e.message,'bad')}};
 $('langsw').innerHTML=I18N.switcher();I18N.apply();I18N.onchange(()=>{if(S)render()});
 load();
