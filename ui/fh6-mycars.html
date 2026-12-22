@@ -37,7 +37,7 @@ I18N.add({
  cyl:{nl:'{n} cilinders',en:'{n} cylinders'},inGame:{nl:'in de game sinds {d}',en:'in the game since {d}'},inGameOld:{nl:'in de game',en:'in the game'},
  notGame:{nl:'nog niet in de game',en:'not in the game yet'},newer:{nl:'nieuwere versie klaar',en:'newer version ready'},
  hear:{nl:'Hoorbaar bij',en:'Audible with'},allUp:{nl:'Alle upgrades',en:'All upgrades'},unknown:{nl:'onbekend',en:'unknown'},
- cover:{nl:'Klinkt tot {n} % van de toeren',en:'Sounds up to {n} % of the rev range'},coverNo:{nl:'Bereik onbekend',en:'Range unknown'},
+ cover:{nl:'Klinkt tot {n} % van de toeren',en:'Sounds up to {n} % of the rev range'},coverTop:{nl:'Klinkt tot {n} toeren',en:'Sounds up to {n} rpm'},coverNo:{nl:'Bereik onbekend',en:'Range unknown'},
  points:{nl:'Aandachtspunten: {n}',en:'Points to check: {n}'},open:{nl:'Open',en:'Open'},openCar:{nl:'Open {c}',en:'Open {c}'},pick:{nl:'Kies {c}',en:'Select {c}'},
  hint:{nl:"Vink auto's aan om er meerdere tegelijk terug te zetten.",en:'Tick cars to restore several at once.'},
  restore:{nl:'Zet terug ({n})',en:'Restore ({n})'},clear:{nl:'Niets kiezen',en:'Clear selection'},
@@ -59,7 +59,7 @@ function row(c){
  return `<li class="car"><input type="checkbox" data-pick="${esc(c.code)}" aria-label="${esc(T('pick',{c:c.name}))}"${picked.has(c.code)?' checked':''}${c.restore&&!busy?'':' disabled'}>
 <div><b>${esc(c.name)}</b><small>${esc([engine(c),where].filter(Boolean).join(', '))}</small>${c.newer?`<small class="ok">${esc(T('newer'))}</small>`:''}</div>
 <div class="lv"><small>${esc(T('hear'))}</small>${esc(lv)}</div>
-<div class="cov"><small>${esc(c.coverage==null?T('coverNo'):T('cover',{n:Math.round(c.coverage)}))}</small>${c.coverage==null?'':`<div class="bar${low?' low':''}"><i style="width:${Math.round(c.coverage)}%"></i></div>`}</div>
+<div class="cov"><small>${esc(c.coverage==null?(c.top?T('coverTop',{n:c.top}):T('coverNo')):T('cover',{n:Math.round(c.coverage)}))}</small>${c.coverage==null?'':`<div class="bar${low?' low':''}"><i style="width:${Math.round(c.coverage)}%"></i></div>`}</div>
 <div class="st"><b class="${c.status}">${esc(T(c.status))}</b>${c.attention?`<small>${esc(T('points',{n:c.attention}))}</small>`:''}</div>
 <a class="btn open" href="/fh6-audio.html?car=${encodeURIComponent(c.code)}" aria-label="${esc(T('openCar',{c:c.name}))}">${esc(T('open'))}</a></li>`}
 function drawList(){const q=$('q').value.toLowerCase().trim().split(/\s+/);

@@ -39,12 +39,9 @@ LC, RS, GT, R8 = "LEX_LC500_21", "AUD_RS5_11", "FOR_MustangGT_24", "AUD_R8_20"
 
 def build(jid, code, created, checks=None, log="", rpm_end=7000, limit=7500, levels=("Stock", "Street", "Sport"), op="workbench-build"):
     cfg = DATA / "jobs" / jid / "cfg"
-    out = cfg / "out/mediapc/Audio/EngineSynth"
-    out.mkdir(parents=True)
-    if limit:
-        (out / f"{code}_Exh.xml").write_text(f'<EngineSynthParameters><Engine MinRPM="800" MaxRPM="{limit}"/></EngineSynthParameters>')
+    cfg.mkdir(parents=True)
     (cfg / "config.json").write_text(json.dumps({
-        "name": code, "vehicle": code, "cylinders": 8, "car": {"engine_xml": f"{code}-Engine.xml", "levels": list(levels)},
+        "name": code, "vehicle": code, "cylinders": 8, "limiter_rpm": limit, "car": {"engine_xml": f"{code}-Engine.xml", "levels": list(levels)},
         "channels": {"Exh": {"Acc": {"rpm_start": 1000, "rpm_end": rpm_end}, "Dec": {"rpm_start": 7000, "rpm_end": 1000}}}}))
     (cfg.parent / "log.txt").write_text(log)
     if checks is not None:
@@ -78,8 +75,8 @@ backup("20261222_101000", T0 + 110, "c" * 12, [RS])
 build("d" * 12, GT, T0, [ck("slow_climb", "build", "bad", 2.9), ck("level_jumps", "build", "warn")])
 backup("20261222_102000", T0 + 120, "d" * 12, [GT])
 backup("20261222_120000", T0 + 800, None, [GT, "NIS_Zonder_01"], label="geluid per auto: 2 auto's")
-# R8: gebouwd, nooit geïnstalleerd, toerental onbekend; een mislukte build telt niet
-build("e" * 12, R8, T0, limit=None)
+# R8: gebouwd, nooit geïnstalleerd, begrenzer onbekend (10000 uit de bank telt niet); een mislukte build telt niet
+build("e" * 12, R8, T0, limit=10000, rpm_end=2050)
 with sqlite3.connect(DATA / "modlab.db") as db:
     db.execute("INSERT INTO jobs (id, plugin, op, status, argv, exit_code, created) VALUES (?,?,?,?,?,?,?)",
                ("f" * 12, "audio_workbench", "workbench-build", "failed", "[]", 1, T0))
@@ -111,8 +108,8 @@ check(cars[RS]["status"] == "rebuild" and cars[RS]["coverage"] == round(100 * 43
 check(cars[RS]["levels"] == ["Stock", "Street", "Sport"], "RS5: zonder autolijst de levels van de build")
 check(cars[GT]["status"] == "adjust" and cars[GT]["attention"] == 2, "Mustang: aanpassen", str(cars[GT]))
 check(cars[GT]["installed_build"] == "d" * 12 and cars[GT]["restore"]["cars"] == 2, "Mustang: back-up met twee auto's herkend", str(cars[GT]))
-check(not cars[R8]["in_game"] and cars[R8]["coverage"] is None and cars[R8]["status"] == "unchecked" and cars[R8]["restore"] is None,
-      "R8: niet in de game, bereik onbekend", str(cars[R8]))
+check(not cars[R8]["in_game"] and cars[R8]["coverage"] is None and cars[R8]["top"] == 2050 and cars[R8]["status"] == "unchecked" and cars[R8]["restore"] is None,
+      "R8: niet in de game, zonder echte begrenzer geen percentage", str(cars[R8]))
 d = c.get(f"/api/fh6audio/cars/{LC.lower()}").json()
 check(d["code"] == LC and [b["id"][0] for b in d["build_list"]] == ["b", "a"] and len(d["backups"]) == 2, "pagina: builds en back-ups", str(d)[:300])
 check([k["id"] for k in d["build_list"][1]["checks"]] == ["music", "coverage"], "controles: onbekende stap en kapotte regel genegeerd")
