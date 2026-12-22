@@ -14,3 +14,5 @@
 - **Saves**: ModLab does not touch your saves, but copy your save folder yourself before you try experimental plugins.
 - **ModLab's own data** is in the `data` folder next to `compose.yaml`. Back it up together with `.env` (it holds the
   key for stored API keys).
+
+![The Backup all page with three backups](assets/screenshots/backup.png)

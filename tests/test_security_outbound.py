@@ -56,27 +56,63 @@ for url in ("http://127.0.0.1:8000/", "http://10.0.0.1/x", "http://[::1]/", "htt
     check(f"check_public_url refuses {url}", ok)
 
 
+for ip, ok in (("93.184.216.34", True), ("2606:4700::1111", True), ("64:ff9b::5db8:d822", True), ("10.0.0.1", False),
+               ("100.64.0.1", False), ("224.0.0.251", False), ("239.1.2.3", False), ("::ffff:10.0.0.1", False),
+               ("::7f00:1", False), ("64:ff9b::a00:1", False), ("64:ff9b::7f00:1", False), ("64:ff9b:1::a00:1", False),
+               ("2002:a00:1::1", False), ("2001:0:4136:e378:8000:63bf:f5ff:fffe", False), ("fe80::1%eth0", False),
+               ("fd00::1", False), ("ff02::1", False), ("", False), ("x", False)):
+    check(f"{ip or 'empty'} is {'public' if ok else 'not public'}", netsafe._public(ip) is ok)
+seen = []
+
+
 class H(BaseHTTPRequestHandler):
+    protocol_version = "HTTP/1.1"
+
     def log_message(self, *a):
         pass
 
     def do_GET(self):
+        seen.append(self.path)
+        if self.path == "/redirect":        # an answer without a body: the connection is released right away
+            self.send_response(302)
+            self.send_header("Location", "/end")
+            self.send_header("Content-Length", "0")
+            self.end_headers()
+            return
         self.send_response(200)
+        self.send_header("Content-Length", "0" if self.path == "/empty" else "8")
         self.end_headers()
-        self.wfile.write(b"internal")
+        if self.path != "/empty":
+            self.wfile.write(b"internal")
 
 
 srv = ThreadingHTTPServer(("127.0.0.1", 0), H)
 threading.Thread(target=srv.serve_forever, daemon=True).start()
 orig = netsafe.check_public_url
 netsafe.check_public_url = lambda url: None        # as if DNS said 'public' at check time (rebinding)
+for path in ("/", "/empty", "/redirect"):
+    try:
+        netsafe.public_get(f"http://127.0.0.1:{srv.server_port}{path}")
+        ok = False
+    except HTTPException as e:
+        ok = e.status_code == 400
+    check(f"public_get {path}: refused when the connection ends up on an internal address", ok)
+check("the internal server never saw a request", not seen, seen)
 try:
-    netsafe.public_get(f"http://127.0.0.1:{srv.server_port}/")
+    netsafe.public_get(f"https://127.0.0.1:{srv.server_port}/")
     ok = False
 except HTTPException as e:
     ok = e.status_code == 400
+check("public_get over https: refused before the handshake", ok)
+real_public, netsafe._public = netsafe._public, lambda ip: True
+os.environ["HTTP_PROXY"] = "http://192.0.2.1:9"
+try:
+    r = netsafe.public_get(f"http://127.0.0.1:{srv.server_port}/redirect", timeout=5)
+    check("a public address works, redirects are followed, a proxy is not used", r.content == b"internal" and seen == ["/redirect", "/end"], seen)
+finally:
+    netsafe._public = real_public
+    del os.environ["HTTP_PROXY"]
 netsafe.check_public_url = orig
-check("public_get refuses when the connection ends up on an internal address", ok)
 srv.shutdown()
 
 # HD textures: the download link of a pack must be public

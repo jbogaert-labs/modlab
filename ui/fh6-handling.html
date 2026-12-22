@@ -242,7 +242,7 @@ function draw(h){const cv=$('telChart'),g=cv.getContext('2d'),W=cv.width,H=cv.he
  const n=Math.min(h.length,600),pts=h.slice(-n);
  pts.forEach((p,k)=>{const x=k/(600-1)*W,y=H/2-Math.max(-1,Math.min(1,p.balance))*H/2*0.95;
   g.fillStyle=p.state==='onderstuur'?'#ffc45e':p.state==='overstuur'?'#ff6b6b':'#5db0ff';g.fillRect(x,y,2,2)});
- g.fillStyle='#a9a2b6';g.font='12px system-ui';g.fillText('onderstuur',6,14);g.fillText('overstuur',6,H-6)}
+ g.fillStyle='#a9a2b6';g.font='12px system-ui';g.fillText(I18N.pick('onderstuur','understeer'),6,14);g.fillText(I18N.pick('overstuur','oversteer'),6,H-6)}
 async function loadAnalysis(){try{const sel=$('telCarSel').value;const d=await api('/api/handling/telemetry/analysis'+(sel?'?ordinal='+sel:''));
  $('telCarSel').innerHTML=d.cars.map(c=>`<option value="${c.ordinal}" ${c.ordinal==(sel||d.current)?'selected':''}>auto ${c.ordinal} · PI ${c.pi} · ${c.drivetrain} (${c.samples} samples)</option>`).join('');
  const s=d.summary;if(!s){$('telSummary').textContent='Nog geen rijdata.';$('telAdvice').innerHTML='';return}

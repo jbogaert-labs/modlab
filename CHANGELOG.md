@@ -18,6 +18,15 @@ All notable changes to ModLab are listed here. Versions follow [Semantic Version
 - **Start page: warning when Forza Horizon 6 has no mod loader** (`wevtapi.dll` and `zipmanifest.user.xml`), because
   engine sounds and other zip mods do not load without it, with a link to where to get it.
 - **Requirements**: 512 MB RAM is meant for everything except audio analysis; 2 GB is recommended for engine sounds.
+- **New screenshots** with example data in the READMEs and the guide: sound per car, the RPM curve of a recording,
+  handling, textures, backups and the phone view.
+- **English interface**: words that were still Dutch on the Handling, Backup and FH6 Audio pages are translated.
+- **The installers show the address only once ModLab answers.** If it does not answer within two minutes, they stop and
+  say how to read the log.
+- **Uninstalling** is described for the game PC and the server, and so are a minimal Debian and Proxmox LXC.
+- **Image tags** exist with and without `v` (`v1.24.0` and `1.24.0`) from the next release on.
+- **Security policy** in this repository. It says plainly that the review behind 1.23.0 was AI-assisted and that no human
+  third party has audited the project yet.
 
 ### Performance
 - **Audio analysis needs up to 70 % less memory.** Every recording is now read in blocks and converted while streaming,
@@ -185,6 +194,14 @@ All notable changes to ModLab are listed here. Versions follow [Semantic Version
   handling page says so.
 - **AI worker keys belong to one address.** `MODLAB_AI_WORKER_TOKEN` is used for the worker it was set up with; for
   another address you enter the key on the AI page, which also shows which key each worker uses.
+- **The update button checks where the image comes from**: it only installs an image that the release workflow on
+  GitHub built.
+- **AI worker**: its compose files publish the port on this host only. When ModLab runs on another machine, set `WORKER_BIND`
+  to the LAN address of the worker's host. `compose.yml` asks for `WORKER_VERSION` (1.1.0 or newer).
+- **An invalid `MODLAB_SECRET_KEY`** is reported in the log and on the Updates page; ModLab uses its own key file
+  then.
+- **Storage** (Admin page): uploads and jobs together have a limit (`MODLAB_MAX_STORAGE_GB`, default 200) and unused
+  uploads and old jobs can be cleaned up.
 
 ### Fixed
 - **GTA San Andreas engine banks follow what the game uses each sample for.** The engine note no longer drops before a
@@ -203,7 +220,7 @@ All notable changes to ModLab are listed here. Versions follow [Semantic Version
 
 ## [1.23.0] - 2026-12-21
 
-This release fixes the findings of an independent security review of 1.22.0. Read **Upgrade notes** before
+This release fixes the findings of a separate AI-assisted security review of 1.22.0. Read **Upgrade notes** before
 updating: proxy mode (`MODLAB_AUTH=off`) and the AI worker now refuse to start or answer without a shared key.
 
 ### Upgrade notes

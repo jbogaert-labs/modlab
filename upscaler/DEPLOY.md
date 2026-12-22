@@ -27,9 +27,9 @@ kiezen).
 | --- | --- |
 | Map | kopie van `upscaler/` uit de repo, bv. `/srv/modlab-ai-worker` |
 | Starten | `docker compose up -d --build` |
-| Poort | `7860/tcp`, bereikbaar vanaf de ModLab-server |
+| Poort | `7860/tcp`. Standaard alleen bereikbaar vanaf de host zelf; zet `WORKER_BIND` in `.env` op het LAN-adres van deze host als ModLab op een andere machine draait |
 | GPU | NVIDIA-driver op de host. **Zonder nvidia-container-toolkit (bv. in een LXC-container):** gebruik `docker compose -f docker-compose.nodriver.yaml up -d --build`; die zet `/dev/nvidia*` en de driver-bibliotheken (`libcuda.so.1`, `libnvidia-ml.so.1`, `libnvidia-ptxjitcompiler.so.1`, `libnvidia-nvvm.so.4` uit `NVIDIA_LIB_DIR`, plus `nvidia-smi`, standaard `/usr/lib/x86_64-linux-gnu`) in de container. Met toolkit: gewone `docker-compose.yaml` |
-| Env | `AI_WORKER_GPU=0` (index van de kaart; bij meerdere GPU's kies je hier welke kaart de worker krijgt), `UPSCALE_TILE=512` (lager bij weinig VRAM) |
+| Env | `AI_WORKER_TOKEN` (verplicht, dezelfde waarde als `MODLAB_AI_WORKER_TOKEN` in ModLab), `AI_WORKER_GPU=0` (index van de kaart; bij meerdere GPU's kies je hier welke kaart de worker krijgt), `UPSCALE_TILE=512` (lager bij weinig VRAM) |
 | Volume | `./models:/models/extra:ro` voor eigen modellen (`.pth`/`.safetensors`); Real-ESRGAN x4plus zit al in de image |
 | Controle | `curl http://ai-server:7860/health` → `{"ok": true, "device": "cuda", ...}`; staat er `"device": "cpu"`, dan ziet de container de GPU niet (paden in de compose controleren) |
 
@@ -38,7 +38,7 @@ Ollama van een andere dienst het VRAM vast, dan wacht de taak (ModLab laadt nooi
 `CUDA out of memory` van de worker zet de taak ook terug in de wachtrij.
 
 Endpoints: `GET /health`, `GET /models`, `POST /model {"name": ...}`, `POST /unload`, `POST /upscale` (multipart
-`image` + `scale` 2/4 → PNG), `POST /audio/clean` (multipart `audio` wav/flac + `voice` 1/0 + `denoise` 0..1 → WAV). Geen login: alleen op het LAN openzetten, niet via NPM naar buiten.
+`image` + `scale` 2/4 → PNG), `POST /audio/clean` (multipart `audio` wav/flac + `voice` 1/0 + `denoise` 0..1 → WAV). Alles behalve `/health` vraagt de sleutel (`AI_WORKER_TOKEN`). Alleen op het LAN openzetten, niet via NPM naar buiten.
 
 ### Opnames opschonen (nieuw sinds de AI-bewerking in FH6 Audio)
 
@@ -70,8 +70,8 @@ MODLAB_SECRET_KEY=...
 TZ=Europe/Brussels
 ```
 
-Daarna `git pull && docker compose up -d --build`. Zet je `MODLAB_SECRET_KEY` later pas, vul de cloud-sleutel dan
-opnieuw in (de oude was met `data/ai/secret.key` versleuteld).
+Daarna `git pull && docker compose up -d --build`. Zet je `MODLAB_SECRET_KEY` later pas, dan blijft
+de cloud-sleutel leesbaar zolang `data/ai/secret.key` bestaat.
 
 ## 4. Firewall / netwerk
 
