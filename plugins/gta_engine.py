@@ -2,8 +2,8 @@
 
 A car with a sound pack no longer uses the engine sound of the game: addons/gta-engine plays recordings of a real car, one
 engine cycle at a time, for the player's car and for the same cars in traffic. This plugin
-  - makes a pack per car, from YouTube (the search of plugins.gta_bankrec) or from a recording the user uploads, and keeps it
-    in <data>/gta/engine as <model>.mle with <model>.json;
+  - makes a pack per car, from YouTube (the search of plugins.gta_bankrec) or from a recording the user uploads: every
+    recording is measured and the calmest parts win (plugins.gta_engine_pick); it is kept in <data>/gta/engine as <model>.mle with <model>.json;
   - plays a short simulated drive in the browser before anything goes into the game;
   - installs all packs with the DLL, the CLEO Redux script and the list of cars whose own sound goes off, after a backup;
   - switches everything on and off (the script gets .off behind its name) and removes everything again in one go.
@@ -31,6 +31,7 @@ from plugins import fh6_gamefiles as G
 from plugins import gta_audio as A
 from plugins import gta_audioslots as S
 from plugins import gta_engine_pack as EP
+from plugins import gta_engine_pick as PK
 from plugins import gta_names
 from plugins import gta_trilogy as T
 from plugins import ue4pak
@@ -47,8 +48,13 @@ DLL_NAME, SCRIPT_NAME = "modlab_gta_engine.dll", "modlab-gta-engine[mem][dll].js
 LIST_NAME, INI_NAME, PACKS = "modlab-engine-mute.txt", "modlab-engine.ini", "modlab-engine"
 PAK_NAME = "980-ModLab-EngineSilence_P.pak"
 LIMITS = {"idle_rpm": (400, 2000), "redline": (2500, 15000), "top_speed": (15, 130), "volume_db": (-12, 12), "pops": (0, 1.5)}
-GEARS = {4: [.33, .55, .78, 1.0], 5: [.28, .45, .63, .82, 1.0], 6: [.24, .37, .51, .66, .82, 1.0], 7: [.2, .32, .45, .58, .72, .86, 1.0]}
+# Top speed per gear, as a part of wheel_top. The last gear is a long one, as in a real car: at top speed the engine turns at
+# some 70 to 75% of its highest speed. Close to the top a recording has only a few cycles, and those would repeat for as long
+# as the car goes flat out.
+GEARS = {4: [.33, .55, .84, 1.25], 5: [.28, .45, .64, .86, 1.25], 6: [.24, .37, .51, .67, .86, 1.25], 7: [.2, .31, .43, .56, .7, .86, 1.25]}
 MAX_PACK = 64 << 20
+VIDEOS, MORE_VIDEOS = 6, 10          # measured for one car; the last ones only while something is missing
+SHORTEST = 20                        # seconds; a short video is often one clean pull or a cold start
 
 
 def mute_text(cars: dict) -> str:
@@ -75,10 +81,12 @@ def settings_for(layers: list, top_speed: float, gears: int = 5, redline: float 
     """First settings of a new pack: engine speeds from the recording, gears from the top speed in the game."""
     rpm = {load: np.concatenate([la["rpm"] for la in layers if la["load"] == load] or [np.zeros(0)]) for load in EP.LOADS}
     top = float(redline or np.percentile(rpm["accel"], 99))
+    if not redline and len(rpm["decel"]):       # lifting off starts at the top: it often shows more of the range than the pull
+        top = max(top, min(float(np.percentile(rpm["decel"], 98)), 1.2 * top))
     idle = float(np.median(rpm["idle"])) if len(rpm["idle"]) else min(900.0, float(rpm["accel"].min()))
     idle = min(max(idle, 450.0), top / 3)
     return {"idle_rpm": round(idle), "redline": round(top), "launch_rpm": round(idle + .25 * (top - idle)), "top_speed": top_speed,
-            "wheel_top": round(top_speed / .89, 2), "ratios": GEARS[gears], "idle_db": -7.0, "decel_db": -5.0}
+            "wheel_top": round(top_speed / .89, 2), "ratios": GEARS[gears], "idle_db": -9.0, "decel_db": -5.0}
 
 
 def register(app, C):
@@ -260,6 +268,42 @@ def register(app, C):
         return hashlib.sha256(pack_of(m)).hexdigest()
 
     # ------------------------------------------------------------------ making a pack
+    def used_parts(takes) -> list:
+        return [{"part": part, "load": load, "source": t.get("title", ""), "start": t["start"], "end": t["end"],
+                 "cycles": len(t["rpm"]), "rpm_lo": round(t["lo"]), "rpm_hi": round(t["hi"]), "score": round(t["score"], 2)}
+                for (part, load), rows in takes.items() for t in rows]
+
+    def from_youtube(j, step) -> dict:
+        """Measures the recordings of the best videos. More videos than VIDEOS only while something is missing."""
+        from plugins import gta_bankrec as BR
+        records, takes = [], {}
+        for n, r in enumerate(C.gta_bankrec.youtube_videos(j, step, MORE_VIDEOS, SHORTEST)):
+            if n >= VIDEOS and PK.complete(takes):
+                break
+            got = C.gta_bankrec.youtube_fetch(r, step)
+            if not got:
+                continue
+            title = (got.get("title") or r.get("title") or "")[:90]
+            step(f"motorcycli meten: {title}", f"measuring the engine cycles: {title}")
+            try:
+                x = BR.decode48(got["path"])
+            except BR.RecError as e:
+                step(f"overgeslagen: {e}", f"skipped: {e}")
+                continue
+            records.append({"id": r["id"], "title": title, "generation": r.get("generation"), "weight": r.get("total", 10) / 10,
+                            "parts": PK.parts(x, j["cylinders"], j["engine"], j["rpm_max"])})
+            takes = PK.choose(records)
+        if not records:
+            raise BR.RecError("geen enkele video kon worden opgehaald en gemeten")
+        if not takes:
+            raise BR.RecError("geen bruikbaar stuk met gas erop in de gevonden video's: geef de naam preciezer op of gebruik een eigen opname")
+        ids = {t["id"] for rows in takes.values() for t in rows}
+        j["used_videos"] = [{"id": r["id"], "title": r["title"]} for r in records if r["id"] in ids]
+        for u in used_parts(takes):
+            step(f"gekozen: {u['part']} {u['load']} {u['start']}-{u['end']} s, {u['source']}",
+                 f"chosen: {u['part']} {u['load']} {u['start']}-{u['end']} s, {u['source']}")
+        return takes
+
     def make(j):
         from plugins import gta_bankrec as BR
 
@@ -270,19 +314,25 @@ def register(app, C):
 
         try:
             if j["source"] == "youtube":
-                clips = C.gta_bankrec.youtube_clips(j, step)
-                step("motorcycli zoeken", "finding the engine cycles")
-                src, used = BR.layers_from_clips(clips, j["cylinders"], j["engine"])
+                takes = from_youtube(j, step)
             else:
                 step("toerental volgen", "following the engine speed")
                 x, found = C.gta_bankrec.analyse(j["recording"], j["cylinders"], j["engine"], j["rpm_max"])
+                step("motorcycli meten", "measuring the engine cycles")
+                takes = PK.choose([{"id": j["recording"], "parts": PK.parts(x, j["cylinders"], j["engine"], j["rpm_max"])}])
+            bright = lambda x, r: BR.tone(x, r, 3, 4)       # noqa: E731
+            if takes:
+                used = used_parts(takes)
+                step("geluid maken", "making the sound")
+                layers = EP.from_takes(takes, bright)
+            else:                   # an own recording too short to measure: use what there is
                 src, used = BR.layers_from_regions(x, j["cylinders"], found, j["engine"])
-            step("geluid maken", "making the sound")
-            layers = EP.from_recording(src, lambda x, r: BR.tone(x, r, 3, 4))
+                step("geluid maken", "making the sound")
+                layers = EP.from_recording(src, bright)
             blob = EP.write_pack(layers, settings_for(layers, j["top_speed"], j["gears"], j["rpm_max"]))
             step("klaar", "done")
             save_pack(j["model"], blob, name=j["name"], source=j["source"], roles=used,
-                      videos=[{k: v.get(k) for k in ("id", "title")} for v in j.get("videos", []) if v.get("used")])
+                      videos=j.get("used_videos", []))
             j["roles"], j["state"] = used, "done"
         except (BR.RecError, EP.PackError, HTTPException) as e:
             j["state"], j["error"] = "error", str(getattr(e, "detail", e))

@@ -97,6 +97,7 @@ I18N.add({
  remove:{nl:'Verwijderen',en:'Delete'},removeQ:{nl:'Het geluid van {c} verwijderen uit ModLab? Dit kan niet ongedaan gemaakt worden.',en:'Delete the sound of {c} from ModLab? This cannot be undone.'},
  inGame:{nl:'in de game',en:'in the game'},notIn:{nl:'nog niet in de game',en:'not in the game yet'},
  fromyoutube:{nl:'uit YouTube',en:'from YouTube'},fromrecording:{nl:'uit eigen opname',en:'from an own recording'},fromgame:{nl:'stond al in de game',en:'was already in the game'},
+ videos:{nl:'Gemaakt van:',en:'Made from:'},
  range:{nl:'opname van {a} tot {b} tpm',en:'recording from {a} to {b} rpm'},
  idle_rpm:{nl:'Stationair (tpm)',en:'Idle (rpm)'},redline:{nl:'Maximaal toerental (tpm)',en:'Highest engine speed (rpm)'},top_speed:{nl:'Topsnelheid in de game (km/u)',en:'Top speed in the game (km/h)'},volume_db:{nl:'Volume (dB)',en:'Volume (dB)'},pops:{nl:'Plofjes bij gas los (0–1,5)',en:'Pops when lifting off (0–1.5)'},
  gameT:{nl:'In de game zetten',en:'Put in the game'},volume:{nl:'Volume van je eigen auto (%)',en:'Volume of your own car (%)'},traffic:{nl:'Volume van het verkeer (%)',en:'Volume of traffic (%)'},
@@ -120,6 +121,7 @@ const label=m=>(D.models.find(x=>x.model===m)||{}).label||m,shown=(c,k)=>k==='to
 function carCard(c){return `<div class="car" data-m="${c.model}"><div class="row"><h3>${esc(c.label)}</h3>${c.sound?`<span>${esc(c.sound)}</span>`:''}
  <span class="tag ${c.in_game?'ok':'warn'}">${T(c.in_game?'inGame':'notIn')}</span></div>
  <div class="muted">${c.source?T('from'+c.source)+' · ':''}${T('range',{a:c.rpm[0],b:c.rpm[1]})}</div>
+ ${c.videos&&c.videos.length?`<div class="muted">${T('videos')} ${c.videos.map(v=>`<a href="https://www.youtube.com/watch?v=${encodeURIComponent(v.id)}" target="_blank" rel="noopener noreferrer">${esc(v.title||v.id)}</a>`).join(', ')}</div>`:''}
  <div class="row" style="margin-top:8px"><button data-play>${T('listen')}</button><button data-del>${T('remove')}</button></div>
  <details><summary>${T('adjust')}</summary><div class="fields">${Object.entries(FIELDS).map(([k,[lo,hi,st]])=>`<label><span>${T(k)}</span><input type="number" data-k="${k}" min="${lo}" max="${hi}" step="${st}" value="${shown(c,k)}"></label>`).join('')}
  <label><span>${T('gears')}</span><select data-k="gears">${[4,5,6,7].map(n=>`<option${n===c.gears?' selected':''}>${n}</option>`).join('')}</select></label></div>

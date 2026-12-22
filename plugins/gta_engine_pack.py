@@ -1,11 +1,12 @@
 """Sound packs for the ModLab engine synth of GTA San Andreas (addons/gta-engine): recordings cut into engine cycles.
 
 One pack holds one car: layers of engine, exhaust or intake, each on throttle, off throttle or idling, and the settings of
-the engine and gearbox. Three sources give the same pack:
+the engine and gearbox. These sources give the same pack:
   * from_layers    the engine recordings of a GTA V mod (plugins.gta5.dlc.Package.engine_layers);
   * from_recording parts of a recording of a real car, already cut into cycles (plugins.gta_bankrec.layers_from_clips);
+  * from_takes     the best parts of several recordings (plugins.gta_engine_pick.choose);
   * from_fh6       a sound bank that ModLab built for Forza Horizon 6 (vendor/fh6synth/sim.load_bank).
-The last two already consist of separate engine cycles, so nothing has to be measured again.
+All of them already consist of separate engine cycles, so nothing has to be measured again.
 """
 from __future__ import annotations
 
@@ -17,6 +18,9 @@ from scipy.ndimage import uniform_filter1d
 
 RATE = 48000
 TARGET_DB = -20.0
+LOW_ORDERS = 12              # tones up to twelve per engine cycle carry the note of an engine, the rest its rasp
+DRONE_OVER, DRONE_CUT = 3.0, 8.0
+DULL_OVER, BRIGHT_UP, BRIGHT_HZ = 7.0, 7.0, 900.0
 PARTS = {"engine": 0, "exhaust": 1, "intake": 2}
 LOADS = {"accel": 0, "decel": 1, "idle": 2}
 DEFAULTS = {"idle_rpm": 720.0, "redline": 6200.0, "launch_rpm": 2300.0, "shift_s": 0.16, "wheel_top": 50.0,
@@ -80,20 +84,100 @@ def even_out(x: np.ndarray, amount: float, rate: int = RATE) -> np.ndarray:
     return (x * np.clip((env / env.mean()) ** -amount, .25, 6)).astype(np.float32)
 
 
-def from_recording(src: dict, tone=None, part: str = "exhaust") -> list:
-    """{'accel': [Layer], 'decel': [Layer], 'idle': [Layer]} of plugins.gta_bankrec. Without a part off throttle, a dull copy
-    of the part on throttle stands in for it."""
+def orders(x: np.ndarray, pos, length, n: int = LOW_ORDERS) -> np.ndarray:
+    """Complex strength of the tones 1..n per engine cycle (tone k goes k times per cycle), shape (cycles, n)."""
+    out = np.zeros((len(pos), n), complex)
+    k = np.arange(1, n + 1)[:, None]
+    for i, (p, ln) in enumerate(zip(pos, length)):
+        a, b = int(np.ceil(p)), min(int(np.ceil(p + ln)), len(x))
+        out[i] = (np.exp(-2j * np.pi * k * ((np.arange(a, b) - p) / ln)) @ x[a:b]) / max(1, b - a)
+    return out
+
+
+def less_drone(x: np.ndarray, pos, length) -> np.ndarray:
+    """Evens out a recording in which one tone outweighs the rest. In the car that tone is the engine at one cylinder bank or
+    the exhaust in the cabin, and it changes all the time; in a game it stays for as long as the car holds its speed and is
+    heard as a drone. The strongest tone comes down to DRONE_OVER dB above the next one, and what lies above the low tones
+    goes up when it is weak."""
+    x = np.asarray(x, dtype=np.float32)
+    pos, length = np.asarray(pos, float), np.asarray(length, float)
+    if len(pos) < 12:
+        return x
+    c = orders(x, pos, length)
+    power = uniform_filter1d(np.abs(c) ** 2, 15, axis=0, mode="nearest") + 1e-14
+    db = 10 * np.log10(power)
+    second = np.sort(db, axis=1)[:, -2][:, None]
+    cut = 1 - 10 ** (-np.clip(db - second - DRONE_OVER, 0, DRONE_CUT) / 20)
+    mid, n = pos + length / 2, np.arange(len(x))
+    cycle = np.interp(n, np.append(pos, pos[-1] + length[-1]), np.arange(len(pos) + 1.0))
+    inside = np.zeros(len(x), np.float32)
+    for i in range(len(pos)):
+        inside[int(pos[i]):int(pos[i] + length[i])] = 1
+    out = x.astype(np.float64)
+    for k in np.flatnonzero(cut.max(axis=0) > .01):
+        a = c[:, k] * cut[:, k]
+        out -= inside * 2 * np.real((np.interp(n, mid, a.real) + 1j * np.interp(n, mid, a.imag)) * np.exp(2j * np.pi * (k + 1) * cycle))
+    low, whole = [], []
+    for i, (p, ln) in enumerate(zip(pos, length)):
+        if i % 4 == 0:
+            y = out[int(p):int(p + ln)]
+            low.append(2 * np.sum(np.abs(c[i] * (1 - cut[i])) ** 2))
+            whole.append(np.var(y))
+    dull = 10 * np.log10(np.mean(low) / max(np.mean(whole) - np.mean(low), 1e-12))
+    up = float(np.clip(dull - DULL_OVER, 0, BRIGHT_UP))
+    if up > .5:                                                       # a shelf: the part above BRIGHT_HZ comes back on top
+        out += (10 ** (up / 20) - 1) * signal.sosfiltfilt(signal.butter(1, BRIGHT_HZ, "high", fs=RATE, output="sos"), out)
+    # taking away the strongest tone must not leave a dip: every engine speed keeps the level it had
+    was, now = (uniform_filter1d(np.array([np.mean(y[int(p):int(p + ln)] ** 2) for p, ln in zip(pos, length)]) + 1e-12, 9, mode="nearest")
+                for y in (x.astype(np.float64), out))
+    return (out * np.interp(n, mid, np.sqrt(was / now))).astype(np.float32)
+
+
+def joint_gain(x0: np.ndarray, first: dict, x: np.ndarray, take: dict, n: int = 12) -> np.float32:
+    """Gain for a second take, so that it is as loud as the first one where the engine speed passes from one to the other."""
+    def loud(y, t, rpm):
+        near = np.argsort(np.abs(np.log(t["rpm"] / rpm)))[:n]
+        return np.sqrt(np.mean([np.mean(np.square(y[int(t["pos"][i]):int(t["pos"][i] + t["len"][i])])) for i in near]) + 1e-12)
+    lo, hi = np.percentile(first["rpm"], [3, 97])
+    edge = hi if np.median(take["rpm"]) > np.sqrt(lo * hi) else lo
+    return np.float32(np.clip(loud(x0, first, edge) / loud(x, take, edge), .25, 4))
+
+
+def from_takes(takes: dict, tone=None) -> list:
+    """{(part, load): [take]} of plugins.gta_engine_pick.choose; a take has x at 48 kHz and pos, len and rpm of its cycles.
+    The takes of one layer get the same level and half a second of silence in between, so the synth stays in one take instead
+    of running from one recording into the other. Without a part off throttle, a dull copy of the pull stands in for it."""
     out = []
-    for load in LOADS:
-        for lay in src.get(load) or []:
-            x = tone(lay.x, lay.rate) if tone else lay.x
+    takes = dict(takes)
+    if not any(load == "decel" for _part, load in takes):
+        for part, load in list(takes):
+            if load == "accel" and part == "exhaust":
+                takes[part, "decel"] = [{**t, "dull": True} for t in takes[part, load]]
+    for (part, load), rows in takes.items():
+        xs, pos, n = [], [], 0
+        for t in rows:
+            x = tone(t["x"], RATE) if tone else np.asarray(t["x"], dtype=np.float32)
             if load != "idle":
-                x = even_out(x, .7 if load == "decel" else .4, lay.rate)
-            out.append(make_layer(part, load, x, lay.rate, lay.pos, lay.len, lay.hz * 120.0))
-            if load == "accel" and not src.get("decel"):
-                dull = signal.sosfiltfilt(signal.butter(2, 900, fs=lay.rate, output="sos"), x)
-                out.append(make_layer(part, "decel", dull, lay.rate, lay.pos, lay.len, lay.hz * 120.0))
+                x = less_drone(x, t["pos"], t["len"])
+            if load != "idle" and part == "exhaust":
+                x = even_out(x, .7 if load == "decel" and not t.get("dull") else .4)
+            if t.get("dull"):
+                x = signal.sosfiltfilt(signal.butter(2, 900, fs=RATE, output="sos"), x)
+            x = np.asarray(x * 10 ** ((TARGET_DB - level(x, RATE)) / 20), dtype=np.float32)
+            if xs and load != "idle":
+                x = x * joint_gain(xs[0], rows[0], x, t)
+            xs += [x, np.zeros(RATE // 2, np.float32)]
+            pos.append(np.asarray(t["pos"], float) + n)
+            n += len(x) + RATE // 2
+        out.append(make_layer(part, load, np.concatenate(xs[:-1]), RATE, np.concatenate(pos),
+                              np.concatenate([t["len"] for t in rows]), np.concatenate([t["rpm"] for t in rows])))
     return check(out)
+
+
+def from_recording(src: dict, tone=None, part: str = "exhaust") -> list:
+    """{'accel': [Layer], 'decel': [Layer], 'idle': [Layer]} of plugins.gta_bankrec, recordings at 48 kHz."""
+    return from_takes({(part, load): [{"x": la.x, "pos": la.pos, "len": la.len, "rpm": la.hz * 120.0} for la in src[load]]
+                       for load in LOADS if src.get(load)}, tone)
 
 
 def from_fh6(banks: dict) -> list:

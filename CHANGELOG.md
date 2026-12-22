@@ -12,11 +12,21 @@ All notable changes to ModLab are listed here. Versions follow [Semantic Version
   readable. Nothing changes until you set something.
 
 ### Changed
+- **GTA engine synth: better sounds from YouTube.** *Make a sound* measures every pull, lift-off and idle in six to ten
+  videos and uses the calmest and longest parts, instead of the first part of two videos. A pack now has a second pull
+  from another recording as engine layer and several pieces of one idle, and does not mix generations with another engine
+  when the titles tell them apart. On a BMW M4 the level steps between engine cycles at idle went from 4.3 to 0.9 dB and at
+  full throttle from 2.2 to 0.9 dB, measured in a simulated drive. Sounds you already made stay as they are; make them
+  again to use this. It takes a few minutes per car.
 - **One explanation when no game PC is set up.** Pages that read the game files say once that the game PC must be set up
   first, with a link to do so, also on *Sound per car*. They no longer send requests that can only fail, and no longer
   repeat the same error in every panel.
 - **A session ends after 48 hours without use**, next to the existing limit of 7 days. `MODLAB_SESSION_IDLE_HOURS`
   changes it, 0 turns it off.
+- **GTA engine synth: less drone at top speed.** In some recordings one low tone outweighs the rest, which a car that
+  holds its speed turns into a drone. New sounds bring that tone down and the higher tones up. The last gear is also
+  longer, so the engine turns at about 70 to 75% of its highest speed when the car goes flat out: right below the highest
+  speed a recording has only a few engine cycles, and those kept repeating.
 - **Documentation** is published more reliably with a release: a deployment that fails at first is tried once more.
 - **Checks on GitHub** run less often for the same change. A new push or merge stops the older run of a pull request, a
   run that has started on `main` always finishes, every job has a time limit, and dependency updates come as one pull
@@ -24,6 +34,8 @@ All notable changes to ModLab are listed here. Versions follow [Semantic Version
 - **README**: the local AI project is now called HomeNeuron.
 
 ### Fixed
+- **GTA engine synth:** every car on the page now shows which videos its sound was made from. That list was never
+  filled.
 - **A failed install is undone.** When the game PC goes away halfway, FH6 mods, light mods, light colours per car, FH6
   weather, the pause menu tab and handling are put back as they were. If that is not possible either, ModLab remembers
   the half-installed mod and *Disable* or *Remove* restores it later. Restoring checks the backup before it overwrites
