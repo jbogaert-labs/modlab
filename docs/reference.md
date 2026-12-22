@@ -231,8 +231,21 @@ Code: `plugins/ai_*.py`, `ui/ai.html`; test: `tests/test_ai_assistant.py`.
   `Gameface/Binaries/Win64/CLEO` (with a backup). At game start the script points those models at their slot, only
   when the table still holds the expected original banks. The executable is never changed. Table data (from
   gta-reversed, layout checked on the Definitive Edition) is in `plugins/gta_audio_sa_banks.json`. Experimental.
-- **GTA engine synth** (`addons/gta-engine`, `plugins/gta_engine_pack.py`): replaces the engine sound of a car in San
-  Andreas instead of its samples. Not yet tested in the game; ModLab cannot install it yet. Three parts:
+- **GTA engine synth** (`plugins/gta_engine.py`, `ui/gta-engine.html`, `addons/gta-engine`, `plugins/gta_engine_pack.py`):
+  replaces the engine sound of a car in San Andreas instead of its samples. Tried in the game with two cars; the sound of
+  other cars in traffic has only been tested outside the game. The page has three steps:
+  1. *Make a sound*: choose a car of the game and give the name of the real car. ModLab searches YouTube with the same
+     rules as *Bank from recording*, or uses a recording you upload. It cuts the parts idle, on throttle and off throttle
+     into engine cycles. Without an off-throttle part, a dull copy of the on-throttle part stands in for it.
+  2. *Listen and adjust*: a preview of a short drive in the browser, and per car idle and highest engine speed, top speed,
+     gears, volume and pops. Packs are kept in `data/gta/engine`; ones that are only in the game are taken over.
+  3. *Put in the game*: shows which cars lose the engine sound of the game, then makes a backup and writes the DLL, the
+     script, the packs, the list of cars and `980-ModLab-EngineSilence_P.pak`, which makes one engine bank that no vehicle
+     uses silent. If writing fails halfway, everything is put back. *Switch off* renames the script to `.off`; *Restore
+     everything* removes all files after a backup and keeps the sounds in ModLab. Needs CLEO Redux (`GTA Menu` installs it).
+  API: `GET /api/gta/engine/sa`, `POST .../make`, `GET .../job`, `POST .../job/cancel`, `GET .../demo.wav?model=`,
+  `POST .../settings`, `.../remove`, `.../install` (`dry_run`), `.../toggle`, `.../restore`. Tests:
+  `python tests/test_gta_engine_page.py`, `python tests/test_ui_gta_engine.py`. Parts of the add-on:
   - `engine_core.h`, plain C++17 without Windows or game calls. It reads a pack (`.mle`: settings of the engine and
     gearbox, then layers of 16-bit recordings with the position, length and engine speed of each engine cycle), works out
     engine speed, gear and load, and mixes the layers in phase. A game that reports its own engine speed can pass it in.
@@ -244,7 +257,9 @@ Code: `plugins/ai_*.py`, `ui/ai.html`; test: `tests/test_ai_assistant.py`.
     Log: `modlab-gta-engine.log`. Throttle and brake come from the game, the keyboard (W, S and the arrow keys, by place, so also Z on AZERTY) and the controller's triggers
     (XInput). When none of them shows throttle although the car keeps accelerating, the synth works it out from the speed.
   - `cleo/modlab-gta-engine.js`, the CLEO Redux script: passes speed, model, throttle, brake, health, camera and
-    "in the air" every frame. It only reads. Commands that the game version does not know are skipped.
+    "in the air" every frame. It also finds the six nearest driven
+    cars with a sound pack within 90 m; the DLL plays those with distance, Doppler shift and the `traffic`
+    volume of `modlab-engine.ini`. It only reads. Commands that the game version does not know are skipped.
   `test/render.cpp` renders a drive (`.csv`) to sound on a PC without the game. `tests/test_gta_engine.py` tests packs,
   synth and script with generated recordings. The repository holds no recordings from games or videos.
 - **GTA sound pack** (`plugins/gta_soundpack.py`, `ui/gta-soundpack.html`): inventory of all sounds of San Andreas,

@@ -316,7 +316,14 @@ def register(app, C):
             return None
         return None if text is None else {c["id"].upper() for c in parse(text)}
 
+    def car_values(k, model):
+        """The values of one car: the original ones with the user's changes, or {} when the car is not known."""
+        text, _meta = original(k)
+        car = next((c for c in parse(text or "") if c["id"].upper() == model.upper()), {})
+        return {**car, **edits_of(k)["cars"].get(model.upper(), {})}
+
     C.gta_handling = type("GtaHandlingApi", (), {})()
+    C.gta_handling.car_values = car_values
     C.gta_handling.set_real_speeds = set_real_speeds
     C.gta_handling.set_car_values = set_car_values
     C.gta_handling.car_ids = car_ids

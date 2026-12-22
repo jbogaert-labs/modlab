@@ -190,7 +190,9 @@ def register(app, C):
             if str(m) in asg:
                 return {"model": m, "slot": asg[str(m)], "overview": ov}
             want = str(body.get("slot") or "")
-            free = [s for s in ov["slots"] if s["car"] is None and s["sounds"] > 0]
+            eng = getattr(C, "gta_engine", None)
+            silent = eng.silent_slot() if eng else None         # the bank that the engine synth made silent
+            free = [s for s in ov["slots"] if s["car"] is None and s["sounds"] > 0 and s["name"] != silent]
             if want:
                 free = [s for s in free if s["name"] == want]
                 if not free:

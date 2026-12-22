@@ -517,6 +517,7 @@ def register(app, C):
     C.gta_audio.mod_state = mod_state
     C.gta_audio.bank_sounds = lambda k, bank: [it for it in index(k) if it["group"] == bank]
     C.gta_audio.original_audio = original_audio
+    C.gta_audio.original_uexp = original_uexp
     C.gta_audio.replace_samples = replace_samples
     C.gta_audio.looping = lambda k, path: wrap(lambda: is_looping(original_uasset(k, path), original_uexp(k, path)))
     C.gta_audio.install = lambda k, dry_run=True: install(k, {"dry_run": dry_run})
