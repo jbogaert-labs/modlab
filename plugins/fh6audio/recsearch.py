@@ -871,15 +871,11 @@ def register(app, C):
                 "turbo": asp in ("turbo", "biturbo"), "xml": xml if xml != asp else ""}
 
     def load_pm1(path):
-        """Audio als float32 -1..1 op 48 kHz: een PCM16-WAV (zoals de YouTube-downloads) direct, de rest via
-        fh6synth (ffmpeg). Half zo groot als de float64 van core.load_audio: video's mogen tot 30 min duren."""
-        try:
-            x, sr = A.read_pcm16(path)
-            if sr == SR:
-                return x
-        except Exception:
-            pass
-        return (core.load_audio(path) / 32768.0).astype(np.float32)
+        """Audio als float32 -1..1 op 48 kHz, in blokken ingelezen (A.load_curve_audio): half zo groot als de float64
+        van core.load_audio, want video's mogen tot 30 min duren."""
+        x = A.load_curve_audio(core, path).astype(np.float32, copy=False)
+        x /= 32768.0
+        return x
 
     def read_prefs_file():
         try:
@@ -1187,10 +1183,19 @@ def register(app, C):
         del x
         return A.curve_new(rt, None, *args, quick=True, progress=progress, y16=rt._prep16_norm(y))
 
+    def curve_score(a, c):
+        """Score on the finished curve. Loads the recording again, so it also waits for the memory budget."""
+        ticket = A.GATE.enqueue(A.analysis_mb(a["path"], quick=True))
+        try:
+            A.GATE.acquire(ticket)
+            x = load_pm1(a["path"])
+            return {**score_recording(x, c, a["cyl"], a["engine"], a["rpm_max"], rt, ingame, rc), "method": a["method"]}
+        finally:
+            A.GATE.release(ticket)
+
     def full_score(a):
         c = A.get_curve(core, rt, a["path"], a["cyl"], a["engine"], a["rpm_max"], a["octave"], a["method"], a["idle_hint"])
-        x = load_pm1(a["path"])
-        return {**score_recording(x, c, a["cyl"], a["engine"], a["rpm_max"], rt, ingame, rc), "method": a["method"]}
+        return curve_score(a, c)
 
     # R6-3: score als achtergrondtaak. Stappen met hun deel van de voortgangsbalk; 'curve' leest de voortgang van
     # de toerentalcurve live (die kan ook door stap 04 op de achtergrond berekend worden: dan wacht de taak erop).
@@ -1255,9 +1260,7 @@ def register(app, C):
             c = A.get_curve(core, rt, a["path"], a["cyl"], a["engine"], a["rpm_max"], a["octave"], a["method"],
                             a["idle_hint"])
             j["stage"] = "score"
-            x = load_pm1(a["path"])
-            res = {**score_recording(x, c, a["cyl"], a["engine"], a["rpm_max"], rt, ingame, rc), "method": a["method"]}
-            del x
+            res = curve_score(a, c)
             remember(key, res)
             j["result"], j["stage"], j["state"] = res, "done", "done"
         except Exception as e:
