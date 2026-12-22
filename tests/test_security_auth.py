@@ -87,11 +87,14 @@ blocked = attacker.post('/api/auth/login', json={"username": "alex", "password":
 owner = T(client=("192.0.2.10", 5000)).post('/api/auth/login',
             json={"username": "alex", "password": "a long pass phrase 1", "totp": code()}).status_code
 print(blocked, owner)
-# decay: an old counter starts again
-k = [k for k in store.fails if k.startswith("pair:")][0]
-store.fails[k] = [12, 0, time.time() - auth.DECAY_S - 1]
-store.failed(k)
-print(store.fails[k][0])
+# the counter goes down by one every FORGET_S after the wait, not during it
+k, now = "pair:x|ip:192.0.2.77", time.time()
+store.fails[k] = [6, now - 2 * auth.FORGET_S - 1, now - 2 * auth.FORGET_S - 121]
+store.attempt(k)
+first = store.fails[k][0]
+store.fails[k] = [6, now - 1, now - 3600]
+store.attempt(k)
+print(first, store.fails[k][0])
 # same work for known and unknown names: one scrypt run each
 n = {"c": 0}
 orig = hashlib.scrypt
@@ -108,8 +111,56 @@ print(known, n["c"])
 out = probe({"MODLAB_AUTH": "local"}, code)
 check("login brake: the attacker's address is blocked", out[:1] == ["429"], out)
 check("login brake: the owner signs in from another address despite 12 failures for the name", out[1:2] == ["200"], out)
-check("login brake: counters decay after a quiet period", out[2:3] == ["1"], out)
-check("login brake: unknown and known names cost one scrypt run each", out[3:5] == ["1", "1"], out)
+check("login brake: counters decay after a quiet period", out[2:4] == ["5", "7"], out)
+check("login brake: unknown and known names cost one scrypt run each", out[4:6] == ["1", "1"], out)
+
+# parallel attempts, waiting outside the store, and the address behind a proxy
+code = """
+import time, threading
+from concurrent.futures import ThreadPoolExecutor
+from plugins import auth
+store = app.C.auth
+store.save({"users": {"jonas": {"pw": auth.hash_password("a long pass phrase 1"), "totp": auth.new_totp_secret(),
+                                "last_step": -1, "created": 0}}, "sessions": {}})
+auth.FAIL_DELAY_S = 0
+def login(ip, xff=None, user="jonas"):
+    return T(client=(ip, 5000)).post('/api/auth/login', json={"username": user, "password": "guess guess", "totp": "000000"},
+                                     headers={"X-Forwarded-For": xff} if xff else {}).status_code
+with ThreadPoolExecutor(12) as ex:
+    got = list(ex.map(lambda _: login("198.51.100.7"), range(12)))
+print(got.count(401), got.count(429))
+# the fixed delay does not hold the store: another request goes on while failures wait
+auth.FAIL_DELAY_S = 3
+ts = [threading.Thread(target=login, args=("198.51.100.%d" % i,)) for i in (20, 21, 22)]
+[t.start() for t in ts]
+time.sleep(1.5)
+t0 = time.time()
+with store.lock:
+    print(time.time() - t0 < 0.5)
+[t.join() for t in ts]
+auth.FAIL_DELAY_S = 0
+# trusted proxy 192.0.2.1: the last address it added counts, whatever the visitor put in front of it
+store.fails.clear()
+got = [login("192.0.2.1", "203.0.113.%d, 198.51.100.50" % i) for i in range(6)]
+print(got[-1], login("192.0.2.1", "198.51.100.51"))
+# the header of anybody else is ignored
+store.fails.clear()
+print([login("198.51.100.60", "203.0.113.%d" % i) for i in range(6)][-1])
+# failures with the setup code or for one name never count for all addresses together
+print(all("|ip:" in k or k.startswith("ip:") for k in store.fails))
+P = auth.trusted_proxies("192.0.2.1, 203.0.113.0/28,bad")
+A = auth.client_address
+print(A("203.0.113.1", "198.51.100.1, 203.0.113.2", P), A("::ffff:192.0.2.1", "[2001:db8:1:2:3::4]:443", P),
+      A("192.0.2.1", "198.51.100.1:99", P), A("192.0.2.1", "junk", P), A("192.0.2.1", "", P), A("198.51.100.9", "1.1.1.1", P))
+"""
+out = probe({"MODLAB_AUTH": "local", "MODLAB_TRUSTED_PROXIES": "192.0.2.1"}, code)
+check("login brake: 12 attempts at the same time get 5 tries", out[:2] == ["5", "7"], out)
+check("login brake: the fixed delay does not hold up other requests", out[2:3] == ["True"], out)
+check("login brake: behind a trusted proxy every visitor has an own counter", out[3:5] == ["429", "401"], out)
+check("login brake: X-Forwarded-For of an unknown sender is ignored", out[5:6] == ["429"], out)
+check("login brake: no counter without an address", out[6:7] == ["True"], out)
+check("client address: proxies, networks, IPv6 per /64, ports and bad values",
+      out[7:] == ["198.51.100.1", "2001:db8:1:2::/64", "198.51.100.1", "192.0.2.1", "192.0.2.1", "198.51.100.9"], out)
 
 print("\n" + ("ALLES OK" if not fails else f"{len(fails)} FOUT(EN): " + ", ".join(fails)))
 sys.exit(1 if fails else 0)

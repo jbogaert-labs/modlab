@@ -68,10 +68,10 @@ I18N.add({
 });
 const $=id=>document.getElementById(id), T=(k,v)=>I18N.t(k,v);
 const msg=(t,c)=>{$('msg').className=c||'bad';$('msg').textContent=t||''};
-// only a path on this site, never another site (no open redirect)
-// (the browser parses the URL itself: tabs and line breaks in '/%09/host' cannot turn it into another site)
-const next=(()=>{try{const u=new URL(new URLSearchParams(location.search).get('next')||'/',location.origin);
- return u.origin===location.origin?u.pathname+u.search+u.hash:'/'}catch(_){return '/'}})();
+// where to go after signing in: always a full address on this site. The browser parses the value itself, and the
+// result is used as parsed (u.href), so a path never gets a second meaning when it is opened
+const next=(()=>{const home=location.origin+'/';try{const u=new URL(new URLSearchParams(location.search).get('next')||'/',home);
+ return u.origin===location.origin&&u.protocol===location.protocol&&!u.username&&!u.password?u.href:home}catch(_){return home}})();
 async function post(u,b){const r=await fetch(u,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(b)});
  let j={};try{j=await r.json()}catch{}if(!r.ok)throw new Error((I18N.lang==='en'&&j.detail_en)||j.detail||('HTTP '+r.status));return j}
 function show(id,sub){for(const f of ['fLogin','fSetup1','fSetup2','off'])$(f).classList.toggle('hidden',f!==id);$('sub').textContent=sub?T(sub):'';msg('')}

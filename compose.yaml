@@ -35,6 +35,7 @@ services:
       MODLAB_ALLOWED_HOSTS: ${MODLAB_ALLOWED_HOSTS:-}
       # address(es) of a reverse proxy in front of ModLab, so the login brake sees the real client address
       FORWARDED_ALLOW_IPS: ${MODLAB_TRUSTED_PROXIES:-127.0.0.1}
+      MODLAB_TRUSTED_PROXIES: ${MODLAB_TRUSTED_PROXIES:-}
       MODLAB_COOKIE_SECURE: ${MODLAB_COOKIE_SECURE:-}
       FREESOUND_API_KEY: ${FREESOUND_API_KEY:-}
       MODLAB_TELEMETRY_PORT: "5685"
