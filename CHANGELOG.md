@@ -93,7 +93,8 @@ All notable changes to ModLab are listed here. Versions follow [Semantic Version
 ### Fixed
 - **GTA San Andreas engine banks follow what the game uses each sample for.** The engine note no longer drops before a
   gear change, the start of the top gear runs at the same engine speed as the loop after it, and lifting off always
-  uses the off-throttle recording, so its pops and crackles are heard.
+  uses the off-throttle recording, so its pops and crackles are heard. With long samples, idle keeps running in banks
+  whose original idle plays only once (such as ATV), and a car with its own bank is as loud as with its original one.
 
 ### Fixed
 - **FH6 Menu: false colours in map photos.** The 10-bit back buffer is now detected by comparing how smooth

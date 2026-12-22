@@ -683,7 +683,7 @@ def register(app, C):
             o = {"key": it["path"], "x": x, "rate": rate, "role": B.sa_role(bank, it["name"]) if k == "sa" else None}
             if opts.get("long"):                # rebuilt sound files: full quality, long loops
                 o["out_rate"] = B.LONG_RATE
-                if C.gta_audio.looping(k, it["path"]):
+                if B.repeats(o["role"], it["name"]) or C.gta_audio.looping(k, it["path"]):
                     o["seconds"] = B.LONG_SECONDS
             originals.append(o)
         if not originals:
@@ -737,6 +737,7 @@ def register(app, C):
 
     def commit_bank(k, fit, audio):
         """Zet de uitgerekende geluiden als vervanging in gta_audio; wat daar niet past blijft origineel."""
+        from plugins import gta_bankfit as B
         label = f"GTA V: {fit['source_package']} / {fit['source'].rsplit('/', 1)[-1]}"
         for row in fit["sounds"]:
             r = audio.get(row["path"])
@@ -746,7 +747,9 @@ def register(app, C):
                 st = C.gta_audio.replace_samples(k, row["path"], r["audio"], label, gain_db=r.get("gain_db", 0.0),
                                                  extra={"automod": {"rpm": r["rpm"], "kind": r["kind"],
                                                                     **fit.get("sound", {})}},
-                                                 rate=r["rate"] if fit.get("long") else None, engine=True)
+                                                 rate=r["rate"] if fit.get("long") else None, engine=True,
+                                                 ref_path=B.level_ref(C, k, fit["bank"], row["name"]),
+                                                 loop=bool(fit.get("long")) and B.repeats(r.get("role"), row["name"]))
                 row.update(bytes=st["bytes"], max=st["max"], quality=st["quality"])
             except HTTPException as e:
                 row.update(status="skipped", reason=str(e.detail))

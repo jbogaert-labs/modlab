@@ -693,6 +693,8 @@ def test_roles():
     assert [B.sa_role("GENRL/ATV_P", n) for n in ("S_000", "S_001_Start", "S_001_Loop", "S_002", "S_003")] == \
         ["accel", "cruise", "cruise", "decel", None]
     assert B.sa_role("GENRL/MERC_D", "S_001") == "idle" and B.sa_role("GENRL/BOAT_INBOARD_P", "S_000") is None
+    assert [B.repeats(r, n) for r, n in (("idle", "S_001"), ("cruise", "S_001_Start"), ("cruise", "S_001_Loop"), ("accel", "S_000"))] == \
+        [True, False, True, False]
     p = dlc.Package(io.BytesIO(make_dlc()), "dlc.rpf")
     src = p.engine_layers("x64/audio/sfx/dlc_testsnd/testsnd.awc")
     R = 18000

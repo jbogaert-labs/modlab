@@ -363,6 +363,22 @@ def sa_role(bank: str, name: str) -> str | None:
     return roles[n] if n < len(roles) else None
 
 
+def repeats(role: str | None, name: str) -> bool:
+    """Whether the game holds this sound: idle, revving and the top gear. Some originals (idle of the ATV bank) lack the
+    loop flag and fall silent after a fraction of a second."""
+    return role in ("idle", "rev", "cruise") and not re.search(r"_Start(\.uexp)?$", name)
+
+
+def level_ref(C, k: str, bank: str, name: str) -> str | None:
+    """The sound whose level a new engine sample follows. For a free bank that a car uses as its own: the same sound in
+    the bank that car has in the original game, so it stays as loud as the other cars. None: the sound itself."""
+    slots = getattr(C, "gta_audioslots", None)
+    own = slots.original_bank(k, bank) if slots else None
+    if not own:
+        return None
+    return next((it["path"] for it in C.gta_audio.bank_sounds(k, own) if it["name"] == name and it["readable"]), None)
+
+
 def full_climb(times: np.ndarray, f: np.ndarray) -> np.ndarray:
     """Pitch line of an acceleration that climbs until the last moment. The game changes gear when the sample ends, so
     a drop before the end is heard as the engine giving up before the shift."""

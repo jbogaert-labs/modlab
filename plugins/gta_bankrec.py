@@ -35,7 +35,7 @@ from fastapi import File, Form, HTTPException, UploadFile
 
 from plugins import gta_trilogy as T
 from plugins.audio_core import ffsafe as _ffsafe
-from plugins.gta_bankfit import LONG_RATE, LONG_SECONDS
+from plugins.gta_bankfit import LONG_RATE, LONG_SECONDS, level_ref, repeats
 
 FF_IN = _ffsafe.INPUT  # vóór elke -i: alleen lokale bestanden, geen playlists of netwerkprotocollen
 
@@ -378,7 +378,7 @@ def register(app, C):
             o = {"key": it["path"], "x": y, "rate": rate, "role": B.sa_role(bank, it["name"]) if k == "sa" else None}
             if long:
                 o["out_rate"] = LONG_RATE
-                if a.looping(k, it["path"]):
+                if B.repeats(o["role"], it["name"]) or a.looping(k, it["path"]):
                     o["seconds"] = LONG_SECONDS
             originals.append(o)
         if not originals:
@@ -415,7 +415,9 @@ def register(app, C):
                     r.get("crackle_db", 0.0)        # pops come on top: the engine itself keeps its level
                 st = a.replace_samples(k, row["path"], r["audio"], label, gain_db=quiet,
                                        extra={extra_key: {"rpm": r["rpm"], "kind": r["kind"], **(tn or {})}},
-                                       rate=LONG_RATE if long else None, engine=True)
+                                       rate=LONG_RATE if long else None, engine=True,
+                                       ref_path=level_ref(C, k, row["bank"], row["name"]),
+                                       loop=long and repeats(r.get("role"), row["name"]))
                 row.update(bytes=st["bytes"], max=st["max"], quality=st["quality"])
             except HTTPException as e:
                 row.update(status="skipped", reason=str(e.detail))
