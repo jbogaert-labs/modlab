@@ -1,7 +1,7 @@
 <!doctype html>
 <html lang="nl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>ModLab · GTA HD-textures</title>
-<script src="/i18n.js" data-phrases></script>
+<script src="/i18n.js" data-phrases></script><script src="/ai-worker.js"></script>
 <style>
 :root{color-scheme:dark;--bg:#111018;--panel:#1b1924;--panel2:#242130;--line:#393447;--ac:#ff7a3c;--muted:#a9a2b6;--ok:#78d16b;--warn:#ffc45e;--bad:#ff6b6b}
 *{box-sizing:border-box}body{margin:0;background:var(--bg);color:#eee;font:14px/1.5 system-ui,Segoe UI,sans-serif}
@@ -23,7 +23,8 @@ td input,td select{width:100%;padding:3px 6px}.wrap{max-height:640px;overflow:au
 </style></head><body><main>
 <div class="top"><div><h1>🖼️ <span data-i18n="title"></span></h1><div class="muted" data-i18n="sub"></div></div>
 <div class="row"><span id="langsw"></span><a href="/gta.html" data-i18n="back"></a></div></div>
-<div class="section"><div class="note" data-i18n-html="what"></div></div>
+<div class="section"><div class="note" data-i18n-html="what"></div>
+ <div class="row"><span data-ai-worker="gta"></span></div></div>
 <div id="packs"></div>
 <div class="section" id="one"><h2 data-i18n="oneT"></h2><div class="note" data-i18n="oneWhat"></div>
  <div class="row"><select id="oGame"><option value="sa">San Andreas</option><option value="vc">Vice City</option><option value="gta3">GTA III</option></select>

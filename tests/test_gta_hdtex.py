@@ -112,7 +112,7 @@ def main():
         from fastapi.testclient import TestClient
         import app as modlab
         c = TestClient(modlab.app)
-        modlab.C.ai.worker_url = lambda: f"http://127.0.0.1:{srv.server_port}"
+        modlab.C.ai.worker_url = lambda game=None: f"http://127.0.0.1:{srv.server_port}"
         from contextlib import nullcontext
         modlab.C.ai.gpu_gate = lambda *a, **k: nullcontext()
         P = "/api/gta/hdtex/test-hd"
