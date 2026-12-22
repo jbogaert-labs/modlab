@@ -4,6 +4,15 @@ All notable changes to ModLab are listed here. Versions follow [Semantic Version
 
 ## [Unreleased]
 
+### Installation
+- **The installers show the setup code** that the first visit asks for, and say that you need an authenticator app. Both
+  installers now also take over the time zone of the machine instead of always writing `Europe/Brussels`.
+- **Clear message when the image cannot be downloaded.** The installed `compose.yaml` no longer has a `build:` section,
+  so Compose does not advise building from source in a folder without source code.
+- **`.env.example`** for installing by hand; the README already linked to it.
+- **Requirements**: 4 GB RAM recommended for audio analysis (was 2 GB), based on measured peaks of 1.8 to 2.9 GB. The
+  Linux installer warns below that.
+
 ### Performance
 - **Audio analysis needs up to 70 % less memory.** Every recording is now read in blocks and converted while streaming,
   not only 16-bit WAV files at 48 kHz. The RPM curve of a 15-minute stereo WAV at 44.1 kHz peaks at about 0.4 GB
@@ -109,6 +118,9 @@ All notable changes to ModLab are listed here. Versions follow [Semantic Version
   *FH6 Textures* and *GTA HD textures* each choose which one they use. Workers on different machines can work at the
   same time. Existing addresses are taken over: an address set in FH6 Textures, or the worker that was in use before
   the game PC took over, becomes the second worker.
+- **Model and tile size per AI worker.** A worker started with its default model again after every restart. ModLab now
+  remembers the model chosen on the *AI* page for each worker, and a new tile size setting, and sets both again before
+  each upscale. Smaller tiles need less video memory. The tile size needs an updated worker; the model does not.
 - **FH6 Textures waits for the AI worker** when it is away during a whole-car upscale (a game started, outside its
   hours) instead of skipping those textures, and the task can be stopped.
 - **Audio mods, wrong source recording**: search results that name another generation of the same model (an RS5 B9 V6
@@ -135,8 +147,6 @@ All notable changes to ModLab are listed here. Versions follow [Semantic Version
   gear change, the start of the top gear runs at the same engine speed as the loop after it, and lifting off always
   uses the off-throttle recording, so its pops and crackles are heard. With long samples, idle keeps running in banks
   whose original idle plays only once (such as ATV), and a car with its own bank is as loud as with its original one.
-
-### Fixed
 - **FH6 Menu: false colours in map photos.** The 10-bit back buffer is now detected by comparing how smooth
   neighbouring pixels are in both readings instead of by the alpha channel, which FH6 fills with arbitrary values.
 - The saved key of one AI worker is no longer sent to another worker address. FH6 Textures with an address of its own
