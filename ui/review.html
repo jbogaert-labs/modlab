@@ -46,7 +46,7 @@ small{color:#8d869c}#msg{color:var(--ac);margin:.4rem 0}.grp{background:#241f31;
  <button onclick="batch('all')">Alle loops fixen + declick</button>
  <label>drempel <input type="number" id="thr" value="1.5" step="0.1" style="width:62px"></label>
 </div>
-<table><thead><tr><th onclick="srt('group')">groep</th><th onclick="srt('rpm')">rpm</th>
+<table class="cards"><thead><tr><th onclick="srt('group')">groep</th><th onclick="srt('rpm')">rpm</th>
 <th onclick="srt('name')">naam</th><th onclick="srt('dur')">duur</th><th onclick="srt('peak')">piek</th>
 <th onclick="srt('loop_click')">loop-klik</th><th>stilte begin/eind</th><th>golfvorm</th><th>afspelen</th><th>fixen</th></tr></thead>
 <tbody id="tb"></tbody></table>
@@ -144,7 +144,7 @@ async function batch(mode){const res=await fetch(`/api/banks/${B.id}/fixbatch`,{
 function drawCompare(){if(!B)return;const thr=+$('devthr').value;const groups={};
  R.forEach(r=>{if(r.kind==='loop'&&r.rpm)(groups[r.group]=groups[r.group]||[]).push(r)});
  let h='';CMPG=Object.keys(groups);CMPG.forEach((g,gi)=>{const rs=groups[g].sort((a,b)=>a.rpm-b.rpm);
-  h+=`<h2>${esc(g)} (${rs.length})</h2><table><thead><tr><th>rpm</th><th>naam</th><th>dB</th><th>piek Hz</th>
+  h+=`<h2>${esc(g)} (${rs.length})</h2><table class="cards"><thead><tr><th>rpm</th><th>naam</th><th>dB</th><th>piek Hz</th>
   <th>verwacht Hz</th><th>cents ernaast</th><th>t.o.v. vorige</th><th>t.o.v. volgende</th><th>afwijking</th><th>spectrum</th><th>afspelen</th></tr></thead><tbody>`;
   rs.forEach((r,i)=>{const flag=r.dev>thr&&!r.edge;
    h+=`<tr><td>${r.rpm}</td><td>${esc(r.name)}${r.has_patch?' <span class="ok">●</span>':''}</td><td>${r.db}</td>

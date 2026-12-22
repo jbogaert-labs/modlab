@@ -44,7 +44,8 @@ else:
 
 # --- punt 4: standaardtaal Engels
 i18n = (ROOT / "ui/i18n.js").read_text()
-check("i18n: zonder opgeslagen keuze Engels", "saved === 'en' || saved === 'nl' ? saved : 'en'" in i18n)
+check("i18n: zonder opgeslagen keuze volgt de taal de browser (nl), anders Engels",
+      ".test((window.navigator || {}).language || '') ? 'nl' : 'en'" in i18n)
 
 # --- punt 5: geen interne adressen / homelab-namen in code, UI en docs
 bad = re.compile(r"192\.168\.|\.151\b|\bCT ?1\d\d\b|CT151|AI-box|AI box|3060 Ti|pikaosz")

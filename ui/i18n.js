@@ -33,8 +33,8 @@ window.jsArg = v => window.escHtml(JSON.stringify(String(v ?? '')).replace(/[\u2
   // de server leest de taal uit deze cookie voor bestanden die hij zelf maakt (CSV, afdrukpagina, LEESMIJ in een zip)
   const setCookie = l => { try { document.cookie = 'modlab-lang=' + l + '; path=/; max-age=31536000; SameSite=Lax'; } catch (e) { /* geen cookies */ } };
   const I = {
-    // testronde 2 punt 4: een verse installatie start in het Engels; NL blijft één klik (keuze wordt bewaard)
-    lang: saved === 'en' || saved === 'nl' ? saved : 'en',
+    // no choice made yet: Dutch for a browser set to Dutch, English for everyone else
+    lang: saved === 'en' || saved === 'nl' ? saved : /^nl\b/i.test((window.navigator || {}).language || '') ? 'nl' : 'en',
     dict: {}, cbs: [],
     add(d) { Object.assign(this.dict, d); },
     t(k, vars) {
@@ -328,7 +328,7 @@ window.jsArg = v => window.escHtml(JSON.stringify(String(v ?? '')).replace(/[\u2
   // Foutmelding van de server (die is Nederlands) in de gekozen taal.
   I.err = msg => (I.lang === 'en' && msg != null ? (I.tr(String(msg)) ?? String(msg)) : msg);
   let phrasesLoaded;
-  const phrasesReady = new Promise(r => { phrasesLoaded = r; });
+  const phrasesReady = I.ready = new Promise(r => { phrasesLoaded = r; });   // I18N.ready: the dictionary is loaded
   // Serverfouten ({"detail": "..."} bij een HTTP-fout) in het Engels, voor elke pagina (ook zonder I18N.err)
   const ofetch = window.fetch.bind(window);
   window.fetch = async (...args) => {
@@ -401,11 +401,35 @@ window.jsArg = v => window.escHtml(JSON.stringify(String(v ?? '')).replace(/[\u2
   const st = document.createElement('style');
   st.textContent = '.i18n-sw{display:inline-flex;gap:2px}.i18n-sw button{padding:3px 8px;font-size:12px}.i18n-float{position:absolute;top:8px;right:10px;z-index:9999;background:rgba(20,20,24,.85);border-radius:6px;padding:3px;display:flex;flex-direction:row-reverse;align-items:center;gap:6px}.i18n-ver{font-size:10px;opacity:.55;padding:0 3px;white-space:nowrap}.i18n-out{padding:3px 8px;font-size:12px}.i18n-sw button.on{background:var(--ac,#ff7a3c);color:#1a1010;border-color:var(--ac,#ff7a3c);font-weight:700}'
     // smal scherm (telefoon): brede tabellen scrollen binnen zichzelf, de pagina zelf niet (webronde 3 punt 10)
-    + '@media (max-width:760px){.i18n-float{position:static;display:flex;justify-content:flex-end;background:none}table{display:block;max-width:100%;overflow-x:auto}input,select,textarea,figure,img,canvas,video,iframe{max-width:100%}pre,code{white-space:pre-wrap;overflow-wrap:anywhere}figure{margin-left:0;margin-right:0}details,summary{overflow-wrap:anywhere}.row,.top,.toolbar{flex-wrap:wrap}'
+    + '@media (max-width:760px){.i18n-float{position:static;display:flex;justify-content:flex-end;background:none}table{display:block;max-width:100%;overflow-x:auto}input,select,textarea,figure,img,canvas,video,iframe{max-width:100%}input,select,textarea{box-sizing:border-box}pre,code{white-space:pre-wrap;overflow-wrap:anywhere}figure{margin-left:0;margin-right:0}details,summary{overflow-wrap:anywhere}.row,.top,.toolbar{flex-wrap:wrap}'
     // iOS zooms in on every field below 16px; labels must not push a long select out of view; touch targets of 32px or more
     + 'input:not([type=checkbox]):not([type=radio]):not([type=range]):not([type=file]),select,textarea{font-size:16px!important}label{max-width:100%}'
-    + '.i18n-float{gap:8px;padding:6px 0}.i18n-sw button,.i18n-out{min-height:34px;min-width:42px;font-size:14px}.top a:not([class]){display:inline-block;padding:6px 0}}';
+    + '.i18n-float{gap:8px;padding:6px 0}.i18n-sw button,.i18n-out{min-height:34px;min-width:42px;font-size:14px}.top a:not([class]){display:inline-block;padding:6px 0}'
+    // <table class="cards">: every row becomes a card with the column name in front of each value (labelCards below);
+    // with "brief" only the first cell and the cells with class key or chg are shown
+    + 'table.cards{overflow:visible}table.cards>:is(thead,tbody),table.cards>:is(thead,tbody)>tr{display:block}table.cards>thead th:not([onclick]){display:none}table.cards>thead th[onclick]{display:inline-block;position:static;border:0;padding:6px 10px 6px 0}'
+    + 'table.cards>tbody>tr{border:1px solid var(--line,var(--ln,#393447));border-radius:10px;padding:8px 10px;margin:8px 0}table.cards>tbody>tr>*{display:block;width:auto!important;min-width:0!important;border:0;padding:4px 0;white-space:normal;overflow-wrap:anywhere;text-align:left}'
+    + 'table.cards td[data-th]{position:relative;padding-left:8.5em;min-height:1.5em}table.cards td[data-th]::before{content:attr(data-th);position:absolute;left:0;top:4px;width:8em;color:#a9a2b6;font-size:12px;font-weight:400}'
+    + 'table.cards>tbody>tr>td:empty{display:none}table.cards.brief>tbody>tr>td:not(:first-child):not(.key):not(.chg){display:none}table.cards td button{min-height:34px}}';
   document.head.appendChild(st);
+  // cards on phones: copy the column names of <table class="cards"> to its cells, also for rows added or translated later
+  function labelCards() {
+    document.querySelectorAll('table.cards').forEach(t => {
+      const heads = [...(t.tHead ? t.tHead.rows[0].cells : [])].map(h => h.textContent.trim());
+      for (const b of t.tBodies) for (const r of b.rows) {
+        for (const c of r.cells) {
+          const h = c.colSpan === 1 && c.cellIndex > 0 && c.tagName === 'TD' ? heads[c.cellIndex] || '' : '';
+          if (h !== (c.dataset.th || '')) { if (h) c.dataset.th = h; else delete c.dataset.th; }
+        }
+      }
+    });
+  }
+  document.addEventListener('DOMContentLoaded', () => {
+    let due = 0;
+    const plan = () => { due = due || requestAnimationFrame(() => { due = 0; labelCards(); }); };
+    new MutationObserver(plan).observe(document.body, { subtree: true, childList: true, characterData: true });
+    plan();
+  });
   // webcheck 8: de NL/EN-knop staat op elke pagina op dezelfde plek (rechtsboven in de hoek van de pagina)
   function placeSwitcher() {
     if (document.querySelector('.i18n-float')) return;
