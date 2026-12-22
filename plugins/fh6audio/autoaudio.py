@@ -1383,7 +1383,10 @@ def register(app, C):
         return asyncio.run_coroutine_threadsafe(coro, loop).result(timeout=900)
 
     def save(j):
-        (root / f"{j['id']}.json").write_text(json.dumps(j, indent=1, ensure_ascii=False))
+        # eerst volledig wegschrijven, dan vervangen: de takenlijst mag nooit een half bestand lezen (en de taak overslaan)
+        tmp = root / f"{j['id']}.tmp"
+        tmp.write_text(json.dumps(j, indent=1, ensure_ascii=False))
+        tmp.replace(root / f"{j['id']}.json")
 
     def load_job(jid):
         if jid in jobs:

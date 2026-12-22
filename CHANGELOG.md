@@ -22,6 +22,7 @@ All notable changes to ModLab are listed here. Versions follow [Semantic Version
 - **Is the game running?** ModLab reported Forza Horizon 6 and the GTA games as closed while they were running,
   because Windows lets a running `.exe` be opened for reading. The check now asks for write access (without
   writing anything), so the "close the game first" protection works.
+- **Automatic audio mod**: a job could be missing from the list for a moment while its file was being saved.
 
 ## [1.23.0] - 2026-12-21
 

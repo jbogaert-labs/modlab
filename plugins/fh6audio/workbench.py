@@ -89,7 +89,7 @@ def sweep_range_note(part, role, src, ref_top):
     if not ref_top or top >= RANGE_MIN * ref_top:
         return None
     return (f"WAARSCHUWING {part} {role}: de opname komt maar tot {round(top)} rpm, de bank van deze auto tot "
-            f"{round(ref_top)} rpm. Is het toerental te laag geschat? Controleer in stap 03 de RPM-schaal (x2, x3) en het "
+            f"{round(ref_top)} rpm. Is het toerental te laag geschat? Controleer in stap 03 de RPM-schaal en het "
             "aantal cilinders, of kies een stuk dat tot de begrenzer doortrekt.")
 
 
