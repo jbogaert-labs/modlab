@@ -91,6 +91,14 @@ All notable changes to ModLab are listed here. Versions follow [Semantic Version
 - **GTA HD textures skip textures that another mod replaces** (for example a car from a GTA V automod), both when
   making and when installing a pack, so no GPU time goes into textures the game never shows. Search marks them with
   the mod's name and can show the mod's version next to the original.
+- **GTA engine banks are levelled as the ear hears them** (A-weighting) instead of by plain signal level, so a deep idle
+  is no longer much quieter than driving. Pops and crackles stand out above the engine and no longer turn it down.
+
+### Fixed
+- **GTA San Andreas engine banks follow what the game uses each sample for.** The engine note no longer drops before a
+  gear change, the start of the top gear runs at the same engine speed as the loop after it, and lifting off always
+  uses the off-throttle recording, so its pops and crackles are heard. With long samples, idle keeps running in banks
+  whose original idle plays only once (such as ATV), and a car with its own bank is as loud as with its original one.
 
 ### Fixed
 - **FH6 Menu: false colours in map photos.** The 10-bit back buffer is now detected by comparing how smooth

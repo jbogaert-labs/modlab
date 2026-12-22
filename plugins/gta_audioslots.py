@@ -157,6 +157,19 @@ def register(app, C):
         return {"game": g["name"], "cars": cars, "slots": slots, "assigned": asg, "files": files_state(f, g),
                 "running": a.running(f, g)}
 
+    def original_bank(k, bank):
+        """The bank that the car with this slot has in the original game (same side, _P or _D), or None."""
+        if k not in GAMES:
+            return None
+        for name, *pair in data["free_slots"]:
+            for side, i in enumerate(pair):
+                if bank_name(i) == bank:
+                    model = next((int(m) for m, s in assigned(k).items() if s == name), None)
+                    return bank_name(data["models"][model][side]) if model in data["models"] else None
+        return None
+
+    C.gta_audioslots = type("GtaAudioSlotsApi", (), {"original_bank": staticmethod(original_bank)})()
+
     @app.get("/api/gta/audioslots/{k}")
     def get_overview(k: str):
         return overview(game(k))

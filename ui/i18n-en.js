@@ -4136,6 +4136,7 @@ I18N.phrases({
 "nieuwe Ogg moet {} kanaal/kanalen hebben": "the new Ogg must have {} channel(s)",
 "onbekende opbouw (meer dan één onderdeel)": "unknown layout (more than one part)",
 "onbekende opbouw (plek van de Ogg-data klopt niet)": "unknown layout (the place of the Ogg data is not right)",
+"onbekende opbouw (lus staat uitdrukkelijk uit)": "unknown layout (the loop is explicitly off)",
 "onbekende opbouw (gegevens over de lengte ontbreken)": "unknown layout (data about the length is missing)",
 "onbekend deel {} in {}": "unknown part {} in {}",
 "geen onderdelen gevonden": "no parts found",

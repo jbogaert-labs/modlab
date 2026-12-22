@@ -125,8 +125,9 @@ def is_looping(uasset: bytes, uexp: bytes) -> bool:
     return False
 
 
-def rebuild_wave(uasset: bytes, uexp: bytes, new_ogg: bytes) -> tuple:
-    """(uasset, uexp) of a SoundWave with another Ogg of any length, size and sample rate."""
+def rebuild_wave(uasset: bytes, uexp: bytes, new_ogg: bytes, loop: bool = False) -> tuple:
+    """(uasset, uexp) of a SoundWave with another Ogg of any length, size and sample rate. loop: the game repeats it,
+    also when it plays the original only once."""
     w = parse_wave(uexp)
     ch, rate, frames = ogg_info(new_ogg)
     if ch != w["channels"]:
@@ -144,7 +145,14 @@ def rebuild_wave(uasset: bytes, uexp: bytes, new_ogg: bytes) -> tuple:
     struct.pack_into("<f", d, at["Duration"], frames / rate)
     struct.pack_into("<f", d, at["TotalSamples"], float(frames))
     struct.pack_into("<II", d, w["start"] - 16, len(new_ogg), len(new_ogg))
-    p.exports[0]["data"] = bytes(d[:w["start"]]) + new_ogg + bytes(d[w["start"] + w["size"]:])
+    head, tail = bytes(d[:w["start"]]), bytes(d[w["start"] + w["size"]:])
+    if loop and not is_looping(uasset, uexp):
+        if "bLooping" in {x[0] for x in ue4de._tags(head, 0, len(head), p.names)[0]}:
+            raise WaveError("onbekende opbouw (lus staat uitdrukkelijk uit)")
+        head = struct.pack("<6i", *p.name("bLooping"), *p.name("BoolProperty"), 0, 0) + b"\1\0" + head
+    p.exports[0]["data"] = head + new_ogg + tail
+    # the place of the Ogg data counts from the start of the .uasset, which grows with a new name
+    p.exports[0]["data"] = head[:-8] + struct.pack("<q", len(p.write()[0]) + len(head)) + new_ogg + tail
     return p.write()
 
 
@@ -204,6 +212,43 @@ def make_loop(x: np.ndarray, rate: int, xf_ms: float) -> np.ndarray:
 
 def rms(x):
     return float(np.sqrt(np.mean(np.square(x)))) if len(x) else 0.0
+
+
+def loudness(x: np.ndarray, rate: int) -> float:
+    """Level of a sound as the ear weighs it (A-weighting, linear). Plain RMS calls a low hum loud that is hardly heard."""
+    x = np.asarray(x, dtype=np.float64)
+    if len(x) < 2:
+        return 0.0
+    f = np.fft.rfftfreq(len(x), 1 / rate)
+    w = 1.2589 * 12194 ** 2 * f ** 4 / ((f ** 2 + 20.6 ** 2) * np.sqrt((f ** 2 + 107.7 ** 2) * (f ** 2 + 737.9 ** 2))
+                                        * (f ** 2 + 12194 ** 2))
+    spec = np.fft.rfft(x, axis=0) * (w if x.ndim == 1 else w[:, None])
+    return rms(np.fft.irfft(spec, len(x), axis=0))
+
+
+def lift_highs(x: np.ndarray, rate: int, db: float) -> np.ndarray:
+    """Shelf from about 180 to 400 Hz upwards (circular, so a loop stays seamless)."""
+    f = np.fft.rfftfreq(len(x), 1 / rate)
+    k = np.clip(np.log(np.maximum(f, 1) / 180) / np.log(400 / 180), 0, 1)
+    return np.fft.irfft(np.fft.rfft(x, axis=0) * (10 ** (db * k * k * (3 - 2 * k) / 20))[:, None], len(x), axis=0)
+
+
+def level_engine(x: np.ndarray, rate: int, ref: np.ndarray | None, ref_rate: int, gain_db: float) -> np.ndarray:
+    """Bring an engine sample to the loudness of the original (plus gain_db). When a low hum has no room left for that,
+    its higher harmonics are lifted instead. Short peaks such as pops are rounded off, so they do not turn the rest down."""
+    want = loudness(ref, ref_rate) if ref is not None else loudness(x, rate)
+    if want < 1e-6 or loudness(x, rate) < 1e-6:
+        return x
+    want *= 10 ** (gain_db / 20)
+    for db in range(0, 25, 3):
+        y = lift_highs(x, rate, db) if db else x
+        y = y * (want / loudness(y, rate))
+        body = float(np.percentile(np.abs(y), 99))
+        if body <= 0.95:
+            break
+    y = y * min(1.0, 0.95 / body)
+    over = np.abs(y) > 0.7
+    return np.where(over, np.sign(y) * (0.7 + 0.28 * np.tanh((np.abs(y) - 0.7) / 0.28)), y)
 
 
 def prepare(x: np.ndarray, rate: int, start=0.0, end=0.0, loop_ms=0.0, ref: np.ndarray | None = None,
@@ -403,14 +448,14 @@ def register(app, C):
                 b["readable"] += it["readable"]
         return out
 
-    def save_replacement(k, path, u, w, x, source, extra=None, rate=None):
+    def save_replacement(k, path, u, w, x, source, extra=None, rate=None, loop=False):
         """Bewaar x (float32 [samples, kanalen] op de samplerate van het origineel, al geknipt en op volume) als
         vervanging van dit geluid: coderen binnen de grootte van het origineel, .uexp maken, status bijwerken."""
         out_rate = rate or w["rate"]
         ua = None
         if rate:                                # a rebuilt file: any length and sample rate
             ogg, qual = encode_fit(x, rate, LONG_MAX)
-            ua, new = rebuild_wave(original_uasset(k, path), u, ogg)
+            ua, new = rebuild_wave(original_uasset(k, path), u, ogg, loop)
         else:
             ogg, qual = encode_fit(x, w["rate"], w["size"])
             new = replace_wave(u, ogg)
@@ -438,9 +483,12 @@ def register(app, C):
         return wrap(lambda: decode(u[w["start"]:w["start"] + w["size"]], w["rate"], w["channels"])), w["rate"], \
             w["channels"]
 
-    def replace_samples(k, path, x, source, match=True, gain_db=0.0, extra=None, rate=None):
+    def replace_samples(k, path, x, source, match=True, gain_db=0.0, extra=None, rate=None, engine=False,
+                        ref_path=None, loop=False):
         """Voor andere plugins (GTA V-automod): vervang dit geluid door samples die al op de samplerate van het
         origineel staan (mono of [n, kanalen]). Volume gelijk aan het origineel als match aan staat.
+        engine = motorgeluid: volume zoals het oor het hoort (level_engine) in plaats van gewone RMS.
+        ref_path = volume van dit andere geluid van de game volgen; loop = de game laten herhalen (alleen met rate).
         rate = samples op een andere samplerate en van elke lengte: het bestand wordt dan opnieuw opgebouwd."""
         u = original_uexp(k, path)
 
@@ -452,8 +500,15 @@ def register(app, C):
             if y.shape[1] != w["channels"]:
                 raise WaveError(f"geluid moet {w['channels']} kanaal/kanalen hebben")
             ref = decode(u[w["start"]:w["start"] + w["size"]], w["rate"], w["channels"]) if match else None
-            return save_replacement(k, path, u, w, prepare(y, rate or w["rate"], 0.0, 0.0, 0.0, ref, gain_db), source, extra,
-                                    rate)
+            r, ref_rate = rate or w["rate"], w["rate"]
+            if match and ref_path and ref_path != path:
+                ref, ref_rate, _ch = original_audio(k, ref_path)
+            if engine:
+                y = level_engine(prepare(y, r), r, ref, ref_rate, gain_db).astype(np.float32)
+            else:
+                y = prepare(y, r, 0.0, 0.0, 0.0, ref, gain_db)
+            return save_replacement(k, path, u, w, y, source, extra,
+                                    rate, loop)
         return wrap(go)
 
     C.gta_audio = type("GtaAudioApi", (), {})()
