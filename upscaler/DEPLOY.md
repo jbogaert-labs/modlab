@@ -70,8 +70,8 @@ MODLAB_SECRET_KEY=...
 TZ=Europe/Brussels
 ```
 
-Daarna `git pull && docker compose up -d --build`. Zet je `MODLAB_SECRET_KEY` later pas, vul de cloud-sleutel dan
-opnieuw in (de oude was met `data/ai/secret.key` versleuteld).
+Daarna `git pull && docker compose up -d --build`. Zet je `MODLAB_SECRET_KEY` later pas, dan blijft
+de cloud-sleutel leesbaar zolang `data/ai/secret.key` bestaat.
 
 ## 4. Firewall / netwerk
 
