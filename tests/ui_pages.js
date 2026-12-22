@@ -21,6 +21,17 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
     page.on('dialog', d => d.dismiss());
     await page.goto(BASE + '/' + file);
     await sleep(800);
+    const phone = await page.evaluate(() => {
+      const W = document.documentElement.clientWidth, scrolls = e => { for (let x = e.parentElement; x; x = x.parentElement) if (x !== document.documentElement && getComputedStyle(x).overflowX !== 'visible') return true; return false; };
+      const name = e => e.tagName.toLowerCase() + (e.id ? '#' + e.id : '') + ' ' + Math.round(e.getBoundingClientRect().right) + 'px';
+      const shown = [...document.body.querySelectorAll('*')].filter(e => e.offsetParent !== null);
+      return {
+        wide: shown.filter(e => e.getBoundingClientRect().right > W + 1 && !scrolls(e)).slice(0, 3).map(name),
+        zoom: shown.filter(e => e.matches('input:not([type=checkbox]):not([type=radio]):not([type=range]):not([type=file]),select,textarea') && parseFloat(getComputedStyle(e).fontSize) < 16).slice(0, 3).map(name),
+      };
+    });
+    check(`${file}: fits a 390 px phone screen`, !phone.wide.length, phone.wide.join(', '));
+    check(`${file}: fields are 16 px or larger, so iOS does not zoom in`, !phone.zoom.length, phone.zoom.join(', '));
     for (const lang of ['en', 'nl']) { await page.evaluate(l => I18N.set(l), lang); await sleep(300); }
     check(`${file}: loads and switches language without JavaScript errors`, !errors.length, [...new Set(errors)].join(' | '));
     await ctx.close();

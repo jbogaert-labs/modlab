@@ -401,7 +401,10 @@ window.jsArg = v => window.escHtml(JSON.stringify(String(v ?? '')).replace(/[\u2
   const st = document.createElement('style');
   st.textContent = '.i18n-sw{display:inline-flex;gap:2px}.i18n-sw button{padding:3px 8px;font-size:12px}.i18n-float{position:absolute;top:8px;right:10px;z-index:9999;background:rgba(20,20,24,.85);border-radius:6px;padding:3px;display:flex;flex-direction:row-reverse;align-items:center;gap:6px}.i18n-ver{font-size:10px;opacity:.55;padding:0 3px;white-space:nowrap}.i18n-out{padding:3px 8px;font-size:12px}.i18n-sw button.on{background:var(--ac,#ff7a3c);color:#1a1010;border-color:var(--ac,#ff7a3c);font-weight:700}'
     // smal scherm (telefoon): brede tabellen scrollen binnen zichzelf, de pagina zelf niet (webronde 3 punt 10)
-    + '@media (max-width:760px){.i18n-float{position:static;display:flex;justify-content:flex-end;background:none}table{display:block;max-width:100%;overflow-x:auto}input,select,textarea,figure,img,canvas,video,iframe{max-width:100%}pre,code{white-space:pre-wrap;overflow-wrap:anywhere}figure{margin-left:0;margin-right:0}details,summary{overflow-wrap:anywhere}.row,.top,.toolbar{flex-wrap:wrap}}';
+    + '@media (max-width:760px){.i18n-float{position:static;display:flex;justify-content:flex-end;background:none}table{display:block;max-width:100%;overflow-x:auto}input,select,textarea,figure,img,canvas,video,iframe{max-width:100%}pre,code{white-space:pre-wrap;overflow-wrap:anywhere}figure{margin-left:0;margin-right:0}details,summary{overflow-wrap:anywhere}.row,.top,.toolbar{flex-wrap:wrap}'
+    // iOS zooms in on every field below 16px; labels must not push a long select out of view; touch targets of 32px or more
+    + 'input:not([type=checkbox]):not([type=radio]):not([type=range]):not([type=file]),select,textarea{font-size:16px!important}label{max-width:100%}'
+    + '.i18n-float{gap:8px;padding:6px 0}.i18n-sw button,.i18n-out{min-height:34px;min-width:42px;font-size:14px}.top a:not([class]){display:inline-block;padding:6px 0}}';
   document.head.appendChild(st);
   // webcheck 8: de NL/EN-knop staat op elke pagina op dezelfde plek (rechtsboven in de hoek van de pagina)
   function placeSwitcher() {

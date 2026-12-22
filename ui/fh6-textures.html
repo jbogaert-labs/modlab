@@ -13,7 +13,7 @@ button{cursor:pointer}button:hover{border-color:var(--ac)}button.pri{background:
 .section{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:16px;margin:12px 0}
 .muted,small{color:var(--muted)}.ok{color:var(--ok)}.warn{color:var(--warn)}.bad{color:var(--bad)}
 .row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
-.layout{display:grid;grid-template-columns:300px 1fr;gap:12px}@media(max-width:900px){.layout{grid-template-columns:1fr}}
+.layout{display:grid;grid-template-columns:300px 1fr;gap:12px}@media(max-width:900px){.layout{grid-template-columns:minmax(0,1fr)}}
 .cars{max-height:640px;overflow:auto;border:1px solid var(--line);border-radius:8px}
 .cars div{padding:5px 9px;cursor:pointer;border-bottom:1px solid #2a2635;font-size:13px}.cars div:hover,.cars div.sel{background:#2b2738;color:var(--ac)}
 .cars div b{font-weight:500}.cars div small{float:right}
