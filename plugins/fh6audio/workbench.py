@@ -32,6 +32,9 @@ SPECTACLE_DEC = {"drive": 1.0, "low_shelf_db": 0, "pop_density": 3.5, "pop_level
                  "idle_pops": 0}
 
 
+RANGE_MIN = 0.6   # hoogste toerental van een sweep t.o.v. de hoogste loop van de referentiebank
+
+
 def spectacle_value(v):
     """'dec' | 'mild' | 'race' | dict -> waarde voor channel['spectacle']; '', 'off', None, False -> None."""
     if v in (None, "", False, "off", "uit"):
@@ -76,6 +79,19 @@ def clean_regions(regions):
             reg.pop("end", None)
         out.append(reg)
     return out
+
+def sweep_range_note(part, role, src, ref_top):
+    """Waarschuwing als het hoogste toerental van de opname ver onder dat van de bank ligt. Meestal is het toerental
+    dan te laag geschat (een factor 2 of 3), en speelt de game hoog in de toeren steeds dezelfde versnelde loop."""
+    tops = [max(float(x.get("rpm_start") or 0), float(x.get("rpm_end") or 0))
+            for x in [src, *(e for e in src.get("extra") or [] if isinstance(e, dict))]]
+    top = max(tops)
+    if not ref_top or top >= RANGE_MIN * ref_top:
+        return None
+    return (f"WAARSCHUWING {part} {role}: de opname komt maar tot {round(top)} rpm, de bank van deze auto tot "
+            f"{round(ref_top)} rpm. Is het toerental te laag geschat? Controleer in stap 03 de RPM-schaal (x2, x3) en het "
+            "aantal cilinders, of kies een stuk dat tot de begrenzer doortrekt.")
+
 
 def register(app, C):
     from plugins import fh6_audio as audio
@@ -1904,6 +1920,9 @@ def register(app, C):
                 if len(pts) >= 2:
                     channel[role]["loops"] = sorted({int(r["rpm"]) for r in pts}, reverse=(role == "Dec"))
                     channel[role]["cycles"] = {str(int(r["rpm"])): int(r["cycles"]) for r in pts if r.get("cycles")}
+                    note = sweep_range_note(sp["part"], role, s_, max(channel[role]["loops"]))
+                    if note:
+                        build_notes.append(note)
             idle = sources.get("Idle")
             if idle and idle.get("path"):
                 target = cfg / f"{tag}_idle.wav"

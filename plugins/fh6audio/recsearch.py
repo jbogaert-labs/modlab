@@ -36,6 +36,8 @@ from pathlib import Path
 import numpy as np
 from fastapi import HTTPException
 
+from plugins.fh6audio import autoaudio as AA
+
 ID = "fh6_recsearch"
 NAME = "FH6 Opname zoeken"
 OPS = []
@@ -262,12 +264,14 @@ def _known_low(entry):
         return False
 
 
-def prescore(item, role="", model="", prefs=None, known_ids=None, aftermarket_ok=False, focus="", factory_hp=None):
+def prescore(item, role="", model="", prefs=None, known_ids=None, aftermarket_ok=False, focus="", factory_hp=None,
+             generation=None):
     """Voor-score (0-100) van een zoekresultaat zonder te downloaden, per rol, op titel, kanaal en duur.
     item = {id, title, channel, dur}. role = rol van de zoekterm ('' = beste rol). known_ids = {video-id: entry}
     uit de startlijst. focus 'low' = rustig optrekken (R5-9): voor Acc tellen woorden als 'low rpm', 'POV drive' en
     'in-gear' in plaats van launch/top speed, en een rit van 6-15 min is geen nadeel. factory_hp = fabriekswaarde in
-    pk: een hoger vermogen in de titel telt als tuning (R6-2). Geeft {score, roles, badges, why}."""
+    pk: een hoger vermogen in de titel telt als tuning (R6-2). generation = functie titel -> (NL, EN) of None:
+    de titel noemt een andere generatie van dit model, vaak met een andere motor. Geeft {score, roles, badges, why}."""
     prefs = prefs or DEFAULT_PREFS
     title = str(item.get("title") or "")
     chan = norm_channel(item.get("channel"))
@@ -345,6 +349,10 @@ def prescore(item, role="", model="", prefs=None, known_ids=None, aftermarket_ok
                         f"{hp_over} hp in the title, factory {int(float(factory_hp))} hp: tuned")
             else:
                 penalty(-20, "tuning in de titel (stage, remap, E85 ...)", "tuning in the title (stage, remap, E85 ...)")
+    other = generation(title) if generation else None
+    if other:
+        badges.append(badge("generation", "⚠ andere generatie: " + other[0], "⚠ other generation: " + other[1], "warn"))
+        penalty(-40, "andere generatie: " + other[0], "other generation: " + other[1])
     if DOPPLER_RX.search(title):
         badges.append(badge("doppler", "Doppler (fly-by)", "Doppler (fly-by)", "warn"))
     frac = model_fraction(title, model)
@@ -912,6 +920,17 @@ def register(app, C):
             out.update(hp=own["hp"], hp_src="eigen")
         return out
 
+    def generation_context(vehicle):
+        """Modellijn en generatie uit de autocode ('AUD_RS5_11' -> RS5 B8), of None als die niet bekend zijn."""
+        code = str(vehicle or "")
+        if not re.fullmatch(r"[A-Za-z0-9]+_[A-Za-z0-9_]+_\d{2}", code):
+            return None
+        from plugins.fh6_cars import MAKES
+        make, name = AA.car_name(code, MAKES)
+        words = [w.lower() for w in re.findall(r"[A-Za-z][A-Za-z0-9-]+", make)] or [make.lower()]
+        ctx = AA.car_context(words, name, year=int(name[-4:]))
+        return ctx if ctx["gens"] else None
+
     def get_prefs():
         p = read_prefs_file()
         ch = {r: list(DEFAULT_PREFS["channels"][r]) for r in ROLES}
@@ -1125,7 +1144,9 @@ def register(app, C):
             hp = clean_hp(body.get("hp")) if body.get("hp") not in (None, "") else car_names(body.get("vehicle"))["hp"]
         except ValueError:
             hp = None
-        out = [prescore(r, role, str(body.get("model") or ""), prefs, kid, bool(body.get("aftermarket")), focus, hp)
+        ctx = generation_context(body.get("vehicle"))
+        out = [prescore(r, role, str(body.get("model") or ""), prefs, kid, bool(body.get("aftermarket")), focus, hp,
+                        (lambda t: AA.generation_conflict(t, ctx)) if ctx else None)
                for r in res[:50] if isinstance(r, dict)]
         return {"role": role, "focus": focus, "hp": hp, "results": out}
 
