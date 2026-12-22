@@ -31,7 +31,7 @@ table{border-collapse:collapse;width:100%;font-size:13px}th,td{text-align:left;p
 .playhead{position:absolute;top:0;bottom:0;width:2px;background:#fff;z-index:2;pointer-events:none;display:none}
 #cmpSources,#instPlan,#backupList,#cmpSummary{overflow:auto;max-width:100%}
 .wavehint{font-size:12px;color:var(--muted);margin:2px 0 10px}
-@media(max-width:900px){.app{grid-template-columns:1fr}aside{height:auto;position:relative;padding:10px;border:0;border-bottom:1px solid var(--line)}.brand{margin:0;padding:3px 7px 8px;border:0}nav{display:flex;overflow:auto}nav a{white-space:nowrap}.navhint{display:none}main{padding:12px}.two{grid-template-columns:1fr}}
+@media(max-width:900px){.app{grid-template-columns:1fr}aside{height:auto;position:relative;padding:10px;border:0;border-bottom:1px solid var(--line)}.brand{margin:0;padding:3px 7px 8px;border:0}nav{display:flex;overflow:auto}nav a{white-space:nowrap}.navhint{display:none}main{padding:12px}.two{grid-template-columns:1fr}}@media(max-width:760px){aside .brand,aside nav:first-of-type{display:none}}
 /* webronde 3 punt 8: lange bestandsnamen (YouTube-titels zonder spaties) maken de pagina niet breder */
 main td,main th,main li,main small,.result>*{overflow-wrap:anywhere}
 #srcMatrix table,#readyCheck table{table-layout:fixed}#srcMatrix th:first-child,#readyCheck th:first-child{width:110px}#srcMatrix select{width:100%}
@@ -1116,7 +1116,7 @@ async function loadBackups(){try{const b=await api('/api/game/backups');$('backu
 $('backupList').addEventListener('click',async e=>{const b=e.target.closest('button[data-restore]');if(!b||!confirm('Installatie '+b.dataset.restore+' terugzetten? Sluit eerst de game.'))return;try{const r=await post('/api/game/restore',{id:b.dataset.restore});say('instState','Teruggezet: '+(r.summary||r.actions.length+' acties')+'.','ok');loadBackups()}catch(err){say('instState',err.message,'bad')}});
 
 async function init(){
- try{const [h,fs]=await Promise.all([api('/api/health'),api('/api/freesound/status')]);$('apiState').textContent='API: online · '+h.plugins.join(', ');$('fsState').textContent=fs.has_key?'Freesound: API-key actief':'Freesound: API-key ontbreekt'}catch(e){$('apiState').textContent='API: offline';say('baseState',e.message,'bad');return}
+ try{const [,fs]=await Promise.all([api('/api/health'),api('/api/freesound/status')]);$('apiState').textContent='API: online';$('fsState').textContent=fs.has_key?'Freesound: API-key actief':'Freesound: API-key ontbreekt'}catch(e){$('apiState').textContent='API: offline';say('baseState',e.message,'bad');return}
  try{await loadBanks()}catch(e){say('baseState',e.message,'bad')}
  loadJobs();srcLoad();loadBackups();
 }

@@ -32,9 +32,9 @@ RAW_URL="https://raw.githubusercontent.com/${ORG}/${REPO}/${BRANCH}"
 COMPOSE_URL="${MODLAB_COMPOSE_URL:-${RAW_URL}/compose.yaml}"
 
 # Requirements "without optional parts" (same values as the first table in README.md and docs/install.md;
-# measured: ~190 MB RAM and 1.8 GB disk at rest; analysing long recordings takes 2-3 GB at its peak). Local AI on the same machine needs more: see "With everything".
+# measured: ~190 MB RAM and 1.8 GB disk at rest; analysing a long recording takes up to 0.5 GB more). Local AI on the same machine needs more: see "With everything".
 MIN_CPUS=2;      REC_CPUS=4
-MIN_RAM_MB=512;  REC_RAM_MB=4096
+MIN_RAM_MB=512;  REC_RAM_MB=2048
 MIN_DISK_GB=5;   REC_DISK_GB=20
 
 if [ -t 1 ]; then B=$'\e[1m'; R=$'\e[31m'; Y=$'\e[33m'; G=$'\e[32m'; N=$'\e[0m'; else B=""; R=""; Y=""; G=""; N=""; fi

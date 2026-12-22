@@ -656,6 +656,16 @@ def test_app():
     # ---------------- gedeelde map: controle en zoeken (startpagina)
     h = c.get("/api/source/health").json()
     assert h["configured"] and h["ok"] and h["gta"]["ok"] and len(h["gta"]["games"]) == 2, h
+    # mod-lader van FH6: ontbreekt in de nep-game, daarna wel aanwezig
+    ref, fh6_dir = c.get("/api/source").json()["local_path"], share / "Games/Forza Horizon 6"
+    assert h["fh6"]["loader"] is None, h["fh6"]
+    c.post("/api/source", json={"mode": "local", "local_path": str(fh6_dir)})
+    f = c.get("/api/source/health").json()["fh6"]
+    assert f["ok"] and f["loader"] == {"dll": False, "manifest": False}, f
+    for name in ("wevtapi.dll", "zipmanifest.user.xml"):
+        (fh6_dir / name).write_bytes(b"x")
+    assert c.get("/api/source/health").json()["fh6"]["loader"] == {"dll": True, "manifest": True}
+    c.post("/api/source", json={"mode": "local", "local_path": ref})
     d = c.post("/api/source/detect").json()
     assert d["gta"] == ["Games/GTA - The Trilogy - DE"] and d["fh6"] == ["Games/Forza Horizon 6"], d
     assert "srcPanel" in c.get("/").text and c.get("/source-setup.js").status_code == 200

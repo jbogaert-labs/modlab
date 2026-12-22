@@ -13,7 +13,17 @@
 #fh6AudioMenu a.am-link{color:#ddd;text-decoration:none;padding:.18rem .55rem;border-radius:6px;border:1px solid transparent}
 #fh6AudioMenu a.am-link:hover{border-color:var(--ln,#3a3446);background:#26222f}
 @media (min-width:900px){#fh6AudioMenu{padding-right:15rem}}
-#fh6AudioMenu a.am-link.cur{background:var(--ac,#ff7a3c);color:#1a1010;font-weight:700}`;
+#fh6AudioMenu a.am-link.cur{background:var(--ac,#ff7a3c);color:#1a1010;font-weight:700}
+#fh6AudioMenu .am-toggle{display:none}
+@media (max-width:760px){
+#fh6AudioMenu{padding:.35rem .6rem;max-height:100vh;overflow-y:auto}
+#fh6AudioMenu .am-home{display:none}
+#fh6AudioMenu .am-toggle{display:flex;width:100%;min-height:36px;align-items:center;gap:.5rem;padding:0 .2rem;background:none;border:0;
+ color:var(--ac,#ff7a3c);font:inherit;font-size:.95rem;font-weight:700;text-align:left;cursor:pointer}
+#fh6AudioMenu .am-toggle .am-here{flex:1;min-width:0;color:#ddd;font-weight:400;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#fh6AudioMenu .am-toggle::after{content:'▾'}#fh6AudioMenu.open .am-toggle::after{content:'▴'}
+#fh6AudioMenu .am-group{display:none;width:100%}#fh6AudioMenu.open .am-group{display:flex}
+#fh6AudioMenu .am-label{width:100%}#fh6AudioMenu a.am-link{padding:.4rem .7rem;border-color:var(--ln,#3a3446)}}`;
 
   function render(data) {
     const here = location.pathname.replace(/\/+$/, '') || '/';
@@ -24,6 +34,14 @@
     const home = document.createElement('a');
     home.className = 'am-home'; home.href = '/fh6-audio.html'; home.textContent = '🎵 ' + data.name;
     nav.appendChild(home);
+    // phone: one line with the current page; a tap opens the menu
+    const tog = document.createElement('button'), cur = document.createElement('span');
+    tog.type = 'button'; tog.className = 'am-toggle'; tog.textContent = '🎵 ' + data.name;
+    cur.className = 'am-here'; tog.appendChild(cur);
+    for (const g of data.menu) for (const p of g.pages) if (p.href === here) cur.textContent = '· ' + (p[L] || p.nl);
+    tog.setAttribute('aria-expanded', 'false');
+    tog.onclick = () => tog.setAttribute('aria-expanded', String(nav.classList.toggle('open')));
+    nav.appendChild(tog);
     for (const g of data.menu) {
       const grp = document.createElement('span');
       grp.className = 'am-group';

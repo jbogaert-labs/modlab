@@ -94,12 +94,12 @@ Open daarna de URL die het toont. Het eerste bezoek vraagt de **instelcode** die
 | | Minimum | Aanbevolen | Met lokale AI op dezelfde machine |
 |---|---|---|---|
 | CPU | 2 kernen (amd64 of arm64) | 4 kernen (audio-analyse) | 4–8 kernen |
-| RAM | 512 MB zonder audio-analyse (Windows: 4 GB voor Docker Desktop) | 4 GB voor motorgeluid (Windows: 8 GB) | 4–16 GB, hangt af van het model |
+| RAM | 512 MB zonder audio-analyse (Windows: 4 GB voor Docker Desktop) | 2 GB voor motorgeluid (Windows: 8 GB) | 4–16 GB, hangt af van het model |
 | Schijf | 5 GB | 20 GB | 20–50 GB |
 | GPU | geen | geen | optioneel: NVIDIA met 8 GB VRAM |
 | Software | Windows 10/11 met Docker Desktop (WSL 2), of Linux met Docker en Compose v2 | | |
 
-Gemeten in rust na een verse installatie: ongeveer 190 MB RAM en 1,8 GB schijf. Motoropnames analyseren vraagt veel meer: tot 1,8 GB voor één opname van 15 minuten en 2,9 GB voor twee tegelijk. Details: [Installeren](https://docs.jbogaert.be/modlab/install.nl/).
+Gemeten in rust na een verse installatie: ongeveer 190 MB RAM en 1,8 GB schijf. Een opname van 15 minuten analyseren vraagt daar tot 0,5 GB bovenop; bij weinig geheugen laat ModLab analyses op elkaar wachten. Details: [Installeren](https://docs.jbogaert.be/modlab/install.nl/).
 
 ## Andere manieren om te installeren
 

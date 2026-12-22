@@ -46,7 +46,8 @@ resynthesis, granules, wav, MS-ADPCM, FMOD banks, Freesound) is in `audiocore/`,
   recordings often only start to be usable around 3700 rpm. Code: `recsearch.py`; tests: `tests/test_fh6_recsearch.py`,
   `tests/test_ui_recsearch.py`.
 - **Long recordings** (up to 30 minutes) are analysed in the background with a progress bar. Heavy analyses share a memory
-  budget (`MODLAB_ANALYSIS_MB`, default 2000) and wait for each other above it.
+  budget and wait for each other above it: the memory of the machine minus 700 MB, at most 2000 MB, or the value of
+  `MODLAB_ANALYSIS_MB`.
 - **Sound per car**: a table of all cars with their Engine, Exhaust and Intake sound per upgrade level, plus Backfire,
   TurboBOV, GearCrack and Limiter. *Assign uniquely* gives each car its own combination within the same engine type, with a
   fixed seed so the result can be repeated; cars you set by hand stay as they are. Only changed files are written to
