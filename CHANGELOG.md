@@ -8,6 +8,10 @@ All notable changes to ModLab are listed here. Versions follow [Semantic Version
 - **GTA HD textures: one texture at a time.** Search the game's colour textures, see the original next to the
   upscaled result and upscale a single texture 2x or 4x whenever you like, also while a pack is being made. Picks go
   into a per-game pack *your own picks* (`969-ModLab-HDTextures-Own_P.pak`), installed like any other pack.
+- **GTA sound pack, inventory of San Andreas.** A new page lists every sound of San Andreas by group (engines, weapons,
+  collisions, footsteps and more) with sample rate, channels, length, loops, the vehicles that use an engine bank and
+  what is already replaced. Reading starts per group and can be stopped and continued, and the result can be downloaded as JSON or
+  Markdown. Read only; voices and radio are marked as staying original.
 
 ### Changed
 - **GTA HD textures skip textures that another mod replaces** (for example a car from a GTA V automod), both when
