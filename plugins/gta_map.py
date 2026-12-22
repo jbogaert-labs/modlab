@@ -1121,13 +1121,13 @@ def register(app, C):
         img.save(buf, "PNG")
         since = None
         while True:
-            url = (C.ai.worker_url() if getattr(C, "ai", None) else "").rstrip("/")
+            url = (C.ai.worker_url("gta") if getattr(C, "ai", None) else "").rstrip("/")
             err = "AI-worker is niet ingesteld"
             if url:
                 try:
-                    with C.ai.gpu_gate("textures"):
+                    with C.ai.gpu_gate("textures", url=url):
                         r = requests.post(url + "/upscale", files={"image": ("in.png", buf.getvalue(), "image/png")},
-                                          data={"scale": str(OWN.AI_SCALE)}, timeout=900, headers=worker_headers())
+                                          data={"scale": str(OWN.AI_SCALE)}, timeout=900, headers=worker_headers(url))
                     if r.status_code == 200:
                         sharp_job["note"] = ""
                         return Image.open(io.BytesIO(r.content)).convert("RGB")
@@ -1150,13 +1150,13 @@ def register(app, C):
         """Model van de worker zetten (als hij het heeft); -> het vorige model, of None."""
         import requests
         from plugins.ai_core import worker_headers
-        url = (C.ai.worker_url() if getattr(C, "ai", None) else "").rstrip("/")
+        url = (C.ai.worker_url("gta") if getattr(C, "ai", None) else "").rstrip("/")
         try:
-            r = requests.get(url + "/models", headers=worker_headers(), timeout=20)
+            r = requests.get(url + "/models", headers=worker_headers(url), timeout=20)
             info = r.json() if r.ok else {}
             names = [m if isinstance(m, str) else m.get("name") for m in info.get("models", [])]
             if name in names and info.get("current") != name:
-                requests.post(url + "/model", json={"name": name}, headers=worker_headers(), timeout=120)
+                requests.post(url + "/model", json={"name": name}, headers=worker_headers(url), timeout=120)
                 return info.get("current")
         except (requests.RequestException, ValueError, AttributeError):
             pass
@@ -1190,7 +1190,7 @@ def register(app, C):
             raise HTTPException(404, "geen kaart van ModLab voor deze game")
         if sharp_job.get("running"):
             raise HTTPException(409, "er wordt al een scherpe kaart gemaakt")
-        if not (getattr(C, "ai", None) and C.ai.worker_url()):
+        if not (getattr(C, "ai", None) and C.ai.worker_url("gta")):
             raise HTTPException(400, "AI-opschaling is niet ingesteld: zet de AI-worker aan op de AI-pagina")
         sharp_job.clear()
         sharp_job.update(running=True, game=k, note="", error=None)

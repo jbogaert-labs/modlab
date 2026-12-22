@@ -4214,4 +4214,9 @@ I18N.phrases({
 "te weinig materialen of landmodellen voor {} x {} tegels": "too few materials or land models for {} x {} tiles",
 "sjabloon-texture heeft al een AddressX/AddressY": "template texture already has an AddressX/AddressY",
 "eigenschappen van de sjabloon-texture niet herkend": "properties of the template texture not recognised",
+"AI-worker weigert de sleutel: zet dezelfde AI_WORKER_TOKEN op de worker en in ModLab": "AI worker refuses the key: set the same AI_WORKER_TOKEN on the worker and in ModLab",
+"deze AI-worker is niet ingesteld (AI-pagina)": "this AI worker is not set (AI page)",
+"worker: main of second": "worker: main or second",
+"worker_for: fh# of gta": "worker_for: fh# or gta",
+"game: fh# of gta": "game: fh# or gta",
 });
