@@ -44,6 +44,20 @@ tr.e{cursor:pointer}tr.e:hover{background:var(--panel2)}
  <p style="margin:.5rem 0 0"><small data-i18n="coffeeTxt"></small></p>
 </div>
 
+<div class="section" id="storage">
+ <h2 data-i18n="stT"></h2>
+ <div id="stUse" class="muted">…</div>
+ <p style="margin:.5rem 0" data-i18n-html="stD"></p>
+ <div class="row">
+  <label><input type="checkbox" id="stUp" checked> <span data-i18n="stUp"></span></label>
+  <label><input type="checkbox" id="stFail" checked> <span data-i18n="stFail"></span></label>
+  <label><input type="checkbox" id="stDone"> <span data-i18n="stDone"></span></label>
+  <label><span data-i18n="stOlder"></span> <input id="stDays" type="number" min="1" max="3650" value="30" style="width:5em"> <span data-i18n="stDays"></span></label>
+  <button id="stGo" data-i18n="stGo"></button>
+ </div>
+ <div id="stMsg" class="muted" style="margin-top:6px"></div>
+</div>
+
 <div class="section" id="crash">
  <h2 data-i18n="crashT"></h2>
  <div class="note" data-i18n-html="crashD"></div>
@@ -85,6 +99,13 @@ I18N.add({
  clOn:{nl:'crashlog aan',en:'crash log on'},refresh:{nl:'Ververs',en:'Refresh'},export:{nl:'⬇ Exporteren',en:'⬇ Export'},report:{nl:'🐞 Bug melden op GitHub',en:'🐞 Report a bug on GitHub'},
  clear:{nl:'Wissen',en:'Clear'},clearQ:{nl:'Het hele crashlog wissen?',en:'Clear the whole crash log?'},
  clCount:{nl:'{n} fout(en)',en:'{n} error(s)'},clNone:{nl:'geen fouten 🎉',en:'no errors 🎉'},clOff:{nl:'De crashlog staat uit.',en:'The crash log is off.'},
+ stT:{nl:'Opslag',en:'Storage'},
+ stD:{nl:'Opruimen verwijdert alleen uploads en jobs die nergens meer genoemd worden: niet in een auto, project of andere job. Je ziet eerst hoeveel het is.',en:'Cleaning up only removes uploads and jobs that nothing mentions any more: no car, project or other job. You first see how much it is.'},
+ stUp:{nl:'ongebruikte uploads',en:'unused uploads'},stFail:{nl:'mislukte jobs',en:'failed jobs'},stDone:{nl:'afgewerkte jobs met hun resultaat',en:'finished jobs with their result'},
+ stOlder:{nl:'ouder dan',en:'older than'},stDays:{nl:'dagen',en:'days'},stGo:{nl:'Opruimen…',en:'Clean up…'},
+ stUse:{nl:'Uploads {u} · jobs {j} · nog vrij op de schijf {f}',en:'Uploads {u} · jobs {j} · free on the disk {f}'},stMax:{nl:' · grens voor uploads en jobs samen {m}',en:' · limit for uploads and jobs together {m}'},
+ stBusy:{nl:'bezig met zoeken…',en:'searching…'},stNone:{nl:'Niets om op te ruimen.',en:'Nothing to clean up.'},
+ stAsk:{nl:'{n} map(pen) van samen {b} definitief verwijderen?',en:'Permanently delete {n} folder(s), {b} in total?'},stOk:{nl:'{n} map(pen) verwijderd, {b} vrijgemaakt.',en:'{n} folder(s) deleted, {b} freed.'},
  badKey:{nl:'<b>MODLAB_SECRET_KEY</b> in .env is geen geldige sleutel en wordt niet gebruikt: bewaarde wachtwoorden en sleutels zijn versleuteld met het sleutelbestand in de datamap. In .env.example staat hoe je een geldige sleutel maakt.',en:'<b>MODLAB_SECRET_KEY</b> in .env is not a valid key and is not used: stored passwords and keys are encrypted with the key file in the data folder. .env.example shows how to make a valid key.'},
  when:{nl:'Wanneer',en:'When'},kind:{nl:'Soort',en:'Kind'},where:{nl:'Waar',en:'Where'},msg:{nl:'Melding',en:'Message'},k_server:{nl:'server',en:'server'},k_page:{nl:'pagina',en:'page'},
 });
@@ -129,5 +150,15 @@ $('clRows').onclick=ev=>{const tr=ev.target.closest('tr.e');if(!tr)return;const 
 $('clOn').onchange=async()=>{await post('/api/crashlog/enabled',{enabled:$('clOn').checked});loadCl()};
 $('clRefresh').onclick=loadCl;
 $('clClear').onclick=async()=>{if(!confirm(I18N.t('clearQ')))return;await post('/api/crashlog/clear');$('clDetail').style.display='none';loadCl()};
-loadUpd(false);loadCl();I18N.onchange(()=>{renderUpd();renderCl()});
+let ST=null;const size=b=>b>=2**30?(b/2**30).toFixed(1)+' GB':(b/2**20).toFixed(b<1e7?1:0)+' MB';
+function renderSt(){if(!ST)return;$('stUse').textContent=I18N.t('stUse',{u:size(ST.uploads),j:size(ST.jobs),f:size(ST.free)})+(ST.max?I18N.t('stMax',{m:size(ST.max)}):'')}
+async function loadSt(){try{ST=await api('/api/storage');renderSt()}catch(e){$('stUse').textContent=e.message}}
+$('stGo').onclick=async()=>{const kinds=[['stUp','uploads'],['stFail','failed'],['stDone','done']].filter(k=>$(k[0]).checked).map(k=>k[1]),days=+$('stDays').value;
+ $('stGo').disabled=true;$('stMsg').textContent=I18N.t('stBusy');
+ try{const p=Object.values(await api(`/api/storage/cleanup?days=${days}&kinds=${kinds}`)),n=p.reduce((a,x)=>a+x.count,0),b=p.reduce((a,x)=>a+x.bytes,0);
+  if(!n)$('stMsg').textContent=I18N.t('stNone');
+  else if(confirm(I18N.t('stAsk',{n,b:size(b)}))){const r=await post('/api/storage/cleanup',{days,kinds});$('stMsg').textContent=I18N.t('stOk',{n:r.removed,b:size(r.bytes)});loadSt()}
+  else $('stMsg').textContent=''}catch(e){$('stMsg').innerHTML=`<span class="bad">${esc(e.message)}</span>`}
+ $('stGo').disabled=false};
+loadUpd(false);loadCl();loadSt();I18N.onchange(()=>{renderUpd();renderCl();renderSt()});
 </script></main></body></html>
