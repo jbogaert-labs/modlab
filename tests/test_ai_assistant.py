@@ -197,8 +197,15 @@ ai_assistant.register(app, C)
 c = TestClient(app)
 check("standaard GPU-venster: altijd (verse installatie)",
       c.get("/api/ai/config").json()["window"] == {"mode": "always", "start": "01:00", "end": "17:00",
-                                                     "minutes": "15-20,35-45", "paused": False})
-c.put("/api/ai/config", json={"window": {"mode": "always"}})
+                                                     "minutes": "", "paused": False})
+check("GPU minutes: empty is accepted unless the minutes mode is on",
+      c.put("/api/ai/config", json={"window": {"mode": "always", "minutes": ""}}).status_code == 200
+      and c.put("/api/ai/config", json={"window": {"mode": "minutes", "minutes": ""}}).status_code == 400)
+c.put("/api/ai/config", json={"window": {"mode": "minutes", "minutes": "5-10, 40-50"}})
+c.put("/api/ai/config", json={"free_vram": True})
+check("GPU minutes: a saved window stays",
+      (lambda w: (w["mode"], w["minutes"]))(c.get("/api/ai/config").json()["window"]) == ("minutes", "5-10,40-50"))
+c.put("/api/ai/config", json={"window": {"mode": "always", "minutes": ""}})
 
 
 def wait_job(jid, until=("done", "failed", "cancelled"), t=10):
