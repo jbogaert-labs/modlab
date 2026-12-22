@@ -32,9 +32,9 @@ RAW_URL="https://raw.githubusercontent.com/${ORG}/${REPO}/${BRANCH}"
 COMPOSE_URL="${MODLAB_COMPOSE_URL:-${RAW_URL}/compose.yaml}"
 
 # Requirements "without optional parts" (same values as the first table in README.md and docs/install.md;
-# measured: ~170 MB RAM and 1.8 GB disk at rest). Local AI on the same machine needs more: see "With everything".
+# measured: ~190 MB RAM and 1.8 GB disk at rest; analysing long recordings takes 2-3 GB at its peak). Local AI on the same machine needs more: see "With everything".
 MIN_CPUS=2;      REC_CPUS=4
-MIN_RAM_MB=512;  REC_RAM_MB=2048
+MIN_RAM_MB=512;  REC_RAM_MB=4096
 MIN_DISK_GB=5;   REC_DISK_GB=20
 
 if [ -t 1 ]; then B=$'\e[1m'; R=$'\e[31m'; Y=$'\e[33m'; G=$'\e[32m'; N=$'\e[0m'; else B=""; R=""; Y=""; G=""; N=""; fi
@@ -63,6 +63,14 @@ ask_yes() {
 }
 
 rand_hex()    { od -An -N"$1" -tx1 /dev/urandom | tr -d ' \n'; }
+# time zone of this machine as an IANA name (Europe/Brussels); UTC when it cannot be read
+local_tz() {
+  local z="${TZ:-}"
+  z="${z#:}"
+  if [ -z "$z" ]; then z="$(readlink -f /etc/localtime 2>/dev/null | sed -n 's|.*/zoneinfo/||p' || true)"; fi
+  if [ -z "$z" ]; then z="$(head -n1 /etc/timezone 2>/dev/null | tr -d '[:space:]' || true)"; fi
+  if [[ "$z" =~ ^[A-Za-z][A-Za-z0-9_+/-]*$ ]]; then printf '%s' "$z"; else printf 'Etc/UTC'; fi
+}
 fernet_key()  { head -c 32 /dev/urandom | base64 | tr '+/' '-_' | tr -d '\n'; }
 
 echo "${B}ModLab installer${N}  ($DOCS_URL)"
@@ -81,7 +89,7 @@ ok "CPU: $ARCH, $CPUS cores"
 # 2. RAM (MemTotal is a bit below the nominal size, so allow 10% margin)
 RAM_MB=$(( $(awk '/^MemTotal:/ {print $2}' /proc/meminfo) / 1024 ))
 if [ "$RAM_MB" -lt $(( MIN_RAM_MB * 9 / 10 )) ]; then die "${RAM_MB} MB RAM; ModLab needs at least ${MIN_RAM_MB} MB."; fi
-if [ "$RAM_MB" -lt $(( REC_RAM_MB * 9 / 10 )) ]; then warn "${RAM_MB} MB RAM; ${REC_RAM_MB} MB recommended for audio analyses (local AI on this machine: 4 GB or more)."; fi
+if [ "$RAM_MB" -lt $(( REC_RAM_MB * 9 / 10 )) ]; then warn "${RAM_MB} MB RAM; ${REC_RAM_MB} MB recommended for audio analyses (local AI on this machine: 16 GB)."; fi
 ok "RAM: ${RAM_MB} MB"
 
 # 3. Free disk space where ModLab and Docker store data
@@ -130,6 +138,9 @@ TMP="$(mktemp)"
 trap 'rm -f "$TMP"' EXIT
 curl -fsSL "$COMPOSE_URL" -o "$TMP" || die "Could not download $COMPOSE_URL"
 grep -q '^services:' "$TMP" || die "Downloaded compose.yaml is not valid."
+# No source code here, so no build: section either. With it, Compose answers a failed download with
+# "must be built from source", which cannot work in this folder.
+sed -i '/^    build:/,/^    [^ ]/{/^    build:/d;/^     /d;}' "$TMP"
 $SUDO install -m 644 "$TMP" "$DIR/compose.yaml"
 # the container runs as user 10001; it must be able to write its data folder
 $SUDO chown 10001:10001 "$DIR/data"
@@ -152,7 +163,7 @@ MODLAB_AI_WORKER_TOKEN=$(rand_hex 32)
 FREESOUND_API_KEY=
 MODLAB_OLLAMA_URL=http://host.docker.internal:11434
 MODLAB_AI_WORKER_URL=
-TZ=${TZ:-Europe/Brussels}
+TZ=$(local_tz)
 EOF
   $SUDO install -m 600 "$TMP" "$DIR/.env"
   ok ".env created (chmod 600)"
@@ -161,8 +172,20 @@ fi
 # 8. Pull and start
 info "Pulling the image and starting ModLab"
 cd "$DIR"
-$DOCKER compose pull
+$DOCKER compose pull || die "Could not download the ModLab image from ghcr.io (see the message above). Check the internet connection and run this command again."
 $DOCKER compose up -d
+
+# The first visit asks for a one-time setup code, which ModLab writes when it starts without an account.
+SETUP_CODE=""
+if ! grep -Eqi '^MODLAB_AUTH=.?off' "$DIR/.env" 2>/dev/null; then
+  for _ in $(seq "${MODLAB_WAIT:-60}"); do
+    if $SUDO test -s "$DIR/data/auth/setup-code.txt" || $SUDO grep -q '"users": {$' "$DIR/data/auth/state.json" 2>/dev/null; then break; fi
+    sleep 1
+  done
+  if ! $SUDO grep -q '"users": {$' "$DIR/data/auth/state.json" 2>/dev/null; then
+    SETUP_CODE="$($SUDO cat "$DIR/data/auth/setup-code.txt" 2>/dev/null || echo unknown)"
+  fi
+fi
 
 PORT_NOW="$(awk -F= '/^MODLAB_PORT=/ {print $2}' "$DIR/.env" | tail -n1)"
 PORT_NOW="${PORT_NOW:-8000}"
@@ -170,6 +193,14 @@ HOST_IP="$(hostname -I 2>/dev/null | awk '{print $1}')"
 echo
 ok "${B}ModLab is running.${N}"
 echo "   Open:  http://${HOST_IP:-localhost}:${PORT_NOW}/"
+if [ "$SETUP_CODE" = "unknown" ]; then
+  echo "   Setup code: not there yet. In a minute, run: cd ${DIR} && ${DOCKER} compose logs modlab | grep \"Setup code\""
+elif [ -n "$SETUP_CODE" ]; then
+  echo "   ${B}Setup code: ${SETUP_CODE}${N}  (asked on the first visit)"
+fi
+if [ -n "$SETUP_CODE" ]; then
+  echo "   You also need an authenticator app on your phone, such as Aegis or Google Authenticator."
+fi
 echo "   Docs:  ${DOCS_URL}"
 echo "   Folder: ${DIR}  (update: run the same command again)"
 echo "   FH6 telemetry: in the game set Data Out IP to this machine, port 5685 (UDP)."
