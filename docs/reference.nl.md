@@ -307,6 +307,26 @@ De pagina's zijn NL/EN (`ui/i18n.js`).
     leest alleen. Opdrachten die de gameversie niet kent, slaat het over.
   `test/render.cpp` maakt van een rit (`.csv`) geluid op een pc zonder de game. `tests/test_gta_engine.py` test
   pakketten, geluidsmotor en script met gemaakte opnames. In de repository staan geen opnames uit games of video's.
+- **GTA Weer** (`plugins/gta_weather.py`, `ui/gta-weather.html`, `addons/gta-weather`): vervangt het weer van San Andreas
+  door ons eigen weer. Nog niet in de game geprobeerd. De pagina zet de ReShade-add-on `modlab_gta_weather.addon64` na een
+  back-up naast `dxgi.dll`, zet hem uit en aan (`.off` achter de naam) en haalt hem weg. Geen enkel bestand van de game
+  verandert. Nodig: ReShade met add-on-ondersteuning, en *Classic Lighting* uit bij de grafische instellingen.
+  - *Kleuren*: `tools/sky_table.py` berekent daglicht dat verstrooid wordt in een heldere, heiige, mistige, bewolkte of
+    stoffige atmosfeer (lucht, deeltjes en ozon, met meervoudige verstrooiing) voor elk half uur, en schrijft
+    `sky_table.h`. De add-on schrijft die kleuren over de kleuren die de game net berekend heeft voor lucht, mist, zon,
+    wolken en omgevingslicht, met de helderheid die de curves van de game om 12 uur hebben. Bij ander weer verloopt alles
+    geleidelijk.
+  - *Volgorde*: op elk heel uur kiest de add-on het volgende weertype, per streek en uur van de dag. Weer dat een missie,
+    een cheat of het F2-menu vasthoudt, blijft staan. Regen en bliksem zijn die van de game.
+  - *ReShade*: `AdaptiveFog.fx` volgt de nevel en `PD80_01B_RT_Correct_Color.fx` haalt geen kleurzweem meer weg, alleen
+    tijdens het spelen. Met het ReShade-venster open staan de waarden van de preset er weer, dus ze worden er nooit in
+    bewaard.
+  - *In de game*: F9 zet het uit en aan; *Home > Add-ons > ModLab weather* heeft de schuifjes. Instellingen:
+    `modlab-weather.ini`, logboek: `modlab-weather.log`, allebei naast de add-on. Functies van de game worden gezocht op
+    bytepatroon; ontbreekt er een of is hij niet uniek, dan doet de add-on niets en meldt dat.
+  API: `GET /api/gta/weather/sa`, `POST .../install` (`dry_run`, `lang`), `.../toggle`, `.../restore`. Tests:
+  `python tests/test_gta_weather.py`, `python tests/test_ui_gta_weather.py`, `addons/gta-weather/test.sh [SanAndreas.exe]`.
+  Bytepatronen en de indeling van de kleuren komen uit [SkyGfxDE](https://github.com/RAZORRZR0/SkyGfxDE) (MIT).
 - **GTA Geluidspakket** (`plugins/gta_soundpack.py`, `ui/gta-soundpack.html`): inventaris van alle geluiden van San
   Andreas, alleen lezen. Banken staan per groep volgens hun naam in het originele spel. Samplerate, kanalen, lengte en
   loop komen uit de geluidsbestanden: een achtergrondtaak, te starten per groep, leest ze één keer uit de basis-pak en bewaart ze in

@@ -1,0 +1,105 @@
+// The part of the ModLab weather system that needs no game and no Windows: which colours belong to an hour and a
+// weather, and which weather comes next. Tested by test/core_test.cpp.
+#pragma once
+#include <algorithm>
+#include <cmath>
+#include <cstdint>
+#include "sky_table.h"
+
+namespace mlw {
+
+enum Class { EXTRASUNNY, SUNNY, SMOG, CLOUDY, RAIN, FOG, SAND, CLASSES, NONE = -1 };
+enum Field { ZENITH, HORIZON, AMBIENT, SUN, CLOUD, FIELDS };
+enum Region { COUNTRY, LA, SF, VEGAS, DESERT, REGIONS };   // the order of the game
+
+// The weather types of San Andreas. 20 and up (underwater, interiors) keep the colours of the game.
+inline int class_of(int type) {
+    static const int c[20] = {EXTRASUNNY, SUNNY, SMOG, SMOG, CLOUDY, SUNNY, EXTRASUNNY, CLOUDY, RAIN, FOG, SUNNY, EXTRASUNNY,
+                              CLOUDY, EXTRASUNNY, SUNNY, CLOUDY, RAIN, EXTRASUNNY, SUNNY, SAND};
+    return type >= 0 && type < 20 ? c[type] : NONE;
+}
+
+inline int type_of(int cls, int region) {
+    static const int t[REGIONS][CLASSES] = {
+        {13, 14, 14, 15, 16, 9, 15}, {0, 1, 2, 4, 16, 9, 4}, {6, 5, 5, 7, 8, 9, 7}, {11, 10, 10, 12, 16, 9, 12}, {17, 18, 18, 12, 16, 18, 19}};
+    if (region < 0 || region >= REGIONS || cls < 0 || cls >= CLASSES) return -1;
+    return t[region][cls];
+}
+
+inline float luma(const float *c) { return 0.2126f * c[0] + 0.7152f * c[1] + 0.0722f * c[2]; }
+inline float clampf(float v, float lo, float hi) { return v < lo ? lo : v > hi ? hi : v; }
+
+struct Colour { float rgb[3]; float level; };   // rgb with luminance 1, level relative to 13:00 of the same weather
+
+struct Tuning { float night = 1.0f, contrast = 0.5f; };
+
+// contrast: daylight falls by a factor of 10000 or more after sunset. Eyes and the exposure of the game follow only part
+// of that, so the level is (real level)^contrast, and never lower than the night floor.
+inline Colour sky_colour(int cls, int field, float hours, const Tuning &t) {
+    static const float floor_[FIELDS] = {0.012f, 0.012f, 0.10f, 0.0f, 0.012f};
+    hours = std::fmod(std::fmod(hours, 24.0f) + 24.0f, 24.0f);
+    const float x = hours * 2;
+    const int i = std::min((int)x, 47), j = (i + 1) % 48;
+    const float f = x - i;
+    const float *a = kSky[cls][i][field], *b = kSky[cls][j][field];
+    Colour c;
+    for (int k = 0; k < 3; ++k)   // logarithmic, as dusk fades; plain where the sun is gone
+        c.rgb[k] = a[k] > 0 && b[k] > 0 ? std::exp(std::log(a[k]) * (1 - f) + std::log(b[k]) * f) : a[k] * (1 - f) + b[k] * f;
+    const float l = luma(c.rgb), noon = luma(kSky[cls][26][field]);
+    if (l <= 0) { c.rgb[0] = c.rgb[1] = c.rgb[2] = 1; c.level = 0; return c; }
+    // Between yellow and blue the real horizon is a little green for some minutes. On a screen that looks like a colour
+    // fault, so green never leads.
+    c.rgb[1] = std::min(c.rgb[1], std::max(c.rgb[0], c.rgb[2]));
+    const float l2 = luma(c.rgb), la = luma(a), lb = luma(b);
+    for (float &v : c.rgb) v /= l2;
+    float level = std::pow(l / noon, t.contrast);
+    if (la <= 0 || lb <= 0) level = std::pow(la / noon, t.contrast) * (1 - f) + std::pow(lb / noon, t.contrast) * f;   // sunrise, sunset
+    c.level = std::max(level, floor_[field] * t.night);
+    return c;
+}
+
+// How thick the haze of the game is per weather (1 = as the game has it), and how strong the effects of ReShade are.
+inline float haze_of(int cls) {
+    static const float h[CLASSES] = {0.30f, 0.40f, 0.90f, 0.55f, 0.90f, 1.20f, 1.20f};
+    return cls < 0 ? 1.0f : h[cls];
+}
+inline float reshade_fog_of(int cls) {
+    static const float h[CLASSES] = {0.15f, 0.25f, 0.70f, 0.45f, 0.80f, 1.0f, 1.0f};
+    return cls < 0 ? 1.0f : h[cls];
+}
+inline float stars_of(int cls) {
+    static const float h[CLASSES] = {1, 0.9f, 0.5f, 0.1f, 0, 0, 0};
+    return cls < 0 ? 1.0f : h[cls];
+}
+
+// Next weather: a walk between neighbours (rain comes from clouds and goes back to clouds), with odds per region and
+// time of day. r1 and r2 are random numbers in [0, 1). rain: 1 = normal, 0 = never, 3 = often.
+inline int next_class(int now, int region, int hour, float rain, float r1, float r2) {
+    static const float keep[CLASSES] = {0.75f, 0.70f, 0.60f, 0.65f, 0.70f, 0.60f, 0.55f};
+    const bool morning = hour >= 3 && hour < 9, afternoon = hour >= 11 && hour < 19;
+    const bool allowed_now = (now != FOG || hour < 10) && (now != SAND || region == DESERT) && (now != SMOG || region == LA)
+                             && (now != RAIN || rain > 0);
+    if (now >= 0 && allowed_now && r1 < keep[now]) return now;
+    static const float wet[REGIONS] = {1.2f, 0.5f, 1.3f, 0.35f, 0.25f};
+    float w[CLASSES] = {};
+    switch (now) {
+    case EXTRASUNNY: w[SUNNY] = 1; break;
+    case SUNNY: w[EXTRASUNNY] = 0.6f; w[CLOUDY] = 0.7f * (0.6f + wet[region] / 2); break;
+    case CLOUDY: w[SUNNY] = 1; w[RAIN] = 0.6f * wet[region] * rain; break;
+    case RAIN: w[CLOUDY] = 1; break;
+    default: w[SUNNY] = 1; w[CLOUDY] = 0.5f; break;      // from smog, fog, sand or an unknown weather
+    }
+    if (now != RAIN) {
+        if (region == LA && afternoon) w[SMOG] += 0.35f;
+        if (morning && (region == SF || region == COUNTRY)) w[FOG] += region == SF ? 0.8f : 0.25f;
+        if (region == DESERT && afternoon) w[SAND] += 0.15f;
+    }
+    if (now >= 0) w[now] = 0;
+    float sum = 0;
+    for (float v : w) sum += v;
+    float x = r2 * sum;
+    for (int i = 0; i < CLASSES; ++i) if (w[i] > 0 && (x -= w[i]) < 0) return i;
+    return SUNNY;
+}
+
+}  // namespace mlw

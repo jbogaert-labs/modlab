@@ -4,6 +4,12 @@ All notable changes to ModLab are listed here. Versions follow [Semantic Version
 
 ## [Unreleased]
 
+### Added
+- **GTA weather** (experimental): our own weather for San Andreas - The Definitive Edition. The colours of the sky, sun,
+  clouds and haze come from a calculation of real daylight, without the green and orange glow of some weather types, and
+  the order of the weather is chosen per region. F9 compares it with the weather of the game, and ReShade has sliders for
+  it. Installed as a ReShade add-on, with a backup, on/off and one button to restore.
+
 ### Changed
 - **One explanation when no game PC is set up.** Pages that read the game files say once that the game PC must be set up
   first, with a link to do so, also on *Sound per car*. They no longer send requests that can only fail, and no longer
