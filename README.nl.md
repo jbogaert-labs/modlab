@@ -56,7 +56,7 @@
 - **Telemetrie**: live data uit de game terwijl je rijdt.
 - **FH6-menu** (experimenteel, alleen offline): een modmenu in Forza Horizon 6 zelf (F2, ReShade-add-on) met live telemetrie, een automatische adreszoeker, teleport en waarden bevriezen. Geen credits, auto's of garage, en niets dat anti-cheat omzeilt.
 - **Back-ups** vóór elke wijziging, herstellen met één klik.
-- **Optionele AI**-voorstellen via een lokale Ollama-server of een cloud-API (zie ook [Lokale AI](https://github.com/jbogaert-labs/lokale-ai)).
+- **Optionele AI**-voorstellen via een lokale Ollama-server of een cloud-API (zie ook [HomeNeuron](https://github.com/jbogaert-labs/lokale-ai)).
 - **GTA Trilogy DE** (experimenteel): handling en topsnelheid als pak-mod, trainers, auto-paks, geluid, een kaart met satellietlook, een modmenu in de game (F2, pijltjes, echte mods via CLEO Redux: elke auto spawnen, speler, wapens, wereld, teleport) met een cheatmenu (F1), en add-on-auto's van GTA V (`dlc.rpf`) inlezen om hun naam, handling en motorgeluid op een auto van de game te zetten.
 - **Unreal Engine** (optioneel, experimenteel): ModLab zet zelf een Unreal-container op via Docker; het ModLab-image blijft licht.
 - Nederlandse en Engelse interface.
