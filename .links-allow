@@ -1,0 +1,3 @@
+# One regular expression per line, matched against path:line:text.
+# The template for release notes links to a version that still has to be filled in.
+^\.github/release-notes-template\.md:\d+:.*vX\.Y\.Z

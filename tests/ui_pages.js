@@ -3,6 +3,8 @@ const { chromium } = require('playwright');
 const fs = require('fs');
 const path = require('path');
 const BASE = process.env.MODLAB_URL;
+const TEXTS = process.env.MODLAB_SCREEN_TEXTS || '';
+if (TEXTS) fs.mkdirSync(TEXTS, { recursive: true });
 const fails = [];
 let menus = 0;
 const check = (name, ok, extra = '') => { console.log((ok ? 'OK   ' : 'FAIL ') + name + (!ok && extra ? '  (' + extra + ')' : '')); if (!ok) fails.push(name); };
@@ -43,6 +45,11 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
     }
     for (const lang of ['en', 'nl']) { await page.evaluate(l => I18N.set(l), lang); await sleep(300); }
     check(`${file}: loads and switches language without JavaScript errors`, !errors.length, [...new Set(errors)].join(' | '));
+    if (TEXTS) {   // the text of the page as an English visitor sees it: CI searches it for Dutch
+      await page.addInitScript(() => localStorage.setItem('modlab-lang', 'en'));
+      await page.reload(); await sleep(1200);
+      fs.writeFileSync(path.join(TEXTS, file.replace('.html', '.txt')), await page.evaluate(() => document.body.innerText));
+    }
     await ctx.close();
   };
 
