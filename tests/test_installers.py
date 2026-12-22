@@ -12,10 +12,23 @@ import stat
 import subprocess
 import sys
 import tempfile
+import threading
+from http.server import BaseHTTPRequestHandler, HTTPServer
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 FAILS: list[str] = []
+
+
+class FakeModLab(BaseHTTPRequestHandler):
+    status = 200
+
+    def do_GET(self):
+        self.send_response(self.status)
+        self.end_headers()
+
+    def log_message(self, *a):
+        pass
 
 
 def check(name, cond, detail=""):
@@ -48,6 +61,11 @@ check("install.ps1 minimum/aanbevolen", all(s in ps for s in ("$MinCpus = 2", "$
 for name, text in [("install.md", docs_en), ("install.nl.md", docs_nl)]:
     check(f"{name}: vereistentabel", all(s in text for s in ("| 512 MB | 2 GB", "| 4 GB | 8 GB |", "| 5 GB | 20 GB",
                                                             "Compose v2", "WSL 2", "| 20 GB (", "| 50 GB |")))
+
+# verwijderen, minimale Debian, Proxmox LXC
+for name, text in [("install.md", docs_en), ("install.nl.md", docs_nl)]:
+    check(f"{name}: verwijderen", all(t in text for t in ("docker compose down --rmi all", "uninstall-gamepc.bat", "rm -rf /opt/modlab")))
+    check(f"{name}: minimale Debian en LXC", "apt install curl" in text and "nesting" in text and "keyctl" in text)
 
 # README-volgorde
 order = ["A modding workbench for Forza Horizon 6", "https://docs.jbogaert.be/modlab/", "> [!WARNING]", "install.sh | bash",
@@ -138,14 +156,28 @@ if os.geteuid() == 0 and sys.platform.startswith("linux"):
                                      "[ -f data/auth/state.json ] || echo ab-cd-ef > data/auth/setup-code.txt; fi\n"
                                      "exit 0\n")
         (fake / "docker").chmod(0o755)
+        # a web server that stands in for ModLab, on a free port
+        web = HTTPServer(("127.0.0.1", 0), FakeModLab)
+        threading.Thread(target=web.serve_forever, daemon=True).start()
         env = dict(os.environ, PATH=f"{fake}:{os.environ['PATH']}", MODLAB_DIR=str(td / "modlab"),
                    MODLAB_COMPOSE_URL=(ROOT / "compose.yaml").as_uri(), FAKE_LOG=str(td / "log"), NONINTERACTIVE="1",
-                   FAKE_PULL_FAILS="", MODLAB_WAIT="2", TZ="America/New_York")
+                   FAKE_PULL_FAILS="", MODLAB_WAIT="5", MODLAB_PORT=str(web.server_port), TZ="America/New_York")
         r1 = subprocess.run(["bash", str(ROOT / "docs/install.sh")], env=env, capture_output=True, text=True,
                             stdin=subprocess.DEVNULL)
         check("install.sh run 1", r1.returncode == 0, r1.stderr[-800:])
         check("install.sh toont instelcode en authenticator-app", "Setup code: ab-cd-ef" in r1.stdout
               and "authenticator app" in r1.stdout, r1.stdout[-800:])
+        check("install.sh toont het adres", f":{web.server_port}/" in r1.stdout, r1.stdout[-800:])
+        FakeModLab.status = 400
+        r4 = subprocess.run(["bash", str(ROOT / "docs/install.sh")], env=env, capture_output=True, text=True,
+                            stdin=subprocess.DEVNULL)
+        check("antwoord 4xx (MODLAB_ALLOWED_HOSTS) telt als gezond", r4.returncode == 0, r4.stderr[-800:])
+        FakeModLab.status = 502
+        r5 = subprocess.run(["bash", str(ROOT / "docs/install.sh")], env=dict(env, MODLAB_WAIT="2"),
+                            capture_output=True, text=True, stdin=subprocess.DEVNULL)
+        check("app niet gezond: geen adres, wel uitleg", r5.returncode == 1 and "Open:" not in r5.stdout
+              and "compose logs" in r5.stderr, r5.stdout[-400:] + r5.stderr[-400:])
+        FakeModLab.status = 200
         envf = td / "modlab/.env"
         if envf.exists():
             first = envf.read_text()

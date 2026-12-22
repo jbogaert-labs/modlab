@@ -14,3 +14,5 @@
 - **Saves**: ModLab raakt je saves niet aan, maar kopieer je save-map zelf voor je experimentele plugins probeert.
 - **ModLab's eigen data** staat in de map `data` naast `compose.yaml`. Maak er samen met `.env` een back-up van (daarin
   staat de sleutel voor opgeslagen API-sleutels).
+
+![De pagina Back-up alles met drie back-ups](assets/screenshots/backup.png)

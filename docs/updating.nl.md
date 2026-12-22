@@ -31,6 +31,9 @@ met dezelfde instellingen opnieuw maakt en de vorige versie weer start als de ni
 Docker-socket geeft root op de host: doe dit alleen op een machine die je vertrouwt. Zonder socket (of bij een image
 dat je zelf bouwt) toont de pagina de exacte commando's.
 
+Vóór het ophalen vraagt de helper aan GitHub of de release-workflow van ModLab precies dat image bouwde. Zo niet, of is
+GitHub niet bereikbaar, dan verandert er niets en staat de reden in het log.
+
 De nieuwe container krijgt de rechten van de huidige `compose.yaml`; poorten, volumes, netwerken en je eigen variabelen
 blijven. De knop past de `compose.yaml` in je installatiemap niet aan: voer daarvoor het installatiecommando uit.
 
@@ -38,7 +41,7 @@ blijven. De knop past de `compose.yaml` in je installatiemap niet aan: voer daar
 vervangt, haalt hem onder ClusterForge vandaan en kan de cluster beschadigen. Zet `MODLAB_INSTALL=clusterforge` (of
 een label met `clusterforge`) en de knop blijft uit.
 
-Op één versie blijven: zet `MODLAB_TAG=1.0.0` in `.env` (standaard `latest`).
+Op één versie blijven: zet `MODLAB_TAG=1.0.0` in `.env` (standaard `latest`). Vanaf de release na 1.23.0 werkt `v1.24.0` even goed als `1.24.0`.
 
 Vanuit een git-checkout (bouwen uit broncode):
 

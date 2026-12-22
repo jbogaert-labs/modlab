@@ -134,6 +134,7 @@ fake.delete_session = lambda server, port=445, **k: state["deleted"].append((ser
 fake.reset_connection_cache = lambda **k: state.setdefault("reset", 0) or state.__setitem__("reset", 1)
 sys.modules["smbclient"] = fake
 
+from plugins import dircache  # noqa: E402
 from plugins.fh6_cars import SmbFS  # noqa: E402
 
 fs = SmbFS("pc", "c", "u", "p", "Games")
@@ -141,6 +142,7 @@ got = [e.name for e in fs.listdir("mods")]
 check(got == ["a.pak"] and state["deleted"] == [("pc", 445)] and state["sessions"] == 2,
       f"credits exhausted: connection dropped and listing retried once ({got}, {state})")
 
+dircache.changed()          # the listing above is remembered for a few seconds
 state.update(fail=2, deleted=[], sessions=0)
 fs = SmbFS("pc", "c", "u", "p", "Games")
 try:

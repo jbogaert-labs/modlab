@@ -16,6 +16,7 @@ nieuw bestand. Staat de AI-server uit (gamen), dan meldt ModLab 'AI niet bereikb
 from __future__ import annotations
 
 import copy
+import hashlib
 import io
 import json
 import os
@@ -48,8 +49,9 @@ DEFAULT_CFG = {
     "cloud": {"type": "anthropic", "url": "", "model": "", "key_enc": ""},
     "worker": {"url": A.DEFAULT_WORKER, "min_free_mb": 2500, "model": "", "tile": 0},   # model/tile: empty = the worker's own
     "worker2": {"url": "", "model": "", "tile": 0},   # optional second worker (AI server next to the game PC)
+    "env_key": {"id": "", "urls": []},   # worker addresses that get MODLAB_AI_WORKER_TOKEN (id: which key that was)
     "worker_for": {"fh6": "main", "gta": "main"},   # which one each game's textures use: main | second
-    "window": {"mode": "always", "start": "01:00", "end": "17:00", "minutes": "15-20,35-45", "paused": False},
+    "window": {"mode": "always", "start": "01:00", "end": "17:00", "minutes": "", "paused": False},
     "free_vram": True,
     "plugins": {
         "reshade": {"enabled": True, "provider": "ollama", "model": "", "instruction": "", "max_effects": 8},
@@ -103,6 +105,8 @@ def register(app, C):
         cfg = json.loads(json.dumps(cfg or load()))
         for sec in ("worker", "worker2"):
             cfg[sec]["token_set"] = bool(cfg[sec].pop("token_enc", ""))
+            cfg[sec]["key"] = A.worker_key(cfg[sec]["url"])[1] if cfg[sec]["url"] else ""    # own | env | ''
+        cfg.pop("env_key", None)
         k = box.dec(cfg["cloud"].pop("key_enc", "") or "")
         cfg["cloud"]["key_set"] = bool(k)
         cfg["cloud"]["key_last4"] = A.last4(k)
@@ -111,11 +115,25 @@ def register(app, C):
     def window():
         return A.window_open(load()["window"])
 
-    def apply_worker_token(cfg=None):
-        cfg = cfg or load()
-        keys = {cfg[s]["url"]: box.dec(cfg[s].get("token_enc") or "") for s in ("worker2", "worker")}
-        A.set_worker_token(keys.get(cfg["worker"]["url"], ""))
-        A.set_worker_tokens(keys)
+    def apply_worker_token(cfg=None, start=False):
+        """Give the saved keys to ai_core. MODLAB_AI_WORKER_TOKEN belongs to the addresses in the environment and to the
+        workers that were set when ModLab first started with that key, or else to the first one set afterwards.
+        Any other address needs a key of its own."""
+        with lock:
+            cfg = cfg or load()
+            keys = {cfg[s]["url"]: box.dec(cfg[s].get("token_enc") or "") for s in ("worker2", "worker")}
+            env, bound = A.env_worker_token(), cfg["env_key"]
+            kid = hashlib.sha256(("modlab-worker:" + env).encode()).hexdigest()[:16]
+            if env and (bound["id"] != kid if start else not bound["urls"] and not A.env_worker_urls()):
+                urls = {A.norm_url(u) for u, own in keys.items() if u and not own} - {""}
+                cfg["env_key"] = {"id": kid, "urls": sorted(urls)}
+                if cfg["env_key"] != bound:
+                    try:
+                        raw = json.loads(cfg_file.read_text())
+                    except (OSError, ValueError):
+                        raw = {}
+                    save({**raw, "env_key": cfg["env_key"]})     # only this: the defaults keep following .env
+            A.set_worker_keys(cfg["worker"]["url"], keys, cfg["env_key"]["urls"])
 
     def seed_second_worker():
         """Once, on the first start with two workers: keep the address FH6 Textures had of its own, or the worker
@@ -148,7 +166,7 @@ def register(app, C):
             save(cfg)
 
     seed_second_worker()
-    apply_worker_token()
+    apply_worker_token(start=True)
 
     def worker_slot(game=None, cfg=None):
         """'worker' or 'worker2': the section with the worker for this game (without a game: the default one)."""
@@ -694,6 +712,11 @@ def register(app, C):
                 if sec != "ollama" and url != cfg[sec]["url"]:
                     cfg[sec].update(token_enc="", model="", tile=0)   # these belong to the old worker only
                 cfg[sec]["url"] = url
+                tok = str((body[sec] or {}).get("token") or "").strip()
+                if sec != "ollama" and tok:
+                    if not url or not re.fullmatch(r"[\x21-\x7e]{8,400}", tok):
+                        raise HTTPException(400, "dit lijkt geen geldige sleutel voor de AI-worker")
+                    cfg[sec]["token_enc"] = box.enc(tok)
                 if sec == "ollama" and body[sec].get("keep_alive"):
                     ka = str(body[sec]["keep_alive"]).strip()
                     if not re.fullmatch(r"-?\d+[smh]?|0", ka):
@@ -753,13 +776,13 @@ def register(app, C):
             mode = w.get("mode", cfg["window"]["mode"])
             if mode not in ("always", "hours", "minutes", "never"):
                 raise HTTPException(400, "venster: always, hours, minutes of never")
-            if "minutes" in w or mode == "minutes":
+            if mode == "minutes" or str(w.get("minutes") or "").strip():   # empty is fine while another mode is on
                 try:
                     A.parse_minutes(w.get("minutes", cfg["window"].get("minutes", "")))
                 except ValueError as e:
                     raise HTTPException(400, str(e))
-                if "minutes" in w:
-                    cfg["window"]["minutes"] = str(w["minutes"]).replace(" ", "")
+            if "minutes" in w:
+                cfg["window"]["minutes"] = str(w["minutes"] or "").replace(" ", "")
             for k in ("start", "end"):
                 if k in w:
                     try:

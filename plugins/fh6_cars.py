@@ -9,6 +9,7 @@ Wordt geregistreerd vanuit fh6_audio.register().
 from __future__ import annotations
 
 import csv
+import hashlib
 import io
 import json
 import os
@@ -16,12 +17,14 @@ import re
 import shutil
 import threading
 import time
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
 from pathlib import Path
 
 from fastapi import HTTPException
 from fastapi.responses import Response, StreamingResponse
 
+from plugins import dircache
 from plugins import fh6_gamefiles as G
 from plugins import fh6_owncopy as OC
 
@@ -67,6 +70,7 @@ class Entry:
     name: str
     is_dir: bool
     size: int = 0
+    mtime: float = 0.0    # last change (0 = unknown); a folder changes when something in it is added or replaced
 
 
 def _parts(rel):
@@ -131,7 +135,8 @@ class LocalFS(GameFS):
             for e in it:
                 try:
                     d = e.is_dir()
-                    out.append(Entry(e.name, d, 0 if d else e.stat().st_size))
+                    st = e.stat()
+                    out.append(Entry(e.name, d, 0 if d else st.st_size, st.st_mtime))
                 except OSError:
                     continue
         return sorted(out, key=lambda e: e.name.lower())
@@ -158,6 +163,8 @@ class LocalFS(GameFS):
     def rename(self, rel, new_rel):
         os.rename(self._p(rel), self._p(new_rel))
 
+
+SCAN_READERS = 6     # car files read at the same time
 
 NO_SOURCE = "Nog geen game-bron ingesteld: stel de gedeelde map op de game-pc in op de startpagina"
 
@@ -201,6 +208,13 @@ class SmbFS(GameFS):
         self._sm = None
 
     def _retry(self, fn):
+        t = time.monotonic()
+        try:
+            return self._retry_now(fn)
+        finally:
+            dircache.count("calls", time.monotonic() - t)
+
+    def _retry_now(self, fn):
         """Leesactie één keer opnieuw proberen op een verse verbinding als de oude vastzit (bv. 'Request requires 1
         credits but only 0 credits are available' na een afgebroken overdracht, of een door de pc gesloten sessie)."""
         try:
@@ -215,7 +229,9 @@ class SmbFS(GameFS):
         return "\\\\" + self.server + "\\" + "\\".join([self.share] + self.base + _parts(rel))
 
     def listdir(self, rel):
-        return self._retry(lambda sm: self._listdir(sm, rel))
+        """Folder listing, remembered for a few seconds (see dircache); ModLab's own changes clear it."""
+        key = (self.port, self.user, self.password, self._unc(rel).lower())
+        return dircache.get(key, lambda: self._retry(lambda sm: self._listdir(sm, rel)))
 
     def _listdir(self, sm, rel):
         out = []
@@ -228,7 +244,11 @@ class SmbFS(GameFS):
                 # SMB-rondreis: bij mediapc/Cars met 700+ zips was dat ruim 10 s
                 info = getattr(e, "smb_info", None)
                 size = 0 if d else (int(info.end_of_file) if info is not None else e.stat().st_size)
-                out.append(Entry(e.name, d, size))
+                try:
+                    mtime = info.last_write_time.timestamp() if info is not None else e.stat().st_mtime
+                except Exception:  # noqa: BLE001 - only used to skip work, unknown is fine
+                    mtime = 0.0
+                out.append(Entry(e.name, d, size, mtime))
             except Exception:  # OSError, maar ook SMBLinkRedirectionError (bv. Users/All Users -> C:\ProgramData)
                 continue
         return sorted(out, key=lambda e: e.name.lower())
@@ -267,11 +287,17 @@ def _smb_write(self, rel, data):
 
 
 def _smb_remove(self, rel):
-    self._smb().remove(self._unc(rel), **self._kw())
+    try:
+        self._smb().remove(self._unc(rel), **self._kw())
+    finally:
+        dircache.changed()
 
 
 def _smb_rename(self, rel, new_rel):
-    self._smb().rename(self._unc(rel), self._unc(new_rel), **self._kw())
+    try:
+        self._smb().rename(self._unc(rel), self._unc(new_rel), **self._kw())
+    finally:
+        dircache.changed()
 
 
 SmbFS.write_bytes = _smb_write
@@ -280,6 +306,7 @@ SmbFS.rename = _smb_rename
 
 
 def reset_smb_sessions():
+    dircache.changed()
     try:
         import smbclient
         smbclient.reset_connection_cache(fail_on_error=False)
@@ -419,6 +446,7 @@ def register(app, C, carindex, fsmod):
     @app.post("/api/source/test")
     def source_test(body: dict):
         cfg = merged(body)
+        dircache.changed()  # test the real connection, not the memory
         try:
             fs = make_fs(cfg)
             names = [e.name for e in fs.listdir("")][:40]
@@ -484,6 +512,20 @@ def register(app, C, carindex, fsmod):
         car["parts"] = list(parts.values())
         return car
 
+    # reads the car files the same way = same record: changes with the code that reads them
+    READER = hashlib.sha256(b"".join(Path(p).read_bytes() for p in (__file__, carindex.__file__))).hexdigest()[:16]
+
+    def unchanged(fs, xmls):
+        """Records of the previous scan whose file has the same place, size and date: {code: record}."""
+        try:
+            old = json.loads(IDX_FILE.read_text())
+            if old.get("source") != fs.desc or old.get("reader") != READER:
+                return {}
+            return {c["code"]: c for c in old["cars"] if c["code"] in xmls and c.get("xml_mtime")
+                    and (c["source"], c["xml_rel"], c["xml_size"], c["xml_mtime"]) == xmls[c["code"]]}
+        except (OSError, ValueError, KeyError, TypeError, AttributeError):
+            return {}
+
     def run_scan(cfg):
         try:
             fs = make_fs(cfg)
@@ -505,7 +547,7 @@ def register(app, C, carindex, fsmod):
                             if not NAME_OK.fullmatch(code):
                                 odd.append(e.name[:80])
                                 continue
-                            xmls[code] = (tree, f"{d}/{e.name}", e.size)
+                            xmls[code] = (tree, f"{d}/{e.name}", e.size, e.mtime)
             for tree in TREES:
                 d = dirs[tree]["engsynth"]
                 if not d:
@@ -516,17 +558,32 @@ def register(app, C, carindex, fsmod):
                         continue
                     ent = eng.setdefault(e.name[:-4].lower(), {"name": e.name[:-4]})
                     ent.setdefault(low[-3:], {})[tree] = {"file": e.name, "size": e.size}
+            errs = [f"ongewone bestandsnaam, genegeerd: {n}" for n in odd[:10]]
+            recs = unchanged(fs, xmls)
+            todo = [c for c in sorted(xmls) if c not in recs]
             with lock:
-                SCAN.update(total=len(xmls), done=0, message="auto-xml's lezen")
-            cars, errs = [], [f"ongewone bestandsnaam, genegeerd: {n}" for n in odd[:10]]
-            for i, (code, (tree, rel, size)) in enumerate(sorted(xmls.items())):
+                SCAN.update(total=len(xmls), done=len(recs), message="auto-xml's lezen")
+
+            def read(code):
+                tree, rel, size, mtime = xmls[code]
+                rec = {**build_record(code, tree, rel, fs, size), "xml_mtime": mtime}
+                with lock:
+                    SCAN["done"] += 1
+                return rec
+            again = []
+            with ThreadPoolExecutor(SCAN_READERS) as pool:  # small files: nearly all of the time is waiting for the pc
+                for code, job in [(c, pool.submit(read, c)) for c in todo]:
+                    try:
+                        recs[code] = job.result()
+                    except Exception:  # noqa: BLE001 - one more try below, one at a time
+                        again.append(code)
+            for code in again:
                 try:
-                    cars.append(build_record(code, tree, rel, fs, size))
+                    recs[code] = read(code)
                 except Exception as e:
                     errs.append(f"{code}: {type(e).__name__}: {str(e)[:120]}")
-                with lock:
-                    SCAN["done"] = i + 1
-            data = {"scanned": time.time(), "source": fs.desc, "dirs": dirs, "cars": cars, "engsynth": eng}
+            cars = [recs[c] for c in sorted(recs)]
+            data = {"scanned": time.time(), "source": fs.desc, "reader": READER, "dirs": dirs, "cars": cars, "engsynth": eng}
             tmp = IDX_FILE.with_suffix(".tmp")
             tmp.write_text(json.dumps(data))
             os.replace(tmp, IDX_FILE)

@@ -1001,10 +1001,7 @@ def register(app, C):
                 n += remove_empty_dirs(f, f"{real}/{e.name}")
         if f.listdir(real):
             return n
-        if G.is_smb(f):
-            f._smb().rmdir(f._unc(real), **f._kw())
-        else:
-            f._p(real).rmdir()
+        G.rmdir(f, real)
         return n + 1
 
     def clean_leftovers(f, seasons, keep=(), loose_only=False):

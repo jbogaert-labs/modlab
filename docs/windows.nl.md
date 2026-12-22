@@ -40,7 +40,8 @@ met **Instellen** of **Wijzigen** op de startpagina.
 2. **Gebruiker** en **Wachtwoord**: de lokale gebruiker uit stap 1 hierboven.
 3. Klik op **Verbinden en games zoeken**. ModLab test de verbinding en zoekt Forza Horizon 6 en de GTA Trilogy, tot drie
    mappen diep.
-4. Kies de map van elke game en klik op **Opslaan**. Voor FH6 is dat de map met `forzahorizon6.exe` en `media`.
+4. Kies de map van elke game en klik op **Opslaan**. Voor FH6 is dat de map met `forzahorizon6.exe` en `media`;
+   ModLab leest dan meteen de autolijst.
 
 Alle tools gebruiken deze ene instelling en maken een back-up op de game-pc voordat ze iets schrijven. Dezelfde
 instellingen staan in **FH6 Audio → Meer → Koppeling met de game-pc**, met daar ook de keuze *Lokale map* voor een gamemap die onder `/data` gekoppeld is.

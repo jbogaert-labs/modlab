@@ -197,8 +197,15 @@ ai_assistant.register(app, C)
 c = TestClient(app)
 check("standaard GPU-venster: altijd (verse installatie)",
       c.get("/api/ai/config").json()["window"] == {"mode": "always", "start": "01:00", "end": "17:00",
-                                                     "minutes": "15-20,35-45", "paused": False})
-c.put("/api/ai/config", json={"window": {"mode": "always"}})
+                                                     "minutes": "", "paused": False})
+check("GPU minutes: empty is accepted unless the minutes mode is on",
+      c.put("/api/ai/config", json={"window": {"mode": "always", "minutes": ""}}).status_code == 200
+      and c.put("/api/ai/config", json={"window": {"mode": "minutes", "minutes": ""}}).status_code == 400)
+c.put("/api/ai/config", json={"window": {"mode": "minutes", "minutes": "5-10, 40-50"}})
+c.put("/api/ai/config", json={"free_vram": True})
+check("GPU minutes: a saved window stays",
+      (lambda w: (w["mode"], w["minutes"]))(c.get("/api/ai/config").json()["window"]) == ("minutes", "5-10,40-50"))
+c.put("/api/ai/config", json={"window": {"mode": "always", "minutes": ""}})
 
 
 def wait_job(jid, until=("done", "failed", "cancelled"), t=10):
@@ -724,8 +731,14 @@ pc = c.get("/api/ai/config").json()
 check("set_worker: key never shown, only that it is set", pc["worker"]["token_set"] is True
       and "token_enc" not in pc["worker"] and "k" * 43 not in json.dumps(pc))
 c.put("/api/ai/config", json={"worker": {"url": "http://other.example:7860"}})
-check("another worker address forgets the key", A.worker_headers() == {"Authorization": "Bearer env-key"}
-      and c.get("/api/ai/config").json()["worker"]["token_set"] is False)
+w = c.get("/api/ai/config").json()["worker"]
+check("another worker address gets no key at all", A.worker_headers() == {} and w["token_set"] is False and w["key"] == "")
+r = c.put("/api/ai/config", json={"worker": {"url": "http://other.example:7860", "token": "o" * 32}})
+check("key entered for the new address", r.json()["worker"]["key"] == "own" and "o" * 32 not in r.text
+      and A.worker_headers("http://OTHER.example:7860/") == {"Authorization": "Bearer " + "o" * 32}
+      and A.worker_headers("http://other.example:7861") == {})
+check("a key with spaces is refused",
+      c.put("/api/ai/config", json={"worker": {"token": "a b c d e f g"}}).status_code == 400)
 check("set_worker: bad address refused", raises_http(lambda: C.ai.set_worker("file:///etc", "")))
 C.ai.set_worker(old_url, "")
 os.environ.pop("MODLAB_AI_WORKER_TOKEN", None)
