@@ -29,7 +29,7 @@ tr.e{cursor:pointer}tr.e:hover{background:var(--panel2)}
 <div class="section" id="about">
  <h2 data-i18n="aboutT"></h2>
  <div class="kv" id="vers">…</div>
- <div class="note cf" data-i18n-html="cfNote"></div>
+ <div class="note cf" id="cfNote" data-i18n-html="cfNote" style="display:none"></div>
  <div id="how"></div>
  <div class="row" style="margin-top:8px">
   <button class="pri" id="btnUpd" disabled data-i18n="update"></button>
@@ -100,8 +100,8 @@ function renderUpd(){if(!S)return;const i=S.install||{};
  let h='';
  if(i.self_update){h+=`<div class="note">${I18N.t('byBtn')}</div>`;if(i.pinned)h+=`<div class="warn">${esc(I18N.t('pinned',{t:i.tag}))}</div>`}
  else{if(i.reason)h+=`<div class="${i.mode==='clusterforge'?'warn':'muted'}">${esc(I18N.err(i.reason))}</div>`;
-  if(i.commands&&i.commands.length)h+=`<div style="margin-top:6px">${I18N.t('byHand')}</div><pre data-no-i18n>${esc(i.commands.join('\n'))}</pre>`}
- $('how').innerHTML=h;
+  if(i.commands&&i.commands.length)h+=`<div style="margin-top:6px">${I18N.t('byHand')}</div><pre data-no-i18n>${esc(i.commands.map(c=>I18N.err(c)).join('\n'))}</pre>`}
+ $('how').innerHTML=h;$('cfNote').style.display=i.mode==='clusterforge'?'':'none';
  $('btnUpd').disabled=!i.self_update||(S.job&&S.job.state==='running');
  $('rels').innerHTML=(S.releases||[]).length?S.releases.map(r=>`<div class="rel"><b data-no-i18n>${esc(r.name||r.tag)}</b> <small>${r.date?I18N.date(Date.parse(r.date)/1000):''}</small> · <a href="${esc(r.url)}" target="_blank" rel="noopener">GitHub</a><pre data-no-i18n>${esc(r.body||'')}</pre></div>`).join(''):esc(I18N.t('noRel'));
  $('sponsors').innerHTML=(S.sponsors||[]).map(s=>`<a class="btn" href="${esc(s.url)}" target="_blank" rel="noopener" data-no-i18n>${esc(s.label)}</a>`).join('')}
