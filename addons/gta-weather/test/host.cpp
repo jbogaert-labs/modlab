@@ -18,11 +18,8 @@ static uint8_t tod[0x5000], engine_obj[0x1000], fog_actor[0x400], fog_comp[0x400
 static uint8_t *engine_ptr = engine_obj, classic_flag, minute, hour;
 static int16_t type_new, type_old, type_forced = -1, region_id;
 static float blend_v;
-static int32_t sets[23];
 static int dirty;
 
-static int mode(void *) { return 2; }
-static void curves(void *, float, float, void *out) { float *o = (float *)out; for (int i = 0; i < 0x170 / 4; ++i) o[i] = 0.5f; o[C_LOWER / 4 + 3] = 0; }
 static void game_colours(uint8_t *t) {      // a green sky, as with Classic Lighting
     float *c = (float *)(t + TOD_LIVE);
     for (int i = 0; i < 0x194 / 4; i += 4) { c[i] = 0.1f; c[i + 1] = 0.6f; c[i + 2] = 0.1f; c[i + 3] = 1; }
@@ -70,13 +67,12 @@ static void test_effects() {
 
 int main(int argc, char **argv) {
     static void *vtable[0x400 / 8];
-    vtable[ENGINE_MODE / 8] = (void *)mode;
     *(void ***)engine_obj = vtable;
     *(uint8_t **)(engine_obj + ENGINE_TOD) = tod;
     *(uint8_t **)(fog_actor + FOG_COMPONENT) = fog_comp;
     g.engine = &engine_ptr; g.classic = &classic_flag; g.minutes = &minute; g.hours = &hour;
     g.new_type = &type_new; g.old_type = &type_old; g.forced = &type_forced; g.region = &region_id; g.blend = &blend_v;
-    g.curve_set = sets; g.sky_curves = curves; g.mark_dirty = (uint8_t *)game_dirty;
+    g.mark_dirty = (uint8_t *)game_dirty;
     o_tod_colours = game_colours; o_fog_update = game_fog_update; o_weather_update = game_weather;
     const float *live = (const float *)(tod + TOD_LIVE), *up = live + C_UPPER / 4, *sky = live + C_SKYLIGHT / 4;
     const auto frame = [&] { g_ticks += 16; hook_weather_update(0, 0, 0, 0); hook_tod_colours(tod); hook_fog_update(fog_actor, 0.016f); };
@@ -107,13 +103,13 @@ int main(int argc, char **argv) {
     g_want = SUNNY;
     hook_weather_update(0, 0, 0, 0);
     CHECK(type_forced == -1 && class_of(type_new) == SUNNY, "a pick in the overlay lets go of a held weather");
-    // a layer without a level at noon (the orange glow of the game at dawn and dusk) gets our colour too
+    // fog and cloud: the brightness of the game, our colour
     hour = 9; type_old = type_new = 9; g_old = g_new = 9; g_blend_now = 0; g_hours_now = 9;
     hook_tod_colours(tod);
     g_ticks += 60000;
     for (int i = 0; i < 20; ++i) { g_ticks += 1000; hook_tod_colours(tod); }
     const float *low = live + C_LOWER / 4;
-    CHECK(low[2] >= low[0] && low[1] < low[2] * 1.05f && std::fabs(luma(low) * low[3] - 0.4576f) < 0.01f, "no glow of the game left in fog");
+    CHECK(low[2] >= low[0] && low[1] < low[2] * 1.05f && std::fabs(luma(low) * low[3] - 0.4576f) < 0.01f && std::fabs(luma(live + C_CLOUD / 4) - 0.4576f) < 0.01f, "no glow of the game left in fog");
     type_forced = -1;
     for (int h = 0; h < 24; ++h) for (int k = 0; k < 23; ++k) {        // every weather and hour gives usable numbers
         hour = h; type_old = k; type_new = (k + 5) % 23; g_old = type_old; g_new = type_new; g_blend_now = 0.4f; g_hours_now = h;

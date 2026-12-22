@@ -58,21 +58,54 @@ inline Colour sky_colour(int cls, int field, float hours, const Tuning &t) {
     return c;
 }
 
-// How bright the middle of the day is, compared with the game. Its own sun bleaches the sky and light ground. With a closed
-// cloud deck it shows gaps that are far brighter than the clouds, so there the sky behind goes down and the clouds go up.
+// The brightness stays that of the game, hour by hour: its exposure, its clouds and its lamps are made for it. A level of
+// our own made the day dark, the clouds black and the gaps between them white. These are small corrections on it: the sun
+// and the sky of the game bleach light ground and white out.
 inline float day_of(int cls, int field) {
-    if (cls == CLOUDY || cls == RAIN || cls == FOG) return field == ZENITH ? 0.65f : field == CLOUD ? 1.25f : 1;
+    if (cls == RAIN) return field == ZENITH || field == HORIZON ? 0.8f : 1;
     if (cls != EXTRASUNNY && cls != SUNNY && cls != SMOG) return 1;
-    return field == SUN ? 0.85f : field == ZENITH || field == HORIZON ? 0.75f : 1;
+    return field == SUN ? 0.9f : field == ZENITH || field == HORIZON ? 0.85f : 1;
+}
+
+inline bool overcast(int cls) { return cls == CLOUDY || cls == RAIN || cls == FOG; }
+
+inline void mix(float *c, const float *to, float part) { for (int k = 0; k < 3; ++k) c[k] += (to[k] - c[k]) * part; }
+
+// The colour for a place in the game, luminance 1.
+inline void place_colour(int cls, int field, float hours, const Tuning &t, float *out) {
+    static const float white[3] = {1, 1, 1}, moon[3] = {0.82f, 1.02f, 1.33f}, cool[3] = {0.94f, 1.01f, 1.08f};
+    const Colour c = sky_colour(cls, field, hours, t);
+    std::copy_n(c.rgb, 3, out);
+    if (field == HORIZON && !overcast(cls) && cls != SAND)      // most of the sky on the screen is low: not too pale
+        mix(out, sky_colour(cls, ZENITH, hours, t).rgb, 0.35f);
+    if (field == ZENITH || field == HORIZON) {
+        // The game draws its clouds in front of the sky, so between them shows the clear sky, not the grey of the deck.
+        const float part = cls == CLOUDY ? 0.8f : cls == RAIN ? 0.6f : cls == FOG ? 0.4f : 0;
+        mix(out, sky_colour(EXTRASUNNY, field, hours, t).rgb, field == ZENITH ? part : part * 0.5f);
+        if (field == HORIZON && overcast(cls)) mix(out, cool, 0.5f);      // no brown haze at sunrise and sunset
+    }
+    if (field == AMBIENT) mix(out, white, 0.6f);     // half of the light in the shade comes from the ground, not from the sky
+    if (field == SUN) {      // the game keeps a lamp on after sunset, in orange: moonlight
+        const float up = clampf(sky_colour(EXTRASUNNY, SUN, hours, t).level / 0.2f, 0, 1);
+        mix(out, moon, 1 - up);
+        // It also colours the haze. Through a closed deck no warm light comes, or rain looks like a sandstorm.
+        if (overcast(cls)) std::copy_n(cool, 3, out);
+    }
+}
+
+// The night slider: 1 by day, t.night at night.
+inline float night_of(float hours, const Tuning &t) {
+    const float day = clampf(sky_colour(EXTRASUNNY, ZENITH, hours, Tuning()).level / 0.2f, 0, 1);
+    return t.night + (1 - t.night) * day;
 }
 
 // How thick the haze of the game is per weather (1 = as the game has it), and how strong the effects of ReShade are.
 inline float haze_of(int cls) {
-    static const float h[CLASSES] = {0.30f, 0.40f, 0.90f, 0.55f, 0.90f, 1.20f, 1.20f};
+    static const float h[CLASSES] = {0.30f, 0.40f, 0.80f, 0.45f, 0.45f, 0.80f, 1.00f};
     return cls < 0 ? 1.0f : h[cls];
 }
 inline float reshade_fog_of(int cls) {
-    static const float h[CLASSES] = {0.15f, 0.25f, 0.70f, 0.45f, 0.80f, 1.0f, 1.0f};
+    static const float h[CLASSES] = {0.15f, 0.25f, 0.60f, 0.35f, 0.45f, 0.80f, 0.90f};
     return cls < 0 ? 1.0f : h[cls];
 }
 inline float stars_of(int cls) {

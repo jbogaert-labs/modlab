@@ -34,6 +34,22 @@ int main() {
     hue(sky_colour(EXTRASUNNY, HORIZON, 22, t), r, g, b); CHECK(b == 1, "no sunset glow left at 22:00");
     CHECK(sky_colour(SUNNY, SUN, 23, t).level == 0, "no sun at night");
 
+    Colour x;
+    place_colour(CLOUDY, ZENITH, 10.4f, t, x.rgb); hue(x, r, g, b); CHECK(b == 1 && r < 0.75f, "blue between the clouds");
+    for (float h : {6.0f, 12.0f, 20.0f}) for (int c : {CLOUDY, RAIN, FOG}) {
+        place_colour(c, SUN, h, t, x.rgb); hue(x, r, g, b); CHECK(r < 1.03f * b, "no warm light on the haze under clouds");
+    }
+    place_colour(RAIN, HORIZON, 12, t, x.rgb); hue(x, r, g, b); CHECK(b == 1 && r > 0.6f && r < 0.9f, "rain is blue grey");
+    place_colour(EXTRASUNNY, AMBIENT, 11.5f, t, x.rgb); hue(x, r, g, b); CHECK(r > 0.6f, "shade is not blue paint");
+    place_colour(SUNNY, SUN, 22.5f, t, x.rgb); hue(x, r, g, b); CHECK(b == 1, "moonlight, no orange, at night");
+    for (int c = 0; c < CLASSES; ++c) for (int f = 0; f < FIELDS; ++f) for (int m = 0; m < 24 * 60; m += 2) {
+        place_colour(c, f, m / 60.0f, t, x.rgb);
+        CHECK(std::fabs(luma(x.rgb) - 1) < 0.02f, "our colours do not change the brightness");
+        hue(x, r, g, b); CHECK(!(g > r * 1.03f && g > b * 1.03f), "never green in the game");
+    }
+    CHECK(night_of(12, t) == 1 && night_of(0, t) == 1, "night slider neutral");
+    t.night = 0.5f; CHECK(night_of(12, t) == 1 && night_of(0, t) < 0.6f, "night slider"); t.night = 1;
+
     std::mt19937 rng(1);
     std::uniform_real_distribution<float> u(0, 1);
     for (int region = 0; region < REGIONS; ++region) {

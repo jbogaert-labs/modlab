@@ -276,7 +276,8 @@ Code: `plugins/ai_*.py`, `ui/ai.html`; test: `tests/test_ai_assistant.py`.
   - *Colours*: `tools/sky_table.py` calculates daylight scattered in a clear, hazy, foggy, cloudy or dusty atmosphere
     (air, particles and ozone, with multiple scattering) for every half hour, and writes `sky_table.h`. The add-on writes
     those colours over the ones the game has just worked out for the sky, fog, sun, clouds and ambient light, at the
-    brightness that the game's own curves have at noon, a little lower in sunny weather. Everything moves smoothly when the weather changes.
+    brightness that the game has at that moment, a little lower in sunny weather. The log `modlab-weather.log` has both,
+    per hour of the game. Everything moves smoothly when the weather changes.
   - *Order*: at every full hour the add-on chooses the next weather type, by region and hour of the day. Weather that a
     mission, a cheat or the F2 menu holds is left alone. Rain and lightning are those of the game.
   - *ReShade*: `AdaptiveFog.fx` follows the haze and `PD80_01B_RT_Correct_Color.fx` stops removing colour casts, only

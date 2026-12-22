@@ -128,8 +128,6 @@ struct Game {
     uint8_t **engine = nullptr, *classic = nullptr, *minutes = nullptr, *hours = nullptr;
     int16_t *new_type = nullptr, *old_type = nullptr, *forced = nullptr, *region = nullptr;
     float *blend = nullptr;
-    const int32_t *curve_set = nullptr;
-    void (*sky_curves)(void *curves, float weight, float hours, void *out) = nullptr;
 } g;
 
 uint8_t *find_unique(const Game &x, const char *pattern) {
@@ -174,11 +172,10 @@ const char *resolve(Game &x) {
     uint8_t *update = find_unique(x, "4C 8B DC 55 56 49 8D 6B A1 48 81 EC C8 00 00 00 45 0F 29 4B A8 48 8B 05 ?? ?? ?? ?? 48 33 C4 48 89 45 D7");
     uint8_t *classic = find_unique(x, "4C 8B DC 55 57 49 8D 6B D8 48 81 EC 18 01 00 00 48 8B 05 ?? ?? ?? ?? 48 33 C4 48 89 45 E0 38 15 ?? ?? ?? ?? 48 8B F9 0F 84");
     uint8_t *region = find_unique(x, "0F BF 0D ?? ?? ?? ?? 85 C9 74 34 83 E9 01 74 27 83 E9 01 74 1A 83 E9 01 74 0D 83 F9 01 75 20");
-    uint8_t *ctor = find_unique(x, "48 89 5C 24 08 48 89 6C 24 10 48 89 74 24 18 57 41 56 41 57 48 83 EC 30 48 8B D9 49 63 F8 48 81 C1 AC 00 00 00 E8");
     if (!x.tod_colours) return "time of day colours";
     if (!x.weather_update) return "weather update";
     if (!x.fog_update || !x.mark_dirty) return "fog update";
-    if (!update || !classic || !region || !ctor) return "time cycle";
+    if (!update || !classic || !region) return "time cycle";
     uint8_t *w = x.weather_update;
     x.engine = (uint8_t **)target(update + 0xE2, {0x48, 0x8B, 0x0D}, 7);
     x.classic = target(classic + 0x1E, {0x38, 0x15}, 6);
@@ -189,23 +186,17 @@ const char *resolve(Game &x) {
     x.old_type = (int16_t *)target(w + 0xC1, {0x66, 0x89, 0x15}, 7);
     x.blend = (float *)target(w + 0x169, {0xF3, 0x0F, 0x11, 0x3D}, 8);
     x.region = (int16_t *)target(region, {0x0F, 0xBF, 0x0D}, 7);
-    *(void **)&x.sky_curves = target(ctor + 0x41D, {0xE8}, 5);
-    static const uint8_t remap[] = {0x41, 0x8B, 0xBC, 0xBF}, tod[] = {0x48, 0x8B, 0xB9, 0x88, 0x06, 0x00, 0x00};
-    if (memcmp(ctor + 0x3EF, remap, sizeof remap) || memcmp(update + 0x2F4, tod, sizeof tod)) return "layout";
-    int32_t rva;
-    memcpy(&rva, ctor + 0x3F3, 4);
-    x.curve_set = (const int32_t *)(x.base + rva);
-    if (!x.engine || !x.classic || !x.minutes || !x.hours || !x.new_type || !x.forced || !x.old_type || !x.blend || !x.region || !x.sky_curves)
+    static const uint8_t tod[] = {0x48, 0x8B, 0xB9, 0x88, 0x06, 0x00, 0x00};
+    if (memcmp(update + 0x2F4, tod, sizeof tod)) return "layout";
+    if (!x.engine || !x.classic || !x.minutes || !x.hours || !x.new_type || !x.forced || !x.old_type || !x.blend || !x.region)
         return "addresses";
-    for (int i = 0; i < 20; ++i) if (x.curve_set[i] < 0 || x.curve_set[i] > 6) return "curve sets";
     return nullptr;
 }
 
 // ---- colours (game thread) --------------------------------------------------------------------------------------------
 
 // AGTATimeOfDay
-constexpr size_t TOD_LIVE = 0x2B8, TOD_CURVES = 0x7A0, CURVE_SIZE = 0x158, ENGINE_TOD = 0x688;
-constexpr size_t ENGINE_MODE = 0x318;    // virtual function; 2 = every weather type has its own sky curves
+constexpr size_t TOD_LIVE = 0x2B8, ENGINE_TOD = 0x688;
 // the colours in it: r, g, b, a
 constexpr size_t C_SKYLIGHT = 0x00, C_LOWER = 0x10, C_UPPER = 0x20, C_REFLECTION = 0x30, C_CLOUD = 0x60, C_FOG = 0x118,
                  C_MOON = 0x138, C_STARS = 0x148, C_SUN = 0x158;
@@ -215,29 +206,6 @@ const Place PLACES[] = {{C_UPPER, ZENITH, true, false}, {C_LOWER, HORIZON, true,
                         {C_FOG, HORIZON, false, false}, {C_SKYLIGHT, AMBIENT, true, true}, {C_SUN, SUN, false, true},
                         {C_CLOUD, CLOUD, false, false}};
 constexpr int PLACE_COUNT = sizeof PLACES / sizeof *PLACES;
-
-// The brightness the game itself gives each colour at 13:00, per weather type. Noon keeps that, so the exposure of the
-// game stays right; the other hours follow from the real light.
-struct Noon { bool done = false; float level[PLACE_COUNT]; } g_noon[20];
-
-const float *noon_levels(uint8_t *tod, int type) {
-    Noon &n = g_noon[type];
-    if (!n.done) {
-        alignas(16) float out[0x100] = {};
-        uint8_t *e = *g.engine;
-        const int mode = (*(int (**)(void *))(*(uint8_t **)e + ENGINE_MODE))(e);
-        g.sky_curves(tod + TOD_CURVES + CURVE_SIZE * (mode == 2 ? type : g.curve_set[type]), 1.0f, 13.0f, out);
-        for (int i = 0; i < PLACE_COUNT; ++i) {
-            const float *c = out + PLACES[i].offset / 4;
-            const float v = luma(c) * (PLACES[i].alpha ? c[3] : 1.0f);
-            n.level[i] = v > 0 && v < 1e4f ? v : -1;       // -1: nothing to go by, see apply_colours
-        }
-        n.done = true;
-        log("noon of type %d: upper %.3f lower %.3f reflection %.3f fog %.3f ambient %.3f sun %.3f cloud %.3f", type,
-            n.level[0], n.level[1], n.level[2], n.level[3], n.level[4], n.level[5], n.level[6]);
-    }
-    return n.level;
-}
 
 // Weather can also jump (F2 menu, missions, the buttons in the overlay): everything shown follows within a few seconds.
 struct Smooth {
@@ -274,26 +242,20 @@ void apply_colours(uint8_t *tod) {
         ours += share[k];
     }
     if (ours <= 0.001f) return;
+    const float night = night_of(hours, tune);
     for (int i = 0; i < PLACE_COUNT; ++i) {
         const Place &p = PLACES[i];
-        float sum[3] = {}, hue[3] = {};
-        bool keep = false;
+        float *c = live + p.offset / 4;
+        const float w = strength * ours, a = p.alpha ? c[3] : 1.0f, now = luma(c) * a;
+        if (!(now >= 0 && now < 1e4f)) continue;
+        float sum[3] = {};
         for (int k = 0; k < 2; ++k) {
             const int c = class_of(types[k]);
             if (c < 0 || share[k] <= 0) continue;
-            const float noon = noon_levels(tod, types[k])[i];
-            const Colour col = sky_colour(c, p.field, hours, tune);
-            for (int n = 0; n < 3; ++n) hue[n] += col.rgb[n] * share[k] / ours;
-            if (noon < 0) keep = true;
-            const float level = noon * day_of(c, p.field) * col.level * share[k] / ours * (p.field == SUN ? g_cfg.sun.load() : 1.0f);
-            for (int n = 0; n < 3; ++n) sum[n] += col.rgb[n] * level;
-        }
-        float *c = live + p.offset / 4;
-        const float w = strength * ours, a = p.alpha ? c[3] : 1.0f;
-        if (keep) {     // a layer that the game only shows at dawn and dusk, in orange: its brightness, our colour
-            const float now = luma(c) * a;
-            if (!(now > 0 && now < 1e4f)) continue;
-            for (int n = 0; n < 3; ++n) sum[n] = hue[n] * now;
+            float col[3];
+            place_colour(c, p.field, hours, tune, col);
+            const float level = now * day_of(c, p.field) * night * (p.field == SUN ? g_cfg.sun.load() : 1.0f);
+            for (int n = 0; n < 3; ++n) sum[n] += col[n] * level * share[k] / ours;
         }
         for (int n = 0; n < 3; ++n) {
             float &v = g_smooth.v[i][n];
