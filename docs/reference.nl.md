@@ -6,8 +6,9 @@ Details voor gevorderden en ontwikkelaars: wat elke tool doet, hoe ModLab gebouw
 
 ## Wat het doet
 
-ModLab bundelt een reeks modding-tools achter één webpagina. Op de startpagina staan twee kaarten: **Forza Horizon 6
-modding tool** (`ui/fh6.html`, alle FH6-tools hieronder) en **ReShade**. De pagina's zijn NL/EN (`ui/i18n.js`).
+ModLab bundelt een reeks modding-tools achter één webpagina. De startpagina heeft een kaart per
+onderdeel: Forza Horizon 6, GTA Trilogy, ReShade, de AI-assistent, game-pc beheer, de mod-catalogus en Unreal Engine.
+De pagina's zijn NL/EN (`ui/i18n.js`).
 
 
 - **FH6 Audio** is één plugin (`plugins/fh6audio/`) met één menu bovenaan elke audiopagina (`ui/fh6-audio-menu.js`,
