@@ -97,6 +97,10 @@ The detailed feature descriptions are in the [Dutch reference](reference.nl.md#w
     engine speed, gear and load, and mixes the layers in phase. A game that reports its own engine speed can pass it in.
   - `modlab_gta_engine.cpp`, the DLL: plays the synth through WASAPI in its own thread, reads the keyboard, and fades out
     when it hears nothing from the script for 0.2 s or the game is not in front. Packs are `modlab-engine\<model>.mle`.
+    While its sound output works, it points the cars in `modlab-engine-mute.txt` at a silent engine bank, in the same
+    table in memory as *GTA own sound per car*. When the output fails or the player presses F10, the old banks return for
+    cars that appear from then on. If the game ends right after the DLL starts working, the next start skips it once.
+    Log: `modlab-gta-engine.log`.
   - `cleo/modlab-gta-engine.js`, the CLEO Redux script: passes speed, model, throttle, brake, health, camera and
     "in the air" every frame. It only reads. Commands that the game version does not know are skipped.
   `test/render.cpp` renders a drive (`.csv`) to sound on a PC without the game. `tests/test_gta_engine.py` tests packs,

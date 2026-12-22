@@ -7,7 +7,14 @@
 // Files next to the DLL: modlab-engine\<model>.mle (one pack per car, written by ModLab), modlab-engine.ini (volume and
 // keys) and modlab-gta-engine.log. Sound goes to the default Windows device in shared mode, so it is mixed with the
 // game. When no frame arrives for 0.2 s (pause menu, loading, script stopped) or the game is not in front, it fades out.
-// Nothing in the game or its files is changed. Build: ./build.sh   Test (Linux): ./test.sh
+//
+// The game's own engine sound: modlab-engine-mute.txt lists per car a silent engine bank ("model bank_p bank_d now_p now_d",
+// the format of modlab-gta-audio.txt). Only while the sound output works does this DLL point the car at that bank, in the
+// table in memory that also modlab_gta_audio.dll uses. When the output stays closed, the synth fails, or the player presses
+// the key (F10), the table gets its old banks back: cars that appear from then on have the sound of the game again. A car
+// only gets the synth once its own sound is off, so the two never play together. If the game ends within seconds after this
+// DLL starts working (modlab-gta-engine.busy is left behind), the next start skips it once, so the game can always start.
+// No file of the game is changed. Build: ./build.sh   Test: python tests/test_gta_engine.py
 #include <windows.h>
 #include <audioclient.h>
 #include <mmdeviceapi.h>
@@ -18,6 +25,7 @@
 #include <memory>
 #include <mutex>
 #include <string>
+#include "audio_image.h"
 #include "engine_core.h"
 
 namespace {
@@ -64,8 +72,12 @@ int g_frame[KEYS] = {};
 std::atomic<uint64_t> g_seen{0};
 std::atomic<int> g_playing{0};
 std::atomic<bool> g_started{false};
+std::atomic<bool> g_open{false};     // the sound output works
+std::atomic<bool> g_broken{false};   // the synth failed: off until the next start
+std::atomic<bool> g_loaded{false};   // a pack was opened: the moment at which something new can go wrong
+std::atomic<int> g_muted[audio_table::ENTRIES];     // cars whose own engine sound is off
 float g_volume = 1;
-int g_gas[2] = {'W', VK_UP}, g_brake[2] = {'S', VK_DOWN};
+int g_gas[2] = {'W', VK_UP}, g_brake[2] = {'S', VK_DOWN}, g_toggle = VK_F10;
 
 void read_ini()
 {
@@ -73,6 +85,7 @@ void read_ini()
     auto num = [&](const wchar_t *k, int d) { return (int)GetPrivateProfileIntW(L"engine", k, d, f.c_str()); };
     g_volume = (float)std::max(0, std::min(200, num(L"volume", 100))) / 100.f;
     g_gas[0] = num(L"key_throttle", 'W') & 255; g_gas[1] = num(L"key_throttle2", VK_UP) & 255;
+    g_toggle = num(L"key_toggle", VK_F10) & 255;
     g_brake[0] = num(L"key_brake", 'S') & 255; g_brake[1] = num(L"key_brake2", VK_DOWN) & 255;
 }
 
@@ -109,6 +122,61 @@ bool load_pack(int model, mle::Pack &p)
     return true;
 }
 
+// Switches the game's own engine sound of the listed cars off and on. Used from the script's thread only.
+struct Mute {
+    std::vector<audio_table::Slot> cars;
+    std::vector<audio_table::Found> table;
+    bool on = false, said = false;
+    ULONGLONG tried = 0;
+
+    void start()
+    {
+        std::string text;
+        if (FILE *f = _wfopen(beside(L"modlab-engine-mute.txt").c_str(), L"rb")) {
+            char b[4096];
+            size_t n;
+            while ((n = fread(b, 1, sizeof b, f)) > 0) text.append(b, n);
+            fclose(f);
+        }
+        cars = audio_table::parse(text);
+        if (!cars.empty()) table = audio_image::find_in_image(nullptr);
+        if (table.size() != 1) { note("sound table of the game: found %zu times, nothing is changed", table.size()); cars.clear(); }
+    }
+
+    void set(bool want)
+    {
+        if (cars.empty() || want == on || GetTickCount64() - tried < 1000) return;
+        tried = GetTickCount64();
+        bool all = true;
+        for (auto s : cars) {
+            if (!want) { std::swap(s.bank_p, s.orig_p); std::swap(s.bank_d, s.orig_d); }
+            bool ok = true;
+            auto r = audio_table::apply(table[0], s, [&](unsigned char *p, int16_t v) { ok &= audio_image::write16(p, v); });
+            ok = ok && r != audio_table::Result::Mismatch;
+            all = all && ok;
+            g_muted[s.model - audio_table::FIRST_MODEL] = want && ok;
+            if (ok) note("car %d: sound of the game %s", s.model, want ? "off" : "back on for cars that appear from now on");
+        }
+        // The other script sets the banks of its cars at the start too: wait for it.
+        if (!all && !said) { said = true; note("not every car has the expected banks yet, trying again"); }
+        if (all || !want) on = want;
+    }
+} g_mute;
+
+bool muted(int model)
+{
+    int i = model - audio_table::FIRST_MODEL;
+    return i >= 0 && i < audio_table::ENTRIES && g_muted[i];
+}
+
+void busy(bool on)
+{
+    std::wstring f = beside(L"modlab-gta-engine.busy");
+    if (!on) { DeleteFileW(f.c_str()); return; }
+    HANDLE h = CreateFileW(f.c_str(), GENERIC_WRITE, 0, nullptr, CREATE_ALWAYS, 0, nullptr);
+    if (h != INVALID_HANDLE_VALUE) CloseHandle(h);
+}
+
 template <class T> struct Com {
     T *p = nullptr;
     ~Com() { if (p) p->Release(); }
@@ -128,17 +196,18 @@ struct Player {
         int f[KEYS];
         { std::lock_guard<std::mutex> g(g_lock); std::memcpy(f, g_frame, sizeof f); }
         bool front = in_front(), live = GetTickCount64() - g_seen.load() < 200 && front;
-        int want = f[IN_CAR] ? f[MODEL] : 0;
+        int want = f[IN_CAR] && muted(f[MODEL]) ? f[MODEL] : 0;
         if (want && want != model && live) {            // another car: the old engine stops at once, the new one starts
             synth.reset();
             model = want;
+            g_loaded = true;
             if (GetFileAttributesW(pack_path(model).c_str()) != INVALID_FILE_ATTRIBUTES && load_pack(model, pack))
                 synth.reset(new mle::Synth(pack));
         }
-        g_playing = synth && f[IN_CAR];
+        g_playing = synth && want == model;
         if (!synth || (fade <= 0 && !live)) return;
         mle::Input in;
-        in.in_car = f[IN_CAR] && f[MODEL] == model;
+        in.in_car = want == model;
         in.speed = f[SPEED] / 1000.f;
         in.throttle = std::max(f[THROTTLE] / 255.f, front && held(g_gas) ? 1.f : 0.f);
         in.brake = std::max(f[BRAKE] / 255.f, front && held(g_brake) ? 1.f : 0.f);
@@ -188,8 +257,16 @@ HRESULT play(Player &pl)
         UINT32 n = size - pad;
         if (n) {
             if (FAILED(hr = rc->GetBuffer(n, &d))) break;
-            pl.render((float *)d, (int)n);
+            try {
+                pl.render((float *)d, (int)n);
+            } catch (const std::exception &e) {
+                std::memset(d, 0, (size_t)n * 8);
+                note("the synth failed (%s): switched off", e.what());
+                g_broken = true;
+            }
             hr = rc->ReleaseBuffer(n, 0);
+            g_open = SUCCEEDED(hr);
+            if (g_broken) break;
         }
         if (GetTickCount64() - checked > 2000) {        // follow the default device
             checked = GetTickCount64();
@@ -202,6 +279,7 @@ HRESULT play(Player &pl)
             }
         }
     }
+    g_open = false;
     CoTaskMemFree(id);
     cl->Stop();
     CloseHandle(ev);
@@ -214,12 +292,13 @@ DWORD WINAPI audio_thread(void *)
     SetThreadPriority(GetCurrentThread(), THREAD_PRIORITY_TIME_CRITICAL);
     static Player pl;           // lives as long as the game
     HRESULT last = S_OK;
-    for (;;) {
+    while (!g_broken) {
         HRESULT hr = play(pl);
         if (hr != last) note("sound output closed (0x%08lx), trying again", (unsigned long)hr);
         last = hr;
-        Sleep(1000);
+        if (!g_broken) Sleep(1000);
     }
+    return 0;
 }
 }  // namespace
 
@@ -232,8 +311,15 @@ __declspec(dllexport) long long modlab_engine_hello(int version)
     HANDLE h = FindFirstFileW(beside(L"modlab-engine\\*.mle").c_str(), &f);
     if (h != INVALID_HANDLE_VALUE) { do ++cars; while (FindNextFileW(h, &f)); FindClose(h); }
     if (!g_started.exchange(true)) {
+        if (GetFileAttributesW(beside(L"modlab-gta-engine.busy").c_str()) != INVALID_FILE_ATTRIBUTES) {
+            busy(false);
+            note("the game ended right after the engine sound started last time: skipped this once, the game has its own sound");
+            return 0;
+        }
+        busy(true);
         read_ini();
         note("ModLab engine sound %d, %d car(s), volume %.0f%%", VERSION, cars, g_volume * 100);
+        g_mute.start();
         HMODULE self;           // the audio thread runs in this DLL: keep it loaded, also when scripts are reloaded
         GetModuleHandleExW(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_PIN, (LPCWSTR)&audio_thread, &self);
         HANDLE t = CreateThread(nullptr, 0, audio_thread, nullptr, 0, nullptr);
@@ -256,7 +342,18 @@ __declspec(dllexport) long long modlab_engine_commit()
         std::lock_guard<std::mutex> g(g_lock);
         for (int i = 0; i < KEYS; ++i) g_frame[i] = g_next[i];
     }
-    g_seen = GetTickCount64();
+    ULONGLONG now = GetTickCount64();
+    g_seen = now;
+    static ULONGLONG calm = now + 10000, worked = now;      // when the busy file can go; last moment the output worked
+    static bool loaded = false, user_off = false, down = false;
+    if (g_loaded && !loaded) { loaded = true; busy(true); calm = now + 10000; }
+    if (calm && now > calm) { calm = 0; busy(false); }
+    bool key = g_toggle && in_front() && (GetAsyncKeyState(g_toggle) & 0x8000);
+    if (key && !down) { user_off = !user_off; note("switched %s with the key", user_off ? "off" : "on"); }
+    down = key;
+    if (g_open) worked = now;
+    // A short gap (other headphones) is no reason to switch; a longer one gives the car its own sound back.
+    g_mute.set(!user_off && !g_broken && (g_open || (g_mute.on && now - worked < 5000)));
     return g_playing;
 }
 }
