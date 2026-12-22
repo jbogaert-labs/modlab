@@ -353,9 +353,9 @@ def register(app, C):
         return PRESETS
 
     @app.post("/api/gta/handling/{k}/upload")
-    async def upload(k: str, file: UploadFile = File(...)):
+    def upload(k: str, file: UploadFile = File(...)):
         T.game_key(k)
-        raw = await file.read(MAX_CFG + 1)
+        raw = file.file.read(MAX_CFG + 1)
         if len(raw) > MAX_CFG:
             raise HTTPException(400, "bestand is te groot voor een handling.cfg")
         cars = parse(decode(raw))

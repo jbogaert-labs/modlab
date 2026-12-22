@@ -348,9 +348,10 @@ De pagina's zijn NL/EN (`ui/i18n.js`).
   helper-container uit het eigen image van ModLab haalt het nieuwe image op, maakt de container met dezelfde
   instellingen opnieuw en zet terug als de nieuwe niet blijft draaien. Zelf gebouwd, geen socket of ClusterForge
   (`MODLAB_INSTALL=clusterforge` of een label met `clusterforge`): de pagina toont de commando's en de knop staat uit.
-  *Crashlog* (`plugins/crashlog.py`): onverwachte serverfouten, antwoorden 500 en JavaScript-fouten van de pagina's in
-  `data/crashlog/crashlog.jsonl` (geheimen gemaskeerd, geen querystrings), bekijken, exporteren, wissen, uitzetten en
-  een vooringevulde bugmelding op GitHub. Test: `python tests/test_admin.py`.
+  *Crashlog* (`plugins/crashlog.py`): onverwachte serverfouten, antwoorden 500 (niet 502-504: de game-pc staat uit of
+  de AI is bezig) en JavaScript-fouten van de pagina's in `data/crashlog/crashlog.jsonl` (geheimen gemaskeerd, geen
+  querystrings), bekijken, exporteren, wissen, uitzetten en een vooringevulde bugmelding op GitHub. Test: `python
+  tests/test_admin.py`.
 - **GTA V-automod: cookset** (`plugins/gta_cookkit.py`, `plugins/ue4asset.py`, `plugins/gta5/fbx.py`,
   `addons/unreal/`): maakt `ModLab-cook/<auto>/` naast de game: UE 4.26-project `Gameface`, `modlab/car.fbx` op het
   originele skelet (botnamen, hiërarchie en materiaalslots gelezen uit de gecookte `SKR_<auto>(_skel)`-bestanden),

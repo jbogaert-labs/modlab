@@ -51,6 +51,7 @@ from plugins import gamepc_errors  # noqa: E402  leesbare 409/503/502 voor foute
 from plugins import dircache, webfiles  # noqa: E402
 from plugins import auth  # noqa: E402  ingebouwde login met MFA
 from plugins import storage  # noqa: E402  grens en opruimen voor uploads en jobs
+from plugins import instance  # noqa: E402  één instantie per datamap
 
 SAFE = re.compile(r"[^A-Za-z0-9._-]")
 # Controleronde 20-12: bovengrens voor /api/uploads (opnames, video's, game-zips); standaard 4 GB
@@ -119,6 +120,8 @@ class Ctx:
         return d
 
     def safe_path(self, p, must_be_dir=False, base=None):
+        if not isinstance(p, (str, os.PathLike)) or "\0" in str(p):
+            raise HTTPException(400, "ongeldig pad")
         q = Path(p).resolve()
         b = Path(base).resolve() if base else DATA.resolve()
         try:
@@ -180,7 +183,7 @@ class Ctx:
                     code = await p.wait()
                     f.write(f"[exit {code}]\n"); f.flush()
                 if code == 0 and post:
-                    post(JOBS / jid / "cfg")
+                    await asyncio.to_thread(post, JOBS / jid / "cfg")   # zip maken: niet op de event loop
                 self.setstatus(jid, "done" if code == 0 else "failed", code)
             except Exception as e:
                 with (JOBS / jid / "log.txt").open("a") as f:
@@ -194,8 +197,10 @@ class Ctx:
         if op.get("pre") == "unzip":
             cfg = d / "cfg"
             import shutil as _sh
-            _sh.rmtree(cfg, ignore_errors=True); cfg.mkdir(parents=True)
-            try:
+
+            def unpack():
+                _sh.rmtree(cfg, ignore_errors=True)
+                cfg.mkdir(parents=True)
                 with zipfile.ZipFile(argv[0]) as z:
                     infos = z.infolist()
                     unpacked = sum(i.file_size for i in infos)
@@ -203,6 +208,8 @@ class Ctx:
                         raise OSError(f"te groot uitgepakt ({len(infos)} bestanden, {unpacked // 2**20} MB; "
                                       f"max {PROJECT_MAX_FILES} en {PROJECT_MAX_BYTES // 2**20} MB)")
                     z.extractall(cfg)
+            try:
+                await asyncio.to_thread(unpack)
             except (zipfile.BadZipFile, OSError) as e:
                 (d / "log.txt").write_text(f"[modlab] project-zip niet uit te pakken: {e}\n")
                 self.setstatus(jid, "failed", -1)
@@ -394,6 +401,8 @@ def mark_orphaned_jobs():
     return rows
 
 
+# één instantie per datamap: pas daarna mogen jobs van "de vorige keer" als onderbroken gelden (zie plugins/instance.py)
+_INSTANCE = instance.claim(DATA)
 mark_orphaned_jobs()
 
 
@@ -452,7 +461,7 @@ def plugins():
 
 
 @app.post("/api/uploads")
-async def upload(file: UploadFile = File(...)):
+def upload(file: UploadFile = File(...)):
     name = SAFE.sub("_", file.filename or "upload.bin").lstrip(".") or "upload.bin"   # nooit '.' of '..'
     if len(name) > 150:   # bestandssystemen kappen af bij 255 bytes: lange namen inkorten, extensie behouden
         stem, dot, ext = name.rpartition(".")
@@ -462,7 +471,7 @@ async def upload(file: UploadFile = File(...)):
     import shutil as _sh
     try:
         with (d / name).open("wb") as f:
-            while chunk := await file.read(1 << 20):
+            while chunk := file.file.read(1 << 20):
                 n += len(chunk)
                 if n > MAX_UPLOAD:
                     break

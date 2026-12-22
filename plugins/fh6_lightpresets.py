@@ -14,6 +14,7 @@ ModLab past alleen bestaande waarden aan (zelfde lengte), voegt niets toe en ont
 """
 from __future__ import annotations
 
+import functools
 import io
 import struct
 import zlib
@@ -58,6 +59,18 @@ def crc(name: str) -> int:
 
 
 # ---------------------------------------------------------------------------------------------------- LightPresets.bin
+def readable(fn):
+    """Een afgekapt bestand of een nieuw formaat (na een game-update) is een LightError (400), geen serverfout."""
+    @functools.wraps(fn)
+    def inner(*a, **kw):
+        try:
+            return fn(*a, **kw)
+        except (struct.error, IndexError, zipfile.BadZipFile, zlib.error, EOFError) as e:
+            raise LightError(f"de lichtbestanden van deze auto zijn afgekapt of hebben een onbekend formaat ({e})") from None
+    return inner
+
+
+@readable
 def parse_presets(data: bytes):
     if len(data) < 16 or data[:4] != LDFB:
         raise LightError("LightPresets.bin: geen LDFB-bestand")
@@ -198,6 +211,7 @@ def classify(name: str, models):
     return "other"
 
 
+@readable
 def overview(zip_bytes: bytes):
     """Lees de lichtbestanden van een auto-zip: presets met naam, soort en hoofdwaarden + emissie in de modelbins."""
     try:
@@ -387,6 +401,7 @@ def apply_presets(data: bytes, names_by_id, lights, cfg):
     return dump_presets(doc), log
 
 
+@readable
 def rebuild_car_zip(zip_bytes: bytes, cfg) -> tuple[bytes, list]:
     """Nieuwe auto-zip met aangepaste LightPresets.bin (en optioneel de gloed in de lamp-modelbins).
     Alle andere entries blijven byte-gelijk (inhoud); volgorde en namen blijven gelijk."""

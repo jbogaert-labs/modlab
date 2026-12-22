@@ -351,6 +351,15 @@ def test_app():
     assert r.status_code == 404 and "Season Changer" in r.json()["detail"]
     saved = json.loads((tmp / "data/fh6_addon.json").read_text())
     assert saved["tab_title"] == "MIJN TAB"
+
+    # back-up weg: uitleg, en ModLab kan de mod vergeten
+    assert c.post("/api/addon/modzip/install", files={"file": ("menu.zip", zdata)}).status_code == 200
+    for p in tmp.rglob("manifest.json"):
+        p.unlink()
+    assert c.post("/api/addon/modzip/uninstall").status_code == 410
+    r = c.post("/api/addon/modzip/uninstall", json={"forget": True})
+    assert r.status_code == 200 and r.json()["forgotten"], r.text
+    assert c.get("/api/addon/modzip").json()["installed"] is None
     print("OK   app: status, voorbeeld, installeren via de bron, opnieuw, verwijderen, back-ups")
 
 

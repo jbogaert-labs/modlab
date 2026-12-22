@@ -26,8 +26,10 @@ from collections import OrderedDict
 from fastapi import File, HTTPException, UploadFile
 from fastapi.responses import Response
 
+from plugins import datafiles
 from plugins import fh6_fmodbank as M
 from plugins import fh6_gamefiles as G
+from plugins.inputs import whole
 
 ID = "fh6_fxsounds"
 NAME = "FH6 Effectgeluiden"
@@ -102,7 +104,7 @@ def clean_slot(s, nbanks_ok=True):
         out["bank"] = check_name(s.get("bank"))
         out["src"] = "media" if s.get("src") == "media" else "current"
         try:
-            out["i"] = max(0, int(s.get("i") or 0))
+            out["i"] = max(0, whole(s.get("i") or 0, "i"))
         except (TypeError, ValueError):
             raise err(400, "ongeldig geluidsnummer", "invalid sound number")
     else:
@@ -131,7 +133,7 @@ def register(app, C):
     for d in (UP, REC):
         d.mkdir(parents=True, exist_ok=True)
     lock = threading.Lock()
-    cache = OrderedDict()   # (pad, grootte) -> Bank
+    cache = OrderedDict()   # (bron, pad, grootte, wijzigingstijd) -> Bank
     listing_cache = {}
 
     # ------------------------------------------------------------ bron
@@ -150,7 +152,7 @@ def register(app, C):
                       "Forza Horizon 6 is running (forzahorizon6.exe is in use). Close the game first.")
 
     def folder(g, top):
-        """(echte map, {naam-lowercase: (echte naam, grootte)}) van top/Audio/FMODBanks. media/ (2800+ bestanden,
+        """(echte map, {naam-lowercase: (echte naam, grootte, wijzigingstijd)}) van top/Audio/FMODBanks. media/ (2800+ bestanden,
         verandert niet) wordt een minuut gecachet; mediapc/ wordt altijd opnieuw gelezen (andere mods, Vortex)."""
         key = (g.desc, top)
         hit = listing_cache.get(key)
@@ -161,12 +163,15 @@ def register(app, C):
         if real:
             for e in g.listdir(real):
                 if not e.is_dir:
-                    out[e.name.lower()] = (e.name, e.size)
+                    out[e.name.lower()] = (e.name, e.size, e.mtime)
         listing_cache[key] = (time.time(), real, out)
         return real, out
 
     def forget_listing():
         listing_cache.clear()
+        with lock:      # een ander geluid van dezelfde lengte geeft een even groot bestand: nooit de oude bank teruggeven
+            for k in [k for k in cache if not k[1].lower().startswith("media/")]:
+                del cache[k]
 
     def path_of(g, top, fname):
         """(pad, bestaat): bestaand pad met de echte hoofdletters, anders waar het bestand moet komen."""
@@ -183,8 +188,8 @@ def register(app, C):
         p, ok = path_of(g, top, name + EXT)
         if not ok:
             return None, p
-        size = g.size(p)
-        k = (g.desc, p, size)
+        hit = folder(g, top)[1].get((name + EXT).lower())
+        k = (g.desc, p, g.size(p), hit[2] if hit else None)
         with lock:
             if k in cache:
                 cache.move_to_end(k)
@@ -219,7 +224,7 @@ def register(app, C):
             return {}
 
     def save_state(st):
-        STATE.write_text(json.dumps(st, indent=1))
+        datafiles.write_text(STATE, json.dumps(st, indent=1))
 
     def target():
         g = game()
@@ -317,7 +322,7 @@ def register(app, C):
         _, pc = folder(g, "mediapc")
         st = load_state()
         out = []
-        for low, (real, size) in media.items():
+        for low, (real, size, *_) in media.items():
             if not low.endswith(EXT):
                 continue
             name = real[:-len(EXT)]
@@ -331,7 +336,7 @@ def register(app, C):
                 state = "modlab" if mine and mine.get("installed_size") == pcs[1] else "mod"
             out.append({"name": name, "cat": cat, "size": size, "state": state,
                         "recipe": (REC / f"{name}.json").is_file()})
-        for low, (real, size) in pc.items():   # nieuwe banks van mods (bv. BOV_RST_*): alleen ter info
+        for low, (real, size, *_) in pc.items():   # nieuwe banks van mods (bv. BOV_RST_*): alleen ter info
             if low.endswith(EXT) and low not in media and category(real[:-len(EXT)]):
                 out.append({"name": real[:-len(EXT)], "cat": category(real[:-len(EXT)]), "size": size,
                             "state": "extra", "recipe": False})
@@ -365,8 +370,8 @@ def register(app, C):
         return Response(data, media_type=mime, headers={"Cache-Control": "no-store"})
 
     @app.post("/api/fxsounds/upload")
-    async def upload(file: UploadFile = File(...)):
-        data = await file.read(MAX_UPLOAD + 1)
+    def upload(file: UploadFile = File(...)):
+        data = file.file.read(MAX_UPLOAD + 1)
         if len(data) > MAX_UPLOAD:
             raise err(400, "bestand is te groot (max 40 MB)", "file too large (max 40 MB)")
         try:
@@ -377,7 +382,7 @@ def register(app, C):
         (UP / f"{uid}.pcm").write_bytes(pcm)
         meta = {"name": (file.filename or "opname")[:120], "seconds": round(len(pcm) / 2 / M.RATE, 3),
                 "at": time.time()}
-        (UP / f"{uid}.json").write_text(json.dumps(meta))
+        datafiles.write_text(UP / f"{uid}.json", json.dumps(meta))
         return {"upload": uid, **meta}
 
     @app.get("/api/fxsounds/uploads")
@@ -397,7 +402,7 @@ def register(app, C):
         slot = clean_slot(body.get("slot"))
         g = game()
         base, _, _ = bank_for(g, name, "media" if body.get("base", "media") == "media" else "current")
-        i = int(body.get("i") or 0)
+        i = whole(body.get("i") or 0, "i")
         if not 0 <= i < len(base.fsb.samples):
             raise err(400, "geen geluid met dat nummer", "no sound with that number")
         try:
@@ -410,7 +415,7 @@ def register(app, C):
     def save_recipe(body: dict):
         name = check_name(body.get("name"))
         rec = clean_recipe(body.get("recipe"))
-        (REC / f"{name}.json").write_text(json.dumps(rec, indent=1))
+        datafiles.write_text(REC / f"{name}.json", json.dumps(rec, indent=1))
         return {"saved": True, "recipe": rec}
 
     @app.post("/api/fxsounds/build")
@@ -461,7 +466,7 @@ def register(app, C):
             mine["created_meta"] = meta_pc
         st[name] = mine
         save_state(st)
-        (REC / f"{name}.json").write_text(json.dumps(recipe, indent=1))
+        datafiles.write_text(REC / f"{name}.json", json.dumps(recipe, indent=1))
         forget_listing()
         if getattr(C, "owncopy_register", None):
             try:

@@ -23,17 +23,20 @@ import os
 import re
 import threading
 import time
+import uuid
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import contextmanager
 from pathlib import Path
 from urllib.parse import urlparse
 
-from fastapi import File, Form, HTTPException, UploadFile
-from fastapi.responses import Response
+from fastapi import File, Form, HTTPException, Request, UploadFile
+from fastapi.responses import JSONResponse, Response
 
 ASK_POLL_S = 5  # s tussen pogingen als de GPU bezet is (C.ai.ask)
 
+from plugins import datafiles
 from plugins import ai_audio, ai_core as A, ai_reshade, ai_settings
+from plugins.inputs import listed, table
 
 ID = "ai_assistant"
 NAME = "AI-assistent"
@@ -67,6 +70,14 @@ UNREACHABLE = {"nl": "AI niet bereikbaar: de AI-server staat uit of antwoordt ni
                "en": "AI not reachable: the AI server is off or not answering. Try again later, or queue the task."}
 
 
+WORKER_BUSY = {"nl": "De AI-server is bezig en antwoordde niet op tijd. Probeer het over een minuut opnieuw.",
+               "en": "The AI server is busy and did not answer in time. Try again in a minute."}
+NO_AUDIO = {"nl": "Deze AI-worker kan geen opnames opschonen: het onderdeel Demucs ontbreekt (de worker op de game-pc doet "
+                  "alleen textures). Kies op de AI-pagina de Docker-worker.",
+            "en": "This AI worker cannot clean recordings: the Demucs component is missing (the worker on the game PC only "
+                  "does textures). Choose the Docker worker on the AI page."}
+
+
 def _merge(base, over):
     out = dict(base)
     for k, v in (over or {}).items():
@@ -75,6 +86,11 @@ def _merge(base, over):
 
 
 def register(app, C):
+    @app.exception_handler(A.AITimeout)
+    def ai_timeout(request: Request, exc):
+        """Verbonden, maar geen antwoord op tijd (de worker doet één ding tegelijk): 504 met uitleg i.p.v. een 500."""
+        return JSONResponse({"detail": WORKER_BUSY["nl"], "detail_en": WORKER_BUSY["en"]}, status_code=504)
+
     root = C.DATA / "ai"
     (root / "audio").mkdir(parents=True, exist_ok=True)
     (root / "images").mkdir(parents=True, exist_ok=True)
@@ -239,7 +255,7 @@ def register(app, C):
         model = ollama_model(plugin)
         try:
             loaded = A.ollama_ps(url)
-        except A.AIUnavailable:
+        except (A.AIUnavailable, A.AITimeout):
             return False, "AI niet bereikbaar"
         if any(_same(m["name"], model) for m in loaded):
             return True, ""
@@ -376,7 +392,7 @@ def register(app, C):
                                 prm.get("vehicle", ""), prm.get("engine", ""), car=car_info(prm.get("vehicle")))
         res.update({"description": prm["description"], "vehicle": prm.get("vehicle", ""), "created": time.time(),
                     "id": job["id"]})
-        (root / "audio" / f"{job['id']}.json").write_text(json.dumps(res, indent=1, ensure_ascii=False))
+        datafiles.write_text(root / "audio" / f"{job['id']}.json", json.dumps(res, indent=1, ensure_ascii=False))
         return res
 
     def t_upscale(job):
@@ -418,6 +434,8 @@ def register(app, C):
         if load().get("free_vram"):
             free_ollama()
         out, steps = {}, {}
+        if (h_worker().get("info") or {}).get("audio") is False:    # kan ook pas na het inplannen gewisseld zijn
+            raise RuntimeError(NO_AUDIO["nl"])
         for p in prm["paths"]:
             dest = clean_target(p, prm["voice"], prm["denoise"])
             if not dest.is_file():
@@ -454,13 +472,18 @@ def register(app, C):
                  "audioclean": t_audioclean, "settings": t_settings})
     Q.start()
 
-    def enqueue(kind, plugin, label, params, wait=False, gpu=None, target=None):
+    def enqueue(kind, plugin, label, params, wait=False, gpu=None, target=None, before=None):
+        """before(id): klaarzetten wat de taak nodig heeft. Dat gebeurt vóór de taak in de wachtrij komt, want de
+        wachtrij kan er meteen aan beginnen."""
         target = target or provider_for(plugin)
         gpu = (target != "cloud") if gpu is None else gpu
         ok, _ = ready({"target": target})
         if not ok and not wait:
             return {"ok": False, "unreachable": True, "msg_nl": UNREACHABLE["nl"], "msg_en": UNREACHABLE["en"]}
-        job = Q.add(kind, label, params, gpu=gpu, target=target)
+        jid = uuid.uuid4().hex[:12]
+        if before:
+            before(jid)
+        job = Q.add(kind, label, params, gpu=gpu, target=target, jid=jid)
         return {"ok": True, "job": job, "window": dict(zip(("open", "reason"), window()))}
 
     # ---------------------------------------------------------------- hulp voor andere plugins (fh6_textures)
@@ -639,7 +662,7 @@ def register(app, C):
         return out
 
     def read_base(bid):
-        kind, _, rel = (bid or "").partition(":")
+        kind, _, rel = str(bid or "").partition(":")
         b = {"builtin": BUILTIN_RESHADE, "data": C.DATA / "reshade"}.get(kind)
         if not b:
             raise HTTPException(400, "onbekende basis-preset")
@@ -706,23 +729,23 @@ def register(app, C):
         cfg = load()
         for sec in ("ollama", "worker", "worker2"):
             if sec in body:
-                url = str((body[sec] or {}).get("url", cfg[sec]["url"])).strip().rstrip("/")
+                url = str(table(body[sec], sec).get("url", cfg[sec]["url"])).strip().rstrip("/")
                 if url and not A.URL_RE.fullmatch(url):
                     raise HTTPException(400, f"{sec}: adres als http://host:poort")
                 if sec != "ollama" and url != cfg[sec]["url"]:
                     cfg[sec].update(token_enc="", model="", tile=0)   # these belong to the old worker only
                 cfg[sec]["url"] = url
-                tok = str((body[sec] or {}).get("token") or "").strip()
+                tok = str(table(body[sec], sec).get("token") or "").strip()
                 if sec != "ollama" and tok:
                     if not url or not re.fullmatch(r"[\x21-\x7e]{8,400}", tok):
                         raise HTTPException(400, "dit lijkt geen geldige sleutel voor de AI-worker")
                     cfg[sec]["token_enc"] = box.enc(tok)
-                if sec == "ollama" and body[sec].get("keep_alive"):
+                if sec == "ollama" and table(body[sec], sec).get("keep_alive"):
                     ka = str(body[sec]["keep_alive"]).strip()
                     if not re.fullmatch(r"-?\d+[smh]?|0", ka):
                         raise HTTPException(400, "keep_alive als 5m, 1h of 0")
                     cfg[sec]["keep_alive"] = ka
-                if sec == "ollama" and body[sec].get("num_ctx") not in (None, ""):
+                if sec == "ollama" and table(body[sec], sec).get("num_ctx") not in (None, ""):
                     try:
                         n = int(body[sec]["num_ctx"])
                     except (TypeError, ValueError):
@@ -732,7 +755,7 @@ def register(app, C):
                     cfg[sec]["num_ctx"] = n
                 for k, lo, hi, label in (("num_predict", 64, 16384, "max. antwoordlengte (num_predict)"),
                                          ("timeout_s", 20, 1800, "time-out (s)")):
-                    if sec == "ollama" and body[sec].get(k) not in (None, ""):
+                    if sec == "ollama" and table(body[sec], sec).get(k) not in (None, ""):
                         try:
                             n = int(body[sec][k])
                         except (TypeError, ValueError):
@@ -740,11 +763,11 @@ def register(app, C):
                         if not lo <= n <= hi:
                             raise HTTPException(400, f"{label} tussen {lo} en {hi}")
                         cfg[sec][k] = n
-                if sec == "ollama" and body[sec].get("share"):
+                if sec == "ollama" and table(body[sec], sec).get("share"):
                     if body[sec]["share"] not in ("wait", "allow"):
                         raise HTTPException(400, "share: wait of allow")
                     cfg[sec]["share"] = body[sec]["share"]
-        for game, which in (body.get("worker_for") or {}).items():
+        for game, which in table(body.get("worker_for"), "worker_for").items():
             if game not in cfg["worker_for"]:
                 raise HTTPException(400, "worker_for: fh6 of gta")
             slot_of(which)
@@ -758,7 +781,7 @@ def register(app, C):
                 raise HTTPException(400, "minimaal vrij VRAM tussen 0 en 48000 MB")
             cfg["worker"]["min_free_mb"] = mf
         if "cloud" in body:
-            c = body["cloud"] or {}
+            c = table(body["cloud"], "cloud")
             if c.get("type") and c["type"] not in ("anthropic", "openai"):
                 raise HTTPException(400, "cloud-type: anthropic of openai (of een OpenAI-compatibele dienst)")
             url = str(c.get("url", cfg["cloud"]["url"]) or "").strip().rstrip("/")
@@ -858,7 +881,7 @@ def register(app, C):
             return {"reachable": False, "models": [], "loaded": []}
         try:
             loaded = A.ollama_ps(load()["ollama"]["url"])
-        except A.AIUnavailable:
+        except (A.AIUnavailable, A.AITimeout):
             loaded = []
         mine = own_models()
         for m in loaded:
@@ -931,7 +954,7 @@ def register(app, C):
             r = A.http_json("GET", url + "/models", timeout=5, headers=A.worker_headers(url))
             if r.status_code == 200:
                 models = r.json().get("models", [])
-        except A.AIUnavailable:
+        except (A.AIUnavailable, A.AITimeout):
             pass
         return {"reachable": True, "configured": True, "info": h.get("info", {}), "models": models, "saved": saved,
                 "tiles": TILES}
@@ -1096,7 +1119,7 @@ def register(app, C):
             raise HTTPException(400, "ruisonderdrukking: getal tussen 0 en 1")
         if not voice and denoise == 0:
             raise HTTPException(400, "zet stemmen verwijderen of ruisonderdrukking aan")
-        raw = [str(x) for x in (body.get("paths") or []) if x]
+        raw = [str(x) for x in listed(body.get("paths"), "paths") if x]
         if not raw or len(raw) > 40:
             raise HTTPException(400, "geef 1 tot 40 opnames")
         paths = list(dict.fromkeys(C.safe_path(p) for p in raw))
@@ -1106,6 +1129,8 @@ def register(app, C):
         done = {p: str(clean_target(p, voice, denoise)) for p in paths}
         if all(Path(v).is_file() for v in done.values()):
             return {"ok": True, "done": True, "map": done, "voice": voice, "denoise": denoise}
+        if (h_worker().get("info") or {}).get("audio") is False:
+            raise HTTPException(409, NO_AUDIO["nl"])
         res = enqueue("audioclean", "audio_clean", f"Opnames opschonen ({len(paths)})",
                       {"paths": paths, "voice": voice, "denoise": round(denoise, 2)}, wait=bool(body.get("wait")),
                       target="worker")
@@ -1114,12 +1139,12 @@ def register(app, C):
 
     # ---------------------------------------------------------------- textures / beelden
     @app.post("/api/ai/textures/upscale")
-    async def tex_upscale(image: UploadFile = File(...), scale: int = Form(0), wait: bool = Form(False)):
+    def tex_upscale(image: UploadFile = File(...), scale: int = Form(0), wait: bool = Form(False)):
         need("textures")
         scale = scale or load()["plugins"]["textures"].get("scale", 4)
         if scale not in (2, 4):
             raise HTTPException(400, "schaal 2 of 4")
-        data = await image.read()
+        data = image.file.read()
         if len(data) > 40_000_000:
             raise HTTPException(413, "afbeelding te groot (max. 40 MB)")
         from PIL import Image
@@ -1131,11 +1156,8 @@ def register(app, C):
         if max(im.size) > 2048:
             raise HTTPException(400, "maximaal 2048 px per zijde")
         res = enqueue("upscale", "textures", f"Opschalen {image.filename or 'afbeelding'} {scale}x",
-                      {"scale": scale}, wait=wait, target="worker")
-        if res.get("ok"):
-            buf = io.BytesIO()
-            im.convert("RGB").save(buf, "PNG")
-            (root / "images" / f"{res['job']['id']}-in.png").write_bytes(buf.getvalue())
+                      {"scale": scale}, wait=wait, target="worker",
+                      before=lambda jid: im.convert("RGB").save(root / "images" / f"{jid}-in.png", "PNG"))
         return res
 
     @app.get("/api/ai/textures/result/{jid}.png")

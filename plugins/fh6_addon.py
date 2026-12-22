@@ -20,10 +20,12 @@ import difflib
 import hashlib
 import json
 import re
+import threading
 import time
 
 from fastapi import File, HTTPException, UploadFile
 
+from plugins import datafiles
 from plugins import fh6_addon_build as B
 from plugins import fh6_gamefiles as G
 
@@ -83,6 +85,7 @@ def parse_error(raw: bytes):
 MOD_EXT = (".xml", ".xaml", ".swatchbin")
 MOD_MAX_FILES = 300
 MOD_MAX_BYTES = 150_000_000
+MAX_MODZIP = 200_000_000      # de zip zelf (de upload staat even in het geheugen)
 
 
 def restorable(rel):
@@ -286,7 +289,7 @@ def register(app, C):
             cfg = B.validate(body.get("config"))
         except B.BuildError as e:
             raise HTTPException(400, str(e))
-        CFG.write_text(json.dumps(cfg, indent=1, ensure_ascii=False))
+        datafiles.write_text(CFG, json.dumps(cfg, indent=1, ensure_ascii=False))
         return {"saved": True, "config": cfg}
 
     def plan(cfg, rebase=False):
@@ -439,11 +442,11 @@ def register(app, C):
         pre = make_backup(g, read_paths(g, paths), f"automatisch vóór herstel van {bid}", auto=True)
         done = []
         for x in man.get("files", []):
-            dst = g.find(x["rel"]) or x["rel"]
-            n, h = G.copy(tfs, G.join(root, bid, "files", x["rel"]), g, dst)
-            if h != x["sha256"]:
+            src = G.join(root, bid, "files", x["rel"])
+            if G.sha256_of(tfs, src)[1] != x["sha256"]:   # eerst controleren, dan pas overschrijven
                 raise HTTPException(502, f"{x['rel']}: sha256 van de back-up klopt niet; gestopt "
                                          f"(staat van daarvoor: back-up {pre['id']})")
+            G.copy(tfs, src, g, g.find(x["rel"]) or x["rel"])
             done.append(x["rel"])
         for x in man.get("absent", []):
             real = g.find(x["rel"])
@@ -481,9 +484,17 @@ def register(app, C):
     def modzip_status():
         return {"installed": mod_state()}
 
+    modzip_lock = threading.Lock()
+
+    def read_upload(file):
+        data = file.file.read(MAX_MODZIP + 1)
+        if len(data) > MAX_MODZIP:
+            raise HTTPException(413, "zip te groot (max. 200 MB)")
+        return data
+
     @app.post("/api/addon/modzip/inspect")
-    async def modzip_inspect(file: UploadFile = File(...)):
-        data = await file.read()
+    def modzip_inspect(file: UploadFile = File(...)):
+        data = read_upload(file)
         info = inspect_modzip(data)
         try:
             g = game()
@@ -492,8 +503,12 @@ def register(app, C):
         return {"name": file.filename, **mod_view(info, g)}
 
     @app.post("/api/addon/modzip/install")
-    async def modzip_install(file: UploadFile = File(...)):
-        data = await file.read()
+    def modzip_install(file: UploadFile = File(...)):
+        data = read_upload(file)
+        with modzip_lock:       # een dubbele klik mag geen twee installaties door elkaar laten lopen
+            return modzip_install_data(data, file.filename)
+
+    def modzip_install_data(data, filename):
         info = inspect_modzip(data)
         if info["problems"]:
             raise HTTPException(400, "zip geweigerd: " + "; ".join(info["problems"][:10]))
@@ -502,20 +517,27 @@ def register(app, C):
         g = game()
         G.refuse_if_running(g)
         rels = [rel for rel, _, _ in info["files"]]
-        name = re.sub(r"[^\w .()\-]", "_", file.filename or "mod.zip")[:120]
+        name = re.sub(r"[^\w .()\-]", "_", filename or "mod.zip")[:120]
         man = make_backup(g, read_paths(g, rels), f"menu-mod: vóór installeren van {name}", auto=True)
-        written = []
-        for rel, zn, _ in info["files"]:
-            b = info["zip"].read(zn)
-            dst = g.find(rel) or rel
-            write(g, dst, b)
-            if sha(g.read_bytes(dst)) != sha(b):
-                raise HTTPException(502, f"controle mislukt: {dst} (terugzetten: back-up {man['id']})")
-            written.append(dst)
-        st = {"name": name, "installed_at": time.time(), "backup": man["id"], "files": written,
-              "sha256_zip": sha(data)}
+        st = {"name": name, "installed_at": time.time(), "backup": man["id"],
+              "files": [g.find(rel) or rel for rel in rels], "sha256_zip": sha(data)}
         tfs, root = target()
+        # eerst vastleggen, dan schrijven: na een storing weet 'verwijderen' dan nog welke back-up erbij hoort
         write(tfs, G.join(root, MODSTATE), json.dumps(st, indent=1).encode("utf-8"))
+        try:
+            for (rel, zn, _), dst in zip(info["files"], st["files"]):
+                b = info["zip"].read(zn)
+                write(g, dst, b)
+                if sha(g.read_bytes(dst)) != sha(b):
+                    raise HTTPException(502, f"controle mislukt: {dst}")
+        except Exception as e:
+            why = e.detail if isinstance(e, HTTPException) else f"{type(e).__name__}: {e}"
+            try:
+                modzip_uninstall()
+            except Exception:
+                raise HTTPException(502, f"installeren mislukt: {why}. Kies 'verwijderen' zodra de game-pc weer bereikbaar "
+                                         f"is; dan komt back-up {man['id']} terug.")
+            raise HTTPException(502, f"installeren mislukt: {why}. Alles is teruggezet zoals het was.")
         return {"installed": True, **st}
 
     @app.post("/api/addon/modzip/uninstall")
@@ -523,7 +545,15 @@ def register(app, C):
         st = mod_state()
         if not st:
             raise HTTPException(404, "geen menu-mod via ModLab geïnstalleerd")
-        r = restore({"id": st["backup"]})
+        try:
+            r = restore({"id": st["backup"]})
+        except HTTPException as e:
+            if e.status_code != 404:
+                raise
+            if not (body or {}).get("forget"):
+                raise HTTPException(410, "de back-up van vóór deze mod is weg, dus terugzetten kan niet. Je kunt ModLab de mod "
+                                         "laten vergeten; de bestanden in mediapc blijven dan staan.")
+            r = {"forgotten": True, "files": []}
         tfs, root = target()
         tfs.remove(tfs.find(G.join(root, MODSTATE)))
         return {"uninstalled": True, "name": st["name"], **r}

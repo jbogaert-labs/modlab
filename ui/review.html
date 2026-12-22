@@ -69,7 +69,7 @@ const aud=(r,s)=>`/api/banks/${B.id}/audio?src=${s||src(r)}&name=${encodeURIComp
 function tab(n){for(const k of[1,2]){$('p'+k).classList.toggle('hide',k!==n);$('t'+k).classList.toggle('on',k===n)}if(n===2)drawCompare()}
 async function banks(){const l=await (await fetch('/api/banks')).json();
  $('bank').innerHTML=l.map(b=>`<option value="${esc(b.id)}">${esc(b.name)} (${b.wavs} wav${b.patches?', '+b.patches+' patch':''})</option>`).join('');
- const q=new URLSearchParams(location.search).get('open');if(q)$('msg').textContent='Build '+q+': maak er een bank van via + zip'}
+ const sp=new URLSearchParams(location.search),q=sp.get('open'),bk=sp.get('bank');if(bk&&l.some(b=>b.id===bk))$('bank').value=bk;if(q)$('msg').textContent='Build '+q+': maak er een bank van via + zip'}
 $('zipfile').onchange=async e=>{const fd=new FormData();fd.append('file',e.target.files[0]);
  e.target.value='';say('uploaden en uitpakken …');
  try{const u=await jfetch('/api/uploads',{method:'POST',body:fd});

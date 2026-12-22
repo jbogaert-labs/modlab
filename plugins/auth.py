@@ -136,7 +136,7 @@ def totp_at(secret: str, step: int) -> str:
 
 def totp_match(secret: str, code: str, now: float | None = None, after: int = -1):
     """Step number of the matching code (current step +/- 1), or None. Steps up to `after` are refused (replay)."""
-    code = "".join(ch for ch in str(code or "") if ch.isdigit())
+    code = "".join(ch for ch in str(code or "") if ch in "0123456789")
     if len(code) != 6:
         return None
     cur = int((time.time() if now is None else now) // STEP)
@@ -515,7 +515,7 @@ def setup(app, data_dir: Path):
         return 0 < len(u) <= 64 and all(ch.isalnum() or ch in "._-" for ch in u)
 
     def setup_code_ok(body) -> bool:
-        given = str(body.get("code") or "").strip().lower().encode()
+        given = str(body.get("code") or "").strip().lower().encode("utf-8", "replace")
         return hmac.compare_digest(given, (store.setup_code() or "\0").encode())
 
     @app.post("/api/auth/setup/begin")

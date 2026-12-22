@@ -135,7 +135,7 @@ check("installer: MSI from PowerShell/Win32-OpenSSH, server only, signature chec
 check("installer: key only from ModLab, forced command, restrict",
       'from=`"$AllowFrom`",restrict,command=' in inst and "modlab-gamepc.ps1" in inst)
 check("installer: sshd keys only, one user from one address",
-      "PasswordAuthentication no" in inst and "AllowUsers $($User.ToLowerInvariant())@$AllowFrom" in inst)
+      "PasswordAuthentication no" in inst and '$Allow = "$($User.ToLowerInvariant())@$AllowFrom"' in inst and "AllowUsers $Allow" in inst)
 check("installer: firewall rule only from ModLab", "remoteip=$AllowFrom" in inst and "localport=$Port" in inst)
 check("installer: no optional Windows features", "Add-WindowsCapability" not in inst and "DISM" not in inst.upper().replace("DISMISS", ""))
 check("installer: well-known SIDs (works on any Windows language)", "S-1-5-32-544" in inst and "S-1-5-18" in inst)

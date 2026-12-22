@@ -22,6 +22,7 @@ from fastapi import HTTPException, Request
 from fastapi.responses import HTMLResponse, Response
 
 from plugins import i18n_server as T
+from plugins.inputs import table
 
 ID = "fh6_tuning"
 NAME = "FH6 Tuning-blad"
@@ -161,7 +162,7 @@ def describe(k, a):
 
 def clean_values(vals):
     out = {}
-    for k, v in (vals or {}).items():
+    for k, v in table(vals, "waarden").items():
         if k not in FIELD or v in (None, ""):
             continue
         try:

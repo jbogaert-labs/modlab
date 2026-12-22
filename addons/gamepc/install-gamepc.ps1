@@ -10,7 +10,9 @@
 #      from="<address>",restrict,command="...modlab-gamepc.ps1". Administrators: administrators_authorized_keys,
 #      other users: <profile>\.ssh\authorized_keys.
 #   4. sshd_config: keys only (no passwords), AllowUsers <user>@<address>, no forwarding.
-#   5. Firewall: one rule 'ModLab SSH' for port 22 from that address only; the general OpenSSH rule is turned off.
+#      Another port than 22 (chosen in ModLab) is set here as well.
+#   5. Firewall: one rule 'ModLab SSH' for that port from that address only; the general OpenSSH rule is turned off
+#      (uninstall-gamepc turns it on again).
 #   6. Starts sshd (automatic start) and prints the host key fingerprint to compare with ModLab.
 #
 # Settings come from settings.json and modlab.pub next to this script (ModLab fills them in when you download the
@@ -35,6 +37,12 @@ function Say([string]$nl, [string]$en, [string]$color = '') {
 function Stop-Install([string]$nl, [string]$en) {
     Write-Host ''
     Say "Gestopt: $nl" "Stopped: $en" 'Red'
+    if (-not $NoPause) { Read-Host (T 'Druk op Enter om te sluiten' 'Press Enter to close') | Out-Null }
+    exit 1
+}
+trap {   # without this the elevated window closes before anyone can read the error
+    Write-Host ''
+    Say "Gestopt door een onverwachte fout: $($_.Exception.Message)" "Stopped by an unexpected error: $($_.Exception.Message)" 'Red'
     if (-not $NoPause) { Read-Host (T 'Druk op Enter om te sluiten' 'Press Enter to close') | Out-Null }
     exit 1
 }
@@ -70,6 +78,7 @@ if ($Pub -notmatch '^ssh-ed25519 [A-Za-z0-9+/=]{60,} modlab-gamepc$') {
 if ($User -notmatch '^[A-Za-z0-9][A-Za-z0-9 ._-]{0,63}$') { Stop-Install "ongeldige gebruiker '$User'." "invalid user '$User'." }
 $Port = 22
 if ($Settings.port) { $Port = [int]$Settings.port }
+if ($Port -lt 1 -or $Port -gt 65535) { Stop-Install "ongeldige poort $Port." "invalid port $Port." }
 
 # user: exists? administrator? (well-known SIDs, so it also works on a Dutch or other language Windows)
 try {
@@ -231,11 +240,14 @@ if ($UserIsAdmin) {
 # ------------------------------------------------------------------ 4. sshd_config
 $Begin = '# >>> ModLab game PC control (install-gamepc.ps1)'
 $End = '# <<< ModLab game PC control'
-$block = @($Begin,
+$Allow = "$($User.ToLowerInvariant())@$AllowFrom"
+if ($Allow -match '\s') { $Allow = "`"$Allow`"" }   # a space separates two users, unless the name is quoted
+$portLine = if ($Port -ne 22) { @("Port $Port") } else { @() }
+$block = @($Begin) + $portLine + @(
     'PubkeyAuthentication yes',
     'PasswordAuthentication no',
     'KbdInteractiveAuthentication no',
-    "AllowUsers $($User.ToLowerInvariant())@$AllowFrom",
+    "AllowUsers $Allow",
     'AllowTcpForwarding no',
     'AllowAgentForwarding no',
     'PermitTunnel no',
@@ -249,7 +261,9 @@ $text = [regex]::Replace($text, '(?s)' + [regex]::Escape($Begin) + '.*?' + [rege
 $new = ($block -join "`r`n") + "`r`n" + $text
 $prev = [IO.File]::ReadAllText($Conf)
 [IO.File]::WriteAllText($Conf, $new, (New-Object Text.ASCIIEncoding))
+$ErrorActionPreference = 'Continue'   # PowerShell 5.1 turns stderr of a program into an exception with 'Stop'
 $check = & $Sshd -t 2>&1
+$ErrorActionPreference = 'Stop'
 if ($LASTEXITCODE -ne 0) {
     [IO.File]::WriteAllText($Conf, $prev, (New-Object Text.ASCIIEncoding))
     Stop-Install "sshd_config is niet geldig, oude teruggezet: $check" "sshd_config is not valid, old one restored: $check"
@@ -259,15 +273,21 @@ Say 'sshd_config: alleen sleutels, alleen deze gebruiker vanaf de ModLab-server.
 # ------------------------------------------------------------------ 5. firewall
 & netsh.exe advfirewall firewall delete rule name='ModLab SSH' 2>&1 | Out-Null
 $turnedOff = @()
+$offIds = @()
+$OffFile = Join-Path $Agent 'firewall-off.txt'
 try {
     $rules = @(Get-NetFirewallRule -Direction Inbound -Enabled True -ErrorAction Stop | Where-Object {
         $_.Name -like 'OpenSSH*' -or $_.Name -like 'sshd*' -or $_.DisplayName -like '*OpenSSH*' })
-    foreach ($r in $rules) { Disable-NetFirewallRule -Name $r.Name; $turnedOff += $r.DisplayName }
+    foreach ($r in $rules) { Disable-NetFirewallRule -Name $r.Name; $turnedOff += $r.DisplayName; $offIds += "id:$($r.Name)" }
 } catch {
     foreach ($n in @('OpenSSH SSH Server (sshd)', 'OpenSSH SSH Server Preview (sshd)', 'OpenSSH-Server-In-TCP')) {
         & netsh.exe advfirewall firewall set rule name="$n" new enable=no 2>&1 | Out-Null
-        if ($LASTEXITCODE -eq 0) { $turnedOff += $n }
+        if ($LASTEXITCODE -eq 0) { $turnedOff += $n; $offIds += "name:$n" }
     }
+}
+if ($offIds) {   # uninstall-gamepc.ps1 turns these on again; keep what an earlier run turned off
+    $earlier = @(if (Test-Path -LiteralPath $OffFile) { Get-Content -LiteralPath $OffFile })
+    [IO.File]::WriteAllLines($OffFile, [string[]]@(@($earlier) + $offIds | Where-Object { $_ } | Select-Object -Unique), (New-Object Text.UTF8Encoding $false))
 }
 & netsh.exe advfirewall firewall add rule name='ModLab SSH' dir=in action=allow protocol=TCP localport=$Port `
     remoteip=$AllowFrom program="$Sshd" profile=any enable=yes | Out-Null
