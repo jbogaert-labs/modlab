@@ -81,6 +81,26 @@ def test_takes():
     print("OK   takes: silence in between")
 
 
+def test_drone():
+    """One tone that outweighs the rest comes down, the level and the other tones stay."""
+    n = 200
+    ln = np.linspace(1600.0, 900.0, n)
+    pos = np.concatenate([[0], np.cumsum(ln)[:-1]])
+    t = np.arange(int(pos[-1] + ln[-1]) + 1)
+    ph = 2 * np.pi * np.interp(t, np.append(pos, pos[-1] + ln[-1]), np.arange(n + 1.0))
+    x = (.3 * np.sin(3 * ph) + .05 * np.sin(6 * ph) + .02 * np.sin(9 * ph) + .005 * np.sin(20 * ph)).astype(np.float32)
+    y = EP.less_drone(x, pos, ln)
+
+    def db(s, k):
+        return 20 * np.log10(np.abs(EP.orders(s, pos, ln, 20))[20:-20, k - 1].mean())
+    assert 14 < db(x, 3) - db(x, 6) < 17 and 5 < db(y, 3) - db(y, 6) < 10, (db(x, 3) - db(x, 6), db(y, 3) - db(y, 6))
+    assert abs(20 * np.log10(y.std() / x.std())) < 1
+    assert db(y, 20) - db(y, 6) > db(x, 20) - db(x, 6) + 2                  # the rasp comes up
+    even = (.1 * (np.sin(3 * ph) + np.sin(6 * ph + 1)) + .06 * np.sin(20 * ph)).astype(np.float32)
+    assert np.abs(EP.less_drone(even, pos, ln) - even).max() < .01           # nothing to do
+    print("OK   drone: the strongest tone comes down, a balanced sound stays")
+
+
 def test_generation():
     ctx = AA.car_context(["bmw"], "BMW M4")
     assert AA.title_engine("BMW M4 F82 stock exhaust", ctx) == "S55" and AA.title_engine("BMW M4 G82 sound", ctx) == "S58"
@@ -92,5 +112,6 @@ if __name__ == "__main__":
     test_measure()
     test_choose()
     test_takes()
+    test_drone()
     test_generation()
     print("alles OK")

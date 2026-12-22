@@ -18,6 +18,9 @@ from scipy.ndimage import uniform_filter1d
 
 RATE = 48000
 TARGET_DB = -20.0
+LOW_ORDERS = 12              # tones up to twelve per engine cycle carry the note of an engine, the rest its rasp
+DRONE_OVER, DRONE_CUT = 3.0, 8.0
+DULL_OVER, BRIGHT_UP, BRIGHT_HZ = 7.0, 7.0, 900.0
 PARTS = {"engine": 0, "exhaust": 1, "intake": 2}
 LOADS = {"accel": 0, "decel": 1, "idle": 2}
 DEFAULTS = {"idle_rpm": 720.0, "redline": 6200.0, "launch_rpm": 2300.0, "shift_s": 0.16, "wheel_top": 50.0,
@@ -81,6 +84,55 @@ def even_out(x: np.ndarray, amount: float, rate: int = RATE) -> np.ndarray:
     return (x * np.clip((env / env.mean()) ** -amount, .25, 6)).astype(np.float32)
 
 
+def orders(x: np.ndarray, pos, length, n: int = LOW_ORDERS) -> np.ndarray:
+    """Complex strength of the tones 1..n per engine cycle (tone k goes k times per cycle), shape (cycles, n)."""
+    out = np.zeros((len(pos), n), complex)
+    k = np.arange(1, n + 1)[:, None]
+    for i, (p, ln) in enumerate(zip(pos, length)):
+        a, b = int(np.ceil(p)), min(int(np.ceil(p + ln)), len(x))
+        out[i] = (np.exp(-2j * np.pi * k * ((np.arange(a, b) - p) / ln)) @ x[a:b]) / max(1, b - a)
+    return out
+
+
+def less_drone(x: np.ndarray, pos, length) -> np.ndarray:
+    """Evens out a recording in which one tone outweighs the rest. In the car that tone is the engine at one cylinder bank or
+    the exhaust in the cabin, and it changes all the time; in a game it stays for as long as the car holds its speed and is
+    heard as a drone. The strongest tone comes down to DRONE_OVER dB above the next one, and what lies above the low tones
+    goes up when it is weak."""
+    x = np.asarray(x, dtype=np.float32)
+    pos, length = np.asarray(pos, float), np.asarray(length, float)
+    if len(pos) < 12:
+        return x
+    c = orders(x, pos, length)
+    power = uniform_filter1d(np.abs(c) ** 2, 15, axis=0, mode="nearest") + 1e-14
+    db = 10 * np.log10(power)
+    second = np.sort(db, axis=1)[:, -2][:, None]
+    cut = 1 - 10 ** (-np.clip(db - second - DRONE_OVER, 0, DRONE_CUT) / 20)
+    mid, n = pos + length / 2, np.arange(len(x))
+    cycle = np.interp(n, np.append(pos, pos[-1] + length[-1]), np.arange(len(pos) + 1.0))
+    inside = np.zeros(len(x), np.float32)
+    for i in range(len(pos)):
+        inside[int(pos[i]):int(pos[i] + length[i])] = 1
+    out = x.astype(np.float64)
+    for k in np.flatnonzero(cut.max(axis=0) > .01):
+        a = c[:, k] * cut[:, k]
+        out -= inside * 2 * np.real((np.interp(n, mid, a.real) + 1j * np.interp(n, mid, a.imag)) * np.exp(2j * np.pi * (k + 1) * cycle))
+    low, whole = [], []
+    for i, (p, ln) in enumerate(zip(pos, length)):
+        if i % 4 == 0:
+            y = out[int(p):int(p + ln)]
+            low.append(2 * np.sum(np.abs(c[i] * (1 - cut[i])) ** 2))
+            whole.append(np.var(y))
+    dull = 10 * np.log10(np.mean(low) / max(np.mean(whole) - np.mean(low), 1e-12))
+    up = float(np.clip(dull - DULL_OVER, 0, BRIGHT_UP))
+    if up > .5:                                                       # a shelf: the part above BRIGHT_HZ comes back on top
+        out += (10 ** (up / 20) - 1) * signal.sosfiltfilt(signal.butter(1, BRIGHT_HZ, "high", fs=RATE, output="sos"), out)
+    # taking away the strongest tone must not leave a dip: every engine speed keeps the level it had
+    was, now = (uniform_filter1d(np.array([np.mean(y[int(p):int(p + ln)] ** 2) for p, ln in zip(pos, length)]) + 1e-12, 9, mode="nearest")
+                for y in (x.astype(np.float64), out))
+    return (out * np.interp(n, mid, np.sqrt(was / now))).astype(np.float32)
+
+
 def joint_gain(x0: np.ndarray, first: dict, x: np.ndarray, take: dict, n: int = 12) -> np.float32:
     """Gain for a second take, so that it is as loud as the first one where the engine speed passes from one to the other."""
     def loud(y, t, rpm):
@@ -105,6 +157,8 @@ def from_takes(takes: dict, tone=None) -> list:
         xs, pos, n = [], [], 0
         for t in rows:
             x = tone(t["x"], RATE) if tone else np.asarray(t["x"], dtype=np.float32)
+            if load != "idle":
+                x = less_drone(x, t["pos"], t["len"])
             if load != "idle" and part == "exhaust":
                 x = even_out(x, .7 if load == "decel" and not t.get("dull") else .4)
             if t.get("dull"):

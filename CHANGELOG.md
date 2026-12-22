@@ -16,9 +16,10 @@ All notable changes to ModLab are listed here. Versions follow [Semantic Version
   repeat the same error in every panel.
 - **A session ends after 48 hours without use**, next to the existing limit of 7 days. `MODLAB_SESSION_IDLE_HOURS`
   changes it, 0 turns it off.
-- **GTA engine synth: no drone at top speed.** The last gear of a new sound is longer, so the engine turns at about 70 to
-  75% of its highest speed when the car goes flat out. Right below the highest speed a recording has only a few engine
-  cycles, and those kept repeating.
+- **GTA engine synth: less drone at top speed.** In some recordings one low tone outweighs the rest, which a car that
+  holds its speed turns into a drone. New sounds bring that tone down and the higher tones up. The last gear is also
+  longer, so the engine turns at about 70 to 75% of its highest speed when the car goes flat out: right below the highest
+  speed a recording has only a few engine cycles, and those kept repeating.
 - **Documentation** is published more reliably with a release: a deployment that fails at first is tried once more.
 - **Checks on GitHub** run less often for the same change. A new push or merge stops the older run of a pull request, a
   run that has started on `main` always finishes, every job has a time limit, and dependency updates come as one pull
