@@ -25,6 +25,7 @@ sys.path.insert(0, str(ROOT / "tests"))
 from test_fh6_textures import check, pattern, swatchbin  # noqa: E402
 
 from plugins import fh6_branding as B  # noqa: E402
+from plugins import netsafe  # noqa: E402
 from plugins import fh6_gamefiles as G  # noqa: E402
 from plugins import fh6_textures as X  # noqa: E402
 from plugins import fh6_textures_format as T  # noqa: E402
@@ -191,7 +192,8 @@ def main():
         raise AssertionError(f"onverwachte url {url}")
 
     requests.get = fake_get
-    B.socket.getaddrinfo = lambda host, port, **kw: [(socket.AF_INET, socket.SOCK_STREAM, 6, "", ("93.184.216.34", port))]
+    real_net, netsafe._get = netsafe._get, lambda url, headers, timeout: fake_get(url, headers=headers)
+    socket.getaddrinfo = lambda host, port, **kw: [(socket.AF_INET, socket.SOCK_STREAM, 6, "", ("93.184.216.34", port))]
     try:
         m2 = cl.post("/api/branding/library/fetch", json={"url": "https://img.example.org/logo.png", "title": "Neon",
                                                           "license": "CC BY-SA 4.0", "creator": "Ann"}).json()
@@ -200,7 +202,7 @@ def main():
         check(calls[-1]["headers"].get("User-Agent", "").startswith("ModLab/"), "eigen User-Agent")
         check(cl.post("/api/branding/library/fetch", json={"url": "https://img.example.org/page.html"}).status_code == 415,
               "html geweigerd")
-        B.socket.getaddrinfo = lambda host, port, **kw: [(socket.AF_INET, socket.SOCK_STREAM, 6, "",
+        socket.getaddrinfo = lambda host, port, **kw: [(socket.AF_INET, socket.SOCK_STREAM, 6, "",
                                                           ("10.0.0.5" if host == "10.0.0.5" else "93.184.216.34", port))]
         check(cl.post("/api/branding/library/fetch", json={"url": "https://img.example.org/redirect"}).status_code == 400,
               "redirect naar eigen netwerk geweigerd")
@@ -227,7 +229,7 @@ def main():
         cl.post("/api/branding/keys", json={"clear": ["brave_key"]})
         check(cl.get("/api/branding/keys").json()["brave"] is False, "sleutel gewist")
     finally:
-        requests.get, B.socket.getaddrinfo = real_get, real_gai
+        requests.get, socket.getaddrinfo, netsafe._get = real_get, real_gai, real_net
 
     # ---- splash
     s = cl.get("/api/branding/splash").json()
