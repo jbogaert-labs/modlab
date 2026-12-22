@@ -349,7 +349,9 @@ def register(app, C):
                      "draft": x.get("draft"), "prerelease": x.get("prerelease")} for x in r.json()]
             cache.update(at=time.time(), rels=rels, error=None)
         except Exception as e:
-            cache.update(at=time.time(), rels=cache["rels"] or [], error=f"GitHub niet bereikbaar: {e}")
+            print(f"self_update: fetching releases failed: {type(e).__name__}: {e}", flush=True)
+            cache.update(at=time.time(), rels=cache["rels"] or [],
+                         error="GitHub is nu niet bereikbaar, probeer het later opnieuw")
         return cache["rels"], cache["error"]
 
     def read_state():

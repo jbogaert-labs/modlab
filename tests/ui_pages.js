@@ -127,8 +127,33 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
     await ctx.close();
   };
 
+  // Language: the first visit follows the browser; texts that used to stay Dutch in English.
+  const testLanguage = async () => {
+    for (const [locale, want] of [['nl-BE', 'nl'], ['en-GB', 'en'], ['de-DE', 'en']]) {
+      const ctx = await browser.newContext({ locale });
+      const page = await ctx.newPage();
+      await page.goto(BASE + '/login.html'); await sleep(700);
+      const got = [await page.evaluate(() => I18N.lang), await page.title()];
+      check(`first visit with a ${locale} browser starts in ${want}`, got[0] === want && got[1] === (want === 'nl' ? 'ModLab · Aanmelden' : 'ModLab · Sign in'), got.join(' / '));
+      await ctx.close();
+    }
+    const ctx = await browser.newContext({ locale: 'en-GB' });
+    const page = await ctx.newPage();
+    await page.goto(BASE + '/engine-workbench.html'); await sleep(1000);
+    const pre = await page.$$eval('pre', p => p.map(x => x.textContent));
+    check('workbench: result boxes start in English', pre.includes('No analysis yet.') && pre.includes('No build started yet.'), pre.join(' | '));
+    let mode = 'source';
+    await page.route('**/api/update/status*', r => r.fulfill({ json: { current: '1', latest: '1', releases: [], error: 'GitHub is nu niet bereikbaar, probeer het later opnieuw', install: { mode, commands: ['git pull', '(herstart ModLab)'] } } }));
+    await page.goto(BASE + '/admin.html'); await sleep(1000);
+    const adm = await page.innerText('#about');
+    check('admin: short GitHub error and commands in English, no ClusterForge note', /cannot be reached right now/.test(adm) && /\(restart ModLab\)/.test(adm) && !/ClusterForge/.test(adm), adm.slice(0, 300));
+    mode = 'clusterforge'; await page.reload(); await sleep(1000);
+    check('admin: ClusterForge note on a ClusterForge install', await page.isVisible('#cfNote'));
+    await ctx.close();
+  };
+
   const worker = async () => { for (let f = queue.shift(); f; f = queue.shift()) await testPage(f); };
-  await Promise.all([worker(), worker(), worker(), worker(), testCards(), testStart()]);
+  await Promise.all([worker(), worker(), worker(), worker(), testCards(), testStart(), testLanguage()]);
   check('the audio menu was found on the audio pages', menus >= 9, String(menus));
   await browser.close();
   console.log(fails.length ? `${fails.length} FAILED` : 'all passed');
