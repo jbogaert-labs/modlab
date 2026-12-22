@@ -29,6 +29,11 @@ All notable changes to ModLab are listed here. Versions follow [Semantic Version
   all requests; everything ModLab itself writes, renames or removes clears them at once. Opening FH6 Map takes 26
   round trips to the game PC instead of 150, Weather 28 instead of 136. Answers that needed the game PC carry a
   `Server-Timing` header, so the network tab of the browser shows how long that part took.
+- **A full back-up is two to three times as fast.** It needs 6 round trips to the game PC per file instead of 19, and
+  files of 8 MB and more are copied by the game PC itself. All sizes are still checked, now at the end.
+- **The car list scan only reads what changed.** Files with the same size and date as in the previous scan are skipped,
+  the others are read six at a time: 2 s instead of 8 s for 691 cars at 2.5 ms delay per request, and 0.4 s for the
+  next scan. The list of back-ups only reads the manifests that are new or changed.
 
 ### Added
 - **GTA Menu: record in-game sound for audio mods** *(experimental; tested in San Andreas)*. The F2 mod menu of
