@@ -24,7 +24,6 @@ All notable changes to ModLab are listed here. Versions follow [Semantic Version
   from the menu are marked in the padding byte; whenever the game itself sends Data Out, ModLab uses the game's packets
   and ignores the menu's. A checkbox in the *Live* tab turns it off; `dataout 0` in `modlab-fh6-menu.txt` does the
   same.
-- **FH6 Menu: record your own satellite map** *(experimental, not yet tested in the game)*. Two new tabs:
 - **FH6 Menu: record your own satellite map** *(experimental)*. Two new tabs:
   - **Camera** finds the free camera of Drone mode in memory: a first search takes every float triple within 250 m of
     the car, then you refine by flying up (*Higher*), down (*Lower*) or hovering (*Same*). *Test +30 m* lifts a
