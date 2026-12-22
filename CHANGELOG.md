@@ -216,6 +216,9 @@ All notable changes to ModLab are listed here. Versions follow [Semantic Version
   Markdown. Read only; voices and radio are marked as staying original.
 
 ### Changed
+- **One explanation when no game PC is set up.** Pages that read the game files say once that the game PC must be set up
+  first, with a link to do so, also on *Sound per car*. They no longer send requests that can only fail, and no longer
+  repeat the same error in every panel.
 - **FH6 Audio menu**: *My cars*, *New mod* and *More* instead of ten links, also on phones. Rare settings on the car
   page are folded in, the connection to the gaming PC has its own screen, and *All steps on one page* keeps the old
   long page.

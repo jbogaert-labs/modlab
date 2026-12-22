@@ -331,12 +331,35 @@ window.jsArg = v => window.escHtml(JSON.stringify(String(v ?? '')).replace(/[\u2
   const phrasesReady = I.ready = new Promise(r => { phrasesLoaded = r; });   // I18N.ready: the dictionary is loaded
   // Serverfouten ({"detail": "..."} bij een HTTP-fout) in het Engels, voor elke pagina (ook zonder I18N.err)
   const ofetch = window.fetch.bind(window);
+  // No game PC set up yet (the server puts data-no-source on this script, see plugins/webfiles.py): what a page asks
+  // the game PC when it opens is answered here, so there is one explanation (noSourceBar) and no failing requests.
+  // tests/ui_pages.js opens every page without a source and fails when a request is missing in this list.
+  const GAME_API = new RegExp('^/api/(' + ['addon/(modzip|backups)', 'backupall/list', 'branding/status', 'cars/refresh',
+    'crashlog/status', 'fxsounds/list', 'fxvalues/list', 'gta/hdtex/[^/]+/mod', 'gta/soundpack/[^/]+/inventory',
+    'handling/surfaces', 'lights/(cars|backups)', 'livery/library', 'lucht/backups', 'map/info', 'mods/manifest-backups',
+    'parts/wheels', 'quickstart/status', 'reshade/game/shots', 'settings/(file|backups)', 'sounds/state',
+    'textures/(status|cars)', 'weergod/backups'].join('|') + ')$');
+  const NO_SOURCE = 'Nog geen game-bron ingesteld: stel de gedeelde map op de game-pc in op de startpagina';   // as in plugins/fh6_cars.py
+  I.noSource = !!(me && me.hasAttribute('data-no-source'));
   window.fetch = async (...args) => {
+    const url = new URL(args[0] instanceof Request ? args[0].url : args[0], location.href);
+    if (I.noSource && url.origin === location.origin && GAME_API.test(url.pathname)) {
+      noSourceBar();
+      return new Response(JSON.stringify({ detail: '–' }), { status: 400, headers: { 'content-type': 'application/json', 'x-modlab-error': 'no-source' } });
+    }
     const r = await ofetch(...args);
+    if (r.ok && url.pathname === '/api/source' && (args[1] || {}).method === 'POST') I.noSource = false;   // set up on this page
     if (r.status === 400 && r.headers.get('x-modlab-error') === 'no-source') noSourceBar();
     // session expired or signed out in another tab: back to the login page, then back here
     if (r.status === 401 && r.headers.get('x-modlab-error') === 'login' && location.pathname !== '/login.html')
       location.assign('/login.html?next=' + encodeURIComponent(location.pathname + location.search));
+    if (I.noSource && r.ok && url.origin === location.origin && (r.headers.get('content-type') || '').includes('json')) {
+      const text = await r.clone().text();   // the same explanation inside an answer: the bar tells it once
+      if (!text.includes(NO_SOURCE)) return r;
+      noSourceBar();
+      const h = new Headers(r.headers); h.delete('content-length');
+      return new Response(text.replaceAll(NO_SOURCE, '–'), { status: r.status, statusText: r.statusText, headers: h });
+    }
     if (r.ok || I.lang !== 'en' || !(r.headers.get('content-type') || '').includes('json')) return r;
     try {
       await Promise.race([phrasesReady, new Promise(ok => setTimeout(ok, 3000))]);
@@ -353,7 +376,7 @@ window.jsArg = v => window.escHtml(JSON.stringify(String(v ?? '')).replace(/[\u2
       return new Response(JSON.stringify(j), { status: r.status, statusText: r.statusText, headers: h });
     } catch (e) { return r; }
   };
-  // Nog geen game-bron: één duidelijke balk met een link naar het instellen, i.p.v. losse foutjes per onderdeel.
+  // Nog geen game-pc: één duidelijke balk met een link naar het instellen, i.p.v. losse foutjes per onderdeel.
   function noSourceBar() {
     if (location.pathname === '/' || location.pathname === '/index.html') return;   // daar staat het instelpaneel al
     const show = () => {
@@ -363,7 +386,7 @@ window.jsArg = v => window.escHtml(JSON.stringify(String(v ?? '')).replace(/[\u2
       d.style.cssText = 'background:#3a2a10;color:#ffd58a;border:1px solid #6b4a14;border-radius:6px;padding:8px 12px;margin:44px 10px 8px;font-size:14px';
       const draw = () => {
         const en = I.lang === 'en';
-        d.textContent = (en ? 'No game source set up yet: ModLab cannot read the game files. ' : 'Nog geen game-bron ingesteld: ModLab kan de gamebestanden niet lezen. ');
+        d.textContent = (en ? 'Set up your game PC first: ModLab cannot read the game files yet. ' : 'Stel eerst je game-pc in: ModLab kan de gamebestanden nog niet lezen. ');
         const a = document.createElement('a');
         a.href = '/?bron=1'; a.style.color = 'inherit'; a.style.fontWeight = '700';
         a.textContent = en ? 'Set up the shared folder →' : 'Gedeelde map instellen →';

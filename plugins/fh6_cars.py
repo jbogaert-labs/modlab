@@ -419,6 +419,21 @@ def register(app, C, carindex, fsmod):
         return SmbFS(cfg.get("server"), cfg.get("share"), cfg.get("username"), cfg.get("password"),
                      gp, cfg.get("port") or 445)
 
+    def source_ready():
+        """False when no shared folder and no local folder is set up yet. Reads the settings only, never the game PC.
+        With a car list from before, pages still have something to show and ask as usual."""
+        if IDX_FILE.is_file():
+            return True
+        try:
+            make_fs(load_cfg())
+        except HTTPException as e:
+            return (e.headers or {}).get("X-ModLab-Error") != "no-source"
+        except Exception:
+            return True  # set up, but not right: let the page ask and show the real error
+        return True
+
+    C.source_ready = source_ready  # for the pages (webfiles)
+
     def is_game(fs):
         return bool(fs.find("media/Audio") or fs.find("mediapc/Audio"))
 
