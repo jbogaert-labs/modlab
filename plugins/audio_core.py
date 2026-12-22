@@ -22,7 +22,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 MODULES = ("analysis", "rpmtrack", "resynth", "granular", "wavio", "msadpcm", "fmod_fsb5", "fmod_bank", "freesound",
-           "spectacle", "ffsafe")
+           "spectacle", "ffsafe", "fireline", "slowclimb")
 
 
 def path() -> Path:

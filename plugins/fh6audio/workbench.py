@@ -1981,6 +1981,12 @@ def register(app, C):
             channels_cfg[part]["spectacle"] = sv_
         config = {"name": name, "cylinders": cyl, "peak_db": float(body.get("peak_db", -3)),
                   "out": "out", "channels": channels_cfg, "main_part": part}
+        try:
+            lim = float(body.get("limiter_rpm") or 0)
+        except (TypeError, ValueError):
+            lim = 0
+        if 1500 <= lim <= 20000:
+            config["limiter_rpm"] = round(lim)   # trage-klimcontrole: dekking tegen de echte begrenzer
         if own:
             config["own_copy"] = True   # naam volgens Eigen kopie per auto: installeren meldt dat en registreert de namen
         engine_template = asset_root / "engine_xml.xml"

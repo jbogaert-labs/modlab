@@ -4,6 +4,29 @@ All notable changes to ModLab are listed here. Versions follow [Semantic Version
 
 ## [Unreleased]
 
+### FH6 Audio
+- **A slow pull in a high gear sounds smooth.** Builds no longer force the granular sweep from the start of the
+  lift-off sweep (`GranularBalanceMin` stays 0) and blend between loops and sweep at 934/1150 rpm/s, so a slow rpm rise
+  plays the loops instead of a sweep that runs ahead and jumps back. Confirmed in the game on the Porsche 911 GT3 '21.
+  The old behaviour is still available with `force_sweep`.
+- **No pops in loops.** Overrun pops and crackles are added to the lift-off sweep only; a 1–2 s loop repeated them on a
+  fixed rhythm.
+- **Every build checks a slow climb** (250 rpm/s): it warns when the sweep is forced or when the loops do not reach the
+  real rev limiter. The automatic audio mod passes the limiter to the build, so a sweep that is too short itself can no
+  longer approve the loops.
+- **Cycle-to-cycle unrest** of the top loops is measured (90th percentile and share of cycles above 3 dB) and shown as a
+  warning. Thresholds are based on four builds, so it only warns.
+- **Source checks in the automatic audio mod:** the rpm of every cut is checked against the firing line of the
+  recording; cuts with a wrong rpm label or heavy clipping are only used as a last resort; a pull is cut where the rpm
+  falls back (gear change or limiter); an idle with a regular beat (music) or shorter than 2 s is only a fallback.
+- **Sources are levelled** before mixing, grains with clipped samples are left out, and the build warns about level jumps
+  of more than 6 dB between neighbouring grains from 5000 rpm, a thin lift-off and an idle with too few cycles.
+- **Adjust an existing mod** (`POST /api/game/slow-climb-fix`): applies the slow-climb settings to the bank xml's of your
+  own mods only when their loops reach the rev limiter and are steady; otherwise it says to rebuild. Dry run by default,
+  one backup per car, with a series tag in the backup label.
+- **`checks.json` per build** (`jobs/<build>/cfg/checks.json`): every check as data with a fixed id, step, level and
+  Dutch and English text, for pages that show the state of a car.
+
 ### Installation
 - **The installers show the setup code** that the first visit asks for, and say that you need an authenticator app. Both
   installers now also take over the time zone of the machine instead of always writing `Europe/Brussels`.
