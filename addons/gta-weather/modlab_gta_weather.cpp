@@ -471,10 +471,27 @@ bool on_open_overlay(reshade::api::effect_runtime *rt, bool open, reshade::api::
 }
 void on_preset(reshade::api::effect_runtime *, const char *) { g_following = false; }
 
+DWORD g_notice = 0;         // when a message was asked for: at the first picture of a session and at every F9
+
+// A few seconds of text at the top of the screen: whose weather is this?
+void on_overlay(reshade::api::effect_runtime *) {
+    if (!g_notice || GetTickCount() - g_notice > 4000) return;
+    ImGui::SetNextWindowPos(ImVec2(40, 40), ImGuiCond_Always);
+    ImGui::SetNextWindowBgAlpha(0.7f);
+    if (ImGui::Begin("##modlab-weather-notice", nullptr, ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_AlwaysAutoResize | ImGuiWindowFlags_NoInputs |
+                                                             ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_NoFocusOnAppearing | ImGuiWindowFlags_NoNav)) {
+        ImGui::TextUnformatted(!g_cfg.on   ? tr("Weer: van de GAME (F9 = ModLab)", "Weather: from the GAME (F9 = ModLab)")
+                               : g_classic ? tr("Weer: van de GAME. Zet Classic Lighting uit voor het ModLab-weer", "Weather: from the GAME. Turn Classic Lighting off for the ModLab weather")
+                                           : tr("Weer: van MODLAB (F9 = game)", "Weather: from MODLAB (F9 = game)"));
+    }
+    ImGui::End();
+}
+
 void on_present(reshade::api::effect_runtime *rt) {
     if (!g_problem.empty()) return;
     if (rt->is_key_pressed(g_cfg.key)) {
         g_cfg.on = !g_cfg.on;
+        g_notice = GetTickCount();
         save_config();
     }
     static DWORD last = 0;
@@ -483,6 +500,7 @@ void on_present(reshade::api::effect_runtime *rt) {
     last = now;
     static int told = -1;       // for the log, and for the page in ModLab that shows the last of these lines
     if (const int state = !g_cfg.on ? 0 : g_classic ? 1 : g_active ? 2 : told; state != told) {
+        if (told < 0) g_notice = now;
         told = state;
         log("ModLab weather: %s", state == 0 ? "switched off" : state == 1 ? "waiting, Classic Lighting is on" : "working");
     }
@@ -569,6 +587,7 @@ BOOL APIENTRY DllMain(HMODULE module, DWORD reason, LPVOID) {
         else if (const char *problem = install()) g_problem = problem;
         log("ModLab weather: %s", g_problem == SKIPPED ? SKIPPED : g_problem.empty() ? "ready" : ("not active, missing: " + g_problem).c_str());
         reshade::register_event<reshade::addon_event::reshade_present>(on_present);
+        reshade::register_event<reshade::addon_event::reshade_overlay>(on_overlay);
         reshade::register_event<reshade::addon_event::reshade_reloaded_effects>(on_reloaded);
         reshade::register_event<reshade::addon_event::reshade_open_overlay>(on_open_overlay);
         reshade::register_event<reshade::addon_event::reshade_set_current_preset_path>(on_preset);

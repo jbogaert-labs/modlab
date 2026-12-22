@@ -269,7 +269,7 @@ Code: `plugins/ai_*.py`, `ui/ai.html`; test: `tests/test_ai_assistant.py`.
   `test/render.cpp` renders a drive (`.csv`) to sound on a PC without the game. `tests/test_gta_engine.py` tests packs,
   synth and script with generated recordings. The repository holds no recordings from games or videos.
 - **GTA weather** (`plugins/gta_weather.py`, `ui/gta-weather.html`, `addons/gta-weather`): replaces the weather of San
-  Andreas with our own. Not tried in the game yet. The page installs the ReShade add-on `modlab_gta_weather.addon64` next to
+  Andreas with our own. Runs in the game; the look per weather type is still being tuned. The page installs the ReShade add-on `modlab_gta_weather.addon64` next to
   `dxgi.dll` after a backup, switches it off and on (`.off` behind the name) and removes it. No file of the game changes.
   Needs ReShade, CLEO Redux (`GTA Menu` installs it) and *Classic Lighting* off in the graphics options. The standard
   version of ReShade skips add-ons in the folder, so the script `CLEO/modlab-gta-weather[mem][dll].js` loads this one.
@@ -281,7 +281,7 @@ Code: `plugins/ai_*.py`, `ui/ai.html`; test: `tests/test_ai_assistant.py`.
     mission, a cheat or the F2 menu holds is left alone. Rain and lightning are those of the game.
   - *ReShade*: `AdaptiveFog.fx` follows the haze and `PD80_01B_RT_Correct_Color.fx` stops removing colour casts, only
     while playing. With the ReShade window open the values of the preset return, so they are never saved in it.
-  - *In the game*: F9 switches it off and on; *Home > Add-ons > ModLab weather* has the sliders. Settings:
+  - *In the game*: F9 switches it off and on, and a short text on the screen tells which weather you see; *Home > Add-ons > ModLab weather* has the sliders. Settings:
     `modlab-weather.ini`, log: `modlab-weather.log`, both next to the add-on. Functions of the game are found by byte
     pattern; when one is missing or not unique, the add-on does nothing and says so.
   - *After a crash*: when the game ends within a minute after loading, the next start goes without the add-on once.

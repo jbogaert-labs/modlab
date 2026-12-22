@@ -308,7 +308,7 @@ De pagina's zijn NL/EN (`ui/i18n.js`).
   `test/render.cpp` maakt van een rit (`.csv`) geluid op een pc zonder de game. `tests/test_gta_engine.py` test
   pakketten, geluidsmotor en script met gemaakte opnames. In de repository staan geen opnames uit games of video's.
 - **GTA Weer** (`plugins/gta_weather.py`, `ui/gta-weather.html`, `addons/gta-weather`): vervangt het weer van San Andreas
-  door ons eigen weer. Nog niet in de game geprobeerd. De pagina zet de ReShade-add-on `modlab_gta_weather.addon64` na een
+  door ons eigen weer. Draait in de game; het uiterlijk per weertype wordt nog bijgesteld. De pagina zet de ReShade-add-on `modlab_gta_weather.addon64` na een
   back-up naast `dxgi.dll`, zet hem uit en aan (`.off` achter de naam) en haalt hem weg. Geen enkel bestand van de game
   verandert. Nodig: ReShade, CLEO Redux (`GTA Menu` installeert het) en *Classic Lighting* uit bij de grafische
   instellingen. De gewone ReShade slaat add-ons in de map over, dus het script
@@ -323,7 +323,7 @@ De pagina's zijn NL/EN (`ui/i18n.js`).
   - *ReShade*: `AdaptiveFog.fx` volgt de nevel en `PD80_01B_RT_Correct_Color.fx` haalt geen kleurzweem meer weg, alleen
     tijdens het spelen. Met het ReShade-venster open staan de waarden van de preset er weer, dus ze worden er nooit in
     bewaard.
-  - *In de game*: F9 zet het uit en aan; *Home > Add-ons > ModLab weather* heeft de schuifjes. Instellingen:
+  - *In de game*: F9 zet het uit en aan, en een korte tekst op het scherm zegt welk weer je ziet; *Home > Add-ons > ModLab weather* heeft de schuifjes. Instellingen:
     `modlab-weather.ini`, logboek: `modlab-weather.log`, allebei naast de add-on. Functies van de game worden gezocht op
     bytepatroon; ontbreekt er een of is hij niet uniek, dan doet de add-on niets en meldt dat.
   - *Na een crash*: stopt de game binnen een minuut na het laden, dan slaat de volgende start de add-on één keer over.
