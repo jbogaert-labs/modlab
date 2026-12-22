@@ -308,7 +308,7 @@ De pagina's zijn NL/EN (`ui/i18n.js`).
   `test/render.cpp` maakt van een rit (`.csv`) geluid op een pc zonder de game. `tests/test_gta_engine.py` test
   pakketten, geluidsmotor en script met gemaakte opnames. In de repository staan geen opnames uit games of video's.
 - **GTA Weer** (`plugins/gta_weather.py`, `ui/gta-weather.html`, `addons/gta-weather`): vervangt het weer van San Andreas
-  door ons eigen weer. Draait in de game; het uiterlijk per weertype wordt nog bijgesteld. De pagina zet de ReShade-add-on `modlab_gta_weather.addon64` na een
+  door ons eigen weer. De pagina zet de ReShade-add-on `modlab_gta_weather.addon64` na een
   back-up naast `dxgi.dll`, zet hem uit en aan (`.off` achter de naam) en haalt hem weg. Geen enkel bestand van de game
   verandert. Nodig: ReShade, CLEO Redux (`GTA Menu` installeert het) en *Classic Lighting* uit bij de grafische
   instellingen. De gewone ReShade slaat add-ons in de map over, dus het script
@@ -316,8 +316,8 @@ De pagina's zijn NL/EN (`ui/i18n.js`).
   - *Kleuren*: `tools/sky_table.py` berekent daglicht dat verstrooid wordt in een heldere, heiige, mistige, bewolkte of
     stoffige atmosfeer (lucht, deeltjes en ozon, met meervoudige verstrooiing) voor elk half uur, en schrijft
     `sky_table.h`. De add-on schrijft die kleuren over de kleuren die de game net berekend heeft voor lucht, mist, zon,
-    wolken en omgevingslicht, met de helderheid die de curves van de game om 12 uur hebben, bij zon iets lager. Bij ander weer verloopt alles
-    geleidelijk.
+    wolken en omgevingslicht, met de helderheid die de game op dat moment heeft, bij zon iets lager. Het
+    logboek `modlab-weather.log` geeft beide per uur van de game. Bij ander weer verloopt alles geleidelijk.
   - *Volgorde*: op elk heel uur kiest de add-on het volgende weertype, per streek en uur van de dag. Weer dat een missie,
     een cheat of het F2-menu vasthoudt, blijft staan. Regen en bliksem zijn die van de game.
   - *ReShade*: `AdaptiveFog.fx` volgt de nevel en `PD80_01B_RT_Correct_Color.fx` haalt geen kleurzweem meer weg, alleen

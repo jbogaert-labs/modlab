@@ -269,7 +269,7 @@ Code: `plugins/ai_*.py`, `ui/ai.html`; test: `tests/test_ai_assistant.py`.
   `test/render.cpp` renders a drive (`.csv`) to sound on a PC without the game. `tests/test_gta_engine.py` tests packs,
   synth and script with generated recordings. The repository holds no recordings from games or videos.
 - **GTA weather** (`plugins/gta_weather.py`, `ui/gta-weather.html`, `addons/gta-weather`): replaces the weather of San
-  Andreas with our own. Runs in the game; the look per weather type is still being tuned. The page installs the ReShade add-on `modlab_gta_weather.addon64` next to
+  Andreas with our own. The page installs the ReShade add-on `modlab_gta_weather.addon64` next to
   `dxgi.dll` after a backup, switches it off and on (`.off` behind the name) and removes it. No file of the game changes.
   Needs ReShade, CLEO Redux (`GTA Menu` installs it) and *Classic Lighting* off in the graphics options. The standard
   version of ReShade skips add-ons in the folder, so the script `CLEO/modlab-gta-weather[mem][dll].js` loads this one.
