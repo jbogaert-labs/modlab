@@ -1,0 +1,92 @@
+// Tests of engine_core.h on Linux: core_test <pack.mle>
+#include "../engine_core.h"
+#include <cassert>
+#include <cstdio>
+#include <fstream>
+#include <iterator>
+using namespace mle;
+
+static Pack pack;
+static std::vector<float> buf;
+
+static float run(Synth &s, const Input &in, float seconds)     // returns the RMS level
+{
+    double e = 0; size_t n = 0;
+    for (int i = 0; i < (int)(seconds * 100); ++i) {
+        buf.assign(960, 0);
+        s.render(in, buf.data(), 480);
+        for (float v : buf) { assert(std::isfinite(v) && std::fabs(v) <= .9f); e += v * v; ++n; }
+    }
+    return (float)std::sqrt(e / n);
+}
+
+int main(int, char **argv)
+{
+    std::ifstream f(argv[1], std::ios::binary);
+    std::vector<uint8_t> b((std::istreambuf_iterator<char>(f)), {});
+    std::string err;
+    assert(read_pack(b, pack, err));
+    // damaged files are refused, never read past their end
+    Pack bad;
+    for (size_t n : {0u, 3u, 11u, 60u, 110u, 130u, (unsigned)b.size() / 2, (unsigned)b.size() - 1})
+        assert(!read_pack(std::vector<uint8_t>(b.begin(), b.begin() + n), bad, err));
+    Rng r;
+    for (int i = 0; i < 400; ++i) {
+        auto c = b;
+        for (int k = 0; k < 3; ++k) c[r.next() % 400] = (uint8_t)r.next();
+        read_pack(c, bad, err);
+    }
+    const Config &c = pack.cfg;
+    Synth s(pack);
+    Input in;
+    assert(run(s, in, .2f) < 1e-6f);                            // nobody in the car: silence
+    in.in_car = true;
+    run(s, in, 3);
+    assert(std::fabs(s.drive.rpm - c.idle_rpm) < c.idle_rpm * .06f);
+    float idle = run(s, in, 1);
+    assert(idle > .01f);
+    // full throttle through all gears: the revs rise to the limit in each gear and never pass it
+    in.throttle = 1;
+    int gears = 1; float top[11] = {};
+    for (int i = 0; i < 1500; ++i) {
+        in.speed = std::min(c.wheel_top * .95f, in.speed + .04f);
+        int g = s.drive.gear;
+        run(s, in, .01f);
+        if (s.drive.gear != g) { assert(s.drive.gear == g + 1); ++gears; }
+        top[s.drive.gear] = std::max(top[s.drive.gear], s.drive.rpm);
+        assert(s.drive.rpm < c.redline * 1.03f);
+    }
+    assert(gears == c.gears);
+    for (int g = 1; g < c.gears; ++g) assert(top[g] > c.redline * .9f);
+    float full = run(s, in, 1);
+    in.throttle = 0;
+    run(s, in, 1.5f);
+    float lift = run(s, in, 1);
+    assert(full > lift && full > idle);
+    // braking to a stop ends in first gear at idle, then reversing works
+    in.brake = 1;
+    while (in.speed > 0) { in.speed = std::max(0.f, in.speed - .1f); run(s, in, .01f); }
+    in.brake = 0;
+    run(s, in, 1);
+    assert(s.drive.gear == 1 && s.drive.rpm < c.idle_rpm * 1.1f);
+    in.brake = 1;
+    run(s, in, .3f);
+    for (int i = 0; i < 200; ++i) { in.speed = std::min(6.f, in.speed + .03f); run(s, in, .01f); }
+    assert(s.drive.reverse && s.drive.load > .9f && s.drive.rpm > c.idle_rpm * 1.5f);
+    // jump: the revs run away; far away and inside: softer
+    in.brake = 0; in.throttle = 1; in.speed = 0; run(s, in, .3f); in.speed = 8; run(s, in, 1);
+    float before = s.drive.rpm;
+    in.air = true; run(s, in, .6f);
+    assert(s.drive.rpm > before * 1.1f);
+    in.air = false;
+    float near_ = run(s, in, 1); in.distance = 60; run(s, in, .3f);
+    assert(run(s, in, 1) < near_ * .3f);
+    in.distance = 6;
+    // a game that reports its own engine speed
+    in.rpm = 4000; in.gear = 3; run(s, in, .5f);
+    assert(std::fabs(s.drive.rpm - 4000) < 80 && s.drive.gear == 3);
+    in = Input{};
+    run(s, in, 6);
+    assert(run(s, in, .2f) < 1e-4f && s.silent());
+    puts("OK   engine core: pack checks, gears, idle, reverse, air, distance, own engine speed, silence");
+}

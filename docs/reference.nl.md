@@ -267,6 +267,18 @@ modding tool** (`ui/fh6.html`, alle FH6-tools hieronder) en **ReShade**. De pagi
   Bij het starten wijst het script die modellen naar hun slot, alleen als de tabel nog de verwachte originele banken
   heeft. Het exe-bestand verandert nooit. Tabelgegevens (uit gta-reversed, indeling gecontroleerd op de Definitive
   Edition) staan in `plugins/gta_audio_sa_banks.json`. Experimenteel.
+- **GTA Geluidsmotor** (`addons/gta-engine`, `plugins/gta_engine_pack.py`): vervangt het motorgeluid van een auto in San
+  Andreas zelf, niet de samples ervan. Nog niet in de game getest; ModLab kan het nog niet installeren. Drie delen:
+  - `engine_core.h`, gewone C++17 zonder aanroepen naar Windows of de game. Leest een pakket (`.mle`: instellingen van
+    motor en versnellingsbak, daarna lagen met 16-bits opnames en van elke motorcyclus de plaats, lengte en het
+    toerental), berekent toerental, versnelling en belasting, en mengt de lagen in fase. Een game die zelf een toerental
+    geeft, kan dat doorgeven.
+  - `modlab_gta_engine.cpp`, de DLL: speelt het geluid af via WASAPI in een eigen thread, leest het toetsenbord en dooft
+    uit als het script 0,2 s niets meldt of de game niet vooraan staat. Pakketten heten `modlab-engine\<model>.mle`.
+  - `cleo/modlab-gta-engine.js`, het CLEO Redux-script: geeft elk beeld snelheid, model, gas, rem, schade, camera en "in
+    de lucht" door. Het leest alleen. Opdrachten die de gameversie niet kent, slaat het over.
+  `test/render.cpp` maakt van een rit (`.csv`) geluid op een pc zonder de game. `tests/test_gta_engine.py` test
+  pakketten, geluidsmotor en script met gemaakte opnames. In de repository staan geen opnames uit games of video's.
 - **GTA Geluidspakket** (`plugins/gta_soundpack.py`, `ui/gta-soundpack.html`): inventaris van alle geluiden van San
   Andreas, alleen lezen. Banken staan per groep volgens hun naam in het originele spel. Samplerate, kanalen, lengte en
   loop komen uit de geluidsbestanden: een achtergrondtaak, te starten per groep, leest ze één keer uit de basis-pak en bewaart ze in

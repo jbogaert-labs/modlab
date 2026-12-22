@@ -90,6 +90,17 @@ The detailed feature descriptions are in the [Dutch reference](reference.nl.md#w
   `Gameface/Binaries/Win64/CLEO` (with a backup). At game start the script points those models at their slot, only
   when the table still holds the expected original banks. The executable is never changed. Table data (from
   gta-reversed, layout checked on the Definitive Edition) is in `plugins/gta_audio_sa_banks.json`. Experimental.
+- **GTA engine synth** (`addons/gta-engine`, `plugins/gta_engine_pack.py`): replaces the engine sound of a car in San
+  Andreas instead of its samples. Not yet tested in the game; ModLab cannot install it yet. Three parts:
+  - `engine_core.h`, plain C++17 without Windows or game calls. It reads a pack (`.mle`: settings of the engine and
+    gearbox, then layers of 16-bit recordings with the position, length and engine speed of each engine cycle), works out
+    engine speed, gear and load, and mixes the layers in phase. A game that reports its own engine speed can pass it in.
+  - `modlab_gta_engine.cpp`, the DLL: plays the synth through WASAPI in its own thread, reads the keyboard, and fades out
+    when it hears nothing from the script for 0.2 s or the game is not in front. Packs are `modlab-engine\<model>.mle`.
+  - `cleo/modlab-gta-engine.js`, the CLEO Redux script: passes speed, model, throttle, brake, health, camera and
+    "in the air" every frame. It only reads. Commands that the game version does not know are skipped.
+  `test/render.cpp` renders a drive (`.csv`) to sound on a PC without the game. `tests/test_gta_engine.py` tests packs,
+  synth and script with generated recordings. The repository holds no recordings from games or videos.
 - **GTA sound pack** (`plugins/gta_soundpack.py`, `ui/gta-soundpack.html`): inventory of all sounds of San Andreas,
   read only. Banks are grouped by their name from the original game. Sample rate, channels, length and loop come from
   the sound files: a background job, started per group, reads them once from the base pak and keeps them in
