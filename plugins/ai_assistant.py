@@ -15,6 +15,7 @@ nieuw bestand. Staat de AI-server uit (gamen), dan meldt ModLab 'AI niet bereikb
 """
 from __future__ import annotations
 
+import copy
 import io
 import json
 import os
@@ -24,6 +25,7 @@ import time
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import contextmanager
 from pathlib import Path
+from urllib.parse import urlparse
 
 from fastapi import File, Form, HTTPException, UploadFile
 from fastapi.responses import Response
@@ -45,6 +47,8 @@ DEFAULT_CFG = {
                "num_predict": A.DEFAULT_NUM_PREDICT, "timeout_s": int(A.LLM_TIMEOUT), "share": "wait"},
     "cloud": {"type": "anthropic", "url": "", "model": "", "key_enc": ""},
     "worker": {"url": A.DEFAULT_WORKER, "min_free_mb": 2500},
+    "worker2": {"url": ""},                         # optional second worker (AI server next to the game PC)
+    "worker_for": {"fh6": "main", "gta": "main"},   # which one each game's textures use: main | second
     "window": {"mode": "always", "start": "01:00", "end": "17:00", "minutes": "15-20,35-45", "paused": False},
     "free_vram": True,
     "plugins": {
@@ -82,7 +86,7 @@ def register(app, C):
             raw = json.loads(cfg_file.read_text())
         except (OSError, ValueError):
             raw = {}
-        return _merge(DEFAULT_CFG, raw)
+        return _merge(copy.deepcopy(DEFAULT_CFG), raw)     # callers change the result: never the defaults themselves
 
     def save(cfg):
         with lock:
@@ -96,7 +100,8 @@ def register(app, C):
 
     def public_cfg(cfg=None):
         cfg = json.loads(json.dumps(cfg or load()))
-        cfg["worker"]["token_set"] = bool(cfg["worker"].pop("token_enc", ""))
+        for sec in ("worker", "worker2"):
+            cfg[sec]["token_set"] = bool(cfg[sec].pop("token_enc", ""))
         k = box.dec(cfg["cloud"].pop("key_enc", "") or "")
         cfg["cloud"]["key_set"] = bool(k)
         cfg["cloud"]["key_last4"] = A.last4(k)
@@ -106,17 +111,61 @@ def register(app, C):
         return A.window_open(load()["window"])
 
     def apply_worker_token(cfg=None):
-        A.set_worker_token(box.dec((cfg or load())["worker"].get("token_enc") or ""))
+        cfg = cfg or load()
+        keys = {cfg[s]["url"]: box.dec(cfg[s].get("token_enc") or "") for s in ("worker2", "worker")}
+        A.set_worker_token(keys.get(cfg["worker"]["url"], ""))
+        A.set_worker_tokens(keys)
 
+    def seed_second_worker():
+        """Once, on the first start with two workers: keep the address FH6 Textures had of its own, or the worker
+        that was in use before the game PC took over, as the second worker."""
+        def read(*p):
+            try:
+                return json.loads(C.DATA.joinpath(*p).read_text())
+            except (OSError, ValueError):
+                return {}
+        with lock:
+            try:
+                raw = json.loads(cfg_file.read_text())
+            except (OSError, ValueError):
+                raw = {}
+            if "worker2" in raw:
+                return
+            cfg = load()
+            norm = lambda u: str(u or "").strip().rstrip("/")  # noqa: E731
+            main = norm(cfg["worker"]["url"])
+            fh6 = norm(read("textures", "config.json").get("upscale_url") or os.environ.get("MODLAB_UPSCALE_URL"))
+            url = fh6 if fh6 and fh6 != main else norm(read("gamepc", "config.json").get("aiworker_prev_url"))
+            if not url or url == main or not A.URL_RE.fullmatch(url):
+                return
+            if not main:
+                cfg["worker"]["url"] = url
+            else:
+                cfg["worker2"]["url"] = url
+                if url == fh6:
+                    cfg["worker_for"]["fh6"] = "second"
+            save(cfg)
+
+    seed_second_worker()
     apply_worker_token()
+
+    def worker_slot(game=None, cfg=None):
+        """'worker' or 'worker2': the section with the worker for this game (without a game: the default one)."""
+        cfg = cfg or load()
+        return "worker2" if cfg["worker_for"].get(game) == "second" and cfg["worker2"]["url"] else "worker"
+
+    def slot_of(which):
+        if which not in ("main", "second"):
+            raise HTTPException(400, "worker: main of second")
+        return "worker2" if which == "second" else "worker"
 
     # ---------------------------------------------------------------- bereikbaarheid
     def h_ollama(fresh=False):
         url = load()["ollama"]["url"]
         return health.get("ollama:" + url, lambda: A.ollama_health(url), fresh) if url else {"ok": False, "reachable": False}
 
-    def h_worker(fresh=False):
-        url = load()["worker"]["url"].rstrip("/")
+    def h_worker(fresh=False, url=None):
+        url = (load()["worker"]["url"] if url is None else url).rstrip("/")
         if not url:
             return {"ok": False, "reachable": False, "configured": False}
         return {"configured": True, **health.get("worker:" + url, lambda: A.worker_health(url), fresh)}
@@ -132,14 +181,14 @@ def register(app, C):
         p = load()["plugins"][plugin]
         return p.get("provider") or "ollama"
 
-    def vram_check(fresh=True):
+    def vram_check(fresh=True, url=None):
         """(genoeg vrij VRAM?, reden). Kijkt naar het vrije VRAM van de hele GPU zoals de worker het ziet (ook wat
         Ollama van andere diensten vasthoudt). Te weinig: eerst ModLabs eigen Ollama-modellen uitladen (als dat aan
         staat), nooit die van andere diensten; dan wachten."""
         need_mb = int(load()["worker"].get("min_free_mb") or 0)
         if need_mb <= 0:
             return True, ""
-        info = h_worker(fresh).get("info") or {}
+        info = h_worker(fresh, url).get("info") or {}
         free = info.get("vram_free_mb")
         if free is None or info.get("loaded"):  # geen GPU-info, of model zit al in het VRAM: niet tegenhouden
             return True, ""
@@ -147,7 +196,7 @@ def register(app, C):
             return True, ""
         if load().get("free_vram"):
             free_ollama()
-            info = h_worker(True).get("info") or {}
+            info = h_worker(True, url).get("info") or {}
             free = info.get("vram_free_mb", free)
             if free >= need_mb:
                 return True, ""
@@ -240,7 +289,7 @@ def register(app, C):
         url = load()["worker"]["url"].rstrip("/")
         if url:
             try:
-                A.http_json("POST", url + "/unload", timeout=20, headers=A.worker_headers())
+                A.http_json("POST", url + "/unload", timeout=20, headers=A.worker_headers(url))
             except Exception:
                 pass
 
@@ -311,7 +360,7 @@ def register(app, C):
         if load().get("free_vram"):
             free_ollama()
         url = load()["worker"]["url"].rstrip("/")
-        r = A.http_json("POST", url + "/upscale", timeout=900, headers=A.worker_headers(),
+        r = A.http_json("POST", url + "/upscale", timeout=900, headers=A.worker_headers(url),
                         files={"image": ("in.png", src.read_bytes(), "image/png")}, data={"scale": str(prm["scale"])})
         if r.status_code in (500, 503) and "out of memory" in r.text.lower():
             raise A.AIBusy("te weinig vrij VRAM (CUDA out of memory); de taak wacht en probeert het opnieuw")
@@ -346,7 +395,7 @@ def register(app, C):
             dest = clean_target(p, prm["voice"], prm["denoise"])
             if not dest.is_file():
                 with open(p, "rb") as fh:
-                    r = A.http_json("POST", url + "/audio/clean", timeout=900, headers=A.worker_headers(),
+                    r = A.http_json("POST", url + "/audio/clean", timeout=900, headers=A.worker_headers(url),
                                     files={"audio": (Path(p).name, fh.read(), "audio/wav")},
                                     data={"voice": "1" if prm["voice"] else "0", "denoise": str(prm["denoise"])})
                 if r.status_code == 404:
@@ -388,11 +437,25 @@ def register(app, C):
         return {"ok": True, "job": job, "window": dict(zip(("open", "reason"), window()))}
 
     # ---------------------------------------------------------------- hulp voor andere plugins (fh6_textures)
+    gpu_locks = {}
+
+    def gpu_lock_for(url):
+        """One task at a time per GPU. Workers on the machine that also runs Ollama share the queue's lock; a worker
+        on another machine has its own, so two workers can work side by side. A name without a dot (a container
+        name) may be the same machine, so that shares the lock too."""
+        host = (urlparse(url or "").hostname or "").lower()
+        if not host or ("." not in host and ":" not in host) \
+                or host == (urlparse(load()["ollama"]["url"] or "").hostname or "").lower():
+            return Q.gpu_lock
+        with lock:
+            return gpu_locks.setdefault(host, threading.Lock())
+
     class Hook:
         @staticmethod
-        def worker_url():
+        def worker_url(game=None):
+            """Worker for this game's textures ('fh6' or 'gta'); empty when texture AI is off."""
             cfg = load()
-            return cfg["worker"]["url"].rstrip("/") if cfg["plugins"]["textures"].get("enabled") else ""
+            return cfg[worker_slot(game, cfg)]["url"].rstrip("/") if cfg["plugins"]["textures"].get("enabled") else ""
 
         @staticmethod
         def worker():
@@ -407,20 +470,49 @@ def register(app, C):
                 raise HTTPException(400, "worker: adres als http://host:poort")
             with lock:
                 cfg = load()
+                old, second = dict(cfg["worker"]), dict(cfg["worker2"])
+                enc = box.enc(token) if token else second.get("token_enc", "") if second["url"] == url else ""
+                if old["url"] and old["url"] != url and second["url"] in ("", url):
+                    # the replaced worker stays available as the second one
+                    cfg["worker2"] = {"url": old["url"], "token_enc": old.get("token_enc", "")}
+                    cfg["worker_for"] = {g: "main" for g in cfg["worker_for"]}
+                elif second["url"] == url:
+                    cfg["worker2"] = {"url": "", "token_enc": ""}
                 cfg["worker"]["url"] = url
-                cfg["worker"]["token_enc"] = box.enc(token) if token else ""
+                cfg["worker"]["token_enc"] = enc
+                save(cfg)
+            apply_worker_token(cfg)
+
+        @staticmethod
+        def set_worker_for(game, url):
+            """FH6 Textures API with an address: empty = the default worker, another address = the second worker."""
+            url = (url or "").strip().rstrip("/")
+            if url and not A.URL_RE.fullmatch(url):
+                raise HTTPException(400, "adres als http://host:poort")
+            with lock:
+                cfg = load()
+                if not url or url == cfg["worker"]["url"].rstrip("/"):
+                    cfg["worker_for"][game] = "main"
+                elif not cfg["worker"]["url"]:
+                    cfg["worker"].update(url=url, token_enc="")
+                    cfg["worker_for"][game] = "main"
+                else:
+                    if url != cfg["worker2"]["url"]:
+                        cfg["worker2"] = {"url": url, "token_enc": ""}
+                    cfg["worker_for"][game] = "second"
                 save(cfg)
             apply_worker_token(cfg)
 
         @staticmethod
         @contextmanager
-        def gpu_gate(label="textures", timeout=600, ollama_plugin=None):
+        def gpu_gate(label="textures", timeout=600, ollama_plugin=None, url=None):
             ok, why = window()
             if not ok:
                 msg = {"paused": "AI is gepauzeerd (gamen)", "outside": "buiten het GPU-venster",
                        "never": "GPU-taken staan uit"}.get(why, why)
                 raise HTTPException(503, f"AI-GPU nu niet beschikbaar: {msg}. Pas het venster aan op de AI-pagina.")
-            if not Q.gpu_lock.acquire(timeout=timeout):
+            gpu = Q.gpu_lock if ollama_plugin else gpu_lock_for(load()["worker"]["url"] if url is None else url)
+            if not gpu.acquire(timeout=timeout):
                 raise HTTPException(503, "AI-GPU is bezig met een andere taak; probeer het zo opnieuw.")
             try:
                 if ollama_plugin:
@@ -430,14 +522,14 @@ def register(app, C):
                     if not ok:
                         raise HTTPException(503, f"AI nu niet beschikbaar: {why}.")
                 else:
-                    ok, why = vram_check()
+                    ok, why = vram_check(url=url)
                     if not ok:
                         raise HTTPException(503, f"AI-worker kan nu niet: {why}. Andere diensten op de AI-server houden "
                                                  "het videogeheugen vast; probeer het later of zet de taak in de "
                                                  "wachtrij op de AI-pagina.")
                 yield
             finally:
-                Q.gpu_lock.release()
+                gpu.release()
 
     def ask(plugin, system, user, timeout=300, wait_s=90):
         """Voor andere plugins (fh6_autoaudio): één LLM-vraag via dezelfde GPU-poort als de wachtrij (venster,
@@ -574,12 +666,12 @@ def register(app, C):
     @app.put("/api/ai/config")
     def cfg_put(body: dict):
         cfg = load()
-        for sec in ("ollama", "worker"):
+        for sec in ("ollama", "worker", "worker2"):
             if sec in body:
                 url = str((body[sec] or {}).get("url", cfg[sec]["url"])).strip().rstrip("/")
                 if url and not A.URL_RE.fullmatch(url):
                     raise HTTPException(400, f"{sec}: adres als http://host:poort")
-                if sec == "worker" and url != cfg[sec]["url"]:
+                if sec != "ollama" and url != cfg[sec]["url"]:
                     cfg[sec]["token_enc"] = ""   # a saved key belongs to the old worker only
                 cfg[sec]["url"] = url
                 if sec == "ollama" and body[sec].get("keep_alive"):
@@ -609,6 +701,11 @@ def register(app, C):
                     if body[sec]["share"] not in ("wait", "allow"):
                         raise HTTPException(400, "share: wait of allow")
                     cfg[sec]["share"] = body[sec]["share"]
+        for game, which in (body.get("worker_for") or {}).items():
+            if game not in cfg["worker_for"]:
+                raise HTTPException(400, "worker_for: fh6 of gta")
+            slot_of(which)
+            cfg["worker_for"][game] = which
         if body.get("worker") and body["worker"].get("min_free_mb") not in (None, ""):
             try:
                 mf = int(body["worker"]["min_free_mb"])
@@ -744,14 +841,49 @@ def register(app, C):
         return enqueue("pull", "reshade", f"Ollama: {m} downloaden", {"model": m}, wait=bool(body.get("wait")),
                        gpu=False, target="ollama")
 
+    @app.get("/api/ai/workers")
+    def workers():
+        """Both workers with their state, and which one each game uses (choice on the texture pages)."""
+        cfg = load()
+        try:
+            pc = json.loads((C.DATA / "gamepc" / "config.json").read_text()).get("host")
+        except (OSError, ValueError):
+            pc = ""
+        pc = (pc or os.environ.get("MODLAB_GAMEPC_HOST", "")).lower()
+        urls = {w: cfg[slot_of(w)]["url"].rstrip("/") for w in ("main", "second")}
+        with ThreadPoolExecutor(2) as ex:
+            state = {w: ex.submit(h_worker, False, u) for w, u in urls.items() if u}
+        out = []
+        for w, fut in state.items():
+            h = fut.result()
+            host = (urlparse(urls[w]).hostname or "").lower()
+            out.append({"id": w, "url": urls[w], "gamepc": bool(pc) and host == pc, "ok": bool(h.get("ok")),
+                        "gpu": (h.get("info") or {}).get("gpu"), "model": (h.get("info") or {}).get("model")})
+        return {"enabled": bool(cfg["plugins"]["textures"].get("enabled")), "workers": out,
+                "use": {g: "second" if worker_slot(g, cfg) == "worker2" else "main" for g in cfg["worker_for"]}}
+
+    @app.post("/api/ai/workers/use")
+    def workers_use(body: dict):
+        game, which = str(body.get("game") or ""), str(body.get("worker") or "")
+        with lock:
+            cfg = load()
+            if game not in cfg["worker_for"]:
+                raise HTTPException(400, "game: fh6 of gta")
+            if not cfg[slot_of(which)]["url"]:
+                raise HTTPException(400, "deze AI-worker is niet ingesteld (AI-pagina)")
+            cfg["worker_for"][game] = which
+            save(cfg)
+        return workers()
+
     @app.get("/api/ai/worker")
-    def worker_info():
-        h = h_worker(fresh=True)
+    def worker_info(which: str = "main"):
+        url = load()[slot_of(which)]["url"].rstrip("/")
+        h = h_worker(True, url)
         if not h.get("ok"):
             return {"reachable": False, "configured": h.get("configured", False)}
         models = []
         try:
-            r = A.http_json("GET", load()["worker"]["url"].rstrip("/") + "/models", timeout=5, headers=A.worker_headers())
+            r = A.http_json("GET", url + "/models", timeout=5, headers=A.worker_headers(url))
             if r.status_code == 200:
                 models = r.json().get("models", [])
         except A.AIUnavailable:
@@ -759,14 +891,14 @@ def register(app, C):
         return {"reachable": True, "configured": True, "info": h.get("info", {}), "models": models}
 
     @app.post("/api/ai/worker/{action}")
-    def worker_action(action: str, body: dict | None = None):
+    def worker_action(action: str, body: dict | None = None, which: str = "main"):
         if action not in ("unload", "model"):
             raise HTTPException(404)
-        url = load()["worker"]["url"].rstrip("/")
+        url = load()[slot_of(which)]["url"].rstrip("/")
         if not url:
             raise HTTPException(400, "worker-adres niet ingesteld")
         try:
-            r = A.http_json("POST", url + "/" + action, json=body or {}, timeout=60, headers=A.worker_headers())
+            r = A.http_json("POST", url + "/" + action, json=body or {}, timeout=60, headers=A.worker_headers(url))
         except A.AIUnavailable:
             return {"ok": False, "unreachable": True, "msg_nl": UNREACHABLE["nl"], "msg_en": UNREACHABLE["en"]}
         health.forget()
