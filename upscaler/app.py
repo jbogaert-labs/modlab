@@ -38,6 +38,7 @@ MODEL_DIR = os.environ.get("UPSCALE_MODEL_DIR", "/models")
 MODEL_PATH = os.environ.get("UPSCALE_MODEL", os.path.join(MODEL_DIR, "RealESRGAN_x4plus.pth"))
 MODEL_EXT = (".pth", ".safetensors", ".pt", ".ckpt")
 TILE = int(os.environ.get("UPSCALE_TILE", "512"))
+TILE_MIN, TILE_MAX = 128, 1024
 PAD = 16
 DEVICE = "cuda" if torch.cuda.is_available() else "cpu"
 
@@ -134,7 +135,7 @@ def health(request: Request):
     if not _authorized(request):   # zonder sleutel: geen details over GPU, model of lopende taken
         return {"ok": ok, "version": VERSION, "auth": True}
     out = {"ok": ok, "version": VERSION, "auth": bool(TOKEN), "model": os.path.relpath(MODEL_PATH, MODEL_DIR),
-           "device": DEVICE, "loaded": _model is not None,
+           "device": DEVICE, "loaded": _model is not None, "tile": TILE,
            "busy": _busy, "gpu": torch.cuda.get_device_name(0) if DEVICE == "cuda" else None,
            "audio": _has_audio(), "audio_loaded": _demucs.model is not None}
     if DEVICE == "cuda":
@@ -211,6 +212,20 @@ def set_model(body: dict):
         MODEL_PATH = path
         unload()
     return {"current": name}
+
+
+@app.post("/tile")
+def set_tile(body: dict):
+    """Tile size until the next restart; ModLab keeps the choice and sets it again. Smaller tiles need less VRAM."""
+    global TILE
+    n = body.get("tile")
+    if not isinstance(n, int) or isinstance(n, bool) or not TILE_MIN <= n <= TILE_MAX:
+        raise HTTPException(400, f"tile: {TILE_MIN} - {TILE_MAX}")
+    with _lock:
+        TILE = n
+        if DEVICE == "cuda":
+            torch.cuda.empty_cache()
+    return {"tile": TILE}
 
 
 @app.post("/unload")

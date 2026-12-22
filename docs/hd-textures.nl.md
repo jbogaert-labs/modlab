@@ -35,3 +35,11 @@ leesbaar en kan de belichting van materialen verstoren.
 ModLab kan twee AI-workers bijhouden, bijvoorbeeld een op de game-pc en een op een AI-server. Stel beide adressen in op
 de *AI*-pagina. *FH6 Textures* en *GTA HD-textures* tonen dan elk een lijst om de worker voor die game te kiezen. De
 keuze geldt ook voor een lopende taak, vanaf de volgende texture. Workers op verschillende machines kunnen tegelijk werken.
+
+### Model en tegelgrootte
+
+Kies het model en de tegelgrootte van elke worker op de pagina *AI*. ModLab onthoudt beide per worker en zet ze voor
+elke opschaling opnieuw, zodat een herstart van de worker het standaardmodel niet terugbrengt. Kleinere tegels
+gebruiken minder videogeheugen; probeer 256 bij een kaart met 8 of 12 GB. Ontbreekt het gekozen model op een worker,
+dan stopt de taak met een melding in plaats van een ander model te gebruiken. De tegelgrootte vraagt een bijgewerkte
+worker.

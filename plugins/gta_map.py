@@ -1125,7 +1125,7 @@ def register(app, C):
             err = "AI-worker is niet ingesteld"
             if url:
                 try:
-                    with C.ai.gpu_gate("textures", url=url):
+                    with C.ai.gpu_gate("textures", url=url, model=SHARP_MODEL):
                         r = requests.post(url + "/upscale", files={"image": ("in.png", buf.getvalue(), "image/png")},
                                           data={"scale": str(OWN.AI_SCALE)}, timeout=900, headers=worker_headers(url))
                     if r.status_code == 200:
@@ -1136,6 +1136,10 @@ def register(app, C):
                         raise HTTPException(502, err)
                 except requests.RequestException as e:
                     err = f"AI-worker niet bereikbaar: {type(e).__name__}"
+                except HTTPException as e:
+                    if e.status_code != 503:    # 503 = worker away or GPU busy: wait like above
+                        raise
+                    err = str(e.detail)
             since = since or time.time()
             if time.time() - since > SHARP_WAIT_MAX_S:
                 raise HTTPException(503, err)

@@ -34,3 +34,10 @@ and can upset material lighting.
 ModLab can keep two AI workers, for example one on the game PC and one on an AI server. Set both addresses on the *AI*
 page. *FH6 Textures* and *GTA HD textures* then each show a list to choose the worker for that game. The choice also
 applies to a running task, from the next texture on. Workers on different machines can work at the same time.
+
+### Model and tile size
+
+Choose the model and tile size of each worker on the *AI* page. ModLab remembers both per worker and sets them again
+before every upscale, so a restart of the worker does not bring back its default model. Smaller tiles use less video
+memory; try 256 on a card with 8 or 12 GB. If the chosen model is missing on a worker, the task stops with a message
+instead of using another model. Setting the tile size needs an updated worker.

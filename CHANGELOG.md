@@ -9,6 +9,9 @@ All notable changes to ModLab are listed here. Versions follow [Semantic Version
   *FH6 Textures* and *GTA HD textures* each choose which one they use. Workers on different machines can work at the
   same time. Existing addresses are taken over: an address set in FH6 Textures, or the worker that was in use before
   the game PC took over, becomes the second worker.
+- **Model and tile size per AI worker.** A worker started with its default model again after every restart. ModLab now
+  remembers the model chosen on the *AI* page for each worker, and a new tile size setting, and sets both again before
+  each upscale. Smaller tiles need less video memory. The tile size needs an updated worker; the model does not.
 - **FH6 Textures waits for the AI worker** when it is away during a whole-car upscale (a game started, outside its
   hours) instead of skipping those textures, and the task can be stopped.
 - **Audio mods, wrong source recording**: search results that name another generation of the same model (an RS5 B9 V6

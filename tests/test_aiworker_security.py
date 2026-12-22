@@ -79,5 +79,11 @@ check("upload above AI_WORKER_MAX_MB refused (413)", r.status_code == 413, r.sta
 r = c.post("/upscale", headers=K, files={"image": ("a.png", png(16, 16))}, data={"scale": "4"})
 check("a normal image still works", r.status_code == 200, (r.status_code, r.text[:100]))
 
+check("tile size without the key: 401", c.post("/tile", json={"tile": 256}).status_code == 401)
+for bad in (64, 4096, "256", True, None):
+    check(f"tile size {bad!r} refused", c.post("/tile", headers=K, json={"tile": bad}).status_code == 400)
+check("tile size set and shown in /health", c.post("/tile", headers=K, json={"tile": 256}).json() == {"tile": 256}
+      and c.get("/health", headers=K).json()["tile"] == 256)
+
 print("\n" + ("ALLES OK" if not fails else f"{len(fails)} FOUT(EN): " + ", ".join(fails)))
 sys.exit(1 if fails else 0)
