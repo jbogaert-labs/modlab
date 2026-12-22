@@ -495,12 +495,25 @@ async def create(body: dict):
     return {"id": jid, "argv": argv}
 
 
+def job_title(row) -> str:
+    """Name of what a job worked on: the mod name for builds, otherwise the name of its first input file."""
+    try:
+        argv = json.loads(row["argv"] or "[]")
+    except ValueError:
+        return ""
+    if len(argv) == 1:
+        return str(argv[0])
+    base = str(UPLOAD.resolve())
+    return next((Path(a).name for a in argv if isinstance(a, str) and a.startswith(base + os.sep)), "")
+
+
 @app.get("/api/jobs")
 def jobs():
     with closing(C.db()) as c:
         rows = [dict(r) for r in c.execute("SELECT * FROM jobs ORDER BY created DESC LIMIT 100")]
     for r in rows:
         d = JOBS / r["id"]
+        r["title"] = job_title(r)
         r["wavs"] = len(list(d.rglob("*.wav"))) if d.is_dir() else 0
     return rows
 

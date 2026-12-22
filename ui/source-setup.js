@@ -19,6 +19,8 @@
     ss_nogta: {nl: 'GTA Trilogy DE niet gevonden (geen probleem als je het niet hebt).', en: 'GTA Trilogy DE not found (no problem if you do not have it).'},
     ss_save: {nl: 'Opslaan', en: 'Save'}, ss_close: {nl: 'Sluiten', en: 'Close'},
     ss_busy: {nl: 'Verbinden en zoeken (kan even duren)…', en: 'Connecting and searching (may take a moment)…'},
+    ss_scan: {nl: 'Opgeslagen. Autolijst lezen… {n}', en: 'Saved. Reading the car list… {n}'},
+    ss_scanbad: {nl: 'Opgeslagen, maar de autolijst lezen lukte niet: {e}. Probeer het later opnieuw bij FH6 Audio → Scan autolijst.', en: 'Saved, but the car list could not be read: {e}. Try again later in FH6 Audio → Scan car list.'},
     ss_saved: {nl: 'Opgeslagen.', en: 'Saved.'}, ss_incomplete: {nl: 'Zoeken stopte na {n} mappen; staat je game dieper, kies hem dan op de pagina van die game.', en: 'Search stopped after {n} folders; if your game is deeper, pick it on that game\'s page.'},
   });
   const T = (k, v) => I18N.t(k, v);
@@ -72,9 +74,26 @@
         if (f) await post('/api/source', {game_path: f.value});
         if (g) await post('/api/gta/config', {path: g.value});
         m.innerHTML = `<span style="color:var(--ok,#6cc24a)">${T('ss_saved')}</span>`;
-        await refresh(); setTimeout(() => dlg.close(), 600);
+        await refresh();
+        if (f) {
+          try { await scanCars(m) } catch (e) { m.innerHTML = `<span style="color:#ffc04d">${esc(T('ss_scanbad', {e: e.message}))}</span>`; return }
+        }
+        setTimeout(() => { if (m.isConnected) dlg.close() }, 600);
       };
     } catch (e) { m.innerHTML = `<span style="color:var(--bad,#ff5d5d)">${esc(e.message)}</span>` }
+  }
+  // The sound pages need the car list, so read it right after the FH6 folder is saved. It runs on the server: closing
+  // the window does not stop it. A scan that is already running (409) is followed as well.
+  async function scanCars(m) {
+    await post('/api/cars/scan').catch(async e => { if ((await api('/api/cars/scan')).state !== 'running') throw e });
+    for (;;) {
+      const s = await api('/api/cars/scan');
+      if (s.state === 'error') throw new Error(I18N.err(s.error));
+      if (s.state !== 'running') break;
+      m.textContent = T('ss_scan', {n: s.total ? `${s.done}/${s.total}` : ''});
+      await new Promise(r => setTimeout(r, 700));
+    }
+    m.innerHTML = `<span style="color:var(--ok,#6cc24a)">${T('ss_saved')}</span>`;
   }
   async function refresh() { try { H = await api('/api/source/health'); draw() } catch (e) { host.textContent = e.message } }
   async function panel(el) {
