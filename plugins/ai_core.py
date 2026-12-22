@@ -367,6 +367,44 @@ def worker_refused(r):
 WORKER_KEY_MSG = "AI-worker weigert de sleutel: zet dezelfde AI_WORKER_TOKEN op de worker en in ModLab"
 
 
+def prepare_worker(url, model="", tile=0, prefer=""):
+    """A worker forgets its model and tile size when it restarts, so compare them with the saved choice right before a
+    task and set what differs. prefer: a model this one task likes better, if the worker has it. Raises AIUnavailable
+    (away, try again later) or ValueError (waiting does not help). Workers without a tile setting keep their own."""
+    if not (model or tile or prefer):
+        return
+    url = url.rstrip("/")
+    norm = lambda n: str(n or "").replace("\\", "/")  # noqa: E731 - a Windows worker reports backslashes
+
+    def call(method, path, **kw):
+        try:
+            r = http_json(method, url + path, timeout=kw.pop("timeout", 60), headers=worker_headers(url), **kw)
+        except AITimeout as e:
+            raise AIUnavailable(str(e)) from None
+        if worker_refused(r):
+            raise ValueError(WORKER_KEY_MSG)
+        if r.status_code in (502, 503, 504):
+            raise AIUnavailable(f"worker gaf {r.status_code}")
+        return r
+
+    r = call("GET", "/health", timeout=10)
+    try:
+        now = r.json()
+    except ValueError:
+        raise AIUnavailable("worker gaf geen geldig antwoord")
+    for want in dict.fromkeys((prefer, model)):
+        if not want:
+            continue
+        if norm(now.get("model")) == norm(want) or call("POST", "/model", json={"name": want}).status_code == 200:
+            break
+        if want == model:
+            raise ValueError(f"de AI-worker kan het gekozen model niet gebruiken: {model}")
+    if tile and "tile" in now and now["tile"] != tile:
+        r = call("POST", "/tile", json={"tile": tile})
+        if r.status_code != 200:
+            raise ValueError(f"de AI-worker weigert de tegelgrootte: {tile}")
+
+
 def worker_health(url):
     r = http_json("GET", url.rstrip("/") + "/health", timeout=5, headers=worker_headers(url))
     info = r.json() if r.headers.get("content-type", "").startswith("application/json") else {}

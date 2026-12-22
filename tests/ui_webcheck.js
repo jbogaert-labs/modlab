@@ -1,4 +1,5 @@
 // UI-test webcheck vóór online. Draai via: python tests/test_ui_webcheck.py (verwacht MODLAB_URL met testdata).
+const fs = require('fs'), path = require('path');
 const { chromium } = require('playwright');
 const BASE = process.env.MODLAB_URL;
 const fails = [];
@@ -29,6 +30,19 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
   await page.click('.i18n-sw button[data-lang="en"]'); await sleep(300);
   check('8: taalknop werkt nog na verplaatsen', await page.evaluate(() => I18N.lang === 'en'));
   await page.click('.i18n-sw button[data-lang="nl"]'); await sleep(300);
+
+  // ---- taalwissel zonder scriptfouten op elke pagina
+  const bad = [];   // I18N.set vangt fouten van een pagina op en zet ze in de console
+  const onMsg = m => { if (m.type() === 'error' && /\b\w*Error: /.test(m.text())) bad.push(page.url().split('/').pop() + ': ' + m.text().split('\n')[0]); };
+  const onErr = e => bad.push(page.url().split('/').pop() + ': ' + e.message);
+  page.on('console', onMsg); page.on('pageerror', onErr);
+  for (const p of fs.readdirSync(path.join(__dirname, '..', 'ui')).filter(f => f.endsWith('.html') && f !== 'login.html')) {
+    await page.goto(BASE + '/' + p); await page.waitForSelector('.i18n-sw button[data-lang="en"]', { timeout: 5000 }).catch(() => bad.push(p + ': geen taalknop'));
+    for (const l of ['en', 'nl']) await page.evaluate(x => { const b = document.querySelector(`.i18n-sw button[data-lang="${x}"]`); if (b) b.click(); }, l);
+    await sleep(150);
+  }
+  page.off('console', onMsg); page.off('pageerror', onErr);
+  check('taalwissel zonder scriptfouten op elke pagina', !bad.length, bad.join(' | '));
 
   // ---- punt 5: oude mislukte jobs verborgen
   await page.goto(BASE + '/index.html'); await sleep(800);
@@ -76,7 +90,6 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
   check('7: ?mask=0 zet uit', await page.evaluate(() => !window.ModLabMask && !localStorage.getItem('modlab-mask')));
 
   // ---- ronde 2: geen pagina breekt door de CSP; serverfouten in het Engels
-  const fs = require('fs'), path = require('path');
   const all = fs.readdirSync(path.join(__dirname, '..', 'ui')).filter(f => f.endsWith('.html'));
   await ctx.addInitScript(() => { window.__csp = []; document.addEventListener('securitypolicyviolation', e => window.__csp.push(e.violatedDirective + ' ' + e.blockedURI)); });
   const viol = [];
