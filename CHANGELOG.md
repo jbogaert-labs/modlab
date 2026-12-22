@@ -187,6 +187,8 @@ All notable changes to ModLab are listed here. Versions follow [Semantic Version
   to the LAN address of the worker's host. `compose.yml` asks for `WORKER_VERSION` (1.1.0 or newer).
 - **An invalid `MODLAB_SECRET_KEY`** is reported in the log and on the Updates page; ModLab uses its own key file
   then.
+- **Storage** (Admin page): uploads and jobs together have a limit (`MODLAB_MAX_STORAGE_GB`, default 200) and unused
+  uploads and old jobs can be cleaned up.
 
 ### Fixed
 - **GTA San Andreas engine banks follow what the game uses each sample for.** The engine note no longer drops before a
