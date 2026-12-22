@@ -4,6 +4,7 @@ const fs = require('fs');
 const path = require('path');
 const BASE = process.env.MODLAB_URL;
 const fails = [];
+let menus = 0;
 const check = (name, ok, extra = '') => { console.log((ok ? 'OK   ' : 'FAIL ') + name + (!ok && extra ? '  (' + extra + ')' : '')); if (!ok) fails.push(name); };
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 
@@ -32,6 +33,14 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
     });
     check(`${file}: fits a 390 px phone screen`, !phone.wide.length, phone.wide.join(', '));
     check(`${file}: fields are 16 px or larger, so iOS does not zoom in`, !phone.zoom.length, phone.zoom.join(', '));
+    if (await page.$('#fh6AudioMenu')) {
+      const menu = async () => page.evaluate(() => ({ h: document.getElementById('fh6AudioMenu').offsetHeight, links: [...document.querySelectorAll('#fh6AudioMenu a.am-link')].filter(a => a.offsetParent).length }));
+      const shut = await menu();
+      await page.click('#fh6AudioMenu .am-toggle');
+      const open = await menu();
+      check(`${file}: audio menu is one line on a phone and opens on a tap`, shut.h <= 60 && !shut.links && open.links >= 9 && open.h > shut.h, JSON.stringify([shut, open]));
+      menus++;
+    }
     for (const lang of ['en', 'nl']) { await page.evaluate(l => I18N.set(l), lang); await sleep(300); }
     check(`${file}: loads and switches language without JavaScript errors`, !errors.length, [...new Set(errors)].join(' | '));
     await ctx.close();
@@ -39,6 +48,7 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
 
   const worker = async () => { for (let f = queue.shift(); f; f = queue.shift()) await testPage(f); };
   await Promise.all([worker(), worker(), worker(), worker()]);
+  check('the audio menu was found on the audio pages', menus >= 9, String(menus));
   await browser.close();
   console.log(fails.length ? `${fails.length} FAILED` : 'all passed');
   process.exit(fails.length ? 1 : 0);
