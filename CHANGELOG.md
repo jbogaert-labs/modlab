@@ -4,6 +4,8 @@ All notable changes to ModLab are listed here. Versions follow [Semantic Version
 
 ## [Unreleased]
 
+## [1.24.0] - 2026-12-22
+
 ### FH6 Audio
 - **A slow pull in a high gear sounds smooth.** Builds no longer force the granular sweep from the start of the
   lift-off sweep (`GranularBalanceMin` stays 0) and blend between loops and sweep at 934/1150 rpm/s, so a slow rpm rise
