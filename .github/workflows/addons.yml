@@ -1,5 +1,5 @@
-# Builds and tests the add-ons (FH6 menu, GTA menu, GTA audio, GTA engine) on every push/PR that touches addons/, or by hand
-# (Actions > Add-ons > Run workflow). The results are the artifacts 'modlab-fh6-menu', 'modlab-gta-menu' and
+# Builds and tests the add-ons (FH6 menu, GTA menu, GTA audio, GTA engine) on pull requests and merges that touch
+# addons/, or by hand (Actions > Add-ons > Run workflow). The results are the artifacts 'modlab-fh6-menu', 'modlab-gta-menu' and
 # 'modlab-gta-audio' and 'modlab-gta-engine' of the run; put them in vendor/ so ModLab can install them:
 #   gh run download --repo jbogaert-labs/modlab -n modlab-fh6-menu -D vendor/fh6-menu
 #   gh run download --repo jbogaert-labs/modlab -n modlab-gta-menu -D vendor/gta-menu
@@ -11,17 +11,26 @@ name: Add-ons
 
 on:
   push:
+    branches: [main]
     paths: ["addons/**", ".github/workflows/addons.yml"]
   pull_request:
+    types: [opened, synchronize, reopened, ready_for_review, closed]
     paths: ["addons/**", ".github/workflows/addons.yml"]
   workflow_dispatch:
 
 permissions:
   contents: read
 
+# A new push, a merge or closing the pull request stops its older run. A run that has started on main always finishes.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 jobs:
   fh6-menu:
+    if: github.event.action != 'closed'
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
         with:
@@ -43,7 +52,9 @@ jobs:
           if-no-files-found: error
 
   gta-menu:
+    if: github.event.action != 'closed'
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
         with:
@@ -65,7 +76,9 @@ jobs:
           if-no-files-found: error
 
   gta-audio:
+    if: github.event.action != 'closed'
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
         with:
@@ -87,7 +100,9 @@ jobs:
           if-no-files-found: error
 
   gta-engine:
+    if: github.event.action != 'closed'
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
         with:

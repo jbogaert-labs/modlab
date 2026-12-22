@@ -1,10 +1,9 @@
 # OpenSSF Scorecard: checks the repository's security practices (branch protection, pinned dependencies, token
-# permissions, signed releases, ...). Results appear under Security > Code scanning and on scorecard.dev.
+# permissions, signed releases, ...). It rates the repository, not a change, so once a week is enough. Results appear under
+# Security > Code scanning and on scorecard.dev.
 name: Scorecard
 
 on:
-  push:
-    branches: [main]
   schedule:
     - cron: "41 4 * * 1"
   branch_protection_rule:
@@ -15,6 +14,7 @@ permissions: read-all
 jobs:
   analysis:
     runs-on: ubuntu-latest
+    timeout-minutes: 5
     permissions:
       security-events: write
       id-token: write

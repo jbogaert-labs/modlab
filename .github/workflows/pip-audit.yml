@@ -7,6 +7,7 @@ on:
     branches: [main]
     paths: ["requirements.*", "vendor/fh6synth/requirements.txt", ".github/workflows/pip-audit.yml"]
   pull_request:
+    types: [opened, synchronize, reopened, ready_for_review, closed]
     paths: ["requirements.*", "vendor/fh6synth/requirements.txt", ".github/workflows/pip-audit.yml"]
   schedule:
     - cron: "23 5 * * *"
@@ -15,14 +16,17 @@ on:
 permissions:
   contents: read
 
+# A new push, a merge or closing the pull request stops its older run. A run that has started on main always finishes.
 concurrency:
-  group: pip-audit-${{ github.ref }}
-  cancel-in-progress: true
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   pip-audit:
     name: pip-audit
+    if: github.event.action != 'closed'
     runs-on: ubuntu-latest
+    timeout-minutes: 5
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
         with:
@@ -32,6 +36,8 @@ jobs:
           python-version: "3.12"
       - run: pip install pip-audit==2.10.1
       # Ignored, with the reason; remove a line as soon as a fixed version exists:
-      #   CVE-2026-137940 (Pillow 13.0.0, no fixed version yet): only in ImageMath, which ModLab does not use
+      #   CVE-2026-137940 (Pillow 13.0.0): only in ImageMath, which ModLab does not use (tests/test_requirements.py checks
+      #   that). Checked on 2026-12-22: 13.0.0 is the newest version and has no fix. Check again by 2027-01-31. With a fix,
+      #   update requirements.in, requirements.txt, upscaler/Dockerfile and addons/gamepc/install-aiworker.ps1 together.
       - run: pip-audit --require-hashes --disable-pip -r requirements.txt --ignore-vuln CVE-2026-137940
       - run: pip-audit -r vendor/fh6synth/requirements.txt
