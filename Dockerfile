@@ -26,7 +26,7 @@ COPY addons/gta-audio/cleo/ /app/addons/gta-audio/cleo/
 # Engine synth for San Andreas: DLL (built by addons/gta-engine/build.sh) and CLEO Redux script
 COPY vendor/gta-engine/ /app/vendor/gta-engine/
 COPY addons/gta-engine/cleo/ /app/addons/gta-engine/cleo/
-# Weather for San Andreas: ReShade add-on (built by addons/gta-weather/build.sh) and CLEO Redux script
+# Weather for the GTA Trilogy: ReShade add-on (built by addons/gta-weather/build.sh) and CLEO Redux script
 COPY vendor/gta-weather/ /app/vendor/gta-weather/
 COPY addons/gta-weather/cleo/ /app/addons/gta-weather/cleo/
 # the AI worker the game PC installer hands out (Game PC control > AI worker)

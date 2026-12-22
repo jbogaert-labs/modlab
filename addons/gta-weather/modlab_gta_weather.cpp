@@ -1,4 +1,4 @@
-// ModLab weather for GTA San Andreas - The Definitive Edition: a ReShade add-on that replaces the colours of the sky,
+// ModLab weather for GTA III, Vice City and San Andreas - The Definitive Edition: a ReShade add-on that replaces the colours of the sky,
 // sun, ambient light, clouds and fog with physically computed ones (tools/sky_table.py), chooses the weather itself with
 // slow changes, and lets the effects of ReShade follow the weather.
 //
@@ -31,7 +31,7 @@ __declspec(dllexport) extern const char *NAME;
 __declspec(dllexport) extern const char *DESCRIPTION;
 }
 const char *NAME = "ModLab weather";
-const char *DESCRIPTION = "Realistic sky, light, haze and weather for GTA San Andreas DE. F9 = on/off.";
+const char *DESCRIPTION = "Realistic sky, light, haze and weather for the GTA Trilogy DE. F9 = on/off.";
 
 namespace {
 using namespace mlw;
@@ -120,6 +120,7 @@ void save_config() {
 // ---- finding the game's functions -------------------------------------------------------------------------------------
 
 struct Game {
+    Title title = SAN_ANDREAS;
     uint8_t *base = nullptr, *text = nullptr;
     size_t text_size = 0;
     // functions
@@ -129,6 +130,8 @@ struct Game {
     int16_t *new_type = nullptr, *old_type = nullptr, *forced = nullptr, *region = nullptr;
     float *blend = nullptr;
 } g;
+
+int class_now(int type) { return class_of(g.title, type); }
 
 uint8_t *find_unique(const Game &x, const char *pattern) {
     std::vector<int> p;
@@ -159,26 +162,15 @@ uint8_t *target(uint8_t *insn, std::initializer_list<uint8_t> op, int length) {
     return insn + length + rel;
 }
 
-const char *resolve(Game &x) {
-    auto *nt = (IMAGE_NT_HEADERS64 *)(x.base + ((IMAGE_DOS_HEADER *)x.base)->e_lfanew);
-    auto *s = IMAGE_FIRST_SECTION(nt);
-    for (int i = 0; i < nt->FileHeader.NumberOfSections; ++i, ++s)
-        if (!memcmp(s->Name, ".text", 6)) { x.text = x.base + s->VirtualAddress; x.text_size = s->Misc.VirtualSize; }
-    if (!x.text) return ".text";
-    x.tod_colours = find_unique(x, "40 53 48 81 EC A0 00 00 00 0F 29 74 24 70 48 8B D9 48 8B 0D ?? ?? ?? ?? 44 0F 29 44 24 50 44 0F 29 4C 24 40 44 0F 29 54 24 30 48 8B 01 0F 29 7C 24 60 FF 90 78 03 00 00 0F B6 05");
+// CWeather::Update and CTimeCycle::Update differ per game. In all of them the first moves the weather on, the second reads it.
+const char *resolve_sa(Game &x) {
     x.weather_update = find_unique(x, "48 8B C4 48 81 EC D8 00 00 00 F6 05 ?? ?? ?? ?? 0F 44 0F 29 64 24 50 48 89 58 10 48 89 70 18 48 89 78 F8 4C 89 78 E8");
-    x.fog_update = find_unique(x, "48 8B C4 55 57 48 8D 68 A1 48 81 EC D8 00 00 00 48 83 B9 B0 02 00 00 00 48 8B F9");
-    x.mark_dirty = find_unique(x, "40 53 48 83 EC 20 48 8B D9 0F B6 89 88 00 00 00 0F B6 C1 24 03 3C 03 0F 85");
-    uint8_t *update = find_unique(x, "4C 8B DC 55 56 49 8D 6B A1 48 81 EC C8 00 00 00 45 0F 29 4B A8 48 8B 05 ?? ?? ?? ?? 48 33 C4 48 89 45 D7");
-    uint8_t *classic = find_unique(x, "4C 8B DC 55 57 49 8D 6B D8 48 81 EC 18 01 00 00 48 8B 05 ?? ?? ?? ?? 48 33 C4 48 89 45 E0 38 15 ?? ?? ?? ?? 48 8B F9 0F 84");
-    uint8_t *region = find_unique(x, "0F BF 0D ?? ?? ?? ?? 85 C9 74 34 83 E9 01 74 27 83 E9 01 74 1A 83 E9 01 74 0D 83 F9 01 75 20");
-    if (!x.tod_colours) return "time of day colours";
-    if (!x.weather_update) return "weather update";
-    if (!x.fog_update || !x.mark_dirty) return "fog update";
-    if (!update || !classic || !region) return "time cycle";
     uint8_t *w = x.weather_update;
+    if (!w) return "weather update";
+    uint8_t *update = find_unique(x, "4C 8B DC 55 56 49 8D 6B A1 48 81 EC C8 00 00 00 45 0F 29 4B A8 48 8B 05 ?? ?? ?? ?? 48 33 C4 48 89 45 D7");
+    uint8_t *region = find_unique(x, "0F BF 0D ?? ?? ?? ?? 85 C9 74 34 83 E9 01 74 27 83 E9 01 74 1A 83 E9 01 74 0D 83 F9 01 75 20");
+    if (!update || !region) return "time cycle";
     x.engine = (uint8_t **)target(update + 0xE2, {0x48, 0x8B, 0x0D}, 7);
-    x.classic = target(classic + 0x1E, {0x38, 0x15}, 6);
     x.minutes = target(w + 0x5E, {0x0F, 0xB6, 0x05}, 7);
     x.hours = target(w + 0x5D3, {0x0F, 0xB6, 0x35}, 7);
     x.new_type = (int16_t *)target(w + 0xAF, {0x0F, 0xB7, 0x15}, 7);
@@ -187,10 +179,70 @@ const char *resolve(Game &x) {
     x.blend = (float *)target(w + 0x169, {0xF3, 0x0F, 0x11, 0x3D}, 8);
     x.region = (int16_t *)target(region, {0x0F, 0xBF, 0x0D}, 7);
     static const uint8_t tod[] = {0x48, 0x8B, 0xB9, 0x88, 0x06, 0x00, 0x00};
-    if (memcmp(update + 0x2F4, tod, sizeof tod)) return "layout";
-    if (!x.engine || !x.classic || !x.minutes || !x.hours || !x.new_type || !x.forced || !x.old_type || !x.blend || !x.region)
-        return "addresses";
-    return nullptr;
+    return memcmp(update + 0x2F4, tod, sizeof tod) ? "layout" : !x.region ? "addresses" : nullptr;
+}
+
+const char *resolve_vc(Game &x) {
+    uint8_t *w = find_unique(x, "0F B6 05 ?? ?? ?? ?? 0F B6 0D ?? ?? ?? ?? 44 6B C8 3C 66 0F 6E C8 0F BF 05");
+    if (!w || w[-0x3E] != 0xCC) return "weather update";        // the function starts here, after padding
+    uint8_t *u = find_unique(x, "0F B6 05 ?? ?? ?? ?? F3 0F 10 3D ?? ?? ?? ?? F3 44 0F 10 3D ?? ?? ?? ?? 0F 28 EF 0F B6 3D ?? ?? ?? ?? F3 41 0F 5C EF");
+    if (!u) return "time cycle";
+    x.weather_update = w - 0x3D;
+    x.minutes = target(w, {0x0F, 0xB6, 0x05}, 7);
+    x.forced = (int16_t *)target(w + 0x40, {0x0F, 0xB7, 0x15}, 7);
+    x.new_type = (int16_t *)target(w + 0x47, {0x44, 0x0F, 0xB7, 0x05}, 8);
+    x.old_type = (int16_t *)target(w + 0x4F, {0x66, 0x44, 0x89, 0x05}, 8);
+    x.blend = (float *)target(w + 0xB8, {0xF3, 0x0F, 0x11, 0x0D}, 8);
+    x.hours = target(u + 0x1B, {0x0F, 0xB6, 0x3D}, 7);
+    x.engine = (uint8_t **)target(u + 0x45, {0x48, 0x8B, 0x05}, 7);
+    static const uint8_t tod[] = {0x48, 0x8B, 0x98, 0x88, 0x06, 0x00, 0x00};
+    const bool same = (uint8_t *)x.blend == target(u + 0x0F, {0xF3, 0x44, 0x0F, 0x10, 0x3D}, 9) && x.minutes == target(u + 0x2F, {0x0F, 0xB6, 0x05}, 7) &&
+                      (uint8_t *)x.new_type == target(u + 0x88, {0x4C, 0x0F, 0xBF, 0x15}, 8) && (uint8_t *)x.old_type == target(u + 0xC5, {0x48, 0x0F, 0xBF, 0x3D}, 8);
+    return memcmp(u + 0x4F, tod, sizeof tod) || !same ? "layout" : nullptr;
+}
+
+const char *resolve_gta3(Game &x) {
+    uint8_t *w = find_unique(x, "0F B6 05 ?? ?? ?? ?? 48 8D 3D ?? ?? ?? ?? 0F 29 74 24 40 6B D8 3C 0F 29 7C 24 30 F3 0F 10 3D");
+    static const uint8_t begin[] = {0x57, 0x48, 0x83, 0xEC, 0x50};
+    if (!w || memcmp(w - 5, begin, sizeof begin) || w[-0x0B] != 0xCC) return "weather update";
+    uint8_t *u = find_unique(x, "0F B6 35 ?? ?? ?? ?? 44 0F 28 CF 48 8B 3D ?? ?? ?? ?? 44 0F 28 C7 44 0F B6 1D ?? ?? ?? ?? F3 44 0F 10 15");
+    if (!u) return "time cycle";
+    x.weather_update = w - 0x0A;
+    x.minutes = target(w, {0x0F, 0xB6, 0x05}, 7);
+    x.forced = (int16_t *)target(w + 0x42, {0x0F, 0xB7, 0x0D}, 7);
+    x.new_type = (int16_t *)target(w + 0x49, {0x0F, 0xB7, 0x05}, 7);
+    x.old_type = (int16_t *)target(w + 0x50, {0x66, 0x89, 0x05}, 7);
+    x.blend = (float *)target(w + 0xC4, {0xF3, 0x0F, 0x11, 0x35}, 8);
+    x.engine = (uint8_t **)target(u + 0x0B, {0x48, 0x8B, 0x3D}, 7);
+    x.hours = target(u + 0x16, {0x44, 0x0F, 0xB6, 0x1D}, 8);
+    static const uint8_t tod[] = {0x48, 0x8B, 0x9F, 0x88, 0x06, 0x00, 0x00};
+    const bool same = (uint8_t *)x.blend == target(u + 0x1E, {0xF3, 0x44, 0x0F, 0x10, 0x15}, 9) && x.minutes == target(u, {0x0F, 0xB6, 0x35}, 7) &&
+                      (uint8_t *)x.old_type == target(u + 0xB0, {0x48, 0x0F, 0xBF, 0x05}, 8) && (uint8_t *)x.new_type == target(u + 0xC4, {0x48, 0x0F, 0xBF, 0x05}, 8);
+    return memcmp(u + 0x33, tod, sizeof tod) || !same ? "layout" : nullptr;
+}
+
+const char *resolve(Game &x) {
+    auto *nt = (IMAGE_NT_HEADERS64 *)(x.base + ((IMAGE_DOS_HEADER *)x.base)->e_lfanew);
+    auto *s = IMAGE_FIRST_SECTION(nt);
+    for (int i = 0; i < nt->FileHeader.NumberOfSections; ++i, ++s)
+        if (!memcmp(s->Name, ".text", 6)) { x.text = x.base + s->VirtualAddress; x.text_size = s->Misc.VirtualSize; }
+    if (!x.text) return ".text";
+    x.tod_colours = find_unique(x, "40 53 48 81 EC A0 00 00 00 0F 29 74 24 70 48 8B D9 48 8B 0D ?? ?? ?? ?? 44 0F 29 44 24 50 44 0F 29 4C 24 40 44 0F 29 54 24 30 48 8B 01 0F 29 7C 24 60 FF 90 78 03 00 00 0F B6 05");
+    x.fog_update = find_unique(x, "48 8B C4 55 57 48 8D 68 A1 48 81 EC D8 00 00 00 48 83 B9 B0 02 00 00 00 48 8B F9");
+    x.mark_dirty = find_unique(x, "40 53 48 83 EC 20 48 8B D9 0F B6 89 88 00 00 00 0F B6 C1 24 03 3C 03 0F 85");
+    uint8_t *classic = find_unique(x, "4C 8B DC 55 57 49 8D 6B D8 48 81 EC 18 01 00 00 48 8B 05 ?? ?? ?? ?? 48 33 C4 48 89 45 E0 38 15 ?? ?? ?? ?? 48 8B F9 0F 84");
+    if (!x.tod_colours) return "time of day colours";
+    if (!x.fog_update || !x.mark_dirty) return "fog update";
+    if (!classic) return "Classic Lighting";
+    x.classic = target(classic + 0x1E, {0x38, 0x15}, 6);
+    // The weather code tells which game this is.
+    const char *problem = resolve_sa(x);
+    if (problem && !x.weather_update) { x.title = VICE_CITY; problem = resolve_vc(x); }
+    if (problem && !x.weather_update) { x.title = GTA3; problem = resolve_gta3(x); }
+    if (problem) return problem;
+    // the colours of this moment are read through the same engine object
+    if (target(x.tod_colours + 0x11, {0x48, 0x8B, 0x0D}, 7) != (uint8_t *)x.engine) return "layout";
+    return x.classic && x.minutes && x.hours && x.new_type && x.forced && x.old_type && x.blend && x.engine ? nullptr : "addresses";
 }
 
 // ---- colours (game thread) --------------------------------------------------------------------------------------------
@@ -223,7 +275,7 @@ struct Smooth {
 
 float blended(float (*of)(int)) {
     const float t = clampf(g_blend_now, 0, 1);
-    return of(class_of(g_old)) * (1 - t) + of(class_of(g_new)) * t;
+    return of(class_now(g_old)) * (1 - t) + of(class_now(g_new)) * t;
 }
 
 void apply_colours(uint8_t *tod) {
@@ -237,7 +289,7 @@ void apply_colours(uint8_t *tod) {
     tune.night = g_cfg.night;
     float ours = 0;      // the part of the blend that has a class of ours
     for (int k = 0; k < 2; ++k) {
-        const int c = class_of(types[k]);
+        const int c = class_now(types[k]);
         if (c < 0) continue;
         ours += share[k];
     }
@@ -250,10 +302,10 @@ void apply_colours(uint8_t *tod) {
         if (!(now >= 0 && now < 1e4f)) continue;
         float sum[3] = {};
         for (int k = 0; k < 2; ++k) {
-            const int c = class_of(types[k]);
+            const int c = class_now(types[k]);
             if (c < 0 || share[k] <= 0) continue;
             float col[3];
-            place_colour(c, p.field, hours, tune, col);
+            place_colour(g.title, c, p.field, hours, tune, col);
             const float level = now * day_of(c, p.field) * night * (p.field == SUN ? g_cfg.sun.load() : 1.0f);
             for (int n = 0; n < 3; ++n) sum[n] += col[n] * level * share[k] / ours;
         }
@@ -358,15 +410,15 @@ uintptr_t hook_weather_update(uintptr_t a, uintptr_t b, uintptr_t c, uintptr_t d
     const bool full_hour = last >= 0 && t < last - 0.02f;
     last = t;
     g_script = *g.forced >= 0;
-    const int region = *g.region;
+    const int region = g.title == SAN_ANDREAS ? *g.region : g.title == VICE_CITY ? VICE : LIBERTY;
     const int want = g_want.exchange(-1);
     if (want >= 0 && g_script) { *g.forced = -1; g_script = false; }        // picking a weather yourself lets go of a held one
-    if (want >= 0 && region >= 0 && region < REGIONS) {
+    if (type_of(want, region) >= 0) {
         // picked in the overlay: from what is on screen now to the wanted weather in the rest of this hour
         if (t > 0.5f) *g.old_type = *g.new_type;
         *g.new_type = (int16_t)type_of(want, region);
-    } else if (full_hour && g_cfg.on && g_cfg.plan && !g_script && region >= 0 && region < REGIONS && class_of(*g.old_type) >= 0) {
-        const int next = next_class(class_of(*g.old_type), region, *g.hours, g_cfg.rain, random01(), random01());
+    } else if (full_hour && g_cfg.on && g_cfg.plan && !g_script && region >= 0 && region < REGIONS && class_now(*g.old_type) >= 0) {
+        const int next = next_class(class_now(*g.old_type), region, *g.hours, g_cfg.rain, random01(), random01());
         *g.new_type = (int16_t)type_of(next, region);
         log("%02d:00 region %d: type %d -> %d", *g.hours, region, *g.old_type, *g.new_type);
     }
@@ -430,7 +482,7 @@ void follow_update(reshade::api::effect_runtime *rt) {
     if (!g_active || !g_cfg.effects || g_overlay_open) { follow_restore(rt); return; }
     if (!g_following) { follow_find(rt); g_following = true; }
     const float s = g_cfg.strength, fog = blended(reshade_fog_of) * g_cfg.haze;
-    const int cls = class_of(g_new) >= 0 ? class_of(g_new) : class_of(g_old);
+    const int cls = class_now(g_new) >= 0 ? class_now(g_new) : class_now(g_old);
     Colour h = {{1, 1, 1}, 1};
     if (cls >= 0) h = sky_colour(cls, HORIZON, g_hours_now, Tuning());
     const float top = std::max({h.rgb[0], h.rgb[1], h.rgb[2]}), shade = clampf(std::sqrt(h.level), 0.05f, 1) * 0.85f;
@@ -526,7 +578,7 @@ void draw(reshade::api::effect_runtime *) {
     }
     if (g_classic) ImGui::TextWrapped("%s", tr("Zet Classic Lighting uit bij de grafische instellingen van de game.",
                                                "Turn Classic Lighting off in the graphics options of the game."));
-    ImGui::Text("%02d:%02d  %s > %s (%d%%)", (int)g_hours_now, (int)(g_hours_now * 60) % 60, class_name(class_of(g_old)), class_name(class_of(g_new)),
+    ImGui::Text("%02d:%02d  %s > %s (%d%%)", (int)g_hours_now, (int)(g_hours_now * 60) % 60, class_name(class_now(g_old)), class_name(class_now(g_new)),
                 (int)(g_blend_now * 100));
     if (g_script) ImGui::TextUnformatted(tr("Vastgezet door een missie, cheat of het F2-menu", "Held by a mission, a cheat or the F2 menu"));
     check(tr("Eigen weer aan (F9)", "ModLab weather on (F9)"), g_cfg.on);
@@ -539,6 +591,7 @@ void draw(reshade::api::effect_runtime *) {
     slider(tr("Kans op regen", "Chance of rain"), g_cfg.rain, 3);
     ImGui::TextUnformatted(tr("Nu naar:", "Change to:"));
     for (int c = 0; c < CLASSES; ++c) {
+        if (type_of(c, g_region_now) < 0) continue;
         if (c == SAND && g_region_now != DESERT) continue;
         if (c == SMOG && g_region_now != LA) continue;
         ImGui::SameLine();
@@ -567,6 +620,7 @@ BOOL APIENTRY DllMain(HMODULE module, DWORD reason, LPVOID) {
         load_config();
         if (crashed_last_time()) g_problem = SKIPPED;
         else if (const char *problem = install()) g_problem = problem;
+        if (g_problem.empty()) log("%s", g.title == SAN_ANDREAS ? "San Andreas" : g.title == VICE_CITY ? "Vice City" : "GTA III");
         log("ModLab weather: %s", g_problem == SKIPPED ? SKIPPED : g_problem.empty() ? "ready" : ("not active, missing: " + g_problem).c_str());
         reshade::register_event<reshade::addon_event::reshade_present>(on_present);
         reshade::register_event<reshade::addon_event::reshade_overlay>(on_overlay);

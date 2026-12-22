@@ -35,29 +35,36 @@ int main() {
     CHECK(sky_colour(SUNNY, SUN, 23, t).level == 0, "no sun at night");
 
     Colour x;
-    place_colour(CLOUDY, ZENITH, 10.4f, t, x.rgb); hue(x, r, g, b); CHECK(b == 1 && r < 0.75f, "blue between the clouds");
+    place_colour(SAN_ANDREAS, CLOUDY, ZENITH, 10.4f, t, x.rgb); hue(x, r, g, b); CHECK(b == 1 && r < 0.75f, "blue between the clouds");
     for (float h : {6.0f, 12.0f, 20.0f}) for (int c : {CLOUDY, RAIN, FOG}) {
-        place_colour(c, SUN, h, t, x.rgb); hue(x, r, g, b); CHECK(r < 1.03f * b, "no warm light on the haze under clouds");
+        place_colour(SAN_ANDREAS, c, SUN, h, t, x.rgb); hue(x, r, g, b); CHECK(r < 1.03f * b, "no warm light on the haze under clouds");
     }
-    place_colour(RAIN, HORIZON, 12, t, x.rgb); hue(x, r, g, b); CHECK(b == 1 && r > 0.6f && r < 0.9f, "rain is blue grey");
-    place_colour(EXTRASUNNY, AMBIENT, 11.5f, t, x.rgb); hue(x, r, g, b); CHECK(r > 0.6f, "shade is not blue paint");
-    place_colour(SUNNY, SUN, 22.5f, t, x.rgb); hue(x, r, g, b); CHECK(b == 1, "moonlight, no orange, at night");
+    place_colour(SAN_ANDREAS, RAIN, HORIZON, 12, t, x.rgb); hue(x, r, g, b); CHECK(b == 1 && r > 0.6f && r < 0.9f, "rain is blue grey");
+    place_colour(SAN_ANDREAS, EXTRASUNNY, AMBIENT, 11.5f, t, x.rgb); hue(x, r, g, b); CHECK(r > 0.6f, "shade is not blue paint");
+    place_colour(SAN_ANDREAS, SUNNY, SUN, 22.5f, t, x.rgb); hue(x, r, g, b); CHECK(b == 1, "moonlight, no orange, at night");
     for (int c = 0; c < CLASSES; ++c) for (int f = 0; f < FIELDS; ++f) for (int m = 0; m < 24 * 60; m += 2) {
-        place_colour(c, f, m / 60.0f, t, x.rgb);
+        place_colour(SAN_ANDREAS, c, f, m / 60.0f, t, x.rgb);
         CHECK(std::fabs(luma(x.rgb) - 1) < 0.02f, "our colours do not change the brightness");
         hue(x, r, g, b); CHECK(!(g > r * 1.03f && g > b * 1.03f), "never green in the game");
     }
+    for (Title title : {VICE_CITY, GTA3}) for (int c : {EXTRASUNNY, SUNNY, CLOUDY, RAIN, FOG}) for (int f = 0; f < FIELDS; ++f) for (int m = 0; m < 24 * 60; m += 2) {
+        place_colour(title, c, f, m / 60.0f, t, x.rgb);
+        CHECK(std::fabs(luma(x.rgb) - 1) < 0.02f, "our colours do not change the brightness of the older games");
+        hue(x, r, g, b); CHECK(!(g > r * 1.03f && g > b * 1.03f), "never green in the older games");
+    }
+    CHECK(class_of(VICE_CITY, 5) == RAIN && class_of(VICE_CITY, 6) == NONE && class_of(GTA3, 4) == NONE && class_of(SAN_ANDREAS, 20) == NONE, "weather types per game");
     CHECK(night_of(12, t) == 1 && night_of(0, t) == 1, "night slider neutral");
     t.night = 0.5f; CHECK(night_of(12, t) == 1 && night_of(0, t) < 0.6f, "night slider"); t.night = 1;
 
     std::mt19937 rng(1);
     std::uniform_real_distribution<float> u(0, 1);
     for (int region = 0; region < REGIONS; ++region) {
+        const Title title = region == VICE ? VICE_CITY : region == LIBERTY ? GTA3 : SAN_ANDREAS;
         int now = SUNNY, count[CLASSES] = {}, n = 24 * 4000;
         for (int h = 0; h < n; ++h) {
             const int next = next_class(now, region, h % 24, 1, u(rng), u(rng));
             CHECK(next >= 0 && next < CLASSES && type_of(next, region) >= 0, "valid weather");
-            CHECK(class_of(type_of(next, region)) == next, "the type belongs to the class");
+            CHECK(class_of(title, type_of(next, region)) == next, "the type belongs to the class");
             CHECK(next != RAIN || now == CLOUDY || now == RAIN, "rain comes from clouds");
             CHECK(next != SAND || region == DESERT, "sand only in the desert");
             CHECK(next != SMOG || region == LA, "smog only in Los Santos");

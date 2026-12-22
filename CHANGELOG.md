@@ -5,10 +5,10 @@ All notable changes to ModLab are listed here. Versions follow [Semantic Version
 ## [Unreleased]
 
 ### Added
-- **GTA weather** (experimental): our own weather for San Andreas - The Definitive Edition. The colours of the sky, sun,
-  clouds and haze come from a calculation of real daylight, without the green and orange glow of some weather types, and
-  the order of the weather is chosen per region. F9 compares it with the weather of the game, and ReShade has sliders for
-  it. Installed as a ReShade add-on, with a backup, on/off and one button to restore.
+- **GTA weather** (experimental): our own weather for GTA III, Vice City and San Andreas - The Definitive Edition. The
+  colours of the sky, sun, clouds and haze come from a calculation of real daylight, without the green and orange glow of
+  some weather types, and the order of the weather is chosen per city or region. F9 compares it with the weather of the
+  game, and ReShade has sliders for it. Installed as a ReShade add-on, with a backup, on/off and one button to restore.
 - **Light theme.** Every page can be dark, light or like the system. Each visitor chooses with the button at the top
   right; ModLab stays dark until you choose.
 - **House style** on the Admin page: an accent colour, a background picture (which can be switched off without losing

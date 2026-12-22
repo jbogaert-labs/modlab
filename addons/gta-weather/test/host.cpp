@@ -1,5 +1,5 @@
 // Runs the add-on's own code against a made-up game object, on Linux (winstub/ stands in for Windows): ../test.sh
-// With a SanAndreas.exe as argument: also check that every function and address is found in that file (read only).
+// With LibertyCity.exe, ViceCity.exe or SanAndreas.exe as arguments: also check that every function and address is found in that file (read only).
 #include <fstream>
 #include <iterator>
 #include "../modlab_gta_weather.cpp"
@@ -93,7 +93,7 @@ int main(int argc, char **argv) {
         const int was = type_new;
         hook_weather_update(0, 0, 0, 0);
         if (type_new != was && minute) ++jumps;
-        ++seen[class_of(type_new)];
+        ++seen[class_now(type_new)];
     }
     CHECK(!jumps, "weather changes at the full hour only");
     CHECK(seen[EXTRASUNNY] && seen[SUNNY] && seen[CLOUDY] && seen[RAIN] && seen[FOG], "variety in 40 days");
@@ -102,7 +102,7 @@ int main(int argc, char **argv) {
     CHECK(type_new == 19 && type_old == 19 && g_script, "a mission or the F2 menu wins");
     g_want = SUNNY;
     hook_weather_update(0, 0, 0, 0);
-    CHECK(type_forced == -1 && class_of(type_new) == SUNNY, "a pick in the overlay lets go of a held weather");
+    CHECK(type_forced == -1 && class_now(type_new) == SUNNY, "a pick in the overlay lets go of a held weather");
     // fog and cloud: the brightness of the game, our colour
     hour = 9; type_old = type_new = 9; g_old = g_new = 9; g_blend_now = 0; g_hours_now = 9;
     hook_tod_colours(tod);
@@ -116,6 +116,24 @@ int main(int argc, char **argv) {
         hook_tod_colours(tod);
         for (const Place &p : PLACES) for (int n = 0; n < 4; ++n) { const float v = live[p.offset / 4 + n]; CHECK(std::isfinite(v) && v >= 0 && v <= 64, "usable colour"); }
     }
+    // the older games: no region in the game, their own weather types
+    for (const Title title : {VICE_CITY, GTA3}) {
+        g.title = title; g.region = nullptr; type_forced = -1; type_old = type_new = 0; minute = 0;
+        int count[CLASSES] = {};
+        for (int i = 0; i < 60 * 24 * 40; ++i) {
+            hook_weather_update(0, 0, 0, 0);
+            if (minute == 0) { CHECK(type_new >= 0 && type_new < (title == VICE_CITY ? 5 : 3), "a type of this game"); ++count[class_now(type_new)]; }
+        }
+        CHECK(count[SUNNY] && count[CLOUDY] && count[RAIN] && (title == VICE_CITY) == (count[EXTRASUNNY] > 0), "variety in the older games");
+        g_want = SAND;
+        const int was = type_new;
+        while (minute > 50) hook_weather_update(0, 0, 0, 0);
+        CHECK(type_new >= 0 && type_new < 5 && was >= 0, "a weather that this game does not have is not asked for");
+        g_old = g_new = 1; g_blend_now = 0; g_hours_now = 12; g_ticks += 60000;
+        for (int i = 0; i < 20; ++i) { g_ticks += 1000; hook_tod_colours(tod); }
+        CHECK(up[2] > up[1] && up[1] > up[0], "blue between the clouds in the older games");
+    }
+    g.title = SAN_ANDREAS; g.region = &region_id;
     // off
     g_cfg.on = false;
     hook_tod_colours(tod); hook_fog_update(fog_actor, 0.016f);
@@ -123,8 +141,8 @@ int main(int argc, char **argv) {
     g_cfg.on = true; classic_flag = 1;
     hook_tod_colours(tod);
     CHECK(up[1] == 0.6f && !g_active, "does nothing with Classic Lighting on");
-    if (argc > 1) {
-        std::ifstream in(argv[1], std::ios::binary);
+    for (int arg = 1; arg < argc; ++arg) {
+        std::ifstream in(argv[arg], std::ios::binary);
         const std::vector<char> file((std::istreambuf_iterator<char>(in)), {});
         CHECK(file.size() > 4096, "file read");
         if (file.size() > 4096) {
@@ -135,7 +153,7 @@ int main(int argc, char **argv) {
             for (int i = 0; i < nt->FileHeader.NumberOfSections; ++i)
                 memcpy(mapped.data() + s[i].VirtualAddress, file.data() + s[i].PointerToRawData, std::min(s[i].SizeOfRawData, s[i].Misc.VirtualSize));
             const char *missing = modlab_weather_check(mapped.data());
-            printf("%s: %s\n", argv[1], missing ? missing : "every address found");
+            printf("%s: %s\n", argv[arg], missing ? missing : "every address found");
             CHECK(!missing, "game file");
         }
     }

@@ -10,18 +10,23 @@ namespace mlw {
 
 enum Class { EXTRASUNNY, SUNNY, SMOG, CLOUDY, RAIN, FOG, SAND, CLASSES, NONE = -1 };
 enum Field { ZENITH, HORIZON, AMBIENT, SUN, CLOUD, FIELDS };
-enum Region { COUNTRY, LA, SF, VEGAS, DESERT, REGIONS };   // the order of the game
+enum Region { COUNTRY, LA, SF, VEGAS, DESERT, SA_REGIONS, VICE = SA_REGIONS, LIBERTY, REGIONS };   // San Andreas: the order of the game
+enum Title { SAN_ANDREAS, VICE_CITY, GTA3 };
 
-// The weather types of San Andreas. 20 and up (underwater, interiors) keep the colours of the game.
-inline int class_of(int type) {
-    static const int c[20] = {EXTRASUNNY, SUNNY, SMOG, SMOG, CLOUDY, SUNNY, EXTRASUNNY, CLOUDY, RAIN, FOG, SUNNY, EXTRASUNNY,
-                              CLOUDY, EXTRASUNNY, SUNNY, CLOUDY, RAIN, EXTRASUNNY, SUNNY, SAND};
-    return type >= 0 && type < 20 ? c[type] : NONE;
+// The weather types of each game. The others (underwater, interiors, special scenes) keep the colours of the game.
+inline int class_of(Title title, int type) {
+    static const int sa[20] = {EXTRASUNNY, SUNNY, SMOG, SMOG, CLOUDY, SUNNY, EXTRASUNNY, CLOUDY, RAIN, FOG, SUNNY, EXTRASUNNY,
+                               CLOUDY, EXTRASUNNY, SUNNY, CLOUDY, RAIN, EXTRASUNNY, SUNNY, SAND};
+    static const int older[6] = {SUNNY, CLOUDY, RAIN, FOG, EXTRASUNNY, RAIN};      // 4 and 5 (hurricane): Vice City only
+    if (title == SAN_ANDREAS) return type >= 0 && type < 20 ? sa[type] : NONE;
+    return type >= 0 && type < (title == VICE_CITY ? 6 : 4) ? older[type] : NONE;
 }
 
+// The type to ask for, or -1 when this place does not have such weather. GTA III turns fog into clouds by itself.
 inline int type_of(int cls, int region) {
     static const int t[REGIONS][CLASSES] = {
-        {13, 14, 14, 15, 16, 9, 15}, {0, 1, 2, 4, 16, 9, 4}, {6, 5, 5, 7, 8, 9, 7}, {11, 10, 10, 12, 16, 9, 12}, {17, 18, 18, 12, 16, 18, 19}};
+        {13, 14, 14, 15, 16, 9, 15}, {0, 1, 2, 4, 16, 9, 4}, {6, 5, 5, 7, 8, 9, 7}, {11, 10, 10, 12, 16, 9, 12}, {17, 18, 18, 12, 16, 18, 19},
+        {4, 0, -1, 1, 2, 3, -1}, {-1, 0, -1, 1, 2, -1, -1}};
     if (region < 0 || region >= REGIONS || cls < 0 || cls >= CLASSES) return -1;
     return t[region][cls];
 }
@@ -72,7 +77,7 @@ inline bool overcast(int cls) { return cls == CLOUDY || cls == RAIN || cls == FO
 inline void mix(float *c, const float *to, float part) { for (int k = 0; k < 3; ++k) c[k] += (to[k] - c[k]) * part; }
 
 // The colour for a place in the game, luminance 1.
-inline void place_colour(int cls, int field, float hours, const Tuning &t, float *out) {
+inline void place_colour(Title title, int cls, int field, float hours, const Tuning &t, float *out) {
     static const float white[3] = {1, 1, 1}, moon[3] = {0.82f, 1.02f, 1.33f}, cool[3] = {0.94f, 1.01f, 1.08f};
     const Colour c = sky_colour(cls, field, hours, t);
     std::copy_n(c.rgb, 3, out);
@@ -91,6 +96,14 @@ inline void place_colour(int cls, int field, float hours, const Tuning &t, float
         // It also colours the haze. Through a closed deck no warm light comes, or rain looks like a sandstorm.
         if (overcast(cls)) std::copy_n(cool, 3, out);
     }
+    // Miami: warm sun over a turquoise horizon. New York: cooler and more subdued.
+    static const float warm[3] = {1.10f, 0.99f, 0.81f}, turquoise[3] = {0.62f, 1.06f, 1.52f};
+    if (title == VICE_CITY && !overcast(cls)) {
+        const float day = clampf(sky_colour(EXTRASUNNY, ZENITH, hours, t).level / 0.2f, 0, 1);
+        if (field == SUN) mix(out, warm, 0.35f * day);
+        if (field == HORIZON) mix(out, turquoise, 0.25f * day);
+    }
+    if (title == GTA3 && field != SUN) mix(out, cool, 0.3f);
 }
 
 // The night slider: 1 by day, t.night at night.
@@ -119,9 +132,9 @@ inline int next_class(int now, int region, int hour, float rain, float r1, float
     static const float keep[CLASSES] = {0.75f, 0.70f, 0.60f, 0.65f, 0.70f, 0.60f, 0.55f};
     const bool morning = hour >= 3 && hour < 9, afternoon = hour >= 11 && hour < 19;
     const bool allowed_now = (now != FOG || hour < 10) && (now != SAND || region == DESERT) && (now != SMOG || region == LA)
-                             && (now != RAIN || rain > 0);
-    if (now >= 0 && allowed_now && r1 < keep[now]) return now;
-    static const float wet[REGIONS] = {1.2f, 0.5f, 1.3f, 0.35f, 0.25f};
+                             && (now != RAIN || rain > 0) && type_of(now, region) >= 0;
+    if (now >= 0 && allowed_now && r1 < (region == LIBERTY && now == SUNNY ? 0.82f : keep[now])) return now;     // no clear type there to go to
+    static const float wet[REGIONS] = {1.2f, 0.5f, 1.3f, 0.35f, 0.25f, 0.8f, 1.2f};
     float w[CLASSES] = {};
     switch (now) {
     case EXTRASUNNY: w[SUNNY] = 1; break;
@@ -135,7 +148,9 @@ inline int next_class(int now, int region, int hour, float rain, float r1, float
         if (morning && (region == SF || region == COUNTRY)) w[FOG] += region == SF ? 0.8f : 0.25f;
         if (region == DESERT && afternoon) w[SAND] += 0.15f;
     }
+    if (morning && region == VICE) w[FOG] += 0.05f;
     if (now >= 0) w[now] = 0;
+    for (int i = 0; i < CLASSES; ++i) if (type_of(i, region) < 0) w[i] = 0;
     float sum = 0;
     for (float v : w) sum += v;
     float x = r2 * sum;
