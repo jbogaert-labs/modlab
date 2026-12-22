@@ -2,7 +2,8 @@
 
 - saturatie (zachte tanh-overdrive) voor 'rasp'
 - low-shelf boost (meer laag/body op de uitlaat)
-- synthetische overrun-pops en crackles in de Dec-loops/Dec-sweep (gas los), circulair zodat loops naadloos blijven
+- synthetische overrun-pops en crackles alleen in de Dec-sweep (gas los). Niet in de Dec-lussen: een lus van 1-2 s
+  herhaalt in de game, dus dezelfde knallen komen dan op een vast ritme terug (Porsche 911 GT3 '21, december 2026)
 - licht in idle (af en toe een plof), niets in Acc (behalve saturatie/laag)
 
 Presets: 'mild' (Stock/Street/Sport) en 'race' (Race-niveau, harder en meer knallen).
@@ -90,8 +91,8 @@ def process(name, x, preset, seed=0):
     p = PRESETS[preset] if isinstance(preset, str) else preset
     y = _low_shelf(x, p.get('low_shelf_db', 0))
     is_sweep = 'Sweep' in name
-    if name.startswith('Dec') or ('_Dec_' in name and is_sweep):
-        y = add_pops(y, p['pop_density'], p['pop_level_db'], p['crackle'], seed=seed, circular=not is_sweep)
+    if '_Dec_' in name and is_sweep:
+        y = add_pops(y, p['pop_density'], p['pop_level_db'], p['crackle'], seed=seed, circular=False)
     elif name.startswith('Idle'):
         y = add_pops(y, p.get('idle_pops', 0), p['pop_level_db'] - 6, p['crackle'], seed=seed, circular=True)
     y = _saturate(y, p.get('drive', 1.0))

@@ -81,6 +81,8 @@ COLD_MIN_DUR = 8        # cold start-video's zijn vaak kort
 COLD_HIGH = 1100        # idle boven dit toerental = hoog koud stationair
 COLD_IDLE_RPM = 850     # ... dat als stationair van ~850 rpm wordt ingesteld (oorspronkelijke toonhoogte in de game)
 DEC_BOOST_DB = 1.0       # 'Dec luider': gas los -4 dB onder gas i.p.v. -5 (was +6: dan klonk gas los even luid als gas)
+IDLE_BEAT_MAX = 0.4      # idle-loop met periodieke aanslagen (muziek, beat) boven deze sterkte alleen als er niets beters is
+IDLE_MIN_S = 2.0         # idle-stuk korter dan dit: te weinig verschillende cycli, de lus herhaalt een kort patroon
 IDLE_HF_MIN = -30.0      # idle: minstens zoveel energie boven 1 kHz (dB); doffer alleen als er niets beters is
 HIGH_GAP = 400          # een aanvulstuk eindigt minstens zoveel rpm hoger dan het hoogste Acc-stuk
 HIGH_MIN_SPAN = 2000    # ... en is een lange trek (rpm-bereik)
@@ -90,6 +92,7 @@ DEC_GAP = 400           # een Dec-aanvulstuk reikt minstens zoveel rpm verder (b
 DEC_HIGH_MARGIN = 1000  # Dec moet tot zo dicht bij het doel reiken ...
 DEC_MIN_SPAN = 2000     # ... en minstens zoveel rpm dekken, anders aanvullen
 DEC_MAX = 2
+CLIP_MAX = 20           # een knipsel met meer samples op volle schaal (clipping) alleen als er niets anders is
 DEC_TOP_X = 1.15        # Dec-aanvulstuk dat verder dan 15 % boven het doeltoerental reikt = herkenningsfout
 IDLE_GAIN = 4.0
 # Ronde 9 (1.14): ruis en spraak per toerentalbereik (Hellcat: onboard boven ~5000 rpm ruisig, spraak in de idle)
@@ -873,6 +876,24 @@ def pick_segments(scores, cyl):
     return out
 
 
+def fire_check(c, cyl):
+    """Toerental van een knipsel onafhankelijk nagerekend (audiocore/fireline): de vuurlijn (rpm x cil. / 120 Hz)
+    tegen het label, waar het toerental terugvalt (schakelen of begrenzer) en clipping. None als het niet lukt."""
+    try:
+        from plugins import audio_core as AC
+        x, sr = AC.fireline.read_segment(c["path"], c["start"], c["end"])
+        g = c.get("guide") or {}
+        if g.get("t") and g.get("r") and len(g["t"]) == len(g["r"]) >= 2:
+            lt, lr = g["t"], g["r"]
+        else:
+            lt, lr = [0.0, float(c["end"]) - float(c["start"])], [float(c["rpm_start"]), float(c["rpm_end"])]
+        out = AC.fireline.check(x, sr, int(cyl), lt, lr)
+        out["clipped"] = AC.fireline.clipped(x)
+        return out
+    except Exception:
+        return None
+
+
 def usable_span(c):
     """(laag, hoog) toerental dat de BRUIKBARE cycli van een knipsel dekken (ronde 9, 1.12C: de Hellcat-trek liep tot
     6627 rpm, de bruikbare granules maar tot 5902). Zonder die info: het bereik van de curve."""
@@ -1072,6 +1093,29 @@ def parse_checks(log):
         out.setdefault(m.group(1), {})[f"noise_{m.group(2)}"] = {
             "noisy": int(m.group(3)), "rpm": [int(m.group(4)), int(m.group(5))], "dropped": int(m.group(6)),
             "virtual": int(m.group(7)), "kept": int(m.group(8))}
+    for m in re.finditer(r"\[(\w+) (Acc|Dec)\] clipping: (\d+) granules", log or ""):
+        out.setdefault(m.group(1), {})[f"clip_{m.group(2)}"] = int(m.group(3))
+    for m in re.finditer(r"\[(\w+) (Acc|Dec)\] bronnen even luid gemaakt: ([^\n]+)", log or ""):
+        out.setdefault(m.group(1), {})[f"levels_{m.group(2)}"] = [float(v) for v in re.findall(r"([+-]\d+(?:\.\d+)?) dB", m.group(3))]
+    cur = None
+    for line in (log or "").splitlines():
+        mc = re.search(r"\[(\w+)(?: (?:Acc|Dec|Idle))?\]", line)
+        if mc and "!" not in line[:mc.start() + 1]:
+            cur = mc.group(1)
+        mj = re.search(r"! (Acc|Dec)-sweep: (\d+) van (\d+) buren-granules", line)
+        if mj and cur:
+            out.setdefault(cur, {})[f"jumps_{mj.group(1)}"] = [int(mj.group(2)), int(mj.group(3))]
+        md = re.search(r"! Dec: maar (\d+) bruikbare cycli voor gas los", line)
+        if md and cur:
+            out.setdefault(cur, {})["dec_thin"] = int(md.group(1))
+        mi = re.search(r"! idle: maar (\d+) bruikbare cycli in het stuk", line)
+        if mi and cur:
+            out.setdefault(cur, {})["idle_few"] = int(mi.group(1))
+    for m in re.finditer(r"\[(\w+)\] ! cyclusrust bovenaan: ([\d.]+) dB \(90%\), ([\d.]+)%", log or ""):
+        out.setdefault(m.group(1), {})["unrest"] = [float(m.group(2)), float(m.group(3))]
+    for m in re.finditer(r"\[(\w+)\] (! )?trage klim \((\d+) rpm/s\): ([^\n]+)", log or ""):
+        out.setdefault(m.group(1), {})["slow_climb"] = {"ok": not m.group(2), "rate": int(m.group(3)),
+                                                        "text": m.group(4).strip()[:240]}
     for m in re.finditer(r"\[(\w+) Dec\] octaafcontrole: (\d+) granules met een octaafsprong in de grondtoon, (\d+) weggelaten",
                          log or ""):
         out.setdefault(m.group(1), {})["octave_Dec"] = {"jumps": int(m.group(2)), "dropped": int(m.group(3))}
@@ -1087,6 +1131,111 @@ def parse_checks(log):
         if m.group(5):
             d["idle_loop_s"] = float(m.group(5))
     return out
+
+
+CHECK_IDS = ("coverage", "slow_climb", "loop_pops", "level_jumps", "music", "clipping", "rpm", "unrest", "dec_thin",
+             "idle_few", "noise")
+
+
+def checks_list(checks, source_checks=None, rng=None, idle=None, spectacle=False):
+    """Uitkomst van alle controles als gegevens (jobs/<build>/cfg/checks.json): [{id, step, level, nl, en, value}].
+    step = source | cut | build | game; level = ok | warn | bad. Alleen waarschuwen: niets hier blokkeert een build."""
+    out = []
+
+    def add(id_, step, level, nl, en, value=None):
+        out.append({"id": id_, "step": step, "level": level, "nl": nl, "en": en, "value": value})
+
+    c = (checks or {}).get("Exh") or {}
+    sc = source_checks or []
+    # rpm: vuurlijn per knipsel; afgeknipt vóór schakelen/begrenzer
+    if sc:
+        bad = [x for x in sc if x.get("rejected") and x.get("kind") == "wrong"]
+        cut = [x for x in sc if x.get("cut_at")]
+        add("rpm", "source", "warn" if bad else "ok",
+            f"vuurlijn: {len(sc) - len(bad)} van {len(sc)} knipsels kloppen" + (f", {len(bad)} opzij gezet" if bad else ""),
+            f"firing line: {len(sc) - len(bad)} of {len(sc)} cuts match" + (f", {len(bad)} set aside" if bad else ""),
+            {"checked": len(sc), "wrong": len(bad)})
+        if cut:
+            add("rpm_cut", "cut", "ok", f"{len(cut)} optrekstuk(ken) afgeknipt vóór schakelen of begrenzer",
+                f"{len(cut)} pull(s) cut before a gear change or the limiter", [x.get("cut_at") for x in cut])
+    # clipping: bron opzij gezet + granules weggelaten
+    clip_src = [x for x in sc if (x.get("clipped") or 0) > 0]
+    clip_gr = sum(c.get(f"clip_{r}") or 0 for r in ("Acc", "Dec"))
+    if sc or clip_gr:
+        add("clipping", "source", "warn" if clip_src or clip_gr else "ok",
+            f"clipping: {len(clip_src)} bron(nen), {clip_gr} granules weggelaten" if clip_src or clip_gr else "geen clipping",
+            f"clipping: {len(clip_src)} source(s), {clip_gr} grains left out" if clip_src or clip_gr else "no clipping",
+            {"sources": len(clip_src), "grains": clip_gr})
+    # muziek/beat in het stationair
+    if idle:
+        b = idle.get("beat") or None
+        st = float(b[1]) if b else 0.0
+        add("music", "source", "warn" if st > IDLE_BEAT_MAX else "ok",
+            f"stationair: regelmatige aanslag (muziek?) sterkte {st:.2f}" if st > IDLE_BEAT_MAX else "stationair zonder beat",
+            f"idle: regular beat (music?) strength {st:.2f}" if st > IDLE_BEAT_MAX else "idle without a beat",
+            {"strength": round(st, 3), "period_s": b[0] if b else None})
+    # niveau: bronnen gelijk gemaakt, buren-sprongen
+    jumps = [c.get(f"jumps_{r}") for r in ("Acc", "Dec") if c.get(f"jumps_{r}")]
+    lv = [x for r in ("Acc", "Dec") for x in (c.get(f"levels_{r}") or [])]
+    if jumps or lv or c:
+        n = sum(j[0] for j in jumps)
+        add("level_jumps", "build", "warn" if n else "ok",
+            f"{n} buren-granules vanaf 5000 rpm verschillen meer dan 6 dB" if n else "geen sprongen boven 6 dB",
+            f"{n} neighbouring grains from 5000 rpm differ by more than 6 dB" if n else "no jumps above 6 dB",
+            {"jumps": n, "levelled_db": lv})
+    # dekking: Acc tegen de begrenzer
+    if rng and rng.get("acc_hi"):
+        short = bool(rng.get("short"))
+        add("coverage", "build", "warn" if short else "ok", rng.get("nl") or "", rng.get("en") or "",
+            {"acc_hi": rng.get("acc_hi"), "target": rng.get("target"), "src": rng.get("src")})
+    slow = c.get("slow_climb")
+    if slow:
+        add("slow_climb", "build", "ok" if slow.get("ok") else "warn",
+            f"trage klim ({slow['rate']} rpm/s): " + slow.get("text", ""),
+            f"slow climb ({slow['rate']} rpm/s): " + ("plays the loops" if slow.get("ok") else
+                                                      "the sweep is forced or the loops are too short"),
+            {"rate": slow["rate"]})
+    if c.get("unrest"):
+        p_, f_ = c["unrest"]
+        bad_ = p_ > 2.8 or f_ > 8.0
+        add("unrest", "build", "bad" if bad_ else "warn",
+            f"onrust van cyclus tot cyclus bovenaan: {p_} dB (90%), {f_}%",
+            f"cycle-to-cycle unrest at the top: {p_} dB (90th pct), {f_}%", {"p90_db": p_, "pct_over_3db": f_})
+    if c:
+        add("loop_pops", "build", "ok",
+            "knallen alleen in de gas-los-sweep, niet in de lussen" if spectacle else "geen knallen toegevoegd",
+            "pops only in the lift-off sweep, not in the loops" if spectacle else "no pops added", {"spectacle": bool(spectacle)})
+    if c.get("dec_thin") is not None:
+        add("dec_thin", "build", "warn", f"gas los: maar {c['dec_thin']} bruikbare cycli",
+            f"lift-off: only {c['dec_thin']} usable cycles", c["dec_thin"])
+    if c.get("idle_few") is not None:
+        add("idle_few", "build", "warn", f"stationair: maar {c['idle_few']} bruikbare cycli",
+            f"idle: only {c['idle_few']} usable cycles", c["idle_few"])
+    for r in ("Acc", "Dec"):
+        n = c.get(f"noise_{r}")
+        if n and n["noisy"]:
+            add("noise", "build", "ok", f"{r}: {n['noisy']} ruisige granules behandeld", f"{r}: {n['noisy']} noisy grains handled", n)
+    return out
+
+
+def source_text(sc, en=False):
+    """Korte zin over de vuurlijncontrole van de knipsels (afgeknipt, verdacht)."""
+    if not sc:
+        return ""
+    cut = [x for x in sc if x.get("cut_at")]
+    bad = [x for x in sc if x.get("rejected")]
+    ok = [x for x in sc if not x.get("rejected")]
+    bits = []
+    if ok:
+        bits.append(f"rpm checked against the firing line for {len(ok)} cut(s)" if en else
+                    f"toerental van {len(ok)} knipsel(s) nagerekend met de vuurlijn")
+    if cut:
+        bits.append(f"{len(cut)} pull(s) cut before a gear change or the limiter" if en else
+                    f"{len(cut)} optrekstuk(ken) afgeknipt vóór schakelen of begrenzer")
+    if bad:
+        bits.append(f"{len(bad)} cut(s) set aside (wrong rpm or clipping)" if en else
+                    f"{len(bad)} knipsel(s) opzij gezet (verkeerd toerental of clipping)")
+    return ("Sources: " if en else "Bronnen: ") + "; ".join(bits) + ". "
 
 
 def checks_text(ch, en=False):
@@ -1110,6 +1259,36 @@ def checks_text(ch, en=False):
         d = c["dec_db"] + (c["dec_capped"][1] if c.get("dec_capped") else 0.0)
         bits.append(f"lift-off {d:+.1f} dB vs throttle before crackles" if en else
                     f"gas los {d:+.1f} dB t.o.v. gas vóór de crackles")
+    for role in ("Acc", "Dec"):
+        if c.get(f"clip_{role}"):
+            bits.append(f"{role}: {c[f'clip_{role}']} clipped grains left out" if en else
+                        f"{role}: {c[f'clip_{role}']} granules met clipping weggelaten")
+        if c.get(f"levels_{role}"):
+            v = ", ".join(f"{x:+.1f} dB" for x in c[f"levels_{role}"])
+            bits.append(f"{role}: sources levelled ({v})" if en else f"{role}: bronnen even luid gemaakt ({v})")
+        if c.get(f"jumps_{role}"):
+            n, tot = c[f"jumps_{role}"]
+            bits.append(f"⚠ {role}: {n} of {tot} neighbouring grains from 5000 rpm differ by more than 6 dB" if en else
+                        f"⚠ {role}: {n} van {tot} buren-granules vanaf 5000 rpm verschillen meer dan 6 dB")
+    if c.get("unrest"):
+        p, f = c["unrest"]
+        bits.append(f"⚠ cycle-to-cycle unrest at the top: {p} dB (90th pct), {f}% of cycles differ > 3 dB" if en else
+                    f"⚠ onrust van cyclus tot cyclus bovenaan: {p} dB (90%), {f}% van de cycli verschilt meer dan 3 dB")
+    sc = c.get("slow_climb")
+    if sc and not sc.get("ok"):
+        bits.append(f"⚠ slow climb ({sc['rate']} rpm/s): the sweep is forced or the loops are too short; a slow pull in "
+                    "a high gear can sound restless" if en else
+                    f"⚠ trage klim ({sc['rate']} rpm/s): de sweep is verplicht of de lussen zijn te kort; traag optrekken "
+                    "in een hoge versnelling kan onrustig klinken")
+    elif sc:
+        bits.append(f"slow climb ({sc['rate']} rpm/s) plays the loops" if en else
+                    f"trage klim ({sc['rate']} rpm/s) speelt de lussen")
+    if c.get("dec_thin") is not None:
+        bits.append(f"⚠ lift-off thin ({c['dec_thin']} usable cycles)" if en else
+                    f"⚠ weinig gas-los-materiaal ({c['dec_thin']} bruikbare cycli)")
+    if c.get("idle_few") is not None:
+        bits.append(f"⚠ idle from only {c['idle_few']} cycles (repeats a short pattern)" if en else
+                    f"⚠ idle uit maar {c['idle_few']} cycli (herhaalt een kort patroon)")
     h = c.get("idle_hf")
     if h:
         bits.append((f"idle treble {h['db']:.0f} dB" + (f" -> {h['after']:.0f} dB (overtones added)" if h.get("after") is not None else "")) if en
@@ -1261,7 +1440,7 @@ def template_summary(f):
                                                        f"{n['kept'][0]}-{n['kept'][1]} rpm" for n in nc) + ". "
              if (nc := f.get("noise_cut") or []) else "")
           + (rng.get("nl", "") + " " if (rng := f.get("range") or {}) else "")
-          + checks_text(f.get("checks"))
+          + checks_text(f.get("checks")) + source_text(f.get("source_checks"))
           + (lv.get("nl", "") + " " if (lv := f.get("levels") or {}) else "")
           + "Installeren: FH6 Audio → Installeren (met back-up, game dicht).")
     en = (f"Built for {f['car']} from '{f['acc_title']}'. "
@@ -1273,7 +1452,7 @@ def template_summary(f):
           + ("Noisy parts left out: " + "; ".join(f"{n['role']} '{(n.get('title') or '')[:50]}' only "
                                                   f"{n['kept'][0]}-{n['kept'][1]} rpm" for n in nc) + ". " if nc else "")
           + (rng.get("en", "") + " " if rng else "")
-          + checks_text(f.get("checks"), en=True)
+          + checks_text(f.get("checks"), en=True) + source_text(f.get("source_checks"), en=True)
           + (lv.get("en", "") + " " if lv else "")
           + "Install: FH6 Audio → Install (with backup, game closed).")
     return with_warnings({"nl": nl, "en": en}, f.get("warnings"))
@@ -1797,13 +1976,52 @@ def register(app, C):
                         return b2
                 return out
 
+            j["source_checks"] = []
+
+            def guard(a, role):
+                """Vuurlijncontrole op een knipsel (december 2026, LC 500 en RS5): toerentallabel fout (geen vuur- of
+                halve vuurlijn) of veel clipping -> alleen als reserve; Acc loopt door na het schakelen of de begrenzer
+                -> afknippen op dat punt. Geeft (knipsel, bruikbaar)."""
+                chk = fire_check(a, cyl)
+                if not chk:
+                    return a, True
+                rec = {"role": role, "title": (a.get("title") or "")[:80], "start": a["start"], "end": a["end"], **chk}
+                j["source_checks"].append(rec)
+                fb = chk.get("fall_back_s")
+                if role == "Acc" and fb is not None and fb < (a["end"] - a["start"]) - 0.2 and fb >= 1.0:
+                    try:
+                        b = analyse({**a, "end": round(a["start"] + fb - 0.05, 3)}, trim=False)
+                    except HTTPException:
+                        b = None
+                    if b and b["usable"] >= 4:
+                        rec["cut_at"] = round(a["start"] + fb - 0.05, 2)
+                        step("knippen", f"optrekstuk afgeknipt op {fb:.2f} s: daarna valt het toerental terug "
+                                        f"(schakelen of begrenzer) in '{rec['title'][:50]}'",
+                             f"pull cut at {fb:.2f} s: the rpm falls back after that (gear change or limiter) in "
+                             f"'{rec['title'][:50]}'")
+                        a = b
+                bad = []
+                if chk["kind"] == "wrong":
+                    bad.append(("toerental klopt niet met de vuurlijn (x" + str(chk["ratio"]) + ")",
+                                "rpm does not match the firing line (x" + str(chk["ratio"]) + ")"))
+                if chk.get("clipped", 0) > CLIP_MAX:
+                    bad.append((f"{chk['clipped']} samples geclipt", f"{chk['clipped']} samples clipped"))
+                if bad:
+                    rec["rejected"] = [b_[0] for b_ in bad]
+                    a = {**a, "suspect": bad}
+                return a, not bad
+
             chosen = {}
             for role in ("Acc", "Dec"):
-                main, extras = None, []
+                main, extras, spare = None, [], []
                 for c in cands[role]:
                     try:
                         a = analyse(c)
                     except HTTPException:
+                        continue
+                    a, ok = guard(a, role)
+                    if not ok:
+                        spare.append(a)
                         continue
                     if main is None:
                         if a["usable"] >= MIN_USABLE and a["rpm_start"] and a["rpm_end"]:
@@ -1814,6 +2032,15 @@ def register(app, C):
                     if main and len(extras) >= MAX_EXTRA:
                         break
                 if not main:
+                    # alleen verdachte knipsels: het beste daarvan, met melding (beter dan niets bouwen)
+                    sp = [x for x in spare if x["usable"] >= MIN_USABLE and x["rpm_start"] and x["rpm_end"]]
+                    if sp:
+                        main = sp[0]
+                        why = "; ".join(b_[0] for b_ in main["suspect"])
+                        why_en = "; ".join(b_[1] for b_ in main["suspect"])
+                        warn(f"{role}: geen knipsel zonder fouten, gebruikt '{(main.get('title') or '')[:50]}' ({why})",
+                             f"{role}: no cut without faults, used '{(main.get('title') or '')[:50]}' ({why_en})")
+                if not main:
                     raise HTTPException(422, f"geen bruikbaar {role}-stuk gevonden (minder dan {MIN_USABLE} bruikbare cycli)")
                 if role == "Acc":
                     for c in cands.get("AccLow") or []:
@@ -1822,7 +2049,8 @@ def register(app, C):
                                 a = analyse(c)
                             except HTTPException:
                                 continue
-                            if a["usable"] >= 4:
+                            a, ok = guard(a, "Acc")
+                            if ok and a["usable"] >= 4:
                                 extras.insert(0, a)
                             break
                 chosen[role] = {"main": main, "extra": extras[:MAX_EXTRA]}   # rustige optrekker (AccLow) eerst
@@ -1877,7 +2105,9 @@ def register(app, C):
                 for c in pick_segments([{"path": path, "res": f_["res"], "title": f_["title"], "total": f_["rule"]}],
                                        cyl)[role][:3]:
                     try:
-                        outc.append({**analyse(c), "url": f_["url"], "channel": f_["channel"], "query": f_["query"]})
+                        a_, ok_ = guard(analyse(c), role)
+                        if ok_:   # aanvullen: een verdacht stuk (fout toerental, clipping) nooit
+                            outc.append({**a_, "url": f_["url"], "channel": f_["channel"], "query": f_["query"]})
                     except HTTPException:
                         continue
                 return outc
@@ -1999,7 +2229,7 @@ def register(app, C):
             order = first_try + ([first] if first else []) + [c for c in idle_cands if c is not first]
             order = order[:4 + len(first_try)]
             bank_min = (j["car"].get("bank_rpm") or [None])[0]
-            got_idle, talky, dull = None, None, None
+            got_idle, talky, dull, beaty = None, None, None, None
             for c in order:
                 try:
                     body_ = {"path": c["path"], "start": c["start"], "end": c["end"], "cyl": cyl, "engine": engine_type}
@@ -2013,6 +2243,19 @@ def register(app, C):
                     if talky is None or float(b.get("talk") or 0) < float(talky[1].get("talk") or 0):
                         talky = (c, b)
                     continue
+                # december 2026 (LC 500): een idle uit 1,2 s met muziek eronder herhaalde in de game een beat. Een
+                # beat (periodieke aanslagen die geen veelvoud van de motorcyclus zijn) of een te kort stuk: alleen
+                # als er niets beters komt
+                try:
+                    from plugins import audio_core as AC
+                    xb, srb = AC.fireline.read_segment(c["path"], b["start"], b["end"])
+                    b["beat"] = AC.fireline.beat(xb, srb, b.get("rpm_median"))
+                except Exception:
+                    b["beat"] = None
+                if (b.get("beat") and b["beat"][1] > IDLE_BEAT_MAX) or float(b["end"]) - float(b["start"]) < IDLE_MIN_S:
+                    if beaty is None or (b.get("beat") or (0, 0))[1] < (beaty[1].get("beat") or (0, 0))[1]:
+                        beaty = (c, b)
+                    continue
                 # in-game opname dec. 2026: idle met bijna niets boven 300 Hz klonk als gebrom; doffe loop alleen
                 # als er geen andere komt (de bouw vult het hoog dan aan uit het klankmodel)
                 if b.get("hf_db") is not None and float(b["hf_db"]) < IDLE_HF_MIN:
@@ -2023,6 +2266,13 @@ def register(app, C):
                 break
             if got_idle is None and dull is not None:
                 got_idle = dull
+            if got_idle is None and beaty is not None:
+                got_idle = beaty
+                bt = beaty[1].get("beat") or (0, 0)
+                warn(f"idle: ook het beste stuk heeft een herhaald patroon of beat (om de {bt[0]} s, sterkte {bt[1]}) of is "
+                     f"korter dan {IDLE_MIN_S:g} s: mogelijk muziek; kies in stap 04 een ander stuk",
+                     f"idle: even the best part has a repeating pattern or beat (every {bt[0]} s, strength {bt[1]}) or is "
+                     f"shorter than {IDLE_MIN_S:g} s: possibly music; pick another part in step 04")
             if got_idle is None and talky is not None:
                 got_idle = talky
             if got_idle:
@@ -2041,7 +2291,7 @@ def register(app, C):
                         "rpm": j["opts"]["idle_rpm"] or (COLD_IDLE_RPM if rpm > COLD_HIGH else rpm),
                         "title": c.get("title"), "cold": bool(c.get("cold")),
                         "after_start": bool(c.get("after_start") and b.get("after_start")), "talk": talk_,
-                        "hf_db": b.get("hf_db"),
+                        "hf_db": b.get("hf_db"), "beat": b.get("beat"),
                         "octave_fix": ({"measured": measured, "rpm": rpm, "factor": fac, "bank_min": bank_min}
                                        if fac != 1 else None)}
                 j["choices"]["Idle"] = ("stuk direct na de startpiek (koude start)" if c.get("after_start")
@@ -2180,6 +2430,7 @@ def register(app, C):
             levels, j["levels"] = race_levels(banks, car.get("parts") or [], j["opts"]["race"], code)
             body = {"name": code, "part": "Exh", "vehicle": code, "cyl": cyl, "peak_db": -3, "ingame": True,
                     "reference_id": ref_id, "levels": levels, "sources": sources, "own_copy": True,
+                    "limiter_rpm": (j.get("car") or {}).get("target_rpm"),
                     # 1.16: per kanaal; een eigen Race-bank alleen vervangen bij race 'yes' (uitdrukkelijk gekozen)
                     "levels_by_channel": j["levels"]["by_channel"], "replace_own_race": j["opts"]["race"] == "yes",
                     "parts": [{"part": "Eng", "sources": json.loads(json.dumps(sources))},
@@ -2224,6 +2475,12 @@ def register(app, C):
             acc = pl["granules"].get("Exh Acc")
             # 1.3: hoe hoog de bruikbare Acc-granules reiken t.o.v. MaxRPM van de game-bank / de begrenzer
             j["range"] = range_note((acc or {}).get("hi") or top, target, target_src)
+            try:   # alle controles als gegevens per build (voor de pagina 'Mijn auto's')
+                j["checks_list"] = checks_list(j["checks"], j.get("source_checks"), j.get("range"),
+                                               (j.get("cuts") or {}).get("Idle"), bool(j["opts"].get("spectacle")))
+                (C.JOBS / bid / "cfg" / "checks.json").write_text(json.dumps({"checks": j["checks_list"]}, indent=1))
+            except (OSError, TypeError, ValueError, KeyError):
+                pass
             step("controle", ("proefrun ok, niets geschreven" + (f" · Acc {acc['n']}/{acc['of']} granules" if acc else "")
                               + (" · " + j["range"]["nl"] if j["range"] else "")),
                  ("dry run ok, nothing written" + (f" · Acc {acc['n']}/{acc['of']} granules" if acc else "")
@@ -2236,11 +2493,11 @@ def register(app, C):
                      "choices": j["choices"], "options": j["opts"], "ai_clean": j.get("cleaned"),
                      "high_fill": j.get("high_fill"), "dec_fill": j.get("dec_fill"), "from_build": j.get("from_build"),
                      "noise_cut": j.get("noise_cut"), "range": j.get("range"), "levels": j.get("levels"),
-                     "checks": j["checks"], "warnings": j["warnings"]}
+                     "checks": j["checks"], "source_checks": j.get("source_checks"), "warnings": j["warnings"]}
             summ = try_ai("uitleg", ai_summary, facts)
             if summ:   # de controles van de bouw staan er altijd in, ook als de AI de samenvatting schreef
-                summ = {k: (v + " " + checks_text(j["checks"], en=(k == "en"))).strip() if checks_text(j["checks"]) else v
-                        for k, v in summ.items()}
+                summ = {k: (v + " " + checks_text(j["checks"], en=(k == "en"))
+                            + source_text(j.get("source_checks"), en=(k == "en"))).strip() for k, v in summ.items()}
             j["summary"] = with_warnings(summ or template_summary(facts), j["warnings"])
             step("uitleg", "klaar: installeren kan in FH6 Audio → Installeren", "done: install in FH6 Audio → Install",
                  done=True)

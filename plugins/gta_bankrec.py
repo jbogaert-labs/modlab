@@ -500,6 +500,10 @@ def register(app, C):
         fit["skipped"] = len(fit["sounds"]) - fit["replaced"]
         return fit
 
+    C.gta_bankrec = type("GtaBankrecApi", (), {})()
+    C.gta_bankrec.analyse, C.gta_bankrec.opts = analyse, opts
+    C.gta_bankrec.youtube_clips = lambda j, step: youtube_clips(j, step)
+
     # ------------------------------------------------------------------ automatisch: van autonaam tot gevulde bank
     jobs = {}
 
@@ -509,9 +513,71 @@ def register(app, C):
                 return r.endpoint
         raise HTTPException(503, f"{path} niet beschikbaar")
 
-    def auto_run(j):
+    def youtube_clips(j, step):
+        """Search YouTube for the car of this job (name, make, wish, cylinders, engine), fetch the best videos and pick the
+        best part per role. step(nl, en) reports progress. Sets j['videos']; returns {role: clip} for layers_from_clips."""
         from plugins.fh6audio import autoaudio as AA
+        cyl, engine = j["cylinders"], j["engine"]
+        make, mw, queries, ctx, stock, year, trim = car_terms(j["name"], j["make"], j["wish"])
+        step("zoekt: " + " | ".join(queries), "searching: " + " | ".join(queries))
+        yt, fetch, score = fn("/api/youtube/search", "GET"), fn("/api/youtube/fetch"), fn("/api/recsearch/score")
+        seen, results = set(), []
+        for q in queries + AA.fallback_queries(make, j["name"]):
+            if len([r for r in results if r["check"] == "ok" and r["total"] >= 3]) >= AUTO_VIDEOS * 2:
+                break
+            try:
+                hits = yt(q=q, n=10).get("results") or []
+            except HTTPException as e:
+                step(f"zoeken '{q}' mislukt: {e.detail}", f"search '{q}' failed: {e.detail}")
+                continue
+            for r in hits:
+                if r["id"] in seen or (r.get("dur") and not AA.MIN_DUR <= r["dur"] <= AA.MAX_DUR):
+                    continue
+                seen.add(r["id"])
+                r["total"] = AA.title_score(r, mw, j["wish"], year, trim, stock, ctx)
+                AA.classify(r, AA.title_check(r.get("title"), ctx, stock))
+                if r["check"] != "ok":
+                    r["total"] = min(r["total"], 2.9 if r["check"] != "weg" else 0.0)
+                results.append(r)
+        results.sort(key=lambda r: -r["total"])
+        pick = [r for r in results if r["check"] == "ok" and r["total"] >= 3][:AUTO_VIDEOS] or \
+            [r for r in results if r["check"] != "weg"][:1]
+        j["videos"] = [{x: r.get(x) for x in ("id", "title", "channel", "dur", "total", "check")} for r in results[:8]]
+        if not pick:
+            raise RecError(f"geen bruikbare video's gevonden voor '{j['name']}': geef een gangbare naam "
+                           "(merk, model, motor), bv. 'Mercedes-Benz E350 W213'")
+        scores = []
+        for r in pick:
+            step(f"downloaden: {(r.get('title') or '')[:70]}", f"downloading: {(r.get('title') or '')[:70]}")
+            try:
+                got = fetch({"id": r["id"]})
+                res = score({"path": got["path"], "cyl": cyl, "engine": engine})
+            except HTTPException as e:
+                step(f"overgeslagen: {e.detail}", f"skipped: {e.detail}")
+                continue
+            scores.append({"path": got["path"], "res": res, "title": got.get("title") or r.get("title"),
+                           "total": r["total"]})
+        if not scores:
+            raise RecError("geen enkele video kon worden opgehaald en gescoord")
+        segs = AA.pick_segments(scores, cyl)
+        clips = {}
+        for role in ROLES:
+            for cand in segs.get(FH6_ROLE[role]) or []:
+                try:
+                    x = decode48(cand["path"], seconds=MAX_SECONDS)
+                except RecError:
+                    continue
+                a_, b_ = int(cand["start"] * RATE), int(cand["end"] * RATE)
+                c = {"x": x[a_:b_], "start": round(cand["start"], 2), "end": round(cand["end"], 2),
+                     "source": (cand.get("title") or "")[:90]}
+                c.update({kk: cand[kk] for kk in ("rpm", "rpm_start", "rpm_end") if cand.get(kk)})
+                clips[role] = c
+                break
+        step("knipsels: " + ", ".join(f"{r} {c['start']}-{c['end']} s" for r, c in clips.items()),
+             "clips: " + ", ".join(f"{r} {c['start']}-{c['end']} s" for r, c in clips.items()))
+        return clips
 
+    def auto_run(j):
         def step(nl, en):
             if j.get("cancel"):
                 raise RecError("geannuleerd")
@@ -519,63 +585,7 @@ def register(app, C):
 
         try:
             k, cyl, engine = j["game"], j["cylinders"], j["engine"]
-            make, mw, queries, ctx, stock, year, trim = car_terms(j["name"], j["make"], j["wish"])
-            step("zoekt: " + " | ".join(queries), "searching: " + " | ".join(queries))
-            yt, fetch, score = fn("/api/youtube/search", "GET"), fn("/api/youtube/fetch"), fn("/api/recsearch/score")
-            seen, results = set(), []
-            for q in queries + AA.fallback_queries(make, j["name"]):
-                if len([r for r in results if r["check"] == "ok" and r["total"] >= 3]) >= AUTO_VIDEOS * 2:
-                    break
-                try:
-                    hits = yt(q=q, n=10).get("results") or []
-                except HTTPException as e:
-                    step(f"zoeken '{q}' mislukt: {e.detail}", f"search '{q}' failed: {e.detail}")
-                    continue
-                for r in hits:
-                    if r["id"] in seen or (r.get("dur") and not AA.MIN_DUR <= r["dur"] <= AA.MAX_DUR):
-                        continue
-                    seen.add(r["id"])
-                    r["total"] = AA.title_score(r, mw, j["wish"], year, trim, stock, ctx)
-                    AA.classify(r, AA.title_check(r.get("title"), ctx, stock))
-                    if r["check"] != "ok":
-                        r["total"] = min(r["total"], 2.9 if r["check"] != "weg" else 0.0)
-                    results.append(r)
-            results.sort(key=lambda r: -r["total"])
-            pick = [r for r in results if r["check"] == "ok" and r["total"] >= 3][:AUTO_VIDEOS] or \
-                [r for r in results if r["check"] != "weg"][:1]
-            j["videos"] = [{x: r.get(x) for x in ("id", "title", "channel", "dur", "total", "check")} for r in results[:8]]
-            if not pick:
-                raise RecError(f"geen bruikbare video's gevonden voor '{j['name']}': geef een gangbare naam "
-                               "(merk, model, motor), bv. 'Mercedes-Benz E350 W213'")
-            scores = []
-            for r in pick:
-                step(f"downloaden: {(r.get('title') or '')[:70]}", f"downloading: {(r.get('title') or '')[:70]}")
-                try:
-                    got = fetch({"id": r["id"]})
-                    res = score({"path": got["path"], "cyl": cyl, "engine": engine})
-                except HTTPException as e:
-                    step(f"overgeslagen: {e.detail}", f"skipped: {e.detail}")
-                    continue
-                scores.append({"path": got["path"], "res": res, "title": got.get("title") or r.get("title"),
-                               "total": r["total"]})
-            if not scores:
-                raise RecError("geen enkele video kon worden opgehaald en gescoord")
-            segs = AA.pick_segments(scores, cyl)
-            clips = {}
-            for role in ROLES:
-                for cand in segs.get(FH6_ROLE[role]) or []:
-                    try:
-                        x = decode48(cand["path"], seconds=MAX_SECONDS)
-                    except RecError:
-                        continue
-                    a_, b_ = int(cand["start"] * RATE), int(cand["end"] * RATE)
-                    c = {"x": x[a_:b_], "start": round(cand["start"], 2), "end": round(cand["end"], 2),
-                         "source": (cand.get("title") or "")[:90]}
-                    c.update({kk: cand[kk] for kk in ("rpm", "rpm_start", "rpm_end") if cand.get(kk)})
-                    clips[role] = c
-                    break
-            step("knipsels: " + ", ".join(f"{r} {c['start']}-{c['end']} s" for r, c in clips.items()),
-                 "clips: " + ", ".join(f"{r} {c['start']}-{c['end']} s" for r, c in clips.items()))
+            clips = youtube_clips(j, step)
             src, used = layers_from_clips(clips, cyl, engine)
             j["regions"] = used
             banks = [j["bank"]] + ([sibling(j["bank"])] if j["both"] and sibling(j["bank"]) else [])

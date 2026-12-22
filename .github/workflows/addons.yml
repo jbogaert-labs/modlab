@@ -1,9 +1,10 @@
-# Builds and tests the add-ons (FH6 menu, GTA menu, GTA audio) on every push/PR that touches addons/, or by hand
+# Builds and tests the add-ons (FH6 menu, GTA menu, GTA audio, GTA engine) on every push/PR that touches addons/, or by hand
 # (Actions > Add-ons > Run workflow). The results are the artifacts 'modlab-fh6-menu', 'modlab-gta-menu' and
-# 'modlab-gta-audio' of the run; put them in vendor/ so ModLab can install them:
+# 'modlab-gta-audio' and 'modlab-gta-engine' of the run; put them in vendor/ so ModLab can install them:
 #   gh run download --repo jbogaert-labs/modlab -n modlab-fh6-menu -D vendor/fh6-menu
 #   gh run download --repo jbogaert-labs/modlab -n modlab-gta-menu -D vendor/gta-menu
 #   gh run download --repo jbogaert-labs/modlab -n modlab-gta-audio -D vendor/gta-audio
+#   gh run download --repo jbogaert-labs/modlab -n modlab-gta-engine -D vendor/gta-engine
 # then update vendor/SHA256SUMS (cd vendor && sha256sum */*.addon64 */*.dll > SHA256SUMS); the job summary
 # shows the checksum of each build, and tests/test_vendor_sums.py fails when a binary and the list differ.
 name: Add-ons
@@ -83,4 +84,26 @@ jobs:
         with:
           name: modlab-gta-audio
           path: addons/gta-audio/modlab_gta_audio.dll
+          if-no-files-found: error
+
+  gta-engine:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          persist-credentials: false
+      - name: MinGW-w64 and clang
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends g++-mingw-w64-x86-64
+      - name: Script test (values per frame with a fake game)
+        run: node addons/gta-engine/test/script_test.js
+      - name: Build
+        run: addons/gta-engine/build.sh
+      - name: Checksum (compare with vendor/SHA256SUMS before committing the binary)
+        run: |
+          sum=$(sha256sum addons/gta-engine/modlab_gta_engine.dll | cut -d' ' -f1)
+          echo "gta-engine/modlab_gta_engine.dll: $sum" | tee -a "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: modlab-gta-engine
+          path: addons/gta-engine/modlab_gta_engine.dll
           if-no-files-found: error

@@ -4,6 +4,29 @@ All notable changes to ModLab are listed here. Versions follow [Semantic Version
 
 ## [Unreleased]
 
+### FH6 Audio
+- **A slow pull in a high gear sounds smooth.** Builds no longer force the granular sweep from the start of the
+  lift-off sweep (`GranularBalanceMin` stays 0) and blend between loops and sweep at 934/1150 rpm/s, so a slow rpm rise
+  plays the loops instead of a sweep that runs ahead and jumps back. Confirmed in the game on the Porsche 911 GT3 '21.
+  The old behaviour is still available with `force_sweep`.
+- **No pops in loops.** Overrun pops and crackles are added to the lift-off sweep only; a 1–2 s loop repeated them on a
+  fixed rhythm.
+- **Every build checks a slow climb** (250 rpm/s): it warns when the sweep is forced or when the loops do not reach the
+  real rev limiter. The automatic audio mod passes the limiter to the build, so a sweep that is too short itself can no
+  longer approve the loops.
+- **Cycle-to-cycle unrest** of the top loops is measured (90th percentile and share of cycles above 3 dB) and shown as a
+  warning. Thresholds are based on four builds, so it only warns.
+- **Source checks in the automatic audio mod:** the rpm of every cut is checked against the firing line of the
+  recording; cuts with a wrong rpm label or heavy clipping are only used as a last resort; a pull is cut where the rpm
+  falls back (gear change or limiter); an idle with a regular beat (music) or shorter than 2 s is only a fallback.
+- **Sources are levelled** before mixing, grains with clipped samples are left out, and the build warns about level jumps
+  of more than 6 dB between neighbouring grains from 5000 rpm, a thin lift-off and an idle with too few cycles.
+- **Adjust an existing mod** (`POST /api/game/slow-climb-fix`): applies the slow-climb settings to the bank xml's of your
+  own mods only when their loops reach the rev limiter and are steady; otherwise it says to rebuild. Dry run by default,
+  one backup per car, with a series tag in the backup label.
+- **`checks.json` per build** (`jobs/<build>/cfg/checks.json`): every check as data with a fixed id, step, level and
+  Dutch and English text, for pages that show the state of a car.
+
 ### Installation
 - **The installers show the setup code** that the first visit asks for, and say that you need an authenticator app. Both
   installers now also take over the time zone of the machine instead of always writing `Europe/Brussels`.
@@ -63,6 +86,18 @@ All notable changes to ModLab are listed here. Versions follow [Semantic Version
   Several cars can be restored at once. Each car has its own page with five steps (Recording, Cut, Build, Listen, In
   the game) that show one at a time, with the checks and backups of that car only. `GET /api/fh6audio/cars` and
   `GET /api/fh6audio/cars/{code}` return the same overview without reading the gaming PC.
+- **Own engine sound for cars in San Andreas** *(experimental; tried in the game with two cars, traffic not yet)*.
+  The new page *Engine synth* makes a sound per car from YouTube or your own recording, plays a preview in the browser and
+  puts it in the game: with a warning first about what goes silent, a backup, on/off and one button that restores
+  everything. Underneath is a new engine synth, apart from the sound system of the game: it plays recordings one engine cycle at a
+  time at the right engine speed, with separate layers for engine, exhaust and intake, each on throttle, off throttle and
+  idling. It works out engine speed and gears from the road speed, throttle and brake, and adds gear changes, kickdown,
+  pops, misfires on a damaged car, distance and the view from inside. A layer can hold several recordings; the synth stays
+  in one of them while the revs climb slowly, so the sound does not flutter between them. The six
+  nearest cars in traffic with a sound of their own are played too. The synth (`addons/gta-engine/engine_core.h`) knows
+  nothing of the game, so it can serve other games later; a CLEO Redux script and `modlab_gta_engine.dll` connect it to San
+  Andreas. Sound packs can also be made from the engine recordings of a GTA V mod or from a bank built for Forza Horizon 6
+  (`plugins/gta_engine_pack.py`).
 - **GTA Menu: record in-game sound for audio mods** *(experimental; tested in San Andreas)*. The F2 mod menu of
   GTA III, Vice City and San Andreas (Definitive Edition) gets the same *Record sound* section as the FH6 menu. The
   CLEO Redux bridge now also reports, while in a vehicle, its speed, model, damage and the throttle and brake buttons
