@@ -33,7 +33,9 @@ from collections import Counter
 from fastapi import HTTPException
 from fastapi.responses import Response
 
+from plugins import datafiles
 from plugins import fh6_gamefiles as G
+from plugins.inputs import whole
 
 ID = "fh6_sounds"
 NAME = "FH6 Geluid per auto"
@@ -286,9 +288,7 @@ def register(app, C):
             raise HTTPException(404, "nog geen autolijst: klik eerst bij FH6 Audio op 'Scan autolijst'")
 
     def save_index(d):
-        tmp = IDX_FILE.with_suffix(".tmp")
-        tmp.write_text(json.dumps(d))
-        os.replace(tmp, IDX_FILE)
+        datafiles.write_text(IDX_FILE, json.dumps(d))
 
     def load_state():
         try:
@@ -393,7 +393,7 @@ def register(app, C):
     # ---------------------------------------------------------------- toewijzen
     @app.post("/api/sounds/assign")
     def assign(body: dict):
-        seed = int(body.get("seed") or 1)
+        seed = whole(body.get("seed") or 1, "seed")
         levels = [lv for lv in (body.get("levels") or DEFAULT_LEVELS) if lv in LEVELS] or list(DEFAULT_LEVELS)
         only = set(body.get("types") or [])
         d, cars, pools, _ = context()
@@ -499,7 +499,7 @@ def register(app, C):
         d, cars, pools, _ = context()
         st = load_state()
         todo = pick(cars, st, body.get("codes"))
-        limit = max(1, min(int(body.get("limit") or 20), 60))
+        limit = max(1, min(whole(body.get("limit") or 20, "limit"), 60))
         g = game()
         out = []
         try:
@@ -545,7 +545,7 @@ def register(app, C):
                    "created": time.time(), "backed_up": [], "added": [], "written": []}
 
             def save():
-                (bdir / "manifest.json").write_text(json.dumps(man, indent=1))
+                datafiles.write_text(bdir / "manifest.json", json.dumps(man, indent=1))
             save()
             done, same, errors = [], 0, []
             try:
@@ -577,21 +577,22 @@ def register(app, C):
                 errors.append(man["error"])
             # autolijst bijwerken zodat 'nu' klopt zonder opnieuw te scannen
             if done:
-                idx = load_index()
-                by = {c["code"]: c for c in idx["cars"]}
-                for c, ch, dst in done:
-                    r = by.get(c["code"])
-                    if not r:
-                        continue
-                    for k, v in ch.items():
-                        if k in PROPS:
-                            r.setdefault("props", {})[k] = v
-                        elif k in PROFILES:
-                            r.setdefault("profiles", {})[k] = v
-                        else:
-                            r[k] = v
-                    r["source"], r["xml_rel"] = "mediapc", dst
-                save_index(idx)
+                with datafiles.car_index_lock:
+                    idx = load_index()
+                    by = {c["code"]: c for c in idx["cars"]}
+                    for c, ch, dst in done:
+                        r = by.get(c["code"])
+                        if not r:
+                            continue
+                        for k, v in ch.items():
+                            if k in PROPS:
+                                r.setdefault("props", {})[k] = v
+                            elif k in PROFILES:
+                                r.setdefault("profiles", {})[k] = v
+                            else:
+                                r[k] = v
+                        r["source"], r["xml_rel"] = "mediapc", dst
+                    save_index(idx)
         if errors:
             raise HTTPException(502, f"gestopt na {len(done)} auto's: {errors[0]}. Al geschreven bestanden staan "
                                      f"in back-up {stamp} (terugzetten kan).")

@@ -35,6 +35,7 @@ from fastapi.responses import Response
 from plugins import fh6_gamefiles as G
 from plugins import fh6_textures_format as T
 from plugins.fh6_livery_format import BundleError
+from plugins.inputs import whole
 
 ID = "fh6_textures"
 NAME = "FH6 Textures"
@@ -548,7 +549,7 @@ def register(app, C):
         method = str(body.get("method") or "lanczos")
         if method not in ("upload", "lanczos", "ai"):
             raise HTTPException(400, "methode: upload, lanczos of ai")
-        scale = int(body.get("scale") or (1 if method == "upload" else 2))
+        scale = whole(body.get("scale") or (1 if method == "upload" else 2), "scale")
         if scale not in (1, 2, 4):
             raise HTTPException(400, "schaal: 1, 2 of 4")
         return method, scale, bool(body.get("sharpen", True))
@@ -648,7 +649,7 @@ def register(app, C):
         if scale == 1:
             raise HTTPException(400, "kies 2x of 4x")
         kinds = [k for k in (body.get("kinds") or ["color", "light"]) if k in KINDS]
-        min_side = int(body.get("min_side") or 64)
+        min_side = whole(body.get("min_side") or 64, "min_side")
         plan = batch_plan(src, kinds, scale, min_side)
         if body.get("dry_run", True):
             return {"dry_run": True, **plan}
@@ -757,6 +758,10 @@ def register(app, C):
                     orig = True
                     log.append(f"bestond al, bewaard om terug te zetten: {x['target']}")
                 data = staged_path(src, x["path"]).read_bytes()
+                # vóór het schrijven vastleggen: anders ziet een volgende poging het eigen bestand als dat van een ander
+                done[x["path"]] = {"target": x["target"], "size": len(data), "original": orig,
+                                   "sha256": hashlib.sha256(data).hexdigest(), "installed": time.time(), "backup": bid}
+                save_json(installed_file, inst)
 
                 def write(target=x["target"], data=data):
                     with G.open_write(f, target) as out:
@@ -764,16 +769,11 @@ def register(app, C):
                     return f.size(target)
                 if locked_io(write) != len(data):
                     raise HTTPException(502, f"controle mislukt: {x['target']} heeft een andere grootte")
-                done[x["path"]] = {"target": x["target"], "size": len(data), "original": orig,
-                                   "sha256": hashlib.sha256(data).hexdigest(), "installed": time.time(), "backup": bid}
                 log.append(f"geschreven: {x['target']} ({len(data) / 1e6:.2f} MB)")
         except HTTPException as e:
-            save_json(installed_file, inst)
             raise HTTPException(e.status_code, f"{e.detail} (terugzetten: back-up {bid})")
         except Exception as e:
-            save_json(installed_file, inst)
             raise HTTPException(502, f"schrijven mislukt: {type(e).__name__}: {e} (terugzetten: back-up {bid})")
-        save_json(installed_file, inst)
         if getattr(C, "owncopy_register", None):
             C.owncopy_register("texture", [src], f"texturen: {len(files)} bestand(en)", car=car_of(src))
         return {"dry_run": False, **plan, "backup": bid, "where": where, "log": log}
@@ -799,9 +799,11 @@ def register(app, C):
             x = mine[m]
             real = f.find(x["target"])
             has_orig = bool(x.get("original")) and originals_path(src, m).is_file()
+            # stond er al iets vóór ModLab maar is de bewaarde kopie weg: het bestand laten staan, nooit verwijderen
+            gone = bool(x.get("original")) and not has_orig
             changed = bool(real) and f.size(real) != x.get("size")
             files.append({"path": m, "name": short_name(m), "target": real or x["target"], "exists": bool(real),
-                          "action": "restore" if has_orig else ("remove" if real else "none"), "changed": changed})
+                          "action": "restore" if has_orig else ("remove" if real and not gone else "none"), "changed": changed})
         plan = {"src": src, "files": files, "game_running": G.game_running(f)}
         if body.get("dry_run", True):
             return {"dry_run": True, **plan}
@@ -819,10 +821,15 @@ def register(app, C):
                         with G.open_write(f, target) as out:
                             out.write(data)
                     locked_io(write)
+                    # per bestand bijwerken en dan pas de bewaarde kopie wissen: zo is terugzetten herhaalbaar
+                    mine.pop(x["path"], None)
+                    save_json(installed_file, inst)
                     originals_path(src, x["path"]).unlink(missing_ok=True)
                     log.append(f"teruggezet (stond er al vóór ModLab): {x['target']}")
                 else:
                     locked_io(f.remove, x["target"])
+                    mine.pop(x["path"], None)
+                    save_json(installed_file, inst)
                     log.append(f"verwijderd: {x['target']}")
         for x in files:
             mine.pop(x["path"], None)
@@ -899,7 +906,7 @@ def register(app, C):
         (root / "manifest-copies").mkdir(exist_ok=True)
         (root / "manifest-copies" / f"zipmanifest_{bid}.xml").write_bytes(raw)
         prior = prev.get("prior_line") if prev else next(
-            (l for l in raw.decode("utf-8-sig").splitlines() if f'path="{path}"' in l), None)
+            (l for l in raw.decode("utf-8-sig").splitlines() if f'path="{path.lower()}"' in l.lower()), None)
         new, added, changed = M.manifest_add(raw, [(path, line)])
 
         def write(rel, b):
@@ -907,6 +914,10 @@ def register(app, C):
                 out.write(b)
             if f.size(rel) != len(b):
                 raise HTTPException(502, f"controle mislukt: {rel} heeft na het schrijven een andere grootte")
+        # vóór het schrijven vastleggen: anders ziet een volgende poging de eigen zip als die van een ander
+        zst[src] = {"target": treal or tgt, "manifest_path": path, "prior_line": prior, "base": base,
+                    "members": members, "size": len(data), "backup": bid, "installed": time.time()}
+        save_json(zips_file, zst)
         try:
             locked_io(write, treal or tgt, data)
             log.append(f"geschreven: {treal or tgt} ({len(data) / 1e6:.1f} MB, {len(members)} texture(s) vervangen)")
@@ -915,9 +926,8 @@ def register(app, C):
             log.append(f"{M.MANIFEST}: " + ("regel toegevoegd" if added else "regel bijgewerkt" if changed else "al correct"))
         except HTTPException as e:
             raise HTTPException(e.status_code, f"{e.detail} (terugzetten: back-up {bid})")
-        zst[src] = {"target": treal or tgt, "manifest_path": path, "prior_line": prior, "base": base,
-                    "members": members, "size": len(data), "backup": bid, "installed": time.time()}
-        save_json(zips_file, zst)
+        except Exception as e:
+            raise HTTPException(502, f"schrijven mislukt: {type(e).__name__}: {e} (terugzetten: back-up {bid})")
         if loose:      # losse bestanden van een eerdere installatie weghalen (zitten in de back-up)
             log += uninstall_loose(src).get("log", [])
         if getattr(C, "owncopy_register", None):
@@ -938,8 +948,9 @@ def register(app, C):
         real = f.find(z["target"])
         op = zip_original_path(src)
         restore = z.get("base") == "mediapc" and op.is_file()
+        gone = z.get("base") == "mediapc" and not restore     # bewaarde kopie weg: de zip laten staan
         files = [{"path": z["target"], "name": z["target"].rsplit("/", 1)[-1], "target": real or z["target"],
-                  "exists": bool(real), "action": "restore" if restore else ("remove" if real else "none"),
+                  "exists": bool(real), "action": "restore" if restore else ("remove" if real and not gone else "none"),
                   "changed": bool(real) and f.size(real) != z.get("size"), "mode": "zip"}]
         plan = {"src": src, "mode": "zip", "files": files, "game_running": G.game_running(f)}
         if dry:
@@ -954,12 +965,11 @@ def register(app, C):
                 out.write(b)
         if restore:
             locked_io(write, z["target"], op.read_bytes())
-            op.unlink(missing_ok=True)
             log.append(f"teruggezet (stond er al vóór ModLab): {z['target']}")
-        elif real:
+        elif real and not gone:
             locked_io(f.remove, real)
             log.append(f"verwijderd: {real}")
-        if mreal:
+        if mreal and not gone:
             raw = locked_io(f.read_bytes, mreal)
             if z.get("prior_line"):
                 new, _a, _c = M.manifest_add(raw, [(z["manifest_path"], z["prior_line"])])
@@ -972,6 +982,8 @@ def register(app, C):
             log.append(f"{M.MANIFEST}: {note}")
         zst.pop(src, None)
         save_json(zips_file, zst)
+        if restore:
+            op.unlink(missing_ok=True)      # pas als alles gelukt en bewaard is
         return {"dry_run": False, **plan, "backup": bid, "log": log}
 
     # voor fh6_branding (logo's/laadschermen): zelfde lees-lock, klaarzetten, installeren en terugzetten

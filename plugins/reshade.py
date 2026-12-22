@@ -188,9 +188,12 @@ def load_examples(root: Path = EXAMPLES_DIR) -> list:
     return out
 
 
+BASE_DIRS = ("shaders", "presets", "screenshots")
+
+
 def register(app, C):
     base = (C.DATA / "reshade").resolve()
-    for sub in ("shaders", "presets", "screenshots"):
+    for sub in BASE_DIRS:
         (base / sub).mkdir(parents=True, exist_ok=True)
 
     def _resolve(rel: str, must_dir=False, kind=None):
@@ -263,11 +266,11 @@ def register(app, C):
         return {"ok": True}
 
     @app.post("/api/reshade/upload")
-    async def upload(path: str = "", file: UploadFile = File(...)):
+    def upload(path: str = "", file: UploadFile = File(...)):
         d = _resolve(path, must_dir=True) if path else base
         name = re.sub(r"[^A-Za-z0-9._-]", "_", file.filename or "upload.bin")
         with (d / name).open("wb") as f:
-            while chunk := await file.read(1 << 20):
+            while chunk := file.file.read(1 << 20):
                 f.write(chunk)
         return {"path": str((d / name).relative_to(base)), "name": name}
 
@@ -281,6 +284,8 @@ def register(app, C):
     @app.delete("/api/reshade/file")
     def delete(path: str):
         t = _resolve(path, kind="any")  # bestanden én mappen
+        if t == base or (t.parent == base and t.name in BASE_DIRS):
+            raise HTTPException(400, "deze basismap hoort bij ModLab en kan niet gewist worden")
         if t.is_dir():
             shutil.rmtree(t)
         else:

@@ -40,7 +40,8 @@ import zipfile
 
 from fastapi import File, HTTPException, UploadFile
 
-from plugins import fh6_gamefiles as G
+from plugins import datafiles
+from plugins import fh6_gamefiles as G, i18n_server
 
 ID = "fh6_mods"
 NAME = "FH6 Modbeheer"
@@ -81,6 +82,11 @@ def sha(b: bytes | None):
 
 def err(code, nl, en, **extra):
     return HTTPException(code, {"nl": nl, "en": en, **extra})
+
+
+def both(detail):
+    """Foutmelding als {nl, en}; platte (Nederlandse) tekst van een andere module wordt vertaald."""
+    return detail if isinstance(detail, dict) else {"nl": str(detail), "en": i18n_server.tr(str(detail), "en")}
 
 
 # ---------------------------------------------------------------------------------------------------- zipmanifest
@@ -129,28 +135,12 @@ def eocd_of(tail: bytes):
 
 
 def manifest_apply(raw: bytes | None, add: dict, remove=()):
-    """add = {path: regel} (vervangt een bestaande regel met hetzelfde pad), remove = paden. Behoudt BOM en CRLF."""
-    if raw is None:
-        raw = b'<?xml version="1.0" encoding="utf-8"?>\r\n<ZipFiles version="1">\r\n</ZipFiles>\r\n'
-    bom = raw.startswith(b"\xef\xbb\xbf")
-    text = raw.decode("utf-8-sig")
-    nl = "\r\n" if "\r\n" in text else "\n"
-    lines = text.replace("\r\n", "\n").split("\n")
-    drop = {p.lower() for p in list(add) + list(remove)}
-
-    def path_of(line):
-        m = re.search(r'path="([^"]*)"', line)
-        return m.group(1).lower() if m and "<Zip" in line else None
-
-    keep = [l for l in lines if path_of(l) not in drop]
-    ends = [i for i, l in enumerate(keep) if "</ZipFiles>" in l]
-    if not ends:
+    """add = {path: regel} (vervangt een bestaande regel met hetzelfde pad), remove = paden. Behoudt BOM en regeleinden."""
+    try:
+        return G.zipmanifest().edit_bytes(raw, list(add.items()), remove)[0]
+    except ValueError:
         raise err(400, "zipmanifest.user.xml heeft geen </ZipFiles>: herstel het bestand eerst met de hand of uit een "
                   "back-up", "zipmanifest.user.xml has no </ZipFiles>: fix the file by hand or from a backup first")
-    end = ends[-1]
-    new = keep[:end] + [add[p] for p in add] + keep[end:]
-    out = nl.join(new).encode("utf-8")
-    return b"\xef\xbb\xbf" + out if bom else out
 
 
 # ---------------------------------------------------------------------------------------------------- mod-zips
@@ -528,10 +518,10 @@ def register(app, C):
         try:
             g = game()
             res = scan(g)
-            (D / "health.json").write_text(json.dumps(res, ensure_ascii=False))
+            datafiles.write_text(D / "health.json", json.dumps(res, ensure_ascii=False))
             set_job(state="done", result=res, done=JOB["total"], phase="")
         except HTTPException as e:
-            set_job(state="failed", error=e.detail)
+            set_job(state="failed", error=both(e.detail))
         except Exception as e:
             set_job(state="failed", error={"nl": f"{type(e).__name__}: {e}", "en": f"{type(e).__name__}: {e}"})
 
@@ -666,13 +656,13 @@ def register(app, C):
                 "zips": sum(1 for f in info["files"] if f["target"].lower().endswith(".zip"))}
 
     @app.post("/api/mods/inspect")
-    async def inspect(file: UploadFile = File(...), media_as_mediapc: bool = False):
+    def inspect(file: UploadFile = File(...), media_as_mediapc: bool = False):
         token = uuid.uuid4().hex[:16]
         dst = INCOMING / f"{token}.zip"
         n = 0
         h = hashlib.sha256()
         with dst.open("wb") as f:
-            while chunk := await file.read(1 << 20):
+            while chunk := file.file.read(1 << 20):
                 n += len(chunk)
                 if n > MAX_ZIP:
                     f.close()
@@ -693,7 +683,7 @@ def register(app, C):
             g, tops = None, set()
         info = inspect_zip(z, tops, media_as_mediapc)
         name = re.sub(r"\.zip$", "", re.sub(r"[^\w .()\-+]", "_", file.filename or "mod"), flags=re.I)[:100]
-        (INCOMING / f"{token}.json").write_text(json.dumps({"name": name, "sha256": h.hexdigest(), "size": n,
+        datafiles.write_text(INCOMING / f"{token}.json", json.dumps({"name": name, "sha256": h.hexdigest(), "size": n,
                                                             "media_as_mediapc": media_as_mediapc}))
         for old in INCOMING.glob("*.zip"):   # oude, niet geïnstalleerde uploads opruimen (na een dag)
             if time.time() - old.stat().st_mtime > 86400:
@@ -728,7 +718,7 @@ def register(app, C):
             try:
                 return enable(mid, {"force": bool(body.get("force"))})
             except HTTPException as e:
-                raise HTTPException(e.status_code, {**(e.detail if isinstance(e.detail, dict) else {"nl": str(e.detail), "en": str(e.detail)}), "id": mid})
+                raise HTTPException(e.status_code, {**both(e.detail), "id": mid})
         return {"id": mid, "installed": False}
 
     # ------------------------------------------------------------ aan / uit
@@ -765,7 +755,14 @@ def register(app, C):
                           "mod refused: " + "; ".join(p["en"] for p in info["problems"][:8]))
             own = owners(reg)
             names = {x["id"]: x["name"] for x in reg["mods"].values()}
-            conflicts = sorted({names[i] for f in info["files"] for i in own.get(f["target"].lower(), [])})
+            targets = {f["target"].lower() for f in info["files"]}
+            half = sorted(x["name"] for x in reg["mods"].values() if x.get("partial") and x["id"] != mid
+                          and targets & {t.lower() for t in x.get("backup") or {}})
+            if half:
+                raise err(400, "een half geïnstalleerde mod gebruikt dezelfde bestanden (" + ", ".join(half)
+                          + "). Zet die eerst uit.", "a half-installed mod uses the same files (" + ", ".join(half)
+                          + "). Disable it first.")
+            conflicts = sorted({names[i] for t in targets for i in own.get(t, []) if i != mid})
             if conflicts and not body.get("force"):
                 raise err(409, "deze mod zet bestanden die ook bij een andere mod horen (" + ", ".join(conflicts)
                           + "). Bevestig om toch te installeren: deze mod wint dan.",
@@ -774,6 +771,8 @@ def register(app, C):
             refuse_if_running(g)
             tfs, root = target()
             mroot = G.join(root, mid)
+            if m.get("partial"):   # vorige poging niet afgemaakt: eerst terug, anders wordt de mod zelf de back-up
+                rollback(reg, m, g)
             # 1. back-up van wat er nu staat
             backup = {}
             for f in info["files"]:
@@ -784,9 +783,16 @@ def register(app, C):
                     backup[real] = {"sha256": h, "size": n}
                 else:
                     backup[f["real"]] = None
-            # 2. zipmanifest vooraf bewaren
+            # bij een eerdere installatie (aan/uit) kan de back-up-map nog oude bestanden hebben: die blijven
+            # ongebruikt staan; backup.json is leidend
+            write(tfs, G.join(mroot, "backup.json"), json.dumps(backup, indent=1).encode())
+            # 2. zipmanifest vooraf lezen, en vastleggen dat de installatie bezig is: valt ze weg, dan kan uitzetten
+            # (of opnieuw installeren) alles terugzetten
             mreal, mraw = read_opt(g, MANIFEST)
             entries = parse_manifest(mraw)[0] if mraw is not None else {}
+            m.update(partial=True, backup=backup, manifest_added={},
+                     files=[{"target": f["real"], "size": f["size"], "sha256": None} for f in info["files"]])
+            save(reg)
             # 3. schrijven
             written, man_add = [], {}
             try:
@@ -799,22 +805,26 @@ def register(app, C):
                         if eo:
                             gp = game_path_of(real)
                             man_add[gp] = manifest_line(gp, *eo)
-            except HTTPException:
-                raise
-            except Exception as e:
-                raise err(502, f"schrijven mislukt: {type(e).__name__}: {e}. Zet de mod uit om terug te gaan.",
-                          f"writing failed: {type(e).__name__}: {e}. Disable the mod to go back.")
-            man_before = {}
-            if man_add:
-                bid = backup_manifest(g, f"modbeheer: vóór installeren van {m['name']}")
                 man_before = {p: (entries.get(p) or {}).get("line") for p in man_add}
-                new = manifest_apply(mraw, man_add)
-                write(g, mreal or MANIFEST, new)
-                m["manifest_backup"] = bid
-            # bij een eerdere installatie (aan/uit) kan de back-up-map nog oude bestanden hebben: die blijven
-            # ongebruikt staan; backup.json is leidend
-            write(tfs, G.join(mroot, "backup.json"), json.dumps(backup, indent=1).encode())
+                if man_add:
+                    m["manifest_backup"] = backup_manifest(g, f"modbeheer: vóór installeren van {m['name']}")
+                    m["manifest_added"] = man_before
+                    save(reg)
+                    write(g, mreal or MANIFEST, manifest_apply(mraw, man_add))
+            except Exception as e:
+                d = both(e.detail) if isinstance(e, HTTPException) else {"nl": f"{type(e).__name__}: {e}", "en": f"{type(e).__name__}: {e}"}
+                code = e.status_code if isinstance(e, HTTPException) else 502
+                try:
+                    rollback(reg, m, g)
+                except Exception:
+                    raise err(code, f"schrijven mislukt: {d['nl']}. Terugzetten lukte ook niet helemaal: zet de mod uit "
+                              "zodra de game-pc weer bereikbaar is, dan komt alles terug.",
+                              f"writing failed: {d['en']}. Putting everything back did not fully work either: disable the "
+                              "mod once the game PC can be reached again, then everything is restored.")
+                raise err(code, f"schrijven mislukt: {d['nl']}. Alles is teruggezet zoals het was.",
+                          f"writing failed: {d['en']}. Everything was put back as it was.")
             reg["seq"] += 1
+            m.pop("partial", None)
             m.update(enabled=True, seq=reg["seq"], installed_at=time.time(), files=written, backup=backup,
                      manifest_added=man_before, skipped=info["skipped"])
             save(reg)
@@ -825,6 +835,61 @@ def register(app, C):
                 pass
         return {"id": mid, "enabled": True, "written": [w["target"] for w in written],
                 "manifest": sorted(rel_of_game_path(p) for p in man_add), "conflicts": conflicts}
+
+    def restore_manifest_lines(m, g, handed=()):
+        """zipmanifest: eigen regels terug zoals ze waren, tenzij een andere mod dezelfde zip nu bezit (handed)."""
+        added = m.get("manifest_added") or {}
+        if not added:
+            return None
+        mreal, mraw = read_opt(g, MANIFEST)
+        put, rm = {}, []
+        for gp, old in added.items():
+            if rel_of_game_path(gp).lower() in handed:
+                continue
+            if old:
+                put[gp] = old if old.startswith("  ") else "  " + old.strip()
+            else:
+                rm.append(gp)
+        if not (put or rm) or mraw is None:
+            return None
+        backup_manifest(g, f"modbeheer: vóór uitzetten van {m['name']}")
+        write(g, mreal, manifest_apply(mraw, put, rm))
+        return f"zipmanifest: {len(put)} regel(s) terug, {len(rm)} weg"
+
+    def rollback_plan(m, g):
+        """Half geïnstalleerde mod: elk bestand dat afwijkt van de back-up gaat terug (of weg als het er niet was)."""
+        steps = []
+        for rel, b in (m.get("backup") or {}).items():
+            real = g.find(rel)
+            if (G.sha256_of(g, real)[1] if real else None) != (b["sha256"] if b else None):
+                steps.append({"target": rel, "action": "restore" if b else "delete", "backup": b})
+        return steps
+
+    def put_back(mroot, tfs, g, rel, b):
+        """Eén bestand uit de back-up terug; de back-up zelf wordt eerst gecontroleerd."""
+        src = G.join(mroot, "files", rel)
+        if G.sha256_of(tfs, src)[1] != b["sha256"]:
+            raise err(502, f"back-up van {rel} klopt niet (sha256); gestopt", f"backup of {rel} does not match (sha256); stopped")
+        G.copy(tfs, src, g, g.find(rel) or rel)
+        return "teruggezet: " + rel
+
+    def rollback(reg, m, g):
+        """Zet een half geïnstalleerde mod terug; daarna is hij gewoon uit."""
+        tfs, root = target()
+        log = []
+        for s in rollback_plan(m, g):
+            if s["action"] == "restore":
+                log.append(put_back(G.join(root, m["id"]), tfs, g, s["target"], s["backup"]))
+            else:
+                g.remove(g.find(s["target"]))
+                log.append("verwijderd: " + s["target"])
+        line = restore_manifest_lines(m, g)
+        if line:
+            log.append(line)
+        m.pop("partial", None)
+        m.update(enabled=False, seq=None, disabled_at=time.time(), manifest_added={})
+        save(reg)
+        return log
 
     def disable_plan(reg, m, g):
         """Wat uitzetten doet, per bestand: restore | delete | handover (naar mod X) | skip (door iets anders veranderd)."""
@@ -845,6 +910,8 @@ def register(app, C):
                                                   for y in x.get("files", []))), None)
             if heir:
                 steps.append({"target": rel, "action": "handover", "to": heir["id"], "to_name": heir["name"], "backup": b})
+            elif rel in bk and cur == (b["sha256"] if b else None):
+                continue      # staat al terug (vorige keer halverwege gestopt)
             else:
                 steps.append({"target": rel, "action": "skip", "backup": b})
         return steps
@@ -857,6 +924,12 @@ def register(app, C):
         with lock:
             reg = load()
             m = get_mod(reg, mid)
+            if m.get("partial"):
+                steps = rollback_plan(m, g)
+                if dry:
+                    return {"id": mid, "dry_run": True, "steps": steps}
+                refuse_if_running(g)
+                return {"id": mid, "enabled": False, "log": rollback(reg, m, g), "steps": steps}
             if not m.get("enabled"):
                 return {"id": mid, "enabled": False, "steps": [], "note": "al uit"}
             steps = disable_plan(reg, m, g)
@@ -870,10 +943,7 @@ def register(app, C):
                 rel, b = s["target"], s["backup"]
                 real = g.find(rel) or rel
                 if s["action"] == "restore":
-                    n, h = G.copy(tfs, G.join(mroot, "files", rel), g, real)
-                    if h != b["sha256"]:
-                        raise err(502, f"back-up van {rel} klopt niet (sha256); gestopt", f"backup of {rel} does not match (sha256); stopped")
-                    log.append("teruggezet: " + rel)
+                    log.append(put_back(mroot, tfs, g, rel, b))
                 elif s["action"] == "delete":
                     g.remove(real)
                     log.append("verwijderd: " + rel)
@@ -887,23 +957,10 @@ def register(app, C):
                     log.append(f"overschreven door {heir['name']}: back-up doorgegeven ({rel})")
                 else:
                     log.append("niet aangeraakt (intussen door iets anders veranderd): " + rel)
-            # zipmanifest: eigen regels terug zoals ze waren, tenzij een andere mod dezelfde zip nu bezit
-            added = m.get("manifest_added") or {}
-            if added:
-                handed = {s["target"].lower() for s in steps if s["action"] in ("handover", "skip")}
-                mreal, mraw = read_opt(g, MANIFEST)
-                put, rm = {}, []
-                for gp, old in added.items():
-                    if rel_of_game_path(gp).lower() in handed:
-                        continue
-                    if old:
-                        put[gp] = old if old.startswith("  ") else "  " + old.strip()
-                    else:
-                        rm.append(gp)
-                if (put or rm) and mraw is not None:
-                    backup_manifest(g, f"modbeheer: vóór uitzetten van {m['name']}")
-                    write(g, mreal, manifest_apply(mraw, put, rm))
-                    log.append(f"zipmanifest: {len(put)} regel(s) terug, {len(rm)} weg")
+            handed = {s["target"].lower() for s in steps if s["action"] in ("handover", "skip")}
+            line = restore_manifest_lines(m, g, handed)
+            if line:
+                log.append(line)
             m.update(enabled=False, seq=None, disabled_at=time.time())
             save(reg)
         return {"id": mid, "enabled": False, "log": log, "steps": steps}
@@ -915,7 +972,7 @@ def register(app, C):
             reg = load()
             m = get_mod(reg, mid)
         res = {}
-        if m.get("enabled"):
+        if m.get("enabled") or m.get("partial"):
             if body.get("dry_run"):
                 return disable(mid, {"dry_run": True})
             res = disable(mid, {})
@@ -960,7 +1017,7 @@ def register(app, C):
             files = m.get("files") or []
             lost = [f["target"] for f in files if own.get(f["target"].lower(), [m["id"]])[-1] != m["id"]]
             shared = sorted({names[i] for f in files for i in own.get(f["target"].lower(), []) if i != m["id"]})
-            out.append({k: m.get(k) for k in ("id", "name", "size", "added", "enabled", "installed_at", "note")}
+            out.append({k: m.get(k) for k in ("id", "name", "size", "added", "enabled", "partial", "installed_at", "note")}
                        | {"files": [f["target"] for f in files], "n_files": len(files),
                           "manifest": sorted(rel_of_game_path(p) for p in (m.get("manifest_added") or {})),
                           "overridden": lost, "shares_with": shared})
@@ -976,8 +1033,8 @@ def register(app, C):
         reg = load()
         return [{"id": m["id"], "name": m["name"], "names": [m["id"]], "files": [f["target"] for f in m.get("files", [])],
                  "size": sum(f["size"] for f in m.get("files", [])), "when": m.get("installed_at") or m.get("added"),
-                 "in_game": bool(m.get("enabled")), "origin": "modbeheer",
-                 "actions": ["revert", "delete"] if m.get("enabled") else ["delete"],
+                 "in_game": bool(m.get("enabled") or m.get("partial")), "origin": "modbeheer",
+                 "actions": ["revert", "delete"] if m.get("enabled") or m.get("partial") else ["delete"],
                  "note": "community-mod (ongewijzigd)"} for m in reg["mods"].values()]
 
     def oc_revert(cid, dry_run, **_):

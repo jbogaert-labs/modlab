@@ -22,6 +22,7 @@ from collections import OrderedDict
 from fastapi import HTTPException
 from fastapi.responses import Response
 
+from plugins import datafiles
 from plugins import fh6_gamefiles as G
 from plugins import fh6_pkfx as P
 
@@ -186,7 +187,7 @@ def register(app, C):
             return {}
 
     def save_state(st):
-        STATE.write_text(json.dumps(st, indent=1))
+        datafiles.write_text(STATE, json.dumps(st, indent=1))
 
     def target():
         g = game()
@@ -283,7 +284,7 @@ def register(app, C):
     def save_recipe(body: dict):
         path = check_path(body.get("path"))
         rec = clean_recipe(body.get("recipe"))
-        (REC / f"{safe_name(path)}.json").write_text(json.dumps(rec, indent=1))
+        datafiles.write_text(REC / f"{safe_name(path)}.json", json.dumps(rec, indent=1))
         return {"saved": True, "recipe": rec}
 
     @app.post("/api/fxvalues/build")
@@ -314,7 +315,7 @@ def register(app, C):
         mine.update(installed_sha=sha(data), installed_size=len(data), installed_at=time.time(), path=lp, recipe=rec)
         st[name] = mine
         save_state(st)
-        (REC / f"{safe_name(name)}.json").write_text(json.dumps(rec, indent=1))
+        datafiles.write_text(REC / f"{safe_name(name)}.json", json.dumps(rec, indent=1))
         if getattr(C, "owncopy_register", None):
             try:
                 what = f"vervangen door {rec['swap']}" if rec["swap"] else ""

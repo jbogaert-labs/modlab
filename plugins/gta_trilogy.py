@@ -42,6 +42,8 @@ ID_RE = re.compile(r"\d{8}_\d{6}(_\d+)?")
 
 
 def clean_path(p):
+    if p is not None and not isinstance(p, str):
+        raise HTTPException(400, "ongeldig pad")
     parts = [x for x in re.split(r"[\\/]+", p or "") if x and x != "."]
     if any(x == ".." for x in parts):
         raise HTTPException(400, "ongeldig pad")
@@ -49,7 +51,7 @@ def clean_path(p):
 
 
 def game_key(k):
-    if k not in GAMES:
+    if not isinstance(k, str) or k not in GAMES:
         raise HTTPException(400, f"onbekende game: {k} (kies gta3, vc of sa)")
     return k
 

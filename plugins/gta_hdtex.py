@@ -33,6 +33,7 @@ from plugins import fh6_gamefiles as G
 from plugins import gta_trilogy as T
 from plugins import ue4pak
 from plugins import ue4tex as X
+from plugins.inputs import whole
 
 ID = "gta_hdtex"
 NAME = "GTA HD-textures"
@@ -670,7 +671,7 @@ def register(app, C):
         """Eén texture nu opschalen en bewaren in het pakket 'eigen keuze' van die game (installeren zoals elk pakket).
         Kan naast een lopende pakkettaak: de AI-worker neemt ze om beurten."""
         game, path = tex_game(body.get("game")), tex_path(body.get("path"))
-        scale = int(body.get("scale") or 0)
+        scale = whole(body.get("scale") or 0, "scale")
         if scale not in (2, 4):
             raise HTTPException(400, "kies 2x of 4x")
         mod = overrides(game).get(path.lower())
@@ -750,13 +751,13 @@ def register(app, C):
         return dict(job)
 
     @app.post("/api/gta/hdtex/{pid}/import")
-    async def import_zip(pid: str, file: UploadFile = File(...)):
+    def import_zip(pid: str, file: UploadFile = File(...)):
         pack(pid)
         busy()
         tmp = pdir(pid) / "upload.zip"
         n = 0
         with open(tmp, "wb") as out:
-            while b := await file.read(1 << 20):
+            while b := file.file.read(1 << 20):
                 n += len(b)
                 if n > MAX_ZIP:
                     out.close()

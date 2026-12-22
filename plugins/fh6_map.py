@@ -107,25 +107,10 @@ def manifest_entry(zip_bytes: bytes, rel: str, priority=ZIP_PRIORITY):
 def manifest_add(raw: bytes, entries):
     """Alleen toevoegen of de eigen regel bijwerken; andere regels blijven letterlijk staan. BOM blijft.
     -> (nieuwe bytes, toegevoegd, bijgewerkt)"""
-    bom = raw.startswith(b"\xef\xbb\xbf")
-    text = raw.decode("utf-8-sig")
-    nl = "\r\n" if "\r\n" in text else "\n"
-    lines = text.split(nl)
-    added = changed = 0
-    for path, line in entries:
-        idx = next((k for k, l in enumerate(lines) if f'path="{path}"' in l), None)
-        if idx is not None:
-            if lines[idx].strip() != line.strip():
-                lines[idx] = line
-                changed += 1
-            continue
-        end = next((k for k in range(len(lines) - 1, -1, -1) if "</ZipFiles>" in lines[k]), None)
-        if end is None:
-            raise HTTPException(502, f"{MANIFEST}: </ZipFiles> niet gevonden, niet aangepast")
-        lines.insert(end, line)
-        added += 1
-    new = nl.join(lines).encode("utf-8")
-    return (b"\xef\xbb\xbf" + new if bom else new), added, changed
+    try:
+        return G.zipmanifest().edit_bytes(raw, entries)
+    except ValueError:
+        raise HTTPException(502, f"{MANIFEST}: </ZipFiles> niet gevonden, niet aangepast")
 
 
 def manifest_paths(raw: bytes, wanted):
@@ -140,12 +125,8 @@ def manifest_paths(raw: bytes, wanted):
 
 def manifest_drop(raw: bytes, paths):
     """Alleen de eigen regels (deze paden) weghalen."""
-    bom = raw.startswith(b"\xef\xbb\xbf")
-    text = raw.decode("utf-8-sig")
-    nl = "\r\n" if "\r\n" in text else "\n"
-    keep = [l for l in text.split(nl) if not any(f'path="{p}"' in l for p in paths)]
-    new = nl.join(keep).encode("utf-8")
-    return b"\xef\xbb\xbf" + new if bom else new
+    return G.zipmanifest().edit_bytes(raw, (), paths)[0]
+
 
 # 'satelliet': minder verzadigd en iets meer contrast, zoals echte (Sentinel-2/Landsat) true-colour beelden;
 # 'origineel' laat de kleuren zoals ze zijn (handig met een eigen referentiebeeld)
@@ -728,19 +709,23 @@ def register(app, C):
                 out[m] = p.read_bytes()
         return out
 
-    def original_zip(f, src):
-        """Originele zip: de kopie op de server (eerste installatie), anders uit media/ (en dan meteen bewaren)."""
-        for b in reversed(load_state().get("orig_backups", [])):
-            p = root / "originals" / b["id"] / src
-            if src in b.get("srcs", []) and p.is_file():
-                return p.read_bytes()
-        real = f.find(src)
+    def original_zip(f, src, check=False):
+        """Originele zip: de kopie op de server (eerste installatie), anders uit media/ (en dan meteen bewaren).
+        check: vergelijk de kopie met media/; heeft een game-update die zip veranderd, dan wordt de nieuwe de basis."""
+        saved = original_copy(src)
+        real = f.find(src) if check or not saved else None
+        if saved:
+            data = saved.read_bytes()
+            if not real or f.read_bytes(real) == data:
+                return data
         if not real:
             raise HTTPException(404, f"{src} niet gevonden in de game-map")
         data = f.read_bytes(real)
         if len(data) != f.size(real):
             raise HTTPException(502, f"{src} onvolledig gelezen")
         stamp = time.strftime("%Y%m%d_%H%M%S")
+        while (root / "originals" / stamp / src).exists():
+            stamp += "_2"
         dst = root / "originals" / stamp / src
         dst.parent.mkdir(parents=True, exist_ok=True)
         dst.write_bytes(data)
@@ -818,7 +803,9 @@ def register(app, C):
         bid = C.backup_to_game(rels, f"kaart als zip ({len(plan)} seizoen(en))")["id"]
         built, ents = [], []
         for p in plan:
-            orig = original_zip(f, p["src"])
+            # media/ zelf is alleen bij 'in plaats' door ModLab aangepast; anders kan een verschil alleen een update zijn
+            inplace = (load_state().get("zips", {}).get(p["src"]) or {}).get("mode") == "inplace"
+            orig = original_zip(f, p["src"], check=not inplace)
             repl = {} if test == "original" else reencoded_tiles(orig) if test == "reencode" else staged_tiles(p["src"])
             if test:
                 p["tiles"] = len(repl)

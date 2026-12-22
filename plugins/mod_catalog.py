@@ -41,6 +41,7 @@ import numpy as np
 from fastapi import File, Form, HTTPException, Request, UploadFile
 from fastapi.responses import FileResponse, Response
 
+from plugins import datafiles
 from plugins import fh6_gamefiles as G
 from plugins import i18n_server as TR
 
@@ -349,9 +350,7 @@ def register(app, C):
             return default
 
     def save_json(p, obj):
-        tmp = Path(p).with_suffix(".part")
-        tmp.write_text(json.dumps(obj, indent=1))
-        tmp.replace(p)
+        datafiles.write_text(p, json.dumps(obj, indent=1))
 
     def lang(request):
         return TR.lang_of(request) if request is not None else "nl"
@@ -426,7 +425,10 @@ def register(app, C):
                 raise HTTPException(400, "app-id is een getal")
             if key and "PRIVATE KEY" not in key:
                 raise HTTPException(400, "private key van de release-app is geen geldige PEM")
-            s["app_id"], s["app_key"] = aid, (box().enc(key) if key else "")
+            if "app_id" in body:
+                s["app_id"] = aid
+            if "app_key" in body:       # niet meegestuurd = de bewaarde sleutel blijft; lege string = wissen
+                s["app_key"] = box().enc(key) if key else ""
         root.mkdir(parents=True, exist_ok=True)
         save_json(root / "settings.json", s)
         return get_settings()
@@ -451,6 +453,11 @@ def register(app, C):
     def draft_view(d):
         m = load_json(d / "draft.json", {})
         return {**m, "files": files_of(d)}
+
+    def refuse_existing(did, body):
+        """Een bestaand concept (met eigen screenshots en bestanden) alleen vervangen als daar expliciet om gevraagd is."""
+        if (ddir(did, need=False) / "draft.json").is_file() and not body.get("overwrite"):
+            raise HTTPException(409, f"concept bestaat al: {did}. Opnieuw maken wist de bestanden die erin staan")
 
     def new_draft(meta, did=None):
         did = did or meta["id"]
@@ -564,7 +571,8 @@ def register(app, C):
 
     @app.post("/api/catalog/drafts")
     def create_draft(body: dict):
-        """{source: 'gta_map', game: 'sa'} vult alles automatisch; {source: 'empty', id, game} = leeg concept."""
+        """{source: 'gta_map', game: 'sa'} vult alles automatisch; {source: 'empty', id, game} = leeg concept.
+        Bestaat het concept al, dan 409, tenzij overwrite=true."""
         src = str(body.get("source") or "empty")
         if src == "gta_map":
             k = str(body.get("game") or "sa")
@@ -574,6 +582,7 @@ def register(app, C):
             did = str(body.get("id") or f"{gk}-modlab-map")
             if not ID_RE.fullmatch(did):
                 raise HTTPException(400, "ongeldig concept-id")
+            refuse_existing(did, body)
             with lock:
                 parts = gta_map_parts(k)
                 prev = load_json(drafts / did / "draft.json", {})
@@ -603,6 +612,7 @@ def register(app, C):
             raise HTTPException(400, "id: kleine letters, cijfers en '-', 2 tot 60 tekens")
         if game not in GAMES:
             raise HTTPException(400, "manifest: onbekende game")
+        refuse_existing(did, body)
         d = new_draft({"id": did, "game": game, "name": str(body.get("name") or did), "version": "1.0.0",
                        "description": "", "license": "", "sources": [], "contains_game_assets": False,
                        "install": [], "published": []})
@@ -647,7 +657,7 @@ def register(app, C):
         return draft_view(d)
 
     @app.post("/api/catalog/drafts/{did}/files")
-    async def upload_file(did: str, role: str = Form(...), file: UploadFile = File(...)):
+    def upload_file(did: str, role: str = Form(...), file: UploadFile = File(...)):
         d = ddir(did)
         if role not in ROLES:
             raise HTTPException(400, "soort: mod, source of screenshot")
@@ -661,7 +671,7 @@ def register(app, C):
         n = 0
         with open(part, "wb") as out:
             while True:
-                b = await file.read(1 << 20)
+                b = file.file.read(1 << 20)
                 if not b:
                     break
                 n += len(b)
@@ -746,7 +756,7 @@ def register(app, C):
             for x in man["files"]:
                 zf.write(d / x["path"], x["path"])
         full = {**man, "bundle": {"name": z.name, "size": z.stat().st_size, "sha256": sha256_file(z)}}
-        (b / "manifest.json").write_text(json.dumps(full, indent=1))
+        datafiles.write_text(b / "manifest.json", json.dumps(full, indent=1))
         return z, full
 
     @app.get("/api/catalog/drafts/{did}/check")
@@ -990,6 +1000,17 @@ def register(app, C):
             raise HTTPException(409, "sha256 klopt niet: download beschadigd of aangepast, niet geïnstalleerd")
         return h.hexdigest()
 
+    def clean_downloads(max_age=0):
+        """Bundels zijn tot 4 GB en na het installeren niet meer nodig (de back-up staat op de game-pc)."""
+        for p in (root / "downloads").glob("*"):
+            try:
+                if p.is_file() and time.time() - p.stat().st_mtime >= max_age:
+                    p.unlink()
+            except OSError:
+                pass
+
+    clean_downloads(24 * 3600)      # wat een mislukte of afgebroken installatie liet staan
+
     def fetch_bundle(mid, version=None):
         """Manifest + gecontroleerde bundel (lokaal pad). Elke sha256 wordt gecontroleerd."""
         r_ = repo()
@@ -1077,17 +1098,25 @@ def register(app, C):
             inst[mid] = {"version": man["version"], "name": man["name"], "game": man["game"], "at": time.time(),
                          "targets": done}
             save_json(root / "installed.json", inst)
+        clean_downloads()
         return {"dry_run": False, **plan, "targets": done}
 
     @app.post("/api/catalog/uninstall")
     def uninstall(body: dict):
-        """{id, dry_run=true, force=false}: back-up van vóór de installatie terugzetten. Als een bestand intussen door
-        iets anders is veranderd (bv. GTA Kaart opnieuw geïnstalleerd), alleen met force."""
+        """{id, dry_run=true, force=false, forget=false}: back-up van vóór de installatie terugzetten. Als een bestand intussen door
+        iets anders is veranderd (bv. GTA Kaart opnieuw geïnstalleerd), alleen met force. Is de back-up weg: 410; met forget=true vergeet ModLab de installatie en laat hij de bestanden
+        staan, zodat opnieuw installeren weer kan."""
         mid = str(body.get("id") or "")
         inst = load_json(root / "installed.json", {})
         if mid not in inst:
             raise HTTPException(404, "mod is niet via de catalogus geïnstalleerd")
         rec = inst[mid]
+        if body.get("forget"):
+            with lock:
+                inst = load_json(root / "installed.json", {})
+                inst.pop(mid, None)
+                save_json(root / "installed.json", inst)
+            return {"dry_run": False, "id": mid, "forgotten": True}
         changed, restore = [], []
         for t in rec["targets"]:
             a, f, g, mods, rel = target_of(t["target"])
@@ -1095,7 +1124,13 @@ def register(app, C):
                 p = f.find(G.join(mods, x["name"]))
                 if not p or G.sha256_of(f, p)[1] != x["sha256"]:
                     changed.append(x["name"])
-            restore.append({"target": t["target"], "backup": t["backup"], "plan": a.restore(t["backup"], True)})
+            try:
+                todo = a.restore(t["backup"], True)
+            except HTTPException as e:
+                if e.status_code != 404:
+                    raise
+                raise HTTPException(410, f"back-up {t['backup']} is weg: terugzetten kan niet meer")
+            restore.append({"target": t["target"], "backup": t["backup"], "plan": todo})
         plan = {"id": mid, "version": rec["version"], "changed": changed, "restore": restore}
         if body.get("dry_run", True):
             return {"dry_run": True, **plan}

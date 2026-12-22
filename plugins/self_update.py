@@ -39,6 +39,8 @@ import threading
 import time
 from pathlib import Path
 
+from plugins import datafiles
+
 ID = "self_update"
 NAME = "Zelfupdate"
 SCRIPT = ""
@@ -53,6 +55,9 @@ HELPER_NAME = "modlab-updater"
 HELPER_LABEL = "be.jbogaert.modlab.updater"
 CACHE_S = 900
 KEEP_S = 20
+HEALTH_STEP_S = 5         # daarna wachten tot de healthcheck van het image goed is, hooguit HEALTH_MAX_S
+HEALTH_MAX_S = 180
+HELPER_GRACE_S = 20       # zo lang mag de hulpcontainer erover doen om te starten
 INSTALL_SH = "curl -fsSL https://docs.jbogaert.be/modlab/install.sh | bash"
 VER_RE = re.compile(r"v?(\d+)\.(\d+)\.(\d+)")
 DIGEST_RE = re.compile(r"^sha256:[0-9a-f]{64}$")
@@ -200,6 +205,33 @@ def recreate_spec(info, old_img, new_img, new_ref):
     return body, extra
 
 
+def own_id(env, root=Path("/")):
+    """Mogelijke namen van de eigen container, de zekerste eerst. Docker koppelt /etc/hostname vanuit
+    .../containers/<id>/, ook met een eigen 'hostname:' of 'network_mode: host'; HOSTNAME is dan iets anders."""
+    out = []
+    for f, rx in (("proc/self/mountinfo", r"/containers/([0-9a-f]{64})/"), ("proc/self/cgroup", r"([0-9a-f]{64})")):
+        try:
+            out += re.findall(rx, (root / f).read_text(errors="replace"))[:1]
+        except OSError:
+            pass
+    return out + ([env["HOSTNAME"]] if env.get("HOSTNAME") else [])
+
+
+def own_container(docker, env, root=Path("/")):
+    """(inspect van de eigen container of None, reden als het niet lukt)."""
+    reason = None
+    for me in own_id(env, root):
+        try:
+            return docker.json("GET", f"/containers/{me}/json"), None
+        except Exception as e:
+            if getattr(e, "status", None) == 404:
+                reason = reason or ("Docker is bereikbaar, maar ModLab vindt zijn eigen container niet terug: werk bij met "
+                                    "de commando's")
+            else:
+                reason = f"geen toegang tot de Docker-socket: {e}"
+    return None, reason
+
+
 CLEAN_RE = re.compile(r"^v?\d+\.\d+\.\d+$")
 
 
@@ -212,11 +244,7 @@ def detect(env=None, docker=None, root=Path("/"), version=None):
     in_docker = (root / ".dockerenv").exists() or bool(forced in ("docker", "clusterforge"))
     info = img = None
     if docker is not None and docker.available():
-        me = env.get("HOSTNAME", "")
-        try:
-            info = docker.json("GET", f"/containers/{me}/json") if me else None
-        except Exception as e:
-            out["reason"] = f"geen toegang tot de Docker-socket: {e}"
+        info, out["reason"] = own_container(docker, env, root)
         if info:
             try:
                 img = docker.json("GET", f"/images/{info['Image']}/json")
@@ -314,6 +342,43 @@ class Updater:
         self.d.json("POST", f"/images/{name}@{digest}/tag?repo={name}&tag={tag}")
         return img
 
+    def free_name(self, name):
+        """Ruimt een rest van een vorige mislukte update op; lukt dat niet, dan een andere vrije naam."""
+        for n in [name] + [f"{name}-{i}" for i in range(2, 10)]:
+            try:
+                self.d.json("DELETE", f"/containers/{n}?force=1")
+            except Exception:
+                pass
+            try:
+                self.d.json("GET", f"/containers/{n}/json")
+            except Exception as e:
+                if getattr(e, "status", None) == 404:
+                    return n
+                raise RuntimeError(f"Docker geeft geen antwoord over container {n}: {e}") from None
+        raise RuntimeError(f"er staan te veel oude containers ({name}-…): verwijder ze eerst met docker rm")
+
+    def wait_until_good(self, cid):
+        """RuntimeError als de nieuwe container niet blijft draaien. Een container in een herstartlus staat tussendoor
+        ook op 'running': daarom tellen het aantal herstarts en de starttijd mee, en (als het image een healthcheck
+        heeft) moet Docker hem 'healthy' vinden."""
+        started = (self.d.json("GET", f"/containers/{cid}/json").get("State") or {}).get("StartedAt")
+        waited, pause = 0, self.keep_s
+        while True:
+            self.sleep(pause)
+            waited, pause = waited + pause, HEALTH_STEP_S
+            c = self.d.json("GET", f"/containers/{cid}/json")
+            st = c.get("State") or {}
+            if not st.get("Running") or st.get("Restarting"):
+                raise RuntimeError(f"de nieuwe container draait niet (status {st.get('Status')}, "
+                                   f"exitcode {st.get('ExitCode')})")
+            if c.get("RestartCount") or st.get("StartedAt") != started:
+                raise RuntimeError("de nieuwe container stopt en start steeds opnieuw")
+            health = (st.get("Health") or {}).get("Status")
+            if health in (None, "", "none", "healthy"):
+                return
+            if health == "unhealthy" or waited >= HEALTH_MAX_S:
+                raise RuntimeError(f"de nieuwe versie antwoordt niet (healthcheck: {health})")
+
     def run(self, cid):
         d = self.d
         info = d.json("GET", f"/containers/{cid}/json")
@@ -330,16 +395,13 @@ class Updater:
             self.log("het image is al het nieuwste: niets te doen")
             return "current"
         body, extra = recreate_spec(info, old_img, new_img, f"{iname}:{tag}")
-        old_name = f"{name}-old"
+        old_name = self.free_name(f"{name}-old")
+        new_id, renamed = None, False
         try:
-            d.json("DELETE", f"/containers/{old_name}?force=1")   # rest van een vorige mislukte update
-        except Exception:
-            pass
-        self.log(f"ModLab stoppen ({name})")
-        d.json("POST", f"/containers/{cid}/stop?t=30", timeout=90)
-        d.json("POST", f"/containers/{cid}/rename?name={old_name}")
-        new_id = None
-        try:
+            self.log(f"ModLab stoppen ({name})")
+            d.json("POST", f"/containers/{cid}/stop?t=30", timeout=90)
+            d.json("POST", f"/containers/{cid}/rename?name={old_name}")
+            renamed = True
             self.log("nieuwe container maken met dezelfde instellingen")
             new_id = d.json("POST", f"/containers/create?name={name}", body=body)["Id"]
             if d.json("GET", f"/containers/{new_id}/json").get("Image") != new_img["Id"]:
@@ -347,12 +409,8 @@ class Updater:
             for net, ep in extra.items():
                 d.json("POST", f"/networks/{net}/connect", body={"Container": new_id, "EndpointConfig": ep})
             d.json("POST", f"/containers/{new_id}/start")
-            self.log(f"gestart, {self.keep_s} s controleren of hij blijft draaien")
-            self.sleep(self.keep_s)
-            st = d.json("GET", f"/containers/{new_id}/json").get("State") or {}
-            if not st.get("Running") or st.get("Restarting"):
-                raise RuntimeError(f"de nieuwe container draait niet (status {st.get('Status')}, "
-                                   f"exitcode {st.get('ExitCode')})")
+            self.log(f"gestart, minstens {self.keep_s} s controleren of hij blijft draaien en antwoordt")
+            self.wait_until_good(new_id)
         except Exception as e:
             self.log(f"! mislukt: {e}")
             self.log("terugzetten: de vorige versie weer starten")
@@ -361,11 +419,22 @@ class Updater:
                     d.json("DELETE", f"/containers/{new_id}?force=1")
                 except Exception:
                     pass
-            d.json("POST", f"/containers/{cid}/rename?name={name}")
-            d.json("POST", f"/containers/{cid}/start")
+            if renamed:
+                try:
+                    d.json("POST", f"/containers/{cid}/rename?name={name}")
+                except Exception as e2:      # onder de andere naam draaien is beter dan niet draaien
+                    self.log(f"! de vorige versie heet nog {old_name}: {e2}")
+            try:
+                d.json("POST", f"/containers/{cid}/start")
+            except Exception as e2:
+                if getattr(e2, "status", None) != 304:      # 304 = draait al
+                    self.log(f"! de vorige versie startte niet: {e2}. Start hem zelf met: docker start {cid[:12]}")
             raise
-        d.json("DELETE", f"/containers/{cid}?force=1")
-        self.log("oude container verwijderd")
+        try:
+            d.json("DELETE", f"/containers/{cid}?force=1")
+            self.log("oude container verwijderd")
+        except Exception as e:      # de nieuwe draait: dit mag de update niet laten mislukken
+            self.log(f"! de oude container ({old_name}) kon niet verwijderd worden: {e}")
         return "updated"
 
 
@@ -382,7 +451,7 @@ def _helper_main(argv):
 
     def save(**kw):
         state.update(kw)
-        statef.write_text(json.dumps(state))
+        datafiles.write_text(statef, json.dumps(state))
     save(state="running", helper_started=time.time())
     try:
         r = Updater(_docker(), log).run(cid)
@@ -430,10 +499,26 @@ def register(app, C):
         return cache["rels"], cache["error"]
 
     def read_state():
+        """Stand van de laatste update. Staat er 'running' maar is de hulpcontainer er niet (meer), dan is de update
+        mislukt: anders blijft de knop een half uur geblokkeerd."""
         try:
-            return json.loads(STATE.read_text())
+            st = json.loads(STATE.read_text())
         except (OSError, ValueError):
             return {}
+        if st.get("state") == "running" and time.time() - st.get("started", 0) > HELPER_GRACE_S:
+            d = docker()
+            try:
+                alive = not d.available() or (d.json("GET", f"/containers/{HELPER_NAME}/json").get("State") or {}).get("Running", True)
+            except Exception as e:
+                alive = getattr(e, "status", None) != 404
+            if not alive:
+                try:      # net klaar? dan staat de echte uitslag er nu
+                    st = json.loads(STATE.read_text())
+                except (OSError, ValueError):
+                    pass
+                if st.get("state") == "running":
+                    st.update(state="failed", error="de hulpcontainer is gestopt voor de update klaar was")
+        return st
 
     @app.get("/api/update/status")
     def status(refresh: int = 0):
@@ -461,7 +546,9 @@ def register(app, C):
             if st.get("state") == "running" and time.time() - st.get("started", 0) < 1800:
                 raise HTTPException(409, "er loopt al een update")
             d = docker()
-            me = d.json("GET", f"/containers/{os.environ.get('HOSTNAME', '')}/json")
+            me, why = own_container(d, os.environ)
+            if not me:
+                raise HTTPException(409, f"bijwerken met de knop kan hier niet: {why}")
             data_src = next((m.get("Source") for m in me.get("Mounts", [])
                              if m.get("Destination", "").rstrip("/") == str(C.DATA).rstrip("/")), None)
             if not data_src:
@@ -470,7 +557,7 @@ def register(app, C):
             sock = os.environ.get("MODLAB_DOCKER_SOCK", "/var/run/docker.sock")
             started = f"update gestart vanaf {ver() or '?'}"
             LOG.write_text(time.strftime("%H:%M:%S  ") + started + "\n")
-            STATE.write_text(json.dumps({"state": "running", "started": time.time(), "from": ver()}))
+            datafiles.write_text(STATE, json.dumps({"state": "running", "started": time.time(), "from": ver()}))
             try:
                 d.json("DELETE", f"/containers/{HELPER_NAME}?force=1")
             except Exception:
@@ -483,7 +570,7 @@ def register(app, C):
                 hid = d.json("POST", f"/containers/create?name={HELPER_NAME}", body=spec)["Id"]
                 d.json("POST", f"/containers/{hid}/start")
             except Exception as e:
-                STATE.write_text(json.dumps({"state": "failed", "error": str(e), "finished": time.time()}))
+                datafiles.write_text(STATE, json.dumps({"state": "failed", "error": str(e), "finished": time.time()}))
                 raise HTTPException(502, f"helper-container starten mislukt: {e}")
         return {"started": True}
 

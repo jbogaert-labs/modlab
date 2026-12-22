@@ -116,11 +116,12 @@ def extract_json(text: str):
         for i in range(start, len(text)):
             ch = text[i]
             if in_str:
-                esc = (ch == "\\" and not esc)
-                if ch == '"' and not esc:
-                    in_str = False
-                if ch != "\\":
+                if esc:                 # dit teken hoort bij de backslash ervoor
                     esc = False
+                elif ch == "\\":
+                    esc = True
+                elif ch == '"':
+                    in_str = False
                 continue
             if ch == '"':
                 in_str = True
@@ -483,10 +484,10 @@ class Queue:
             self._t.start()
 
     # bediening
-    def add(self, kind, label, params, *, gpu=True, now=False, target=""):
+    def add(self, kind, label, params, *, gpu=True, now=False, target="", jid=None):
         if kind not in self.handlers:
             raise ValueError(f"onbekende taaksoort {kind}")
-        j = {"id": uuid.uuid4().hex[:12], "kind": kind, "label": str(label)[:160], "params": params, "gpu": bool(gpu),
+        j = {"id": jid or uuid.uuid4().hex[:12], "kind": kind, "label": str(label)[:160], "params": params, "gpu": bool(gpu),
              "target": target, "now": bool(now), "status": "queued", "reason": "", "created": time.time(),
              "started": None, "finished": None, "result": None, "error": None}
         with self.lock:
