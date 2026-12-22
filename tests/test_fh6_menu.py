@@ -47,6 +47,9 @@ d = M.build_data("en", 0x71, "http://10.0.0.5:8080\tack\t1", True).decode()
 lines = [x.split("\t") for x in d.splitlines() if not x.startswith("#")]
 check(["lang", "en"] in lines and ["key", "113"] in lines and ["ack", "1"] in lines, "gegevensbestand: taal, toets, ack")
 check(["url", "http://10.0.0.5:8080 ack 1"] in lines, "tab in het adres kan geen extra regel maken")
+check(["dataout", "1"] in lines and ["dataout_port", "5685"] in lines, "ModLab-telemetrie standaard aan op poort 5685")
+check(["dataout", "0"] in [x.split("\t") for x in M.build_data("nl", 0x71, "", True, dataout=False).decode().splitlines()],
+      "ModLab-telemetrie uit te zetten")
 check(["ack", "0"] in [x.split("\t") for x in M.build_data("nl", 0x71, "", False).decode().splitlines()], "ack 0 zonder bevestiging")
 
 # ------------------------------------------------------------------ API
@@ -164,6 +167,23 @@ with tempfile.TemporaryDirectory() as t:
     r = cl.post("/api/fh6/menu/reshade", json={"dry_run": False, "restore": True})
     check(r.status_code == 200 and (game / "dxgi.dll").read_bytes() == b"MZ-gewone-reshade", "terugzetten werkt")
     check(cl.get("/api/fh6/menu/status").json()["game"]["reshade_build"] == "limited", "na terugzetten weer gewoon")
+
+    # geluidsopnames van het menu
+    sys.path.insert(0, str(ROOT / "tests"))
+    from test_fh6_ingame_rec import recording
+    wav, csvt = recording()
+    (game / "modlab-audio").mkdir()
+    (game / "modlab-audio" / "rec_20261221_150000.wav").write_bytes(wav)
+    (game / "modlab-audio" / "rec_20261221_150000.csv").write_text(csvt)
+    (game / "modlab-audio" / "rec_20261221_150500.wav").write_bytes(recording(gap=True)[0])
+    (game / "modlab-audio" / "rec_20261221_150500.csv").write_text(csvt)
+    lst = cl.get("/api/fh6/menu/recordings").json()["recordings"]
+    check([x["name"] for x in lst] == ["rec_20261221_150500", "rec_20261221_150000"] and lst[0]["csv"], "opnames gelijst")
+    r = cl.post("/api/fh6/menu/recordings/analyze", json={"name": "rec_20261221_150500", "ref": "rec_20261221_150000"}).json()
+    check(r["report"]["ok"] and any(x["kind"] == "gap" for x in r["report"]["findings"]) and r["compare"]["ok"],
+          "opname geanalyseerd en vergeleken")
+    check((data / "fh6menu" / "recordings" / "rec_20261221_150500.json").is_file(), "analyse bewaard")
+    check(cl.post("/api/fh6/menu/recordings/analyze", json={"name": "../x"}).status_code == 400, "foute naam geweigerd")
 
 print()
 print("ALLES OK" if not fails else f"{len(fails)} FOUT(EN)")

@@ -281,6 +281,24 @@ int main()
       CHECK(r == 1 && c == 4 && r2 == 1 && c2 == 0, "slangvolgorde: rij 1 loopt van oost naar west"); }
     remove("modlab-satmap/tile_000_000.bmp"); remove("modlab-satmap/satmap.txt"); rmdir("modlab-satmap");
 
+    // opname: gas en rem met het toetsenbord (de brug kent alleen controllerknoppen)
+    {
+        KEYS.clear();
+        g_open = g_mod_open = false;
+        g_stat[S_IN_CAR] = 1;
+        CHECK(pedal(0, 0x11, VK_UP) == 0 && pedal(180, 0x11, VK_UP) == 180, "gas: los = 0, controller gaat voor");
+        KEYS[0x11] = true;
+        CHECK(pedal(0, 0x11, VK_UP) == 255 && pedal(0, 0x1F, VK_DOWN) == 0, "gas met de W-plaats op het toetsenbord");
+        KEYS[0x11] = false; KEYS[VK_DOWN] = true;
+        CHECK(pedal(0, 0x1F, VK_DOWN) == 255, "remmen met pijl omlaag");
+        g_mod_open = true;
+        CHECK(pedal(0, 0x1F, VK_DOWN) == 0, "menu open: pijltjes tellen niet als rem");
+        g_mod_open = false;
+        g_stat[S_IN_CAR] = 0;
+        CHECK(pedal(0, 0x1F, VK_DOWN) == 0, "te voet: geen gas of rem");
+        KEYS[VK_DOWN] = false;
+    }
+
     printf("\n%s\n", fails ? "FOUTEN" : "ALLES OK");
     return fails ? 1 : 0;
 }

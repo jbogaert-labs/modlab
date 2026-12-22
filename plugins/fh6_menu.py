@@ -7,6 +7,9 @@ forzahorizon6.exe, of de map die bij 'ReShade in-game testen' is ingesteld). F2 
   - Zoeker: vindt zelf positie, RPM en snelheid in het geheugen door te vergelijken met die telemetrie, test de
     positie (auto even omhoog) en zoekt een pointerketen vanaf forzahorizon6.exe; plus een eigen zoekopdracht;
   - Teleport en Waarden (lezen, schrijven, bevriezen) met wat gevonden is.
+  - ModLab-telemetrie: stuurt de game geen Data Out, dan bouwt het menu die pakketten zelf uit de gevonden adressen.
+  - Geluid opnemen: modlab-audio/rec_*.wav + .csv (telemetrie op dezelfde klok); /api/fh6/menu/recordings leest ze en
+    analyseert ze per toerental/snelheid voor audiomods (plugins/fh6audio/ingame_rec.py).
 Bewust NIET in het menu: credits, wheelspins, skillpunten, auto's/garage (synchroniseren naar je account) en alles
 wat anti-cheat of anti-debug omzeilt.
 
@@ -24,6 +27,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import os
 import re
 import threading
 import time
@@ -41,6 +45,8 @@ OPS = []
 
 ROOT = Path(__file__).resolve().parent.parent
 ADDON = ROOT / "vendor" / "fh6-menu" / "modlab_fh6_menu.addon64"
+VIGEM_SYS = "Windows/System32/drivers/ViGEmBus.sys"
+VIGEM_URL = "https://github.com/nefarius/ViGEmBus/releases/download/v1.22.0/ViGEmBus_1.22.0_x64_x86_arm64.exe"
 ADDON_NAME = "modlab_fh6_menu.addon64"
 DATA_NAME = "modlab-fh6-menu.txt"
 FOUND_NAME = "modlab-fh6-menu-found.txt"
@@ -48,7 +54,7 @@ VERSION = "1.0.0"
 KEYS = {"F1": 0x70, "F2": 0x71, "F3": 0x72, "F4": 0x73, "F5": 0x74, "F6": 0x75, "F7": 0x76, "F8": 0x77, "F9": 0x78,
         "F10": 0x79, "F11": 0x7A}
 URL_RE = re.compile(r"https?://[A-Za-z0-9.\-]+(:\d{1,5})?")
-KINDS = {"pos", "rpm", "speed", "float", "int"}
+KINDS = {"pos", "rpm", "speed", "float", "int", "cam"}
 
 WARNING = {
     "nl": "Alleen offline gebruiken. Playground Games bant voor geheugenaanpassingen (anti-cheatgolven sinds "
@@ -73,11 +79,22 @@ def clean(s, n=300):
     return re.sub(r"[\t\r\n]+", " ", str(s or "")).strip()[:n]
 
 
-def build_data(lang, key, url, ack):
-    """Inhoud van modlab-fh6-menu.txt."""
+def telemetry_port():
+    """UDP-poort waarop ModLab Data Out ontvangt (zelfde instelling als FH6 Handling)."""
+    try:
+        port = int(os.environ.get("MODLAB_TELEMETRY_PORT", "5685") or 0)
+    except ValueError:
+        port = 5685
+    return port if 0 < port < 65536 else 0
+
+
+def build_data(lang, key, url, ack, dataout=True):
+    """Inhoud van modlab-fh6-menu.txt. dataout: het menu stuurt zelf telemetrie (Data Out-formaat) naar ModLab."""
+    port = telemetry_port()
     out = [f"# ModLab FH6 menu settings ({time.strftime('%Y-%m-%d %H:%M')})",
            f"version\t{VERSION}", f"lang\t{'en' if lang == 'en' else 'nl'}", f"key\t{int(key)}",
-           f"url\t{clean(url, 200)}", f"ack\t{1 if ack else 0}"]
+           f"url\t{clean(url, 200)}", f"ack\t{1 if ack else 0}",
+           f"dataout\t{1 if dataout and port else 0}", f"dataout_port\t{port or 5685}"]
     return ("\n".join(out) + "\n").encode("utf-8")
 
 
@@ -196,17 +213,52 @@ def register(app, C):
             text, source = ARCHIVE.read_text(), "archief"
         return (parse_found(text), source) if text is not None else (None, None)
 
+    # ---------------------------------------------------------------- geluidsopnames van het menu
+    RECS = base / "recordings"
+
+    def rec_call(fn, *args):
+        from plugins.fh6audio import ingame_rec as IR
+        try:
+            return getattr(IR, fn)(*args)
+        except IR.RecError as e:
+            raise HTTPException(e.status, e.detail) from None
+
+    @app.get("/api/fh6/menu/recordings")
+    def recordings():
+        f = game()
+        return {"dir": "modlab-audio", "recordings": rec_call("list_recordings", f, target_dir(f), RECS)}
+
+    @app.post("/api/fh6/menu/recordings/analyze")
+    def recordings_analyze(body: dict):
+        """{"name": "rec_..."} -> analyse; met "ref": "rec_..." ook de vergelijking (ref = bv. origineel geluid)."""
+        f = game()
+        return rec_call("analyze_request", f, target_dir(f), body, RECS)
+
+    def vigembus():
+        """ViGEmBus-driver op de game-pc (virtuele controller waarmee het menu de drone laat stijgen).
+        True/False, of None als de share niet de systeemschijf is of niet leesbaar."""
+        share = getattr(C, "share_fs", None)
+        if not share:
+            return None
+        try:
+            f = share()
+            if not f.find("Windows/System32/drivers"):
+                return None
+            return bool(f.find(VIGEM_SYS))
+        except Exception:
+            return None
+
     @app.get("/api/fh6/menu/status")
     def status(request: Request):
         c = cfg()
         out = {"config": c, "default_url": default_url(request), "keys": list(KEYS), "version": VERSION,
-               "addon": ADDON.is_file(), "warning": WARNING, "game": None, "found": None, "error": None}
+               "addon": ADDON.is_file(), "vigem_url": VIGEM_URL, "warning": WARNING, "game": None, "found": None, "error": None}
         if ADDON.is_file():
             out["addon_sha256"] = hashlib.sha256(ADDON.read_bytes()).hexdigest()
         try:
             f = game()
             st = state(f)
-            out["game"] = {**st, "running": G.game_running(f)}
+            out["game"] = {**st, "running": G.game_running(f), "vigembus": vigembus()}
             found, src = read_found(f, st)
             out["found"] = found and {**found, "source": src}
         except HTTPException as e:

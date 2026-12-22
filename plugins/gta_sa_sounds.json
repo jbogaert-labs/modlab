@@ -1,0 +1,30 @@
+{
+ "source": "Sound numbers and names of the 2004 game as listed by the gta-reversed project (facts only, no code). Not checked against the Definitive Edition.",
+ "banks": {
+  "GENRL/APACHE_D": ["apachedistant", "apachedummy"],
+  "GENRL/BICYCLE_D": ["bicycle tyre loop", "sprocket loop slow"],
+  "GENRL/BULLET_HITS": ["blowout", "buldir01", "buldir02", "buldir03", "bulimt1l", "bulimt2l", "bulimt3l", "bulped1l", "bulped2l", "bulped3l", "bulrmt1l", "bulrmt2l", "bulrmt3l", "bulwal1l", "bulwal2l", "bulwal3l", "bulwat01", "bulwat02", "bulwat03", "bulwod1l", "bulwod2l", "bulwod3l", "shell tarmac 1", "shell tarmac 2"],
+  "GENRL/CHAINSAW_P": ["saw crz", "saw id", "saw off"],
+  "GENRL/COLLISIONS": ["grass skid", "gravel skid", "metal scrape", "water loop", "barrel cone", "bike crash1", "bike crash2", "bike crash3", "bike crash4", "bike crash5", "bin bag", "bottle smash", "cardboard box1", "cardboard box2", "cardboard box3", "col glass tink1", "col glass tink2", "col glass tink3", "col glass tink4", "colbench1", "colcar01", "colcar03", "colcar04", "colcar05", "colcar06", "colcar08", "colcar09", "colcar10", "colcar12", "colcarped", "colcontainer", "colgrass", "collamppost", "colsolidwood", "concrete", "crate1", "crate2", "crate3", "dispenser", "dumpster", "fence heavy", "fence particles1", "fence particles2", "fence particles3", "fence particles4", "fence thin", "garage door", "gore splat1", "gore splat2", "gore splat3", "grenade", "hard glass", "hay bale", "headlight", "hydrant", "metal barrel", "pane break", "rimhit", "rimscrape", "roadcone", "rubber", "satchel charge", "scaffold tight", "sign a", "sign b", "solid metal", "splash end", "splash start", "windscreen", "wire fence1", "wire fence2", "wire fence3"],
+  "GENRL/CRANE_P": ["crane engine", "lift loop", "crane limit", "crane off", "magnet attach"],
+  "GENRL/DOORS": ["garage door loop", "door open", "garage door limits"],
+  "GENRL/EXPLOSIONS": ["fire loop", "distant l", "lowbee l", "main l", "near l"],
+  "GENRL/FORKLIFT_D": ["for crz", "for id", "for lift"],
+  "GENRL/FRONTEND_GAME": ["city noise l", "radiotunelong", "radiotuneshort", "scanner noise loop", "timerl", "timerr", "321l", "321r", "ampfix", "buycarmod", "dryak47", "dryuzi", "gol", "gor", "infol", "infor", "moneyl", "moneyr", "partmissionl", "partmissionr", "pickup ammo1", "pickup ammo2", "pickup ammo3", "radioclick", "scanner click", "startl", "startr", "weaponl", "weaponr", "wind l", "wind r"],
+  "GENRL/FRONTEND_MENU": ["backl", "backr", "errorl", "errorr", "highlightl", "highlightr", "selectl", "selectr", "voltest"],
+  "GENRL/GOLF_D": ["gol crz", "gol id"],
+  "GENRL/HARVESTER_P": ["har ac", "har tcrz", "zhar off", "zzharvest loop", "zzharvest ped"],
+  "GENRL/HORN": ["bikebell", "escorthorn", "horn56chev", "hornbmw328", "hornbus", "hornbus2", "hornjeep", "hornpickup", "hornporsche", "horntruck", "siren long", "siren short", "foghorn", "goodfoghorn"],
+  "GENRL/HOVERCRAFT_D": ["hov crz", "hov id"],
+  "GENRL/ICEVAN_P": ["ice ac", "ice tcrz", "zice off", "zzice tune"],
+  "GENRL/RAIN": ["rainlong", "rainshort", "drop01", "drop02", "drop03", "drop04", "drop05", "drop06", "drop07", "drop08", "drop09", "drop10", "raincar01", "raincar02", "raincar03", "raincar04"],
+  "GENRL/RC_HELI_D": ["rc heli rev"],
+  "GENRL/RC_PLANE_D": ["rc plane rev"],
+  "GENRL/SINGLEPROP": ["singlepropfront", "singleproprear"],
+  "GENRL/SWIMMING": ["swim1", "swim2", "swim3", "swim4", "swim5"],
+  "GENRL/TRAIN_D": ["train engine slow", "train horn", "train track", "track join 3", "track join 4", "track join 5"],
+  "GENRL/TRAIN_P": ["train brakes a", "train brakes b", "train engine fast", "train engine slow", "train track", "track join 1", "track join 2", "track join 3", "track join 4", "track join 5"],
+  "GENRL/VEHICLE_GEN": ["bike skid a", "bike skid b", "broken engine", "distant", "flattirelp", "front rotor", "grass skid a", "grass skid b", "gravel skid a", "gravel skid b", "harrier front", "harrier rear", "hood fly", "humlp", "jet dist", "lift loop", "prop dist", "prop near", "rear rotor", "reverse", "reverse2", "road", "rumble", "tail rotor", "tarskidtwin1", "tarskidtwin2", "thrust", "turret loop", "underwater boat loop", "whine", "blade", "bounce suspension", "cllight", "clnew", "clold", "clvan", "ctruck", "generic start", "hydraulic suspension", "oplight", "opnew", "opold", "opvan", "otruck", "trigger suspension"],
+  "GENRL/WEAPONS": ["9mm1shot l", "9mm1shot r", "9mm1tail", "ak shot l", "ak shot r", "ak tail l", "eagle shot l", "eagle shot r", "eagle tail l", "fire ext", "gas loop", "minigun shot l", "minigun shot r", "minigun tail", "minigunempty", "minigunhighs", "minigunlows", "mp5shot l", "mp5shot r", "parachute wind loop a", "parachute wind loop b", "shotgun shot l", "shotgun shot r", "shotgun tail r", "silenced shot l", "silenced shot r", "sniper shot l", "sniper shot r", "spray paint", "9mm1dry", "9mm1lows", "ak a", "ak b", "ak dryfire", "baseball bat", "bat strike", "body punch1", "body punch2", "body punch3", "body punch4", "box face1", "box face2", "box face3", "box face4", "brass knuckles", "camera", "cane strike", "cane swish", "club strike", "detonator beep", "dildo", "eagle b", "eagle dryfire", "eagle lows", "flower strike", "handgun a", "katana sword", "knife", "knuckle", "martial strike1", "martial strike2", "martial strike3", "martial strike4", "minigunoff", "night vision", "parachute open", "pistol b", "poolcue", "rocket launch", "sawnoff a", "sawnoff b", "shotgun a", "shotgun b", "shotgun dryfire", "shotgun lows", "shovel", "silenced dryfire", "silenced lows", "smack 1", "smack 2", "smack 3", "stab", "stomp1", "trigger", "uzi a", "uzi b", "weapon swipe", "weapon swipe fist", "weapon swipe metal"]
+ }
+}
