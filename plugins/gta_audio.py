@@ -373,11 +373,40 @@ def register(app, C):
             x["readable"] = readable(x["method"], ok)
         return items
 
+    known = {}                  # game -> (index.json, moment, {path: item}): the list is large and is asked for every sound
+
     def item(k, path):
-        for it in index(k):
-            if it["path"] == path:
-                return it
-        raise HTTPException(404, "geluid niet gevonden in deze game")
+        at = gdir(k) / "index.json"
+        stamp = at.stat().st_mtime_ns if at.is_file() else 0
+        c = known.get(k)
+        if not c or c[0] != stamp or time.time() - c[1] > 15:
+            items = {it["path"]: it for it in index(k)}
+            c = known[k] = at.stat().st_mtime_ns, time.time(), items
+        if path not in c[2]:
+            raise HTTPException(404, "geluid niet gevonden in deze game")
+        return c[2][path]
+
+    def preload(k, paths):
+        """Originals of many sounds at once into the cache: the pak (tens of thousands of entries) is opened only once."""
+        want = {p_[:-len(".uexp")] + ext: gdir(k) / "cache" / (hashlib.sha1((p_[:-len(".uexp")] + ext).encode()).hexdigest() + ext)
+                for p_ in paths for ext in (".uexp", ".uasset")}
+        want = {p_: c for p_, c in want.items() if not c.is_file()}
+        if not want:
+            return
+        a = api()
+        f = a.fs()
+        p, h = open_pak(f, a.game(k, f))
+        try:
+            for path, cp in want.items():
+                try:
+                    data = p.read(path)
+                except ue4pak.PakError:
+                    continue                    # reading this one sound gives the clear error
+                tmp = cp.with_suffix(".part")
+                tmp.write_bytes(data)
+                tmp.replace(cp)
+        finally:
+            h.close()
 
     def original_uasset(k, path):
         """The .uasset next to a sound of the game."""
@@ -448,13 +477,14 @@ def register(app, C):
                 b["readable"] += it["readable"]
         return out
 
-    def save_replacement(k, path, u, w, x, source, extra=None, rate=None, loop=False):
+    def save_replacement(k, path, u, w, x, source, extra=None, rate=None, loop=False, encoded=None):
         """Bewaar x (float32 [samples, kanalen] op de samplerate van het origineel, al geknipt en op volume) als
-        vervanging van dit geluid: coderen binnen de grootte van het origineel, .uexp maken, status bijwerken."""
+        vervanging van dit geluid: coderen binnen de grootte van het origineel, .uexp maken, status bijwerken.
+        encoded = (ogg, kwaliteit) die al klaar is; x wordt dan niet gebruikt (alleen met rate)."""
         out_rate = rate or w["rate"]
         ua = None
         if rate:                                # a rebuilt file: any length and sample rate
-            ogg, qual = encode_fit(x, rate, LONG_MAX)
+            ogg, qual = encoded or encode_fit(x, rate, LONG_MAX)
             ua, new = rebuild_wave(original_uasset(k, path), u, ogg, loop)
         else:
             ogg, qual = encode_fit(x, w["rate"], w["size"])
@@ -484,12 +514,13 @@ def register(app, C):
             w["channels"]
 
     def replace_samples(k, path, x, source, match=True, gain_db=0.0, extra=None, rate=None, engine=False,
-                        ref_path=None, loop=False):
+                        ref_path=None, loop=False, render=False):
         """Voor andere plugins (GTA V-automod): vervang dit geluid door samples die al op de samplerate van het
         origineel staan (mono of [n, kanalen]). Volume gelijk aan het origineel als match aan staat.
         engine = motorgeluid: volume zoals het oor het hoort (level_engine) in plaats van gewone RMS.
         ref_path = volume van dit andere geluid van de game volgen; loop = de game laten herhalen (alleen met rate).
-        rate = samples op een andere samplerate en van elke lengte: het bestand wordt dan opnieuw opgebouwd."""
+        rate = samples op een andere samplerate en van elke lengte: het bestand wordt dan opnieuw opgebouwd.
+        render = niets vervangen, alleen (ogg, kwaliteit) teruggeven zoals het zou worden (alleen met rate)."""
         u = original_uexp(k, path)
 
         def go():
@@ -507,8 +538,21 @@ def register(app, C):
                 y = level_engine(prepare(y, r), r, ref, ref_rate, gain_db).astype(np.float32)
             else:
                 y = prepare(y, r, 0.0, 0.0, 0.0, ref, gain_db)
+            if render:
+                return encode_fit(y, r, LONG_MAX)
             return save_replacement(k, path, u, w, y, source, extra,
                                     rate, loop)
+        return wrap(go)
+
+    def replace_ogg(k, path, ogg, quality, source, extra=None, loop=False):
+        """Vervang dit geluid door een Ogg die al klaar is (uit replace_samples met render), byte voor byte."""
+        u = original_uexp(k, path)
+
+        def go():
+            _ch, rate, _frames = ogg_info(ogg)
+            if len(ogg) > LONG_MAX:
+                raise WaveError(f"geluid is groter dan {LONG_MAX >> 20} MB")
+            return save_replacement(k, path, u, parse_wave(u), None, source, extra, rate, loop, (ogg, quality))
         return wrap(go)
 
     C.gta_audio = type("GtaAudioApi", (), {})()
@@ -518,6 +562,8 @@ def register(app, C):
     C.gta_audio.bank_sounds = lambda k, bank: [it for it in index(k) if it["group"] == bank]
     C.gta_audio.original_audio = original_audio
     C.gta_audio.replace_samples = replace_samples
+    C.gta_audio.replace_ogg = replace_ogg
+    C.gta_audio.preload = preload
     C.gta_audio.looping = lambda k, path: wrap(lambda: is_looping(original_uasset(k, path), original_uexp(k, path)))
     C.gta_audio.install = lambda k, dry_run=True: install(k, {"dry_run": dry_run})
 

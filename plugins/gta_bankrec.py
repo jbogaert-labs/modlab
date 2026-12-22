@@ -403,8 +403,9 @@ def register(app, C):
                 out[r["key"]] = r
         return rows, out
 
-    def commit(k, rows, out, label, extra_key, tn=None, long=False):
-        a = audio()
+    def commit(k, rows, out, label, extra_key, tn=None, long=False, put=None):
+        """Zet elk gelukt sample in GTA Geluid, of geef het aan put (zelfde parameters als replace_samples)."""
+        put = put or audio().replace_samples
         for row in rows:
             r = out.get(row["path"])
             if r is None:
@@ -413,11 +414,11 @@ def register(app, C):
                 quiet = ((tn or {}).get("quiet_db", 0.0) if r.get("layer") == "decel" or
                          "idle" in (r.get("layer"), r.get("role")) else 0.0) + \
                     r.get("crackle_db", 0.0)        # pops come on top: the engine itself keeps its level
-                st = a.replace_samples(k, row["path"], r["audio"], label, gain_db=quiet,
-                                       extra={extra_key: {"rpm": r["rpm"], "kind": r["kind"], **(tn or {})}},
-                                       rate=LONG_RATE if long else None, engine=True,
-                                       ref_path=level_ref(C, k, row["bank"], row["name"]),
-                                       loop=long and repeats(r.get("role"), row["name"]))
+                st = put(k, row["path"], r["audio"], label, gain_db=quiet,
+                         extra={extra_key: {"rpm": r["rpm"], "kind": r["kind"], **(tn or {})}},
+                         rate=LONG_RATE if long else None, engine=True,
+                         ref_path=level_ref(C, k, row["bank"], row["name"]),
+                         loop=long and repeats(r.get("role"), row["name"]))
                 row.update(bytes=st["bytes"], max=st["max"], quality=st["quality"])
             except HTTPException as e:
                 row.update(status="skipped", reason=str(e.detail))
@@ -447,6 +448,17 @@ def register(app, C):
                    "found": {r: found.get(r) for r in ROLES}, "curve": found["curve"], "sounds": rows,
                    "replaced": len(out), "skipped": len(rows) - len(out)}
         return summary, out
+
+    def add_recording(path, name):
+        """Opname van een bestand op deze server klaarzetten, zoals upload: {'id', 'name', 'seconds'}."""
+        cleanup()
+        x = decode48(str(path))
+        rid = secrets.token_hex(8)
+        d = root / rid
+        d.mkdir()
+        x.astype("<f4").tofile(d / "rec.f32")
+        (d / "meta.json").write_text(json.dumps({"name": str(name)[-120:], "at": time.time()}))
+        return {"id": rid, "name": str(name)[-120:], "seconds": round(len(x) / RATE, 2)}
 
     @app.post("/api/gta/bankrec/upload")
     async def upload(file: UploadFile = File(...)):
@@ -489,6 +501,9 @@ def register(app, C):
     @app.post("/api/gta/bankrec/{k}/apply")
     def apply(k: str, body: dict):
         """Bank vullen: elk gelukt sample wordt een vervanging in GTA Geluid (installeren gebeurt daar)."""
+        return fill(k, body)
+
+    def fill(k, body, put=None):
         fit, out = fit_bank(k, body)
         meta = {}
         try:
@@ -496,7 +511,7 @@ def register(app, C):
         except (OSError, ValueError):
             pass
         label = f"Opname: {meta.get('name') or 'eigen opname'}"
-        fit["replaced"] = commit(T.game_key(k), fit["sounds"], out, label, "bankrec", fit["tone"], bool(body.get("long")))
+        fit["replaced"] = commit(T.game_key(k), fit["sounds"], out, label, "bankrec", fit["tone"], bool(body.get("long")), put)
         fit["skipped"] = len(fit["sounds"]) - fit["replaced"]
         return fit
 
@@ -509,7 +524,7 @@ def register(app, C):
                 return r.endpoint
         raise HTTPException(503, f"{path} niet beschikbaar")
 
-    def auto_run(j):
+    def auto_run(j, put=None):
         from plugins.fh6audio import autoaudio as AA
 
         def step(nl, en):
@@ -586,11 +601,11 @@ def register(app, C):
                     continue
                 step(f"bank {bank} vullen", f"filling bank {bank}")
                 rows, out = fit_src(k, bank, src, j["semitones"], j["tone"], j["long"])
-                j["replaced"] += commit(k, rows, out, label, "bankrec", j["tone"], j["long"])
+                j["replaced"] += commit(k, rows, out, label, "bankrec", j["tone"], j["long"], put)
                 j["sounds"] += rows
             j["state"] = "done"
-            step(f"klaar: {j['replaced']} samples vervangen; installeer in GTA Geluid",
-                 f"done: {j['replaced']} samples replaced; install in GTA Sound")
+            step(f"klaar: {j['replaced']} samples " + ("gemaakt" if put else "vervangen; installeer in GTA Geluid"),
+                 f"done: {j['replaced']} samples " + ("made" if put else "replaced; install in GTA Sound"))
         except (RecError, HTTPException) as e:
             j["state"], j["error"] = "error", str(getattr(e, "detail", e))
         except Exception as e:   # noqa: BLE001 - de taak mag de server niet laten vallen
@@ -599,6 +614,9 @@ def register(app, C):
     @app.post("/api/gta/bankrec/{k}/auto")
     def auto_start(k: str, body: dict):
         """Automatisch: echte auto opzoeken op YouTube en de bank ermee vullen (achtergrondtaak)."""
+        return {"id": start_auto(k, body)["id"]}
+
+    def start_auto(k, body, put=None):
         k = T.game_key(k)
         cyl, engine, _rpm_max, semi = opts(body)
         tn = tone_opts(body)
@@ -617,8 +635,14 @@ def register(app, C):
                              "wish": " ".join(str(body.get("wish") or "").split())[:200], "cylinders": cyl,
                              "engine": engine, "semitones": semi, "tone": tn, "long": bool(body.get("long")), "both": bool(body.get("both", True)),
                              "state": "running", "log": [], "started": time.time()}
-        threading.Thread(target=auto_run, args=(j,), daemon=True).start()
-        return {"id": jid}
+        threading.Thread(target=auto_run, args=(j, put), daemon=True).start()
+        return j
+
+    # voor het geluidspakket: put(...) krijgt elk sample in plaats van GTA Geluid
+    C.gta_bankrec = type("GtaBankrecApi", (), {})()
+    C.gta_bankrec.add_recording = add_recording
+    C.gta_bankrec.fill = fill
+    C.gta_bankrec.start_auto = start_auto
 
     @app.get("/api/gta/bankrec/auto/{jid}")
     def auto_status(jid: str):

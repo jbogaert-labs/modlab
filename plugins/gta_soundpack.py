@@ -365,6 +365,34 @@ def register(app, C):
                 "scanned": sum(x["scanned"] for x in groups.values()),
                 "scanned_at": scan["at"], "groups": list(groups.values())}
 
+    # voor het concept-pakket (gta_soundpack_draft)
+    def renewable(k):
+        """Geluiden die je kunt vernieuwen, met naam, groep en wat de inventaris erover weet."""
+        def go():
+            a = api()
+            f = a.fs()
+            g = a.game(k, f)
+            items = [dict(x, kind=group_of(x["group"])) for x in split_files(pak_index(k, f, g)[0])[0]]
+            scan, banks = load_scan(k, f.size(g["base_pak"]))["sounds"], {}
+            for x in items:
+                banks.setdefault(x["group"], []).append(x["name"])
+            names = {b: sound_names(b, n, table) for b, n in banks.items() if b.upper() in table}
+            return [dict(x, label=names.get(x["group"], {}).get(x["name"], ""), info=scan.get(x["path"]))
+                    for x in items if RENEWABLE[x["kind"]]]
+        return wrap(go)
+
+    def bank_vehicles(k):
+        def go():
+            a = api()
+            f = a.fs()
+            return vehicles(k, f, a.game(k, f))
+        return wrap(go)
+
+    C.gta_soundpack = type("GtaSoundpackApi", (), {})()
+    C.gta_soundpack.game = game
+    C.gta_soundpack.renewable = renewable
+    C.gta_soundpack.vehicles = bank_vehicles
+
     # -------------------------------------------------------------- achtergrondtaak
     def public(j):
         keys = ("state", "group", "done", "total", "errors", "error", "started", "finished")
@@ -427,6 +455,12 @@ def register(app, C):
         k = game(k)
         job = public(jobs.get(k))       # vóór de inventaris: 'klaar' mag nooit bij oude gegevens staan
         return dict(wrap(lambda: inventory(k)), job=job)
+
+    @app.get("/api/gta/soundpack/{k}/groups")
+    def get_groups(k: str):
+        """De groepen met losse geluiden die je kunt vernieuwen (motoren gaan per bank)."""
+        game(k)
+        return {"groups": [{"key": key, "nl": nl, "en": en} for key, nl, en, ren in GROUPS if ren and key != "engines"]}
 
     @app.get("/api/gta/soundpack/{k}/bank")
     def get_bank(k: str, bank: str):

@@ -29,7 +29,7 @@ audio{height:30px;max-width:100%;vertical-align:middle}code{background:#0d0b12;p
  table.r>tbody>tr>td[data-l]{display:grid;grid-template-columns:110px 1fr;gap:8px}table.r>tbody>tr>td[data-l]::before{content:attr(data-l);color:var(--muted)}}
 </style></head><body><main>
 <div class="top"><div><h1>🎚️ <span data-i18n="title"></span></h1><div class="muted" data-i18n="sub"></div></div>
-<div class="row"><span id="langsw"></span><a href="/gta-audio.html" data-i18n="toAudio"></a><a href="/gta.html" data-i18n="back"></a></div></div>
+<div class="row"><span id="langsw"></span><a class="btn" href="/gta-soundpack-edit.html" data-i18n="toEdit"></a><a href="/gta-audio.html" data-i18n="toAudio"></a><a href="/gta.html" data-i18n="back"></a></div></div>
 
 <div class="section">
  <div class="note" data-i18n="what"></div>
@@ -44,6 +44,7 @@ audio{height:30px;max-width:100%;vertical-align:middle}code{background:#0d0b12;p
 <script>
 I18N.add({
  title:{nl:'Geluidspakket San Andreas',en:'San Andreas sound pack'},back:{nl:'← GTA Trilogy',en:'← GTA Trilogy'},toAudio:{nl:'GTA Geluid',en:'GTA Sound'},
+ toEdit:{nl:'Pakket maken',en:'Make a pack'},
  sub:{nl:'Welke geluiden zitten er in de game, en wat is er al vervangen?',en:'Which sounds are in the game, and what is already replaced?'},
  what:{nl:'Deze pagina leest alleen: er wordt niets in de game veranderd. De lijst met banken is er meteen; open een groep en klik op Lezen voor de samplerate, lengte en loops. Elk geluid wordt één keer gelezen; stop je halverwege, dan gaat hij de volgende keer verder. Stemmen en radio blijven origineel.',
   en:'This page only reads: nothing in the game changes. The list of banks is there right away; open a group and click Read for the sample rate, length and loops. Every sound is read once; if you stop halfway, it continues next time. Voices and radio stay original.'},
