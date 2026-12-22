@@ -21,6 +21,8 @@ typedef uintptr_t ULONG_PTR; typedef intptr_t LONG_PTR; typedef DWORD* LPDWORD; 
 #define MEM_PRIVATE 0x20000
 #define MEM_IMAGE 0x1000000
 #define PAGE_GUARD 0x100
+#define PAGE_NOCACHE 0x200
+#define PAGE_WRITECOMBINE 0x400
 #define PAGE_NOACCESS 1
 #define PAGE_READWRITE 4
 #define PAGE_WRITECOPY 8
@@ -43,6 +45,7 @@ HANDLE CreateThread(void*, SIZE_T, LPTHREAD_START_ROUTINE, LPVOID, DWORD, LPDWOR
 void Sleep(DWORD); DWORD GetTickCount(); LONG InterlockedExchange(volatile LONG*, LONG);
 BOOL MoveFileExW(LPCWSTR, LPCWSTR, DWORD);
 FILE* _wfopen(const wchar_t*, const wchar_t*);
+BOOL CreateDirectoryW(LPCWSTR, void*);
 struct IMAGE_DOS_HEADER { WORD e_magic; WORD pad[29]; LONG e_lfanew; };
 struct IMAGE_FILE_HEADER { WORD Machine; WORD NumberOfSections; DWORD TimeDateStamp; DWORD a,b; WORD c,d; };
 struct IMAGE_OPTIONAL_HEADER64 { WORD Magic; BYTE x[54]; DWORD SizeOfImage; };

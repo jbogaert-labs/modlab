@@ -5,6 +5,70 @@ All notable changes to ModLab are listed here. Versions follow [Semantic Version
 ## [Unreleased]
 
 ### Added
+- **FH6 Menu: record your own satellite map** *(experimental)*. Two new tabs:
+  - **Camera** finds the free camera of Drone mode in memory: a first search takes every float triple within 250 m of
+    the car, then you refine by flying up (*Higher*), down (*Lower*) or hovering (*Same*). *Test +30 m* lifts a
+    candidate for two seconds so you can see which one moves the view; *Use as camera* keeps it for this session.
+  - **Map** records a grid of top-down screenshots: per tile the car is held above the camera (out of view, so the world
+    streams in around it), the camera is held over the tile, and after a settle time a screenshot without ReShade
+    effects is cropped, scaled and saved as `modlab-satmap\tile_<row>_<col>.bmp` next to the add-on, with
+    `satmap.txt` describing the grid. Tiles go in a snake order so neighbours are always close; *Continue* skips
+    tiles that already exist and the menu key stops a recording. *Test around me* records 3 x 3 tiles first.
+- **FH6 Menu: find the car position without telemetry.** Some game builds never send Data Out, so the automatic
+  position search had nothing to compare against. *Position without telemetry* in the Finder tab takes every float
+  triple that looks like a world position while you stand still, then you refine by driving and stopping (*Moved*) or
+  staying put (*Stood still*). *Moved* also keeps only the largest group that moved the same distance in the same
+  direction (the car and everything attached to it), so traffic and other movers drop out in one round. With 64 or
+  fewer left, *Test* holds half of them 15 m higher for 1.5 s and you answer
+  whether the car went up; the last one is saved as the position and the pointer scan starts. The Camera and Map tabs
+  use this position as well.
+  If no candidate moves the car (they are copies that follow the position), *Use as reference* keeps one of them:
+  the position can then be read by the Camera and Map tabs, and without Data Out the menu feeds that copy to the
+  automatic position search as stand-in telemetry, so *Find position automatically* can still look for the real
+  address.
+  The menu remembers the last valid car position, because such a copy can read 0 in Drone mode.
+  *Use as reference* first watches all copies for two seconds while you stand still and only picks one that stays
+  constant and agrees with the others; scratch buffers whose values jump between objects are skipped.
+- **FH6 Menu: find the drone camera automatically.** *Find automatically* in the Camera tab needs no flying: with the
+  drone hovering, the menu runs the first search and a few *Same* rounds by itself, then closes for a moment and lifts
+  half of the candidates 30 m for a few frames while comparing a small greyscale screenshot before and after. Whichever
+  half makes the view jump is kept, so the camera is found in about log2(n) steps and then checked once more on its
+  own. *Continue automatically* does the same with the candidates you already narrowed down by hand. The menu key
+  stops the search.
+- **FH6 Menu: memory searches skip GPU-shared memory.** Write-combined and uncached pages are no longer read: they
+  hold no game values and reading them made a full search take minutes. The position search without telemetry shows
+  a progress bar.
+- **FH6 Menu: camera and map without the car position.** *Without the car position* in the Camera tab runs the same
+  moved/stood-still search on the drone itself (fly sideways, hover) and hands the candidates to the automatic
+  screenshot test. With only the camera known, *Test around me* records around the drone and leaves the car where it
+  is, so a map can be made even when no position address can be found.
+- **FH6 Menu: record with the drone, without touching memory** *(experimental: in testing the FH6 drone stopped climbing
+  a few metres above the ground, too low for a usable map)*. *Record with the drone* in the Map tab flies the
+  drone by itself from a fixed start point: it holds the movement keys (by scancode, so the same physical keys on
+  QWERTY and AZERTY; arrows optional) in rows back and forth, tracks how far the view moved by comparing small
+  greyscale frames, and takes a photo each time it moved far enough. `dronemap.txt` stores the measured pixel offset
+  of every photo for stitching. When the view stops moving (edge of drone range) it turns to the next row or stops.
+  *Test keys* holds forward for one second. After each move it taps space to stabilise the drone (can be switched off).
+  *Find ascend key* tries the usual keys, the mouse wheel and mouse buttons one by one and detects the one that makes the view zoom out; the recording
+  then climbs first for a set number of frames. The FH6 key hints are hidden with Backspace during the recording.
+  Tracking now searches coarse-to-fine, so faster drone moves are followed.
+- **FH6 Menu: ascend with a virtual controller.** FH6 has no keyboard or mouse binding to make the drone climb. With
+  the open-source [ViGEmBus](https://github.com/nefarius/ViGEmBus/releases) driver installed, *Ascend with virtual
+  controller (RT)* plugs in a virtual Xbox 360 controller and holds the right trigger during the climb. The menu talks
+  to the bus directly (same protocol as ViGEmClient, MIT), loads `setupapi.dll` only on first use and keeps the
+  controller plugged in until the game exits. Without the driver the recording stops with a clear message, and
+  *Find ascend key* skips it. While a trigger is held the controller keeps reporting small changes, so the game does
+  not switch back to keyboard input after the menu's own key presses; the climb starts after the HUD key is released
+  and now lasts 600 frames (~20 s) by default.
+- **FH6 Menu: drone recording log.** `modlab-satmap\drone.log` records the settings at start, every tracking step
+  (shift, stuck counter, held key and whether the view zooms in or out), the climb, every photo and why the recording
+  stopped, so a recording can be checked afterwards against a video.
+- **FH6 Menu: trigger test buttons.** *RT 2 s* and *LT 2 s* hold a trigger of the virtual controller for two seconds,
+  to check by hand whether the drone climbs or has reached its height limit.
+- **FH6 Menu page: ViGEmBus check.** The page shows whether the ViGEmBus driver is present on the game PC (read through
+  the share) and links the official installer when it is missing.
+- **FH6 Menu: the camera is kept per game version.** *Use as camera* now starts the pointer scan, so the camera address
+  is saved with the other addresses and works again after a restart.
 - **Choose the AI worker per game.** ModLab can keep two AI workers, for example the game PC and an AI server, and
   *FH6 Textures* and *GTA HD textures* each choose which one they use. Workers on different machines can work at the
   same time. Existing addresses are taken over: an address set in FH6 Textures, or the worker that was in use before
@@ -25,6 +89,8 @@ All notable changes to ModLab are listed here. Versions follow [Semantic Version
   the mod's name and can show the mod's version next to the original.
 
 ### Fixed
+- **FH6 Menu: false colours in map photos.** The 10-bit back buffer is now detected by comparing how smooth
+  neighbouring pixels are in both readings instead of by the alpha channel, which FH6 fills with arbitrary values.
 - The saved key of one AI worker is no longer sent to another worker address. FH6 Textures with an address of its own
   sent the game PC's key there and was refused.
 - A worker that refuses the key gives a clear message at once; GTA HD textures no longer waits for hours on it.
