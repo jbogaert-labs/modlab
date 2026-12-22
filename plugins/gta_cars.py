@@ -130,7 +130,7 @@ def register(app, C):
     C.gta_cars.installed = installed
 
     @app.post("/api/gta/cars/upload")
-    async def upload(file: UploadFile = File(...)):
+    def upload(file: UploadFile = File(...)):
         name = (file.filename or "").replace("\\", "/").rsplit("/", 1)[-1]
         if not PKG_RE.fullmatch(name):
             raise HTTPException(400, "bestandsnaam moet op .pak eindigen en mag alleen letters, cijfers, punt, liggend streepje en koppelteken bevatten")
@@ -139,7 +139,7 @@ def register(app, C):
         n = 0
         with open(tmp, "wb") as out:
             while True:
-                b = await file.read(1 << 20)
+                b = file.file.read(1 << 20)
                 if not b:
                     break
                 n += len(b)

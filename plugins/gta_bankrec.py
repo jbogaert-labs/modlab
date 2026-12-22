@@ -33,6 +33,7 @@ from pathlib import Path
 import numpy as np
 from fastapi import File, Form, HTTPException, UploadFile
 
+from plugins import datafiles
 from plugins import gta_trilogy as T
 from plugins.audio_core import ffsafe as _ffsafe
 from plugins.gta_bankfit import LONG_RATE, LONG_SECONDS, level_ref, repeats
@@ -449,7 +450,7 @@ def register(app, C):
         return summary, out
 
     @app.post("/api/gta/bankrec/upload")
-    async def upload(file: UploadFile = File(...)):
+    def upload(file: UploadFile = File(...)):
         cleanup()
         rid = secrets.token_hex(8)
         d = root / rid
@@ -457,7 +458,7 @@ def register(app, C):
         try:
             with tempfile.NamedTemporaryFile(dir=d, suffix=".in", delete=False) as f:
                 n = 0
-                while chunk := await file.read(1 << 20):
+                while chunk := file.file.read(1 << 20):
                     n += len(chunk)
                     if n > MAX_UPLOAD:
                         raise HTTPException(413, "bestand is groter dan 300 MB")
@@ -469,7 +470,7 @@ def register(app, C):
             finally:
                 Path(f.name).unlink(missing_ok=True)
             x.astype("<f4").tofile(d / "rec.f32")
-            (d / "meta.json").write_text(json.dumps({"name": (file.filename or "")[-120:], "at": time.time()}))
+            datafiles.write_text(d / "meta.json", json.dumps({"name": (file.filename or "")[-120:], "at": time.time()}))
         except BaseException:
             shutil.rmtree(d, ignore_errors=True)
             raise

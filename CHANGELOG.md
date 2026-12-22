@@ -28,6 +28,43 @@ All notable changes to ModLab are listed here. Versions follow [Semantic Version
 ### Fixed
 - **GTA engine synth:** every car on the page now shows which videos its sound was made from. That list was never
   filled.
+- **A failed install is undone.** When the game PC goes away halfway, FH6 mods, light mods, light colours per car, FH6
+  weather, the pause menu tab and handling are put back as they were. If that is not possible either, ModLab remembers
+  the half-installed mod and *Disable* or *Remove* restores it later. Restoring checks the backup before it overwrites
+  anything, and can be repeated after an error.
+- **Remove works when the backup is gone.** ModLab says so and offers to forget the mod; it used to stay "installed"
+  forever.
+- **A game update is noticed.** ModLab no longer builds lights and weather on the game file from before the update.
+- **`zipmanifest.user.xml`** is edited in one place: empty or self-closing files work and entries are no longer doubled.
+- **A restart or an error during a task** no longer leaves automatic audio, the audio simulation and "own copy per car" on
+  "running". Engine banks from an older version are converted in a separate folder, so a failed conversion keeps the
+  bank.
+- **Self-update** puts the old version back when any step fails, waits for the health check, recognises a restart loop,
+  finds its own container with a custom `hostname` or host networking, and does not stay "running" when the helper
+  stops.
+- **State files** are written in one step, so a full disk or a stop halfway no longer empties them. The car list has one
+  lock for the scan, installing and own copies.
+- **One ModLab per data folder**: a second one on the same folder stops with an explanation instead of marking the tasks
+  of the first one as interrupted.
+- **Uploads and mod checks** no longer block the rest of ModLab while they run.
+- **AI**: a slow worker or Ollama gives a clear message instead of an error 500, an upscale task waits for its input
+  image, a worker without the audio part refuses to clean recordings, and answers with a backslash before a quote are
+  read.
+- **FH6 Settings**: fields that happen to be 1 accept decimals, files keep their Windows encoding, and with several
+  Windows users you choose which configuration is yours.
+- **FH6 Crash log** reports that the game PC cannot be reached instead of "no crashes".
+- **ModLab's own crash log** leaves out expected answers (502, 503 and 504).
+- **Workbench**: installing a cloned engine changes only its own levels in the car file and keeps the file's encoding
+  and line endings. The `install.ps1` in a build restores correctly from a relative path.
+- **Mod catalog**: creating a draft with an existing id asks first, the saved app key stays when only the app id
+  changes, and downloaded bundles are removed after installing.
+- **Game PC script**: the chosen SSH port is also set in `sshd_config`, user names with a space work, and uninstalling
+  turns the firewall rules back on that the installer switched off.
+- **Values of the wrong type** in a request give a readable error 400 instead of an error 500.
+- **Smaller fixes**: one damaged file no longer breaks the list of rides or banks, sounds that were reinstalled with the
+  same size play the new version, loading screen videos are copied without filling the memory, restoring audio reports
+  skipped files, live telemetry works after clearing, the ReShade base folders cannot be deleted, a setup code with an
+  accented letter is refused normally, and messages that stayed Dutch are now translated.
 - **Themes added by a reverse proxy** load on every page: eight pages had no closing `</head>` tag, the place where such
   a proxy adds its style sheet.
 

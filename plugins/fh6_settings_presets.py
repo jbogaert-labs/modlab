@@ -144,11 +144,14 @@ def _decimals(s):
     return len(s.split(".")[1]) if "." in s and "e" not in s.lower() else 0
 
 
-def fmt_number(x, like):
-    """Getal in dezelfde stijl als de oude waarde (geheel blijft geheel, decimalen minstens zoals het origineel)."""
-    if re.fullmatch(r"[+-]?\d+", like.strip()):
+def fmt_number(x, like, whole=False):
+    """Getal in dezelfde stijl als de oude waarde (decimalen minstens zoals het origineel). whole: het veld is zeker een
+    geheel getal, dus afronden. Een '1' in een ander veld mag gewoon 0.5 worden."""
+    if whole or (re.fullmatch(r"[+-]?\d+", like.strip()) and float(x).is_integer()):
         return str(int(round(x)))
     d = max(_decimals(like), 2)
+    while d < 6 and abs(round(x, d) - x) > abs(x) * 0.01:      # kleine waarden niet kapot afronden (0.025 -> 0.03)
+        d += 1
     s = f"{x:.{d}f}"
     if "." in s and _decimals(like) < d:  # overbodige nullen weg, maar niet onder het aantal van het origineel
         keep = max(_decimals(like), 1)
@@ -198,7 +201,7 @@ def new_value(field, rule, info=None):
             x = hi
         if lo is not None and x < lo <= cur:
             x = lo
-    new = fmt_number(x, old)
+    new = fmt_number(x, old, kind == "int")
     try:
         if float(new) == cur:
             return None

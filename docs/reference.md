@@ -305,9 +305,9 @@ Code: `plugins/ai_*.py`, `ui/ai.html`; test: `tests/test_ai_assistant.py`.
   container from ModLab's own image pulls the new image, recreates the container with the same settings and rolls
   back if the new one does not keep running. Built yourself, no socket or ClusterForge (`MODLAB_INSTALL=clusterforge`
   or a `clusterforge` label): the page shows the commands and the button stays off. *Crash log* (`plugins/crashlog.py`):
-  unexpected server errors, 500 responses and JavaScript errors of the pages in `data/crashlog/crashlog.jsonl`
-  (secrets masked, no query strings), view, export, clear, switch off, and a pre-filled bug report on GitHub. Test:
-  `python tests/test_admin.py`.
+  unexpected server errors, 500 responses (not 502-504: the game PC is off or the AI is busy) and JavaScript errors of
+  the pages in `data/crashlog/crashlog.jsonl` (secrets masked, no query strings), view, export, clear, switch off, and
+  a pre-filled bug report on GitHub. Test: `python tests/test_admin.py`.
 
 ### Turning on FH6 telemetry
 

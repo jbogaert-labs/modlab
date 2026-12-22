@@ -64,7 +64,9 @@ import uuid
 
 from fastapi import HTTPException, Request
 
+from plugins import datafiles
 from plugins import fh6_owncopy as OC
+from plugins.inputs import whole
 
 ID = "fh6_autoaudio"
 NAME = "Automatische audiomod"
@@ -1552,6 +1554,7 @@ class Stop(Exception):
 def register(app, C):
     root = C.DATA / "autoaudio"
     root.mkdir(parents=True, exist_ok=True)
+    datafiles.interrupt_running(root)     # liep nog toen ModLab stopte: komt nooit meer klaar
     jobs = {}
     lock = threading.Lock()
     state = {"loop": None}
@@ -2485,7 +2488,7 @@ def register(app, C):
             try:   # alle controles als gegevens per build (voor de pagina 'Mijn auto's')
                 j["checks_list"] = checks_list(j["checks"], j.get("source_checks"), j.get("range"),
                                                (j.get("cuts") or {}).get("Idle"), bool(j["opts"].get("spectacle")))
-                (C.JOBS / bid / "cfg" / "checks.json").write_text(json.dumps({"checks": j["checks_list"]}, indent=1))
+                datafiles.write_text(C.JOBS / bid / "cfg" / "checks.json", json.dumps({"checks": j["checks_list"]}, indent=1))
             except (OSError, TypeError, ValueError, KeyError):
                 pass
             step("controle", ("proefrun ok, niets geschreven" + (f" · Acc {acc['n']}/{acc['of']} granules" if acc else "")
@@ -2579,7 +2582,7 @@ def register(app, C):
             jid = uuid.uuid4().hex[:12]
             j = {"id": jid, "code": code, "wish": str(body.get("wish") or "")[:200], "state": "running",
                  "use_ai": bool(body.get("use_ai", True)),
-                 "max_videos": max(1, min(int(body.get("max_videos") or MAX_VIDEOS), 5)),
+                 "max_videos": max(1, min(whole(body.get("max_videos") or MAX_VIDEOS, "max_videos"), 5)),
                  "opts": opts, "choices": {}, "cold_videos": [], "from_build": fb or None, "from_raw": from_raw,
                  "research": research,
                  "created": time.time(), "step": None, "done_steps": [], "log": [], "ai_used": [], "steps": STEPS,

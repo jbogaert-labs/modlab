@@ -25,11 +25,13 @@ import hashlib
 import io
 import json
 import re
+import threading
 import time
 import zipfile
 
 from fastapi import File, HTTPException, UploadFile
 
+from plugins import datafiles
 from plugins import fh6_gamefiles as G
 from plugins import fh6_weergod_build as B
 from plugins.fh6_ppr import PprError
@@ -47,15 +49,16 @@ MOD_EXT = (".ppr", ".xml", ".bin")
 MOD_DIRS = ("weather", "timeofday")
 MOD_MAX_FILES = 40
 MOD_MAX_BYTES = 60_000_000
+MAX_MODZIP = 200_000_000      # de zip zelf (de upload staat even in het geheugen)
 
 
 def sha(b: bytes | None):
     return hashlib.sha256(b).hexdigest() if b is not None else None
 
 
-def err(code, nl, en):
+def err(code, nl, en, **extra):
     """Foutmelding in beide talen (de pagina kiest met I18N.pick)."""
-    return HTTPException(code, {"nl": nl, "en": en})
+    return HTTPException(code, {"nl": nl, "en": en, **extra})
 
 
 def decode_xml(raw: bytes):
@@ -216,14 +219,14 @@ def register(app, C):
         """Neem de huidige bestanden als basis. Bij 'nieuwe basis' (st bestaat al) alleen de bestanden die door iets
         anders veranderd zijn; een bestand dat nog Weergods eigen installatie is, houdt zijn oude basis."""
         keep = set(FILES) - set(changed_elsewhere(cur, st)) if st and st.get("basis") else set()
+        before = dict(st or {})
         st = st or {}
         old = st.get("basis") or {}
         st["basis"] = {rel: old[rel] for rel in keep}
         for rel in FILES:
             if rel in keep:
                 continue
-            c = cur[rel]
-            data, origin = (c["pc"], "mediapc") if c["pc"] is not None else (c["media"], "media")
+            data, origin = current_basis(cur, before, rel)
             if data is None:
                 raise err(404, f"{rel} staat niet in media/ of mediapc/", f"{rel} not found in media/ or mediapc/")
             write(tfs, G.join(root, "basis", "files", rel), data)
@@ -278,9 +281,9 @@ def register(app, C):
         if st and not uninstall:
             changed = changed_elsewhere(cur, st)
             if changed and not rebase:
-                raise err(409, "deze bestanden zijn na de vorige installatie door iets anders veranderd: "
-                          + ", ".join(changed) + ". Kies 'huidige versie als nieuwe basis' of zet eerst de basis terug.",
-                          "these files were changed by something else since the last install: " + ", ".join(changed)
+                raise err(409, "deze bestanden zijn na de vorige installatie veranderd (door een andere mod of een "
+                          "game-update): " + ", ".join(changed) + ". Kies 'huidige versie als nieuwe basis' of zet eerst de basis terug.",
+                          "these files changed since the last install (another mod or a game update): " + ", ".join(changed)
                           + ". Choose 'use current version as new basis' or restore the basis first.")
             if changed:
                 warn.append({"nl": "de huidige bestanden worden de nieuwe basis",
@@ -296,7 +299,7 @@ def register(app, C):
         keep = set(FILES) - set(changed_elsewhere(cur, st)) if st and rebase else set()
         kept = basis_bytes(tfs, root, st, keep) if keep else {}
         if not st or rebase:
-            if any(rel not in keep and cur[rel]["pc"] is not None and B.MARK.encode() in cur[rel]["pc"] for rel in FILES):
+            if any(rel not in keep and current_basis(cur, st, rel)[1] == "mediapc" and B.MARK.encode() in cur[rel]["pc"] for rel in FILES):
                 raise err(409, "mediapc bevat al een Weergod-versie, maar er is geen basis (meer). Zet eerst een "
                           "back-up van vóór Weergod terug.", "mediapc already contains a Weergod version but there is "
                           "no basis (any more). Restore a backup from before Weergod first.")
@@ -305,10 +308,9 @@ def register(app, C):
                 if rel in keep:
                     base[rel], origins[rel] = kept[rel], st["basis"][rel]["origin"]
                     continue
-                c = cur[rel]
-                if c["pc"] is None and c["media"] is None:
+                base[rel], origins[rel] = current_basis(cur, st, rel)
+                if base[rel] is None:
                     raise err(404, f"{rel} staat niet in media/ of mediapc/", f"{rel} not found in media/ or mediapc/")
-                base[rel], origins[rel] = (c["pc"], "mediapc") if c["pc"] is not None else (c["media"], "media")
         else:
             base = basis_bytes(tfs, root, st)
             origins = {rel: st["basis"][rel]["origin"] for rel in FILES}
@@ -322,9 +324,21 @@ def register(app, C):
             h = sha(cur[rel]["pc"])
             b = st["basis"][rel]
             basis_pc = b["sha"] if b["origin"] == "mediapc" else None
-            if h not in (basis_pc, st.get("installed", {}).get(rel, "-")):
+            if h not in (basis_pc, st.get("installed", {}).get(rel, "-")) or game_updated(cur, st, rel):
                 out.append(rel)
         return out
+
+    def game_updated(cur, st, rel):
+        """True als de basis uit media/ komt en de game dat bestand sindsdien zelf veranderd heeft (update)."""
+        b = st["basis"][rel]
+        return b["origin"] == "media" and cur[rel]["media"] is not None and sha(cur[rel]["media"]) != b["sha"]
+
+    def current_basis(cur, st, rel):
+        """(bytes, herkomst) van wat nu de basis zou zijn. De eigen installatie telt niet als basis: dan media/."""
+        c = cur[rel]
+        own = bool(st and c["pc"] is not None and sha(c["pc"]) == (st.get("installed") or {}).get(rel)
+                   and (st.get("basis") or {}).get(rel, {}).get("origin") == "media")
+        return (c["pc"], "mediapc") if c["pc"] is not None and not own else (c["media"], "media")
 
     def summary(data_by_rel):
         ppr = data_by_rel.get("Weather/WeatherManager.ppr")
@@ -377,7 +391,7 @@ def register(app, C):
     @app.post("/api/weergod/config")
     def set_config(body: dict):
         cfg = checked(body)
-        CFG.write_text(json.dumps(cfg, indent=1, ensure_ascii=False))
+        datafiles.write_text(CFG, json.dumps(cfg, indent=1, ensure_ascii=False))
         return {"saved": True, "config": cfg}
 
     @app.post("/api/weergod/preview")
@@ -456,7 +470,7 @@ def register(app, C):
         st["installed_at"] = time.time()
         st["recipe"] = cfg
         write_state(st)
-        CFG.write_text(json.dumps(cfg, indent=1, ensure_ascii=False))
+        datafiles.write_text(CFG, json.dumps(cfg, indent=1, ensure_ascii=False))
         return {"installed": True, "written": done, "backup": man["id"], "warnings": warn}
 
     @app.post("/api/weergod/uninstall")
@@ -512,12 +526,12 @@ def register(app, C):
         pre = make_backup(g, read_paths(g, paths), f"automatisch vóór herstel van {bid}", auto=True)
         done = []
         for x in man.get("files", []):
-            dst = g.find(x["rel"]) or x["rel"]
-            n, h = G.copy(tfs, G.join(root, bid, "files", x["rel"]), g, dst)
-            if h != x["sha256"]:
+            src = G.join(root, bid, "files", x["rel"])
+            if G.sha256_of(tfs, src)[1] != x["sha256"]:   # eerst controleren, dan pas overschrijven
                 raise err(502, f"{x['rel']}: sha256 van de back-up klopt niet; gestopt (staat van daarvoor: "
                           f"back-up {pre['id']})", f"{x['rel']}: backup sha256 mismatch; stopped (previous state: "
                           f"backup {pre['id']})")
+            G.copy(tfs, src, g, g.find(x["rel"]) or x["rel"])
             done.append(x["rel"])
         for x in man.get("absent", []):
             real = g.find(x["rel"])
@@ -556,9 +570,17 @@ def register(app, C):
     def modzip_status():
         return {"installed": mod_state()}
 
+    modzip_lock = threading.Lock()
+
+    def read_upload(file):
+        data = file.file.read(MAX_MODZIP + 1)
+        if len(data) > MAX_MODZIP:
+            raise err(413, "zip te groot (max. 200 MB)", "zip too large (max. 200 MB)")
+        return data
+
     @app.post("/api/weergod/modzip/inspect")
-    async def modzip_inspect(file: UploadFile = File(...)):
-        data = await file.read()
+    def modzip_inspect(file: UploadFile = File(...)):
+        data = read_upload(file)
         info = inspect_modzip(data)
         try:
             g = game()
@@ -567,8 +589,12 @@ def register(app, C):
         return {"name": file.filename, **mod_view(info, g)}
 
     @app.post("/api/weergod/modzip/install")
-    async def modzip_install(file: UploadFile = File(...)):
-        data = await file.read()
+    def modzip_install(file: UploadFile = File(...)):
+        data = read_upload(file)
+        with modzip_lock:       # een dubbele klik mag geen twee installaties door elkaar laten lopen
+            return modzip_install_data(data, file.filename)
+
+    def modzip_install_data(data, filename):
         info = inspect_modzip(data)
         if info["problems"]:
             raise err(400, "zip geweigerd: " + "; ".join(info["problems"][:10]),
@@ -587,21 +613,29 @@ def register(app, C):
         g = game()
         refuse_if_running(g)
         rels = [rel for rel, _, _ in info["files"]]
-        name = re.sub(r"[^\w .()\-]", "_", file.filename or "mod.zip")[:120]
+        name = re.sub(r"[^\w .()\-]", "_", filename or "mod.zip")[:120]
         man = make_backup(g, read_paths(g, rels), f"weer-mod: vóór installeren van {name}", auto=True)
-        written = []
-        for rel, zn, _ in info["files"]:
-            b = info["zip"].read(zn)
-            dst = g.find(rel) or rel
-            write(g, dst, b)
-            if sha(g.read_bytes(dst)) != sha(b):
-                raise err(502, f"controle mislukt: {dst} (terugzetten: back-up {man['id']})",
-                          f"verification failed: {dst} (restore: backup {man['id']})")
-            written.append(dst)
-        st = {"name": name, "installed_at": time.time(), "backup": man["id"], "files": written,
+        todo = [(g.find(rel) or rel, info["zip"].read(zn)) for rel, zn, _ in info["files"]]
+        st = {"name": name, "installed_at": time.time(), "backup": man["id"], "files": [dst for dst, _ in todo],
               "sha256_zip": sha(data)}
         tfs, root = target()
+        # eerst vastleggen, dan schrijven: na een storing weet 'verwijderen' dan nog welke back-up erbij hoort
         write(tfs, G.join(root, MODSTATE), json.dumps(st, indent=1).encode("utf-8"))
+        try:
+            for dst, b in todo:
+                write(g, dst, b)
+                if sha(g.read_bytes(dst)) != sha(b):
+                    raise err(502, f"controle mislukt: {dst}", f"verification failed: {dst}")
+        except Exception as e:
+            d = e.detail if isinstance(e, HTTPException) and isinstance(e.detail, dict) else {"nl": str(e), "en": str(e)}
+            try:
+                modzip_uninstall()
+            except Exception:
+                raise err(502, f"installeren mislukt: {d['nl']}. Kies 'verwijderen' zodra de game-pc weer bereikbaar is; "
+                          f"dan komt back-up {man['id']} terug.", f"install failed: {d['en']}. Choose 'remove' once the "
+                          f"game PC can be reached again; that restores backup {man['id']}.")
+            raise err(502, f"installeren mislukt: {d['nl']}. Alles is teruggezet zoals het was.",
+                      f"install failed: {d['en']}. Everything was put back as it was.")
         return {"installed": True, **st}
 
     @app.post("/api/weergod/modzip/uninstall")
@@ -609,7 +643,17 @@ def register(app, C):
         st = mod_state()
         if not st:
             raise err(404, "geen weer-mod via ModLab geïnstalleerd", "no weather mod installed through ModLab")
-        r = restore({"id": st["backup"]})
+        try:
+            r = restore({"id": st["backup"]})
+        except HTTPException as e:
+            if e.status_code != 404:
+                raise
+            if not (body or {}).get("forget"):
+                raise err(410, "de back-up van vóór deze mod is weg, dus terugzetten kan niet. Je kunt ModLab de mod laten "
+                          "vergeten; het bestand in mediapc blijft dan staan.", "the backup from before this mod is gone, so "
+                          "it cannot be restored. You can let ModLab forget the mod; the file in mediapc then stays.",
+                          forget=True)
+            r = {"forgotten": True, "files": []}
         tfs, root = target()
         tfs.remove(tfs.find(G.join(root, MODSTATE)))
         return {"uninstalled": True, "name": st["name"], **r}

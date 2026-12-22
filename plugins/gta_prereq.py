@@ -27,6 +27,7 @@ from fastapi import HTTPException
 
 from plugins import fh6_gamefiles as G
 from plugins import gta_trilogy as T
+from plugins.inputs import listed
 
 ID = "gta_prereq"
 NAME = "GTA Benodigdheden"
@@ -232,7 +233,7 @@ def register(app, C):
         Downloadt eerst als dat nog niet gebeurd is (de pagina vraagt daar eerst bevestiging voor)."""
         key = str(body.get("item") or "")
         it = item(key)
-        keys = [T.game_key(k) for k in (body.get("games") or [])]
+        keys = [T.game_key(k) for k in listed(body.get("games"), "games")]
         if not keys:
             raise HTTPException(400, "kies minstens één game")
         target = it["target"]

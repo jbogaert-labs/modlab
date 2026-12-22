@@ -448,12 +448,16 @@ def register(app, C):
                 s = json.loads(f.read_text())
             except (OSError, ValueError):
                 continue
-            laps = s.get("laps", [])
-            out.append({"id": s["id"], "start": s["start"], "end": s["end"], "dist_km": r(s["dist_m"] / 1000, 2),
+            try:
+                laps = s.get("laps", [])
+                row = {"id": s["id"], "start": s["start"], "end": s["end"], "dist_km": r(s["dist_m"] / 1000, 2),
                         "drive_s": r(s.get("drive_s", 0), 0), "max_kmh": r(s["max_kmh"], 0), "car": s["car"],
                         "car_name": names.get(s["car"]["ordinal"]), "points": len(s.get("points", [])),
                         "laps": len(laps), "best_lap": min((l["time"] for l in laps), default=None),
-                        "active": bool(tr.s and tr.s["id"] == s["id"])})
+                        "active": bool(tr.s and tr.s["id"] == s["id"])}
+            except (KeyError, TypeError, ValueError, AttributeError):   # onvolledig ritbestand: alleen deze rit overslaan
+                continue
+            out.append(row)
         return out
 
     @app.get("/api/tele/sessions/{sid}")

@@ -10,6 +10,8 @@ PY="${PYTHON:-python3}"
 export MODLAB_AUTH="${MODLAB_AUTH:-off}"
 # proxy mode without a proxy secret is refused unless explicitly allowed; tests/test_auth.py checks that refusal itself
 export MODLAB_AUTH_INSECURE="${MODLAB_AUTH_INSECURE:-1}"
+# some tests start a second app on the data folder of the first; tests/test_failure_recovery.py checks the lock itself
+export MODLAB_INSTANCE_LOCK="${MODLAB_INSTANCE_LOCK:-off}"
 JOBS="${JOBS:-4}"
 LOGS="$(mktemp -d)"
 if [ "$#" -gt 0 ]; then files=("$@"); else files=(tests/smoke_test.py tests/test_*.py); fi

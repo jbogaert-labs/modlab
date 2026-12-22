@@ -66,7 +66,7 @@ def test_pure():
     t = AS.terms("Als het regent zijn mijn ruiten te nat")
     check("synoniemen: regen/ruiten -> rain/windshield", {"rain", "windshield", "wet"} <= set(t) and "het" not in t)
     check("getalopmaak volgt het origineel", PR.fmt_number(0.85, "1.0") == "0.85" and PR.fmt_number(2.5, "2.0") == "2.5"
-          and PR.fmt_number(0.54, "0.500000") == "0.540000" and PR.fmt_number(2.6, "3") == "3"
+          and PR.fmt_number(0.54, "0.500000") == "0.540000" and PR.fmt_number(2.6, "3", whole=True) == "3"
           and PR.fmt_number(1.3, "1.0") == "1.3")
     f = {"value": "true", "kind": "bool"}
     check("aan/uit-regel", PR.new_value(f, {"op": "set", "value": False}) == "false"

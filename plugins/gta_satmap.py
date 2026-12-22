@@ -25,6 +25,7 @@ import numpy as np
 from fastapi import HTTPException
 from fastapi.responses import FileResponse
 
+from plugins import datafiles
 from plugins import fh6_gamefiles as G
 from plugins import ue4pak
 from plugins import gta_trilogy as T
@@ -680,7 +681,7 @@ def register(app, C):
                 info["water"] = make_water(k, img, info, f, g)
             except Exception as e:  # noqa: BLE001 - water is een extraatje: de kaart zelf is gelukt
                 info["water"] = {"ok": False, "reason": f"{type(e).__name__}: {e}"}
-            (d / "result.json").write_text(json.dumps(info, indent=1))
+            datafiles.write_text(d / "result.json", json.dumps(info, indent=1))
             job["result"] = info
         except HTTPException as e:
             job["error"] = e.detail

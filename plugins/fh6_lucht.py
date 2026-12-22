@@ -22,6 +22,7 @@ import time
 
 from fastapi import HTTPException
 
+from plugins import datafiles
 from plugins import fh6_gamefiles as G
 from plugins import fh6_lucht_build as B
 from plugins.fh6_ppr import PprError
@@ -103,7 +104,7 @@ def register(app, C):
 
     def write_state(tfs, root, st):
         write(tfs, G.join(root, "basis", "state.json"), json.dumps(st, indent=1).encode("utf-8"))
-        MIRROR.write_text(json.dumps({k: st.get(k) for k in ("installed", "installed_at", "history")}))
+        datafiles.write_text(MIRROR, json.dumps({k: st.get(k) for k in ("installed", "installed_at", "history")}))
 
     def basis_bytes(tfs, root, st):
         b = tfs.read_bytes(G.join(root, "basis", "file.ppr"))
@@ -114,7 +115,11 @@ def register(app, C):
     def changed_elsewhere(cur, st):
         h = sha(cur["pc"])
         basis_pc = st["sha"] if st["origin"] == "mediapc" else None
-        return h not in (basis_pc, st.get("installed") or "-")
+        return h not in (basis_pc, st.get("installed") or "-") or game_updated(cur, st)
+
+    def game_updated(cur, st):
+        """True als de basis uit media/ komt en de game dat bestand sindsdien zelf veranderd heeft (update)."""
+        return st["origin"] == "media" and cur["media"] is not None and sha(cur["media"]) != st["sha"]
 
     def ever_installed(h):
         try:
@@ -150,9 +155,9 @@ def register(app, C):
         warn = []
         if st and changed_elsewhere(cur, st):
             if not rebase:
-                raise err(409, "TimeOfDay_Brio.ppr is na de vorige installatie door iets anders veranderd. Kies 'huidige "
-                          "versie als nieuwe basis' of zet eerst de basis terug.", "TimeOfDay_Brio.ppr was changed by "
-                          "something else since the last install. Choose 'use current version as new basis' or restore "
+                raise err(409, "TimeOfDay_Brio.ppr is na de vorige installatie veranderd (door een andere mod of een game-update). Kies 'huidige "
+                          "versie als nieuwe basis' of zet eerst de basis terug.", "TimeOfDay_Brio.ppr changed since "
+                          "the last install (another mod or a game update). Choose 'use current version as new basis' or restore "
                           "the basis first.")
             warn.append({"nl": "de huidige versie wordt de nieuwe basis", "en": "the current version becomes the new basis"})
         if not st or rebase:
@@ -162,7 +167,11 @@ def register(app, C):
                 raise err(409, "mediapc bevat al een versie van Lucht & tijd, maar er is geen basis (meer). Zet eerst een "
                           "back-up van daarvoor terug.", "mediapc already contains a Sky & time version but there is no "
                           "basis (any more). Restore a backup from before first.")
-            base, origin = (cur["pc"], "mediapc") if cur["pc"] is not None else (cur["media"], "media")
+            # de eigen installatie telt niet als basis: na een game-update verder op het nieuwe bestand in media/
+            own = bool(st and st["origin"] == "media" and cur["pc"] is not None and sha(cur["pc"]) == st.get("installed"))
+            base, origin = (cur["pc"], "mediapc") if cur["pc"] is not None and not own else (cur["media"], "media")
+            if base is None:
+                raise err(404, f"{REL} staat niet in media/", f"{REL} not found in media/")
         else:
             base, origin = basis_bytes(tfs, root, st), st["origin"]
         try:
@@ -204,7 +213,7 @@ def register(app, C):
     @app.post("/api/lucht/config")
     def set_config(body: dict):
         cfg = checked(body)
-        CFG.write_text(json.dumps(cfg, indent=1))
+        datafiles.write_text(CFG, json.dumps(cfg, indent=1))
         return {"saved": True, "config": cfg}
 
     @app.get("/api/lucht/catalog")
@@ -270,7 +279,7 @@ def register(app, C):
         if st["installed"]:
             st["history"] = (st.get("history", []) + [st["installed"]])[-20:]
         write_state(tfs, root, st)
-        CFG.write_text(json.dumps(cfg, indent=1))
+        datafiles.write_text(CFG, json.dumps(cfg, indent=1))
         if want is not None and getattr(C, "owncopy_register", None):
             try:
                 C.owncopy_register("sky", ["TimeOfDay_Brio.ppr"], f"lucht & tijd: {cfg['preset']}")
@@ -336,14 +345,14 @@ def register(app, C):
         g = game()
         refuse_if_running(g)
         cur = current(g)
+        data = None if man.get("absent") else tfs.read_bytes(G.join(root, bid, "file.ppr"))
+        if data is not None and sha(data) != man["sha256"]:
+            raise err(502, "back-up beschadigd (sha256)", "backup damaged (sha256)")
         pre = make_backup(g, cur["pc_path"], cur["pc"], f"automatisch vóór herstel van {bid}")
-        if man.get("absent"):
+        if data is None:
             if cur["pc"] is not None:
                 g.remove(cur["pc_path"])
         else:
-            data = tfs.read_bytes(G.join(root, bid, "file.ppr"))
-            if sha(data) != man["sha256"]:
-                raise err(502, "back-up beschadigd (sha256)", "backup damaged (sha256)")
             write(g, cur["pc_path"], data)
         man.setdefault("restores", []).append({"at": time.time(), "auto_backup": pre["id"]})
         write(tfs, G.join(root, bid, "manifest.json"), json.dumps(man, indent=1).encode("utf-8"))

@@ -484,7 +484,7 @@ def register(app, C):
             p.write_bytes(data if data is not None else f.read_bytes(target))
 
     def write_loose(entries, label):
-        """entries: [{"key", "target", "data" (bytes) of "copy_from" (game-pad)}]. Met back-up; een bestand dat er
+        """entries: [{"key", "target", "data" (bytes), "local" (bestand op de server) of "copy_from" (game-pad)}]. Met back-up; een bestand dat er
         vóór ModLab al stond wordt op de server bewaard en bij terugzetten teruggeschreven."""
         f = fs()
         G.refuse_if_running(f)
@@ -504,6 +504,11 @@ def register(app, C):
                     orig = True
                     log.append(f"bestond al, bewaard om terug te zetten: {real}")
                 target = real or e["target"]
+                # vóór het schrijven vastleggen: anders ziet een volgende poging het eigen bestand als dat van een ander
+                rec = inst[e["target"]] = {"key": e["key"], "kind": e["kind"], "target": target, "size": None,
+                                           "sha256": None, "original": orig, "installed": time.time(), "backup": bid,
+                                           "from": e.get("copy_from") or e.get("from")}
+                save_json(installed_file, inst)
                 with io_lock:
                     if "data" in e:
                         with G.open_write(f, target) as out:
@@ -511,19 +516,25 @@ def register(app, C):
                         size, sha = f.size(target), hashlib.sha256(e["data"]).hexdigest()
                         if size != len(e["data"]):
                             raise HTTPException(502, f"controle mislukt: {target} heeft een andere grootte")
+                    elif "local" in e:      # video's zijn honderden MB: in stukken, nooit in één keer in het geheugen
+                        h, n = hashlib.sha256(), 0
+                        with open(e["local"], "rb") as src, G.open_write(f, target) as out:
+                            while chunk := src.read(1 << 20):
+                                h.update(chunk)
+                                n += len(chunk)
+                                out.write(chunk)
+                        size, sha = f.size(target), h.hexdigest()
+                        if size != n:
+                            raise HTTPException(502, f"controle mislukt: {target} heeft een andere grootte")
                     else:
                         size, sha = G.copy(f, e["copy_from"], f, target)
-                inst[e["target"]] = {"key": e["key"], "kind": e["kind"], "target": target, "size": size, "sha256": sha,
-                                     "original": orig, "installed": time.time(), "backup": bid,
-                                     "from": e.get("copy_from") or e.get("from")}
+                rec.update(size=size, sha256=sha)
+                save_json(installed_file, inst)
                 log.append(f"geschreven: {target} ({size / 1e6:.2f} MB)")
         except HTTPException as ex:
-            save_json(installed_file, inst)
             raise HTTPException(ex.status_code, f"{ex.detail} (terugzetten: back-up {bid})")
         except Exception as ex:
-            save_json(installed_file, inst)
             raise HTTPException(502, f"schrijven mislukt: {type(ex).__name__}: {ex} (terugzetten: back-up {bid})")
-        save_json(installed_file, inst)
         return {"backup": bid, "log": log}
 
     def remove_loose(targets, label, dry_run=True):
@@ -536,7 +547,9 @@ def register(app, C):
                 continue
             real = f.find(t)
             op = orig_dir / (x.get("target") or t)
-            action = "restore" if x.get("original") and op.is_file() else ("remove" if real else "none")
+            # stond er al iets vóór ModLab maar is de bewaarde kopie weg: laten staan, nooit verwijderen
+            action = "restore" if x.get("original") and op.is_file() else (
+                "remove" if real and not x.get("original") else "none")
             changed = bool(real) and f.size(real) != x.get("size")
             plan.append({"target": real or t, "key": x.get("key"), "action": action, "changed": changed, "rel": t})
         if dry_run:
@@ -556,10 +569,15 @@ def register(app, C):
                             with open(op, "rb") as src:
                                 while chunk := src.read(1 << 20):
                                     out.write(chunk)
+                        # per bestand bijwerken en dan pas de bewaarde kopie wissen: zo is terugzetten herhaalbaar
+                        inst.pop(p["rel"], None)
+                        save_json(installed_file, inst)
                         op.unlink(missing_ok=True)
                         log.append(f"teruggezet (stond er vóór ModLab): {p['target']}")
                     else:
                         f.remove(p["target"])
+                        inst.pop(p["rel"], None)
+                        save_json(installed_file, inst)
                         log.append(f"verwijderd: {p['target']}")
         for p in plan:
             inst.pop(p["rel"], None)
@@ -919,7 +937,7 @@ def register(app, C):
                     p = staged_dir / "videos" / e["file"]
                     if not p.is_file():
                         raise HTTPException(404, f"klaargezette video voor {n} ontbreekt")
-                    entries.append({"key": n, "kind": "video", "target": target, "data": p.read_bytes(),
+                    entries.append({"key": n, "kind": "video", "target": target, "local": p,
                                     "from": e.get("title")})
                 else:
                     sub = "hires/" if i else ""
@@ -930,7 +948,7 @@ def register(app, C):
         if not entries:
             raise HTTPException(400, "geen klaargezette video's")
         plan = {"files": [{"key": e["key"], "target": e["target"],
-                           "size": len(e["data"]) if "data" in e else None, "from": e.get("copy_from")}
+                           "size": e["local"].stat().st_size if "local" in e else None, "from": e.get("copy_from")}
                           for e in entries]}
         if body.get("dry_run", True):
             return {"dry_run": True, **plan, "game_running": G.game_running(f)}

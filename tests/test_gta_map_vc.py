@@ -192,10 +192,7 @@ class Router:
 
 class Upload:
     def __init__(self, name, data):
-        self.filename, self._b = name, io.BytesIO(data)
-
-    async def read(self, n=-1):
-        return self._b.read(n)
+        self.filename, self.file = name, io.BytesIO(data)
 
 
 def call(f, *a, **k):

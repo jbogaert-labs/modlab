@@ -93,11 +93,12 @@ def register(app, C):
         """Bink-kop van elke video (36 bytes per video), bewaard per naam+grootte zodat de game-pc niet steeds
         opnieuw gelezen wordt."""
         cache = load(cache_file, {})
+        missing = {}
         f = None
         changed = False
         for v in vids:
             k = f"{v['name']}|{v.get('size')}"
-            if k in cache:
+            if cache.get(k):        # een oude lege waarde (mislukte leesactie) telt niet
                 continue
             f = f or fs()
             real = f.find(f"{VIDEO_DIR}/{v['name']}.bk2")
@@ -108,11 +109,14 @@ def register(app, C):
                         info = bink_info(fh.read(HEADER))
                 except Exception:
                     info = None
+            if info is None:        # niet gelezen (game-pc even weg): niet onthouden, volgende keer opnieuw proberen
+                missing[k] = None
+                continue
             cache[k] = info
             changed = True
         if changed:
-            save(cache_file, cache)
-        return cache
+            save(cache_file, {k: v for k, v in cache.items() if v})
+        return {**cache, **missing}
 
     def blank_info():
         m = load(meta_file, {})

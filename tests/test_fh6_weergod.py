@@ -292,6 +292,14 @@ def test_app():
     r = c.post("/api/weergod/modzip/uninstall")
     assert r.status_code == 200, r.text
     assert not (game / "mediapc/TimeOfDay/TimeOfDay_Brio.ppr").exists() and not (game / "mediapc/Weather/WeatherManager.ppr").exists()
+    # back-up weg: uitleg, en ModLab kan de mod vergeten
+    assert c.post("/api/weergod/modzip/install", files={"file": ("bliksem.zip", data)}).status_code == 200
+    for p in tmp.rglob("manifest.json"):
+        p.unlink()
+    assert c.post("/api/weergod/modzip/uninstall").status_code == 410
+    r = c.post("/api/weergod/modzip/uninstall", json={"forget": True})
+    assert r.status_code == 200 and r.json()["forgotten"], r.text
+    assert c.get("/api/weergod/modzip").json()["installed"] is None
     print("OK   app: voorbeeld, installeren, nieuwe basis, verwijderen, back-ups, zip-mod")
 
 
