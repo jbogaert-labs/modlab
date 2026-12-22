@@ -69,6 +69,14 @@ w = A.parse_wave(b2)
 assert (w["rate"], w["size"]) == (44100, len(long)) and abs(w["duration"] - 6.0) < 0.01, w
 assert len(a2) == len(a) and b2[w["start"]:w["start"] + w["size"]] == long and b2[-24:-8] == b[-24:-8]
 assert ue4pkg.Package(a2, b2).write() == (a2, b2)
+# a sound that the game plays once gets the loop flag, and its Ogg data is still found
+c, d = make_wave(short, False)
+c2, d2 = A.rebuild_wave(c, d, long, loop=True)
+w2 = A.parse_wave(d2)
+assert A.is_looping(c2, d2) and d2[w2["start"]:w2["start"] + w2["size"]] == long and len(c2) > len(c)
+assert struct.unpack_from("<q", d2, w2["start"] - 8)[0] == len(c2) + w2["start"]
+assert (w2["rate"], w2["size"]) == (44100, len(long)) and A.rebuild_wave(c2, d2, long, loop=True) == (c2, d2)
+assert A.rebuild_wave(a, b, long, loop=True) == (a2, b2), "already looping: nothing extra"
 bad = bytearray(b)
 bad[w["start"] - 8] ^= 1
 try:

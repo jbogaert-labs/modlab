@@ -688,6 +688,51 @@ def test_bankfit():
     print("OK   motorbank: toonhoogte volgen, vaste toon en helling uit korrels, verhoudingen blijven, loop sluit")
 
 
+def test_roles():
+    """San Andreas: the number of a sample says what the game uses it for."""
+    assert [B.sa_role("GENRL/ATV_P", n) for n in ("S_000", "S_001_Start", "S_001_Loop", "S_002", "S_003")] == \
+        ["accel", "cruise", "cruise", "decel", None]
+    assert B.sa_role("GENRL/MERC_D", "S_001") == "idle" and B.sa_role("GENRL/BOAT_INBOARD_P", "S_000") is None
+    assert [B.repeats(r, n) for r, n in (("idle", "S_001"), ("cruise", "S_001_Start"), ("cruise", "S_001_Loop"), ("accel", "S_000"))] == \
+        [True, False, True, False]
+    p = dlc.Package(io.BytesIO(make_dlc()), "dlc.rpf")
+    src = p.engine_layers("x64/audio/sfx/dlc_testsnd/testsnd.awc")
+    R = 18000
+    dip = np.concatenate([engine_tone(R, 1.8, 70, 130), engine_tone(R, 0.8, 130, 95)])      # climbs, then drops
+    noise = (np.random.default_rng(5).standard_normal(R) * 0.2).astype(np.float32)
+    bank = [("S_000", dip), ("S_001_Start", engine_tone(R, 0.6, 64)), ("S_001_Loop", engine_tone(R, 1.2, 128)),
+            ("S_002", noise)]
+    orig = [{"key": f"P/{n}.uexp", "rate": R, "x": x} for n, x in bank]
+    old = {r["key"][2:-5]: r for r in B.fit(orig, src)}
+    new = {r["key"][2:-5]: r for r in B.fit([{**o, "role": B.sa_role("GENRL/ATV_P", o["key"])} for o in orig], src)}
+
+    def pitch(r):
+        f = B.describe(r["audio"], R)["curve"]
+        n = max(3, len(f) // 10)
+        return float(np.median(f[-n:])) / float(f.max())
+    assert pitch(old["S_000"]) < 0.9 < 0.95 < pitch(new["S_000"]), (pitch(old["S_000"]), pitch(new["S_000"]))
+    assert abs(len(new["S_000"]["audio"]) - len(old["S_000"]["audio"])) < R * 0.05, "the length sets the time of a gear"
+    assert new["S_001_Start"]["rpm"] == new["S_001_Loop"]["rpm"] == old["S_001_Loop"]["rpm"]
+    assert old["S_002"]["status"] == "skipped" and new["S_002"]["status"] == "ok" and new["S_002"]["layer"] == "decel"
+    assert not B.describe(new["S_002"]["audio"], R)["rising"]
+    own = {r["key"][2:-5]: r for r in B.fit(orig, src, rpm={"P/S_001_Loop.uexp": 3000})}
+    assert own["S_001_Start"]["rpm"] == 3000, "the start follows an engine speed set by hand"
+    y = new["S_002"]["audio"]
+    pops = np.abs(B.crackle(y, R, 0.8, seed=3))
+    assert float(pops.max()) > 1.5 * float(np.abs(y).max()), "pops stand out above the engine"
+    from plugins import gta_audio as AU
+    ref, loud = orig[3]["x"][:, None], B.crackle(y, R, 0.8, seed=3)[:, None]
+    lev = AU.level_engine(loud, R, ref, R, 0.0)
+    assert 0.7 < AU.loudness(lev, R) / AU.loudness(ref, R) < 1.1 and float(np.abs(lev).max()) <= 0.98, "a pop must not turn the engine down"
+    # a deep hum has the same RMS as the original but is hardly heard: level it as the ear does
+    t = np.arange(44100) / 44100
+    hum = (0.3 * np.sin(2 * np.pi * 142 * t) + 0.02 * np.sin(2 * np.pi * 568 * t)).astype(np.float32)[:, None]
+    ref = (0.2 * np.sin(2 * np.pi * 142 * t[::2]) + 0.12 * np.sin(2 * np.pi * 568 * t[::2])).astype(np.float32)[:, None]
+    lev = AU.level_engine(hum, 44100, ref, 22050, 9.0)
+    assert abs(20 * np.log10(AU.loudness(lev, 44100) / AU.loudness(ref, 22050)) - 9) < 1.5 and np.abs(lev).max() <= 0.98
+    print("OK   rol van elk sample: gas erop klimt door, start en loop gelijk, gas los met plofjes, stationair apart")
+
+
 # ====================================================================== 6. de app
 def zlib_pak_v3(files):
     out, idx = io.BytesIO(), io.BytesIO()
@@ -997,5 +1042,6 @@ if __name__ == "__main__":
     test_model()
     test_audio_meta()
     test_bankfit()
+    test_roles()
     test_app()
     print("alles OK")

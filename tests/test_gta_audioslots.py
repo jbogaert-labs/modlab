@@ -77,6 +77,9 @@ def test_app():
     r = c.post("/api/gta/audioslots/sa/assign", json={"model": 445})
     assert r.status_code == 200 and r.json()["slot"] == "COUPE", r.text
     assert c.post("/api/gta/audioslots/sa/assign", json={"model": 445}).json()["slot"] == "COUPE"  # al toegewezen
+    own = modlab.C.gta_audioslots.original_bank        # the level of a slot follows the bank the car had
+    assert own("sa", "GENRL/COUPE_P") == "GENRL/MERC_P" and own("sa", "GENRL/COUPE_D") == "GENRL/MERC_D"
+    assert own("sa", "GENRL/SPORT_P") is None and own("sa", "GENRL/MERC_P") is None and own("vc", "GENRL/COUPE_P") is None
     assert c.post("/api/gta/audioslots/sa/assign", json={"model": 411}).status_code == 409        # geen slot meer vrij
 
     plan = c.post("/api/gta/audioslots/sa/install", json={}).json()
