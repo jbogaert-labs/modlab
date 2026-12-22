@@ -13,7 +13,8 @@ First set the game source (SMB share or local folder): see [Windows & SMB](windo
 
 ## FH6 Audio (step by step)
 
-1. **Game, files & cars**: connect the game folder and scan the car list.
+1. **Game, files & cars**: connect the game folder. ModLab reads the car list when you save it; after a game update,
+   click **Scan car list**.
 2. **Car & base mod**: pick the car whose engine you want to change, or start from an existing mod zip.
 3. **Find audio**: upload your own recordings, or search Freesound and YouTube. *Recording search* scores the results.
 4. **Analyse & cut**: ModLab detects the RPM curve and cuts Idle, Acc (on throttle) and Dec (off throttle) pieces.

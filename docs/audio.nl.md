@@ -13,7 +13,8 @@ Stel eerst de game-bron in (SMB-share of lokale map): zie [Windows & SMB](window
 
 ## FH6 Audio (stap voor stap)
 
-1. **Game, bestanden & auto's**: koppel de gamemap en scan de autolijst.
+1. **Game, bestanden & auto's**: koppel de gamemap. ModLab leest de autolijst zodra je opslaat; klik na een game-update op
+   **Scan autolijst**.
 2. **Auto & basis-mod**: kies de auto waarvan je de motor wil veranderen, of begin van een bestaande mod-zip.
 3. **Audio zoeken**: upload eigen opnames, of zoek op Freesound en YouTube. *Opname zoeken* geeft de resultaten een score.
 4. **Analyseren & knippen**: ModLab herkent de toerentalcurve en knipt Idle-, Acc- (gas) en Dec-stukken (gas los).
