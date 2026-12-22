@@ -6,6 +6,7 @@ Zonder Docker en zonder internet: een nep-Docker-API en een nep-ASGI-app. Met fa
 import asyncio
 import json
 import os
+import re
 import sys
 import tempfile
 from pathlib import Path
@@ -105,11 +106,16 @@ check([r["tag"] for r in SU.releases_between(rels, None)] == ["v1.12.0"], "onbek
 
 
 # ------------------------------------------------------------------ zelfupdate: herkennen
+DIGEST = "sha256:" + "2" * 64
+
+
 class FakeDocker:
     def __init__(self, containers=None, images=None, ok=True):
         self.c, self.i, self.ok, self.calls = containers or {}, images or {}, ok, []
         self.fail_start_new = False
         self.new_state = {"Running": True}
+        self.new_image = "sha256:new"
+        self.digest = DIGEST
 
     def available(self):
         return self.ok
@@ -119,10 +125,12 @@ class FakeDocker:
         if method == "GET" and url.startswith("/containers/"):
             k = url.split("/")[2]
             if k == "new1":
-                return {"State": self.new_state}
+                return {"State": self.new_state, "Image": self.new_image}
             if k not in self.c:
                 raise SU_err(404)
             return self.c[k]
+        if method == "GET" and url.startswith("/distribution/"):
+            return {"Descriptor": {"digest": self.digest}}
         if method == "GET" and url.startswith("/images/"):
             k = url[len("/images/"):-len("/json")]
             if k not in self.i:
@@ -176,7 +184,7 @@ dockerenv = tmp / "root"
 
 
 def dk(**kw):
-    return FakeDocker({"aaaaaaaaaaaa": ME}, {"sha256:old": OLD_IMG, "ghcr.io/jbogaert-labs/modlab:latest": NEW_IMG},
+    return FakeDocker({"aaaaaaaaaaaa": ME}, {"sha256:old": OLD_IMG, "ghcr.io/jbogaert-labs/modlab@" + DIGEST: NEW_IMG},
                       **kw)
 
 
@@ -216,6 +224,19 @@ check(list(body["NetworkingConfig"]["EndpointsConfig"]) == ["modlab_default"] an
       body["NetworkingConfig"]["EndpointsConfig"]["modlab_default"]["Aliases"] == ["modlab"] and list(extra) == ["proxy"],
       "nieuwe container: netwerken en aliassen (zonder oude id)")
 
+# rechten van de nieuwe container: die van compose.yaml, wat de oude container ook had
+hc = body["HostConfig"]
+comp = (ROOT / "compose.yaml").read_text()
+yaml_list = lambda k: [x.strip(' "') for x in re.search(rf"^    {k}: \[(.*)\]", comp, re.M).group(1).split(",")]  # noqa: E731
+check(hc["CapDrop"] == yaml_list("cap_drop") and hc["CapAdd"] == yaml_list("cap_add") and
+      hc["SecurityOpt"] == yaml_list("security_opt") and hc["Privileged"] is False,
+      "nieuwe container: rechten zoals in compose.yaml", str(hc))
+check(hc["RestartPolicy"] == {"Name": "unless-stopped"} and "CapDrop" not in ME["HostConfig"],
+      "nieuwe container: overige instellingen blijven, de oude inspect verandert niet")
+own = SU.harden({"Privileged": True, "CapAdd": ["SYS_ADMIN"], "SecurityOpt": ["no-new-privileges:false", "apparmor=x"]})
+check(own["SecurityOpt"] == ["no-new-privileges:true", "apparmor=x"] and own["CapAdd"] == SU.HARDENING["CapAdd"]
+      and own["Privileged"] is False, "nieuwe container: eigen profiel blijft, ruimere rechten niet", str(own))
+
 lines = []
 fd = dk()
 r = SU.Updater(fd, lines.append, keep_s=0, sleep=lambda s: None).run("aaaaaaaaaaaa")
@@ -224,6 +245,10 @@ check(r == "updated" and ("POST", "/containers/aaaaaaaaaaaa/stop?t=30") in urls 
       ("POST", "/containers/aaaaaaaaaaaa/rename?name=modlab-modlab-1-old") in urls and
       ("POST", "/containers/create?name=modlab-modlab-1") in urls and ("POST", "/networks/proxy/connect") in urls and
       ("DELETE", "/containers/aaaaaaaaaaaa?force=1") in urls, "bijwerken: stoppen, hernoemen, nieuw, oude weg", str(urls))
+img = "/images/ghcr.io/jbogaert-labs/modlab"
+check(("POST", f"/images/create?fromImage=ghcr.io/jbogaert-labs/modlab&tag={DIGEST}") in urls and
+      ("POST", f"{img}@{DIGEST}/tag?repo=ghcr.io/jbogaert-labs/modlab&tag=latest") in urls,
+      "bijwerken: ophalen op digest, tag blijft", str(urls))
 check(not any("Downloading" in x for x in lines) and any("Pull complete" in x for x in lines), "bijwerken: compact log")
 
 fd = dk()
@@ -238,7 +263,20 @@ except RuntimeError:
           ("POST", "/containers/aaaaaaaaaaaa/start") in urls and
           ("DELETE", "/containers/aaaaaaaaaaaa?force=1") not in urls, "bijwerken: mislukte start zet terug")
 
-same = FakeDocker({"aaaaaaaaaaaa": ME}, {"sha256:old": OLD_IMG, "ghcr.io/jbogaert-labs/modlab:latest": OLD_IMG})
+for what, kw in (("ongeldige digest", {"digest": "latest"}), ("ander image", {"new_image": "sha256:other"})):
+    fd = dk()
+    vars(fd).update(kw)
+    try:
+        SU.Updater(fd, lines.append, keep_s=0, sleep=lambda s: None).run("aaaaaaaaaaaa")
+        ok = False
+    except RuntimeError:
+        urls = [(m, u) for m, u, _ in fd.calls]
+        stopped = ("POST", "/containers/aaaaaaaaaaaa/stop?t=30") in urls
+        ok = ("DELETE", "/containers/aaaaaaaaaaaa?force=1") not in urls and \
+            (not stopped or ("POST", "/containers/aaaaaaaaaaaa/start") in urls)
+    check(ok, f"bijwerken: {what} = de vorige versie blijft draaien")
+
+same = FakeDocker({"aaaaaaaaaaaa": ME}, {"sha256:old": OLD_IMG, "ghcr.io/jbogaert-labs/modlab@" + DIGEST: OLD_IMG})
 r = SU.Updater(same, lines.append, keep_s=0, sleep=lambda s: None).run("aaaaaaaaaaaa")
 check(r == "current" and not any(u.endswith("/stop?t=30") for _, u, _ in same.calls), "bijwerken: al nieuwste = niets")
 

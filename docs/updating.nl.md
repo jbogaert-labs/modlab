@@ -31,6 +31,9 @@ met dezelfde instellingen opnieuw maakt en de vorige versie weer start als de ni
 Docker-socket geeft root op de host: doe dit alleen op een machine die je vertrouwt. Zonder socket (of bij een image
 dat je zelf bouwt) toont de pagina de exacte commando's.
 
+De nieuwe container krijgt de rechten van de huidige `compose.yaml`; poorten, volumes, netwerken en je eigen variabelen
+blijven. De knop past de `compose.yaml` in je installatiemap niet aan: voer daarvoor het installatiecommando uit.
+
 **Gebruik je ClusterForge?** Werk ModLab bij in ClusterForge, nooit met deze knop: een container die zichzelf
 vervangt, haalt hem onder ClusterForge vandaan en kan de cluster beschadigen. Zet `MODLAB_INSTALL=clusterforge` (of
 een label met `clusterforge`) en de knop blijft uit.
