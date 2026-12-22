@@ -1,6 +1,6 @@
 <!doctype html><html lang="nl"><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1"><title>ModLab · AI-assistent</title>
-<script src="/i18n.js"></script>
+<script src="/i18n.js"></script><script src="/ai-worker.js"></script>
 <style>
 :root{--bg:#14121a;--pnl:#1d1a26;--ln:#332f40;--ac:#ff7a3c;--ok:#6cc24a;--bad:#ff5d5d;--warn:#ffc04d}
 body{font:15px system-ui,sans-serif;background:var(--bg);color:#eee;margin:0;padding:1.5rem;max-width:1400px}
@@ -63,6 +63,11 @@ small,.muted{color:#8d869c}.ok{color:var(--ok)}.bad{color:var(--bad)}.warn{color
  </div>
  <div class="panel"><h3 data-i18n="worker"></h3>
   <label data-i18n="workerUrl"></label><input id="workerUrl" placeholder="http://ai-server:7860" style="width:100%;box-sizing:border-box">
+  <label data-i18n="worker2Url"></label><input id="worker2Url" placeholder="http://game-pc:7860" style="width:100%;box-sizing:border-box">
+  <small data-i18n="worker2Hint"></small>
+  <label data-i18n="wForFh6"></label><div class="row" data-ai-worker="fh6"></div>
+  <label data-i18n="wForGta"></label><div class="row" data-ai-worker="gta"></div>
+  <label data-i18n="wWhich"></label><select id="workerWhich" onchange="loadWorker()"><option value="main" data-i18n="wMain"></option><option value="second" data-i18n="wSecond"></option></select>
   <div class="row" style="margin-top:.6rem"><button onclick="loadWorker()" data-i18n="workerStatus"></button><button onclick="workerAct('unload')" data-i18n="freeVram"></button></div>
   <label data-i18n="minFree"></label><input id="minFree" type="number" min="0" max="48000" step="100" style="width:7em"> <small data-i18n="minFreeHint"></small>
   <div id="workerInfo" class="muted"></div>
@@ -149,7 +154,7 @@ I18N.add({
  provCloud:{nl:'Cloud (optioneel)',en:'Cloud (optional)'},cloudType:{nl:'Soort',en:'Type'},cloudUrl:{nl:'Adres (leeg = standaard)',en:'Address (empty = default)'},cloudModel:{nl:'Standaardmodel',en:'Default model'},
  apiKey:{nl:'API-sleutel (wordt versleuteld bewaard en nooit getoond)',en:'API key (stored encrypted, never shown)'},saveKey:{nl:'Sleutel bewaren',en:'Save key'},clearKey:{nl:'Wissen',en:'Clear'},
  keySet:{nl:'Sleutel ingesteld: {k}',en:'Key set: {k}'},keyNone:{nl:'Geen sleutel ingesteld',en:'No key set'},
- worker:{nl:'AI-worker (GPU-taken)',en:'AI worker (GPU tasks)'},workerUrl:{nl:'Adres van de worker',en:'Worker address'},workerStatus:{nl:'Status',en:'Status'},freeVram:{nl:'VRAM vrijgeven',en:'Free VRAM'},useModel:{nl:'Dit model gebruiken',en:'Use this model'},
+ worker:{nl:'AI-worker (GPU-taken)',en:'AI worker (GPU tasks)'},workerUrl:{nl:'Adres van de worker',en:'Worker address'},worker2Url:{nl:'Adres van een tweede worker (optioneel)',en:'Address of a second worker (optional)'},worker2Hint:{nl:'Zo kun je per game kiezen, bijvoorbeeld je game-pc voor GTA en je AI-server voor Forza. Opslaan met de knop onderaan.',en:'Lets you choose per game, for example your game PC for GTA and your AI server for Forza. Save with the button below.'},wForFh6:{nl:'Textures van Forza Horizon 6',en:'Forza Horizon 6 textures'},wForGta:{nl:'Textures en scherpe kaart van GTA',en:'GTA textures and sharp map'},wWhich:{nl:'Status en model van',en:'Status and model of'},wMain:{nl:'eerste worker',en:'first worker'},wSecond:{nl:'tweede worker',en:'second worker'},workerStatus:{nl:'Status',en:'Status'},freeVram:{nl:'VRAM vrijgeven',en:'Free VRAM'},useModel:{nl:'Dit model gebruiken',en:'Use this model'},
  gpuWindow:{nl:'GPU-venster',en:'GPU window'},winMode:{nl:'Wanneer mogen GPU-taken draaien?',en:'When may GPU tasks run?'},wAlways:{nl:'Altijd',en:'Always'},wHours:{nl:'Alleen tussen',en:'Only between'},wNever:{nl:'Nooit (alleen cloud)',en:'Never (cloud only)'},
  from:{nl:'van',en:'from'},to:{nl:'tot',en:'to'},freeVramOpt:{nl:'VRAM vrijmaken tussen taken (Ollama ↔ worker)',en:'Free VRAM between tasks (Ollama ↔ worker)'},
  winHint:{nl:'Taken buiten het venster wachten in de wachtrij; met "Nu uitvoeren" in de wachtrij ga je er één keer overheen. Minuten van elk uur: bv. 15-20,35-45 (einde niet inbegrepen, 60 = tot het volle uur) voor een GPU die met andere diensten gedeeld wordt.',en:'Tasks outside the window wait in the queue; "Run now" in the queue overrides it once. Minutes of every hour: e.g. 15-20,35-45 (end excluded, 60 = up to the full hour) for a GPU shared with other services.'},
@@ -222,7 +227,7 @@ async function loadCfg(){CFG=await api('/api/ai/config');fillCfg()}
 function fillCfg(){const c=CFG;$('ollamaUrl').value=c.ollama.url;$('keepAlive').value=c.ollama.keep_alive;$('numCtx').value=c.ollama.num_ctx||8192;$('numPredict').value=c.ollama.num_predict||1500;$('timeoutS').value=c.ollama.timeout_s||180;$('shareAllow').checked=c.ollama.share==='allow';$('winMinutes').value=c.window.minutes||'';
  $('cloudType').value=c.cloud.type;$('cloudUrl').value=c.cloud.url;$('cloudModel').value=c.cloud.model;
  $('keyState').textContent=c.cloud.key_set?I18N.t('keySet',{k:c.cloud.key_last4}):I18N.t('keyNone');
- $('workerUrl').value=c.worker.url;$('minFree').value=c.worker.min_free_mb??2500;$('winMode').value=c.window.mode;$('winStart').value=c.window.start;$('winEnd').value=c.window.end;$('freeVram').checked=!!c.free_vram;
+ $('workerUrl').value=c.worker.url;$('worker2Url').value=(c.worker2||{}).url||'';$('minFree').value=c.worker.min_free_mb??2500;$('winMode').value=c.window.mode;$('winStart').value=c.window.start;$('winEnd').value=c.window.end;$('freeVram').checked=!!c.free_vram;
  $('plugRows').innerHTML=['reshade','audio','settings','audio_clean','textures'].filter(n=>c.plugins[n]).map(n=>{const p=c.plugins[n];const tx=n==='textures'||n==='audio_clean',ac=n==='audio_clean';
   const prov=tx?`<select data-k="provider"><option value="worker">worker</option></select>`:`<select data-k="provider"><option value="ollama">Ollama</option><option value="cloud">Cloud</option></select>`;
   const model=ac?`<span class="muted">Demucs</span>`:tx?`<span class="muted">${esc(p.model||'')}</span><select data-k="scale"><option value="4">4x</option><option value="2">2x</option></select>`:`<input data-k="model" list="ollamaList" value="${esc(p.model)}" placeholder="${esc(OLL[0]||'')}">`;
@@ -232,10 +237,10 @@ function fillCfg(){const c=CFG;$('ollamaUrl').value=c.ollama.url;$('keepAlive').
  $('rsMax').value=c.plugins.reshade.max_effects||8}
 async function saveCfg(){try{const plugins={};document.querySelectorAll('#plugRows tr').forEach(tr=>{const o={};tr.querySelectorAll('[data-k]').forEach(e=>{o[e.dataset.k]=e.type==='checkbox'?e.checked:e.value});plugins[tr.dataset.p]=o});
  CFG=await api('/api/ai/config',{method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify({
-  ollama:{url:$('ollamaUrl').value.trim(),keep_alive:$('keepAlive').value.trim(),num_ctx:+$('numCtx').value||8192,num_predict:+$('numPredict').value||1500,timeout_s:+$('timeoutS').value||180,share:$('shareAllow').checked?'allow':'wait'},worker:{url:$('workerUrl').value.trim(),min_free_mb:$('minFree').value===''?2500:+$('minFree').value},
+  ollama:{url:$('ollamaUrl').value.trim(),keep_alive:$('keepAlive').value.trim(),num_ctx:+$('numCtx').value||8192,num_predict:+$('numPredict').value||1500,timeout_s:+$('timeoutS').value||180,share:$('shareAllow').checked?'allow':'wait'},worker2:{url:$('worker2Url').value.trim()},worker:{url:$('workerUrl').value.trim(),min_free_mb:$('minFree').value===''?2500:+$('minFree').value},
   cloud:{type:$('cloudType').value,url:$('cloudUrl').value.trim(),model:$('cloudModel').value.trim()},
   window:{mode:$('winMode').value,start:$('winStart').value||'01:00',end:$('winEnd').value||'17:00',minutes:$('winMinutes').value.trim()||'15-20,35-45'},free_vram:$('freeVram').checked,plugins})});
- fillCfg();$('saveState').textContent=I18N.t('saved');$('saveState').className='ok';loadStatus(true)}catch(e){$('saveState').textContent=e.message;$('saveState').className='bad'}}
+ fillCfg();AiWorker.load();$('saveState').textContent=I18N.t('saved');$('saveState').className='ok';loadStatus(true)}catch(e){$('saveState').textContent=e.message;$('saveState').className='bad'}}
 async function saveKey(){try{const k=$('apiKey').value.trim();if(!k)return;const d=await api('/api/ai/key',J({key:k}));$('apiKey').value='';$('keyState').textContent=I18N.t('keySet',{k:d.key_last4});loadStatus(true)}catch(e){$('keyState').textContent=e.message}}
 async function clearKey(){try{await api('/api/ai/key',J({key:''}));$('keyState').textContent=I18N.t('keyNone');loadStatus(true)}catch(e){$('keyState').textContent=e.message}}
 function unreachMsg(d){return I18N.pick(d.msg_nl,d.msg_en)}
@@ -243,10 +248,10 @@ async function loadOllama(){$('ollamaInfo').textContent=I18N.t('working');try{co
  OLL=d.models;$('ollamaInfo').innerHTML=`${I18N.t('models')}: ${d.models.map(esc).join(', ')||I18N.t('none')}<br>${I18N.t('loaded')}: ${d.loaded.map(m=>esc(m.name)+' ('+Math.round((m.vram||0)/2**20)+' MB, '+I18N.t(m.own?'ownMark':'otherMark')+')').join(', ')||I18N.t('none')}`;fillCfg()}catch(e){$('ollamaInfo').textContent=e.message}}
 async function unloadOllama(){try{const d=await api('/api/ai/ollama/unload',J({}));$('ollamaInfo').textContent=d.ok?'✓ '+(d.unloaded||[]).join(', '):unreachMsg(d)}catch(e){$('ollamaInfo').textContent=e.message}}
 async function pullModel(){try{const m=$('pullName').value.trim();const d=await api('/api/ai/ollama/pull',J({model:m}));$('ollamaInfo').textContent=d.ok?'✓ '+I18N.t('tQueue'):unreachMsg(d)}catch(e){$('ollamaInfo').textContent=e.message}}
-async function loadWorker(){$('workerInfo').textContent=I18N.t('working');try{const d=await api('/api/ai/worker');if(!d.reachable){$('workerInfo').innerHTML=`<span class="${d.configured?'bad':'muted'}">${I18N.t(d.configured?'unreachable':'notSet')}</span>`;return}
+async function loadWorker(){$('workerInfo').textContent=I18N.t('working');try{const d=await api('/api/ai/worker?which='+$('workerWhich').value);if(!d.reachable){$('workerInfo').innerHTML=`<span class="${d.configured?'bad':'muted'}">${I18N.t(d.configured?'unreachable':'notSet')}</span>`;return}
  const i=d.info||{};$('workerInfo').textContent=`${i.gpu||i.device||''} · ${i.model||''} · ${i.loaded?'VRAM ✓':'VRAM –'}`+(i.vram_total_mb?` · ${i.vram_free_mb}/${i.vram_total_mb} MB`:'')+' · '+I18N.t(i.audio?'wAudioOk':'wAudioNo');
  $('workerModel').innerHTML=(d.models||[]).map(m=>`<option ${m===i.model?'selected':''}>${esc(m)}</option>`).join('')}catch(e){$('workerInfo').textContent=e.message}}
-async function workerAct(a,b){try{const d=await api('/api/ai/worker/'+a,J(b||{}));if(!d.ok){$('workerInfo').textContent=unreachMsg(d);return}loadWorker()}catch(e){$('workerInfo').textContent=e.message}}
+async function workerAct(a,b){try{const d=await api('/api/ai/worker/'+a+'?which='+$('workerWhich').value,J(b||{}));if(!d.ok){$('workerInfo').textContent=unreachMsg(d);return}loadWorker()}catch(e){$('workerInfo').textContent=e.message}}
 // ---------------- taken volgen
 function follow(id,stateEl,done){const tick=async()=>{let j;try{j=await api('/api/ai/queue/'+id)}catch(e){$(stateEl).textContent=e.message;return}
  if(j.status==='done'){$(stateEl).textContent='';done(j);return}

@@ -304,7 +304,7 @@ def register(app, C):
 
     # ------------------------------------------------------------------ AI-opschaling (zelfde worker als FH6 Textures)
     def worker():
-        url = C.ai.worker_url() if getattr(C, "ai", None) else ""
+        url = C.ai.worker_url("gta") if getattr(C, "ai", None) else ""
         if not url:
             raise HTTPException(400, "AI-opschaling is niet ingesteld: zet de AI-worker aan op de AI-pagina "
                                      "(onderdeel Textures), of download een kant-en-klaar pakket")
@@ -314,18 +314,20 @@ def register(app, C):
         """RGB via de AI-worker, alfa met Lanczos. -> PIL RGBA van precies scale x de grootte."""
         import requests
         from PIL import Image
-        from plugins.ai_core import worker_headers
+        from plugins.ai_core import WORKER_KEY_MSG, worker_headers, worker_refused
         url = worker()
         pad = min(16, img.width, img.height)
         src = padded(img, pad)
         buf = io.BytesIO()
         src.convert("RGB").save(buf, "PNG")
-        with C.ai.gpu_gate("textures"):
+        with C.ai.gpu_gate("textures", url=url):
             try:
                 r = requests.post(url + "/upscale", files={"image": ("in.png", buf.getvalue(), "image/png")},
-                                  data={"scale": str(scale)}, timeout=900, headers=worker_headers())
+                                  data={"scale": str(scale)}, timeout=900, headers=worker_headers(url))
             except Exception as e:
                 raise HTTPException(502, f"AI-worker niet bereikbaar: {type(e).__name__}: {str(e)[:160]}")
+        if worker_refused(r):
+            raise HTTPException(400, WORKER_KEY_MSG)
         if r.status_code != 200:
             raise HTTPException(502, f"AI-worker gaf {r.status_code}: {r.text[:200]}")
         out = Image.open(io.BytesIO(r.content)).convert("RGB")
