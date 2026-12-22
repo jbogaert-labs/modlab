@@ -36,5 +36,12 @@ opnieuw installeren zonder opnieuw te knippen.
 
 ModLab weigert te installeren zolang de game draait. Sluit eerst de game.
 
+## GTA San Andreas
+
+De pagina **GTA Trilogy › Geluidspakket** toont elk geluid van San Andreas (Definitive Edition) per groep: motoren,
+wapens, botsingen, voetstappen en meer. Open een groep en klik op *Lezen* voor de lengte, samplerate en loops; je kunt
+stoppen en later verdergaan, en het resultaat als rapport downloaden. De pagina leest alleen, dus er verandert niets in
+de game. Geluiden vervangen doe je in **GTA Geluid**; stemmen en radio blijven origineel.
+
 Voor ontwikkelaars: het spelonafhankelijke deel (toerental, hersynthese, granules, wav, MS-ADPCM, FMOD-banks) staat in
 `audiocore/`, zodat andere games het kunnen hergebruiken; FH6 Audio zelf is `plugins/fh6audio/` + `vendor/fh6synth/`.

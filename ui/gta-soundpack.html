@@ -1,0 +1,129 @@
+<!doctype html>
+<html lang="nl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>ModLab · GTA Geluidspakket</title>
+<script src="/i18n.js" data-phrases></script>
+<style>
+:root{color-scheme:dark;--bg:#111018;--panel:#1b1924;--panel2:#242130;--line:#393447;--ac:#ff7a3c;--muted:#a9a2b6;--ok:#78d16b;--warn:#ffc45e;--bad:#ff6b6b}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:#eee;font:14px/1.5 system-ui,Segoe UI,sans-serif}
+main{max-width:1200px;margin:auto;padding:20px}a{color:#ffad83}
+h1{font-size:23px;margin:0}h2{font-size:17px;margin:0 0 8px}
+.top{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:14px}
+button,.btn{font:inherit;color:inherit;background:var(--panel2);border:1px solid var(--line);border-radius:7px;padding:6px 10px;text-decoration:none;display:inline-block}
+button{cursor:pointer}button:hover,.btn:hover{border-color:var(--ac)}button.pri{background:var(--ac);border-color:var(--ac);color:#1a1010;font-weight:700}button.mini{padding:2px 8px;font-size:12px}
+.section{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:16px;margin:12px 0}
+.muted,small{color:var(--muted)}.ok{color:var(--ok)}.warn{color:var(--warn)}.bad{color:var(--bad)}.hidden{display:none!important}
+.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.note{border-left:3px solid var(--ac);padding:6px 10px;background:#211e2b;border-radius:0 8px 8px 0;font-size:13px}
+.bar{height:8px;background:var(--panel2);border-radius:5px;overflow:hidden;margin-top:10px}.bar i{display:block;height:100%;width:0;background:var(--ac);transition:width .3s}
+details.grp{background:var(--panel);border:1px solid var(--line);border-radius:12px;margin:8px 0}
+details.grp>summary{cursor:pointer;padding:12px 16px;display:flex;gap:6px 14px;align-items:baseline;flex-wrap:wrap;list-style:none}
+details.grp>summary::-webkit-details-marker{display:none}details.grp>summary::before{content:'▸';color:var(--muted)}details.grp[open]>summary::before{content:'▾'}
+details.grp>summary b{font-size:15px}.tag{font-size:12px;border:1px solid var(--line);border-radius:9px;padding:0 8px;color:var(--muted)}
+.body{padding:0 16px 14px}
+table{border-collapse:collapse;width:100%;font-size:13px}th,td{text-align:left;padding:5px 6px;border-bottom:1px solid var(--line);vertical-align:top}th{color:var(--muted);font-weight:600}
+td.n,th.n{text-align:right;white-space:nowrap}tr.sub>td{background:#16141d;padding:8px}.cars{max-width:300px}
+audio{height:30px;max-width:100%;vertical-align:middle}code{background:#0d0b12;padding:1px 5px;border-radius:4px}
+@media(max-width:760px){main{padding:12px}.body{padding:0 10px 10px}
+ table.r thead{display:none}table.r,table.r>tbody,table.r>tbody>tr,table.r>tbody>tr>td{display:block;width:100%}
+ table.r>tbody>tr{border-bottom:1px solid var(--line);padding:8px 0}table.r>tbody>tr>td{border:0;padding:2px 4px;text-align:left;max-width:none;white-space:normal}
+ table.r>tbody>tr>td[data-l]{display:grid;grid-template-columns:110px 1fr;gap:8px}table.r>tbody>tr>td[data-l]::before{content:attr(data-l);color:var(--muted)}}
+</style></head><body><main>
+<div class="top"><div><h1>🎚️ <span data-i18n="title"></span></h1><div class="muted" data-i18n="sub"></div></div>
+<div class="row"><span id="langsw"></span><a href="/gta-audio.html" data-i18n="toAudio"></a><a href="/gta.html" data-i18n="back"></a></div></div>
+
+<div class="section">
+ <div class="note" data-i18n="what"></div>
+ <div class="row" style="margin-top:12px">
+  <div id="stat" class="muted" role="status">…</div><button id="btnStop" class="hidden" data-i18n="stop"></button>
+ </div>
+ <div class="bar hidden" id="bar"><i></i></div>
+ <div class="row" style="margin-top:10px"><span data-i18n="report"></span><a class="btn" id="repMd" href="#">Markdown</a><a class="btn" id="repJson" href="#">JSON</a></div>
+</div>
+<div id="groups"></div>
+</main>
+<script>
+I18N.add({
+ title:{nl:'Geluidspakket San Andreas',en:'San Andreas sound pack'},back:{nl:'← GTA Trilogy',en:'← GTA Trilogy'},toAudio:{nl:'GTA Geluid',en:'GTA Sound'},
+ sub:{nl:'Welke geluiden zitten er in de game, en wat is er al vervangen?',en:'Which sounds are in the game, and what is already replaced?'},
+ what:{nl:'Deze pagina leest alleen: er wordt niets in de game veranderd. De lijst met banken is er meteen; open een groep en klik op Lezen voor de samplerate, lengte en loops. Elk geluid wordt één keer gelezen; stop je halverwege, dan gaat hij de volgende keer verder. Stemmen en radio blijven origineel.',
+  en:'This page only reads: nothing in the game changes. The list of banks is there right away; open a group and click Read for the sample rate, length and loops. Every sound is read once; if you stop halfway, it continues next time. Voices and radio stay original.'},
+ scan:{nl:'Lezen ({n})',en:'Read ({n})'},stop:{nl:'Stoppen',en:'Stop'},fresh:{nl:'opnieuw lezen',en:'read again'},allRead:{nl:'Alles gelezen.',en:'Everything read.'},
+ voiceNote:{nl:'Stemmen blijven origineel, dus lezen hoeft niet. Het zijn veruit de meeste bestanden: dat kan lang duren.',en:'Voices stay original, so there is no need to read them. They are by far the most files: this can take long.'},
+ report:{nl:'Rapport downloaden:',en:'Download report:'},
+ running:{nl:'{g}: {d} van {t} geluiden gelezen, {e} onleesbaar',en:'{g}: {d} of {t} sounds read, {e} unreadable'},starting:{nl:'De pak openen…',en:'Opening the pak…'},
+ stopping:{nl:'Stopt na dit geluid…',en:'Stopping after this sound…'},cancelled:{nl:'{g}: gestopt na {d} van {t} geluiden. Wat gelezen is, blijft bewaard.',en:'{g}: stopped after {d} of {t} sounds. What was read is kept.'},
+ done:{nl:'{g}: klaar, {d} geluiden gelezen, {e} onleesbaar.',en:'{g}: done, {d} sounds read, {e} unreadable.'},
+ idle:{nl:'{t} geluiden in de game, {n} gelezen. Daarnaast {c} cues en {l} lijsten: bestanden zonder eigen geluid.',en:'{t} sounds in the game, {n} read. Also {c} cues and {l} lists: files without sound of their own.'},
+ keep:{nl:'blijft origineel',en:'stays original'},gBanks:{nl:'{n} banken',en:'{n} banks'},gBank1:{nl:'1 bank',en:'1 bank'},gSounds:{nl:'{n} geluiden',en:'{n} sounds'},gSound1:{nl:'1 geluid',en:'1 sound'},gRepl:{nl:'{n} vervangen',en:'{n} replaced'},gErr:{nl:'{n} onleesbaar',en:'{n} unreadable'},
+ none:{nl:'Geen banken van deze groep in deze game.',en:'No banks of this group in this game.'},radio:{nl:'De radio staat niet in de lijst en is niet te vernieuwen.',en:'The radio is not in the list and cannot be renewed.'},
+ bank:{nl:'Bank',en:'Bank'},sounds:{nl:'Geluiden',en:'Sounds'},size:{nl:'Grootte',en:'Size'},rate:{nl:'Samplerate',en:'Sample rate'},ch:{nl:'Kanalen',en:'Channels'},len:{nl:'Lengte',en:'Length'},loops:{nl:'Loops',en:'Loops'},repl:{nl:'Vervangen',en:'Replaced'},cars:{nl:'Voertuigen',en:'Vehicles'},
+ mono:{nl:'mono',en:'mono'},stereo:{nl:'stereo',en:'stereo'},traffic:{nl:'(verkeer)',en:'(traffic)'},slot:{nl:'(eigen slot)',en:'(own slot)'},noCars:{nl:'geen',en:'none'},
+ sound:{nl:'Geluid',en:'Sound'},loop:{nl:'Loop',en:'Loop'},yes:{nl:'ja',en:'yes'},no:{nl:'nee',en:'no'},unknown:{nl:'onbekend',en:'unknown'},listen:{nl:'Beluisteren',en:'Listen'},play:{nl:'▶ laden',en:'▶ load'},
+ cue:{nl:'cue: speelt start en loop na elkaar',en:'cue: plays start and loop in a row'},cues:{nl:'cues: {n}',en:'cues: {n}'},
+ empty:{nl:'geen geluid in dit bestand',en:'no sound in this file'},unread:{nl:'nog niet gelezen',en:'not read yet'},isRepl:{nl:'vervangen',en:'replaced'},orig:{nl:'origineel',en:'original'},show:{nl:'geluiden tonen',en:'show sounds'},hide:{nl:'verbergen',en:'hide'},
+ names:{nl:'De namen naast de nummers komen uit het originele spel en zijn in de Definitive Edition niet gecontroleerd.',en:'The names next to the numbers come from the original game and were not checked in the Definitive Edition.'},
+});
+const T=(k,v)=>I18N.t(k,v),$=id=>document.getElementById(id),esc=window.escHtml,K='sa',BASE='/api/gta/soundpack/'+K;
+async function api(u,o){const r=await fetch(u,o);const t=await r.text();let j;try{j=JSON.parse(t)}catch{j=t}if(!r.ok)throw new Error(I18N.err((j&&j.detail)||t||r.status));return j}
+const post=(u,b)=>api(u,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(b||{})});
+const num=(n,d)=>n.toLocaleString(I18N.lang==='en'?'en-GB':'nl-BE',{minimumFractionDigits:d,maximumFractionDigits:d});
+const size=n=>n>=1e6?num(n/1e6,1)+' MB':n>=1e3?num(n/1e3,0)+' kB':n+' B';
+const sec=n=>n==null?'':num(n,2)+' s',chan=n=>n===1?T('mono'):n===2?T('stereo'):n;
+const hz=r=>(r/1000).toLocaleString(I18N.lang==='en'?'en-GB':'nl-BE')+' kHz';
+let D=null,open=new Set(),banks={},timer=null,stopping=false;
+const td=(label,html,c)=>`<td data-l="${esc(T(label))}" class="${c||''}"><span>${html}</span></td>`;
+function carList(b){if(!b.vehicles.length)return '';const seen=b.vehicles.slice(0,6).map(v=>esc(v.label)+(v.slot?' <small>'+T('slot')+'</small>':''));
+ const all=b.vehicles.map(v=>v.label).join(', '),more=b.vehicles.length-seen.length,tr=b.vehicles.every(v=>v.traffic);
+ return `<span title="${esc(all)}">${seen.join(', ')}${more>0?' +'+more:''}${tr?' <small>'+T('traffic')+'</small>':''}</span>`}
+function bankRow(b,cars){const range=b.longest==null?'–':b.shortest===b.longest?sec(b.longest):sec(b.shortest)+' – '+sec(b.longest);
+ return `<tr><td><code>${esc(b.bank)}</code></td>${td('sounds',b.sounds+(b.cues?` <small>${T('cues',{n:b.cues})}</small>`:'')+(b.errors?` <span class="bad">(${T('gErr',{n:b.errors})})</span>`:''))}${td('size',size(b.bytes))}
+ ${td('rate',b.rates.map(hz).join(', ')||'–')}${td('ch',b.channels.map(chan).join(', ')||'–')}${td('len',range)}${td('loops',b.scanned?b.loops:'–')}
+ ${td('repl',b.replaced?`<span class="warn">${b.replaced}</span>`:'0')}${cars?td('cars',carList(b)||T('noCars'),'cars'):''}
+ <td><button class="mini" data-bank="${esc(b.bank)}" aria-expanded="${!!banks[b.bank]}">${T(banks[b.bank]?'hide':'show')}</button></td></tr>
+ ${banks[b.bank]?`<tr class="sub"><td colspan="${cars?10:9}">${soundTable(banks[b.bank])}</td></tr>`:''}`}
+function soundTable(b){const named=b.sounds.some(s=>s.label);
+ return `${named?`<small>${T('names')}</small>`:''}<table class="r"><thead><tr>${['sound','size','rate','ch','len','loop','repl','listen'].map(x=>`<th>${T(x)}</th>`).join('')}</tr></thead><tbody>`+
+ b.sounds.map(s=>{const i=s.info,ok=i&&i.state==='ok';
+  return `<tr><td>${esc(s.name)}${s.label?` <small>${esc(s.label)}</small>`:''}</td>${td('size',size(s.bytes))}`+
+  (ok?td('rate',hz(i.rate))+td('ch',chan(i.channels))+td('len',sec(i.duration))+td('loop',i.loop==null?T('unknown'):T(i.loop?'yes':'no'))
+   :`<td colspan="4" class="${i&&i.state==='error'?'bad':'muted'}">${i?i.state==='error'?esc(I18N.err(i.why)):T(i.state):T('unread')}</td>`)+
+  (i&&i.state!=='ok'?'<td></td>':td('repl',s.replaced?`<span class="warn">${T('isRepl')}</span>`:T('orig')))+
+  `<td>${s.readable&&!(i&&i.state!=='ok')?`<button class="mini" data-play="${esc(s.path)}">${T('play')}</button>`:''}</td></tr>`}).join('')+'</tbody></table>'}
+const running=()=>D.job&&D.job.state==='running';
+function readBar(g){const left=g.sounds-g.scanned+g.errors,dis=running()?'disabled':'';
+ return `<div class="row" style="margin-bottom:8px">${left?`<button class="pri" data-read="${g.key}" ${dis}>${T('scan',{n:left})}</button>`:`<span class="ok">${T('allRead')}</span>`}
+ ${g.scanned?`<button data-read="${g.key}" data-fresh="1" ${dis}>${T('fresh')}</button>`:''}${g.key==='voices'?`<small>${T('voiceNote')}</small>`:''}</div>`}
+const gname=k=>{const g=D&&D.groups.find(x=>x.key===k);return g?I18N.pick(g.nl,g.en):''};
+function render(){
+ $('groups').innerHTML=D.groups.map(g=>{const cars=g.banks.some(b=>b.vehicles.length);
+  const cols=['bank','sounds','size','rate','ch','len','loops','repl',...(cars?['cars']:[]),''];
+  const inner=g.key==='radio'?`<div class="muted">${T('radio')}</div>`:!g.banks.length?`<div class="muted">${T('none')}</div>`:
+   `${readBar(g)}<table class="r"><thead><tr>${cols.map(c=>`<th>${c?T(c):''}</th>`).join('')}</tr></thead><tbody>${g.banks.map(b=>bankRow(b,cars)).join('')}</tbody></table>`;
+  return `<details class="grp" data-g="${g.key}" ${open.has(g.key)?'open':''}><summary><b>${esc(I18N.pick(g.nl,g.en))}</b>${g.renewable?'':`<span class="tag">${T('keep')}</span>`}
+   ${g.banks.length?`<span class="muted">${g.banks.length===1?T('gBank1'):T('gBanks',{n:g.banks.length})}</span>`:''}<span class="muted">${g.sounds==null?'':g.sounds===1?T('gSound1'):T('gSounds',{n:g.sounds})}</span>${g.bytes?`<span class="muted">${size(g.bytes)}</span>`:''}
+   ${g.replaced?`<span class="warn">${T('gRepl',{n:g.replaced})}</span>`:''}${g.errors?`<span class="bad">${T('gErr',{n:g.errors})}</span>`:''}</summary><div class="body">${open.has(g.key)?inner:''}</div></details>`}).join('')}
+function jobView(j){const run=j&&j.state==='running',g=j?gname(j.group):'';if(!run)stopping=false;
+ $('btnStop').classList.toggle('hidden',!run);$('btnStop').disabled=stopping;$('bar').classList.toggle('hidden',!run);
+ let t='',c='muted';
+ if(run){$('bar').firstElementChild.style.width=(j.total?100*j.done/j.total:0)+'%';t=stopping?T('stopping'):j.total?T('running',{g,d:j.done,t:j.total,e:j.errors}):T('starting')}
+ else if(j&&j.state==='error'){t=I18N.err(j.error);c='bad'}
+ else if(j&&j.state==='cancelled'){t=T('cancelled',{g,d:j.done,t:j.total});c='warn'}
+ else if(j&&j.state==='done'){t=T('done',{g,d:j.done,e:j.errors});c='ok'}
+ else if(D)t=T('idle',{t:D.total,n:D.scanned,c:D.cues,l:D.lists});
+ $('stat').className=c;$('stat').textContent=t;
+ clearTimeout(timer);if(run)timer=setTimeout(poll,1000)}
+async function load(){try{D=await api(BASE+'/inventory');for(const b of Object.keys(banks))banks[b]=await api(BASE+'/bank?bank='+encodeURIComponent(b));render();jobView(D.job)}
+ catch(e){$('stat').className='bad';$('stat').textContent=e.message}}
+// a job can already be finished in the first answer: then the page still needs the new inventory
+const follow=j=>j&&j.state!=='running'?load():jobView(j);
+async function poll(){try{await follow((await api(BASE+'/scan')).job)}catch(e){$('stat').className='bad';$('stat').textContent=e.message;timer=setTimeout(poll,5000)}}
+$('btnStop').onclick=async()=>{stopping=true;try{await follow(await post(BASE+'/scan/cancel'))}catch(e){stopping=false;load()}};
+$('groups').addEventListener('click',async ev=>{
+ const s=ev.target.closest('summary');if(s){ev.preventDefault();const g=s.parentElement.dataset.g;open.has(g)?open.delete(g):open.add(g);return render()}
+ const d=ev.target.dataset;
+ if(d.bank){try{if(banks[d.bank])delete banks[d.bank];else banks[d.bank]=await api(BASE+'/bank?bank='+encodeURIComponent(d.bank));render()}catch(e){$('stat').className='bad';$('stat').textContent=e.message}}
+ if(d.read){try{D.job=await post(BASE+'/scan',{group:d.read,fresh:!!d.fresh});render();await follow(D.job)}catch(e){$('stat').className='bad';$('stat').textContent=e.message}}
+ if(d.play){const a=document.createElement('audio');a.controls=a.autoplay=true;a.src=`/api/gta/audio/${K}/original.ogg?path=`+encodeURIComponent(d.play);ev.target.replaceWith(a)}});
+function lang(){$('repMd').href=BASE+'/report.md?lang='+I18N.lang;$('repJson').href=BASE+'/report.json';if(D){render();jobView(D.job)}}
+$('langsw').innerHTML=I18N.switcher();I18N.apply();I18N.onchange(lang);lang();load();
+</script></body></html>

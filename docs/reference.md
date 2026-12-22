@@ -85,6 +85,16 @@ The detailed feature descriptions are in the [Dutch reference](reference.nl.md#w
   `Gameface/Binaries/Win64/CLEO` (with a backup). At game start the script points those models at their slot, only
   when the table still holds the expected original banks. The executable is never changed. Table data (from
   gta-reversed, layout checked on the Definitive Edition) is in `plugins/gta_audio_sa_banks.json`. Experimental.
+- **GTA sound pack** (`plugins/gta_soundpack.py`, `ui/gta-soundpack.html`): inventory of all sounds of San Andreas,
+  read only. Banks are grouped by their name from the original game. Sample rate, channels, length and loop come from
+  the sound files: a background job, started per group, reads them once from the base pak and keeps them in
+  `data/gta/soundpack/sa/scan.json`, also when it is stopped; the next run continues, and a game update starts it
+  again. An unreadable sound is listed with the reason and does not stop the rest. Files without sound of their own are
+  counted apart: `Bank_*` and `PAK_*` are lists, and `S_001` next to `S_001_Start`/`S_001_Loop` is a cue. Voices and radio are marked as staying original. Which `SCRIPT` banks hold speech is inferred from their names: only
+  the banks in `SCRIPT_FX` count as effects. The names next to the sound numbers (`plugins/gta_sa_sounds.json`) come from
+  the original game and only show when the number of sounds matches. API: `GET /api/gta/soundpack/sa/inventory`,
+  `GET .../bank?bank=`, `POST .../scan` (`group`, `fresh`), `POST .../scan/cancel`, `GET .../report.json|md`.
+  Tests: `python tests/test_gta_soundpack.py`, `python tests/test_ui_gta_soundpack.py`.
 - **GTA V automod: cook kit** (`plugins/gta_cookkit.py`, `plugins/ue4asset.py`, `plugins/gta5/fbx.py`,
   `addons/unreal/`): builds `ModLab-cook/<car>/` next to the game: UE 4.26 project `Gameface`, `modlab/car.fbx` on the
   original skeleton (bone names, hierarchy and material slots read from the cooked `SKR_<car>(_skel)` files), textures,

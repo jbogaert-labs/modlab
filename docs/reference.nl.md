@@ -262,6 +262,18 @@ modding tool** (`ui/fh6.html`, alle FH6-tools hieronder) en **ReShade**. De pagi
   Bij het starten wijst het script die modellen naar hun slot, alleen als de tabel nog de verwachte originele banken
   heeft. Het exe-bestand verandert nooit. Tabelgegevens (uit gta-reversed, indeling gecontroleerd op de Definitive
   Edition) staan in `plugins/gta_audio_sa_banks.json`. Experimenteel.
+- **GTA Geluidspakket** (`plugins/gta_soundpack.py`, `ui/gta-soundpack.html`): inventaris van alle geluiden van San
+  Andreas, alleen lezen. Banken staan per groep volgens hun naam in het originele spel. Samplerate, kanalen, lengte en
+  loop komen uit de geluidsbestanden: een achtergrondtaak, te starten per groep, leest ze één keer uit de basis-pak en bewaart ze in
+  `data/gta/soundpack/sa/scan.json`, ook als je hem stopt; de volgende keer gaat hij verder en na een game-update
+  begint hij opnieuw. Een onleesbaar geluid staat erbij met de reden en stopt de rest niet. Bestanden zonder
+  eigen geluid zijn apart geteld: `Bank_*` en `PAK_*` zijn lijsten en `S_001` naast `S_001_Start`/`S_001_Loop` is
+  een cue. Stemmen en radio staan als "blijft origineel". Welke `SCRIPT`-banken stemmen bevatten is
+  afgeleid uit hun naam: alleen de banken in `SCRIPT_FX` gelden als effecten. De namen naast de geluidsnummers
+  (`plugins/gta_sa_sounds.json`) komen uit het originele spel en staan er alleen als het aantal geluiden klopt. API:
+  `GET /api/gta/soundpack/sa/inventory`, `GET .../bank?bank=`, `POST .../scan` (`group`, `fresh`),
+  `POST .../scan/cancel`, `GET .../report.json|md`. Tests: `python tests/test_gta_soundpack.py`,
+  `python tests/test_ui_gta_soundpack.py`.
 - **Beheer** (`ui/admin.html`): *Over & updates* (`plugins/self_update.py`) toont de huidige en nieuwste versie, de
   changelog van elke nieuwere release (GitHub-releases), de sponsorknoppen en een knop **Bijwerken** met een live log.
   De knop werkt als ModLab het image van GitHub draait en de Docker-socket heeft (`compose.update.yaml`): een
