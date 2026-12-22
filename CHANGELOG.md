@@ -129,8 +129,6 @@ All notable changes to ModLab are listed here. Versions follow [Semantic Version
   gear change, the start of the top gear runs at the same engine speed as the loop after it, and lifting off always
   uses the off-throttle recording, so its pops and crackles are heard. With long samples, idle keeps running in banks
   whose original idle plays only once (such as ATV), and a car with its own bank is as loud as with its original one.
-
-### Fixed
 - **FH6 Menu: false colours in map photos.** The 10-bit back buffer is now detected by comparing how smooth
   neighbouring pixels are in both readings instead of by the alpha channel, which FH6 fills with arbitrary values.
 - The saved key of one AI worker is no longer sent to another worker address. FH6 Textures with an address of its own
