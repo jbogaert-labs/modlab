@@ -32,7 +32,16 @@ const check = (name, ok, extra = '') => { console.log((ok ? 'OK   ' : 'FAIL ') +
     await p.click(`[data-g=${group}] [data-read]`);
     await p.waitForFunction(n => document.querySelector('#stat').textContent.includes(n + ': klaar'), name, { timeout: 60000 });
   };
+  // a small group can be finished before the first answer arrives: the page must still load the new inventory
+  await p.route('**/api/gta/soundpack/sa/scan', async route => {
+    if (route.request().method() !== 'POST') return route.continue();
+    await route.fetch();
+    let job;
+    do { job = (await (await p.request.get(BASE + '/api/gta/soundpack/sa/scan')).json()).job; } while (job.state === 'running');
+    await route.fulfill({ json: job });
+  });
   await read('engines', 'Motoren');
+  await p.unroute('**/api/gta/soundpack/sa/scan');
   check('only the chosen group is read', (await text('[data-g=engines]')).includes('Alles gelezen') && (await text('#stat')).includes(' 9 geluiden gelezen'), await text('#stat'));
   await read('weapons', 'Wapens');
   check('unreadable sound is reported', (await text('#stat')).includes('1 onleesbaar') && (await text('[data-g=weapons] summary')).includes('1 onleesbaar'), await text('#stat'));

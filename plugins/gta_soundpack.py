@@ -425,7 +425,8 @@ def register(app, C):
     @app.get("/api/gta/soundpack/{k}/inventory")
     def get_inventory(k: str):
         k = game(k)
-        return dict(wrap(lambda: inventory(k)), job=public(jobs.get(k)))
+        job = public(jobs.get(k))       # vóór de inventaris: 'klaar' mag nooit bij oude gegevens staan
+        return dict(wrap(lambda: inventory(k)), job=job)
 
     @app.get("/api/gta/soundpack/{k}/bank")
     def get_bank(k: str, bank: str):

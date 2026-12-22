@@ -114,13 +114,15 @@ function jobView(j){const run=j&&j.state==='running',g=j?gname(j.group):'';if(!r
  clearTimeout(timer);if(run)timer=setTimeout(poll,1000)}
 async function load(){try{D=await api(BASE+'/inventory');for(const b of Object.keys(banks))banks[b]=await api(BASE+'/bank?bank='+encodeURIComponent(b));render();jobView(D.job)}
  catch(e){$('stat').className='bad';$('stat').textContent=e.message}}
-async function poll(){try{const j=(await api(BASE+'/scan')).job;if(j&&j.state!=='running')return load();jobView(j)}catch(e){$('stat').className='bad';$('stat').textContent=e.message;timer=setTimeout(poll,5000)}}
-$('btnStop').onclick=async()=>{stopping=true;try{jobView(await post(BASE+'/scan/cancel'))}catch(e){stopping=false;load()}};
+// a job can already be finished in the first answer: then the page still needs the new inventory
+const follow=j=>j&&j.state!=='running'?load():jobView(j);
+async function poll(){try{await follow((await api(BASE+'/scan')).job)}catch(e){$('stat').className='bad';$('stat').textContent=e.message;timer=setTimeout(poll,5000)}}
+$('btnStop').onclick=async()=>{stopping=true;try{await follow(await post(BASE+'/scan/cancel'))}catch(e){stopping=false;load()}};
 $('groups').addEventListener('click',async ev=>{
  const s=ev.target.closest('summary');if(s){ev.preventDefault();const g=s.parentElement.dataset.g;open.has(g)?open.delete(g):open.add(g);return render()}
  const d=ev.target.dataset;
  if(d.bank){try{if(banks[d.bank])delete banks[d.bank];else banks[d.bank]=await api(BASE+'/bank?bank='+encodeURIComponent(d.bank));render()}catch(e){$('stat').className='bad';$('stat').textContent=e.message}}
- if(d.read){try{D.job=await post(BASE+'/scan',{group:d.read,fresh:!!d.fresh});render();jobView(D.job)}catch(e){$('stat').className='bad';$('stat').textContent=e.message}}
+ if(d.read){try{D.job=await post(BASE+'/scan',{group:d.read,fresh:!!d.fresh});render();await follow(D.job)}catch(e){$('stat').className='bad';$('stat').textContent=e.message}}
  if(d.play){const a=document.createElement('audio');a.controls=a.autoplay=true;a.src=`/api/gta/audio/${K}/original.ogg?path=`+encodeURIComponent(d.play);ev.target.replaceWith(a)}});
 function lang(){$('repMd').href=BASE+'/report.md?lang='+I18N.lang;$('repJson').href=BASE+'/report.json';if(D){render();jobView(D.job)}}
 $('langsw').innerHTML=I18N.switcher();I18N.apply();I18N.onchange(lang);lang();load();
