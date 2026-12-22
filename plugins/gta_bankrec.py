@@ -502,8 +502,8 @@ def register(app, C):
 
     C.gta_bankrec = type("GtaBankrecApi", (), {})()
     C.gta_bankrec.analyse, C.gta_bankrec.opts = analyse, opts
-    C.gta_bankrec.youtube_videos = lambda j, step, count: youtube_videos(j, step, count)
-    C.gta_bankrec.youtube_fetch = lambda r, step: youtube_fetch(r, step)
+    C.gta_bankrec.youtube_videos = lambda *a: youtube_videos(*a)
+    C.gta_bankrec.youtube_fetch = lambda *a: youtube_fetch(*a)
 
     # ------------------------------------------------------------------ automatisch: van autonaam tot gevulde bank
     jobs = {}
@@ -514,11 +514,12 @@ def register(app, C):
                 return r.endpoint
         raise HTTPException(503, f"{path} niet beschikbaar")
 
-    def youtube_videos(j, step, count):
+    def youtube_videos(j, step, count, shortest=None):
         """Search YouTube for the car of this job (name, make, wish, cylinders, engine): the `count` videos whose titles fit
         best, best first. step(nl, en) reports progress. Sets j['videos']. 'generation' = the engine of the generation in
-        the title (S55 for a BMW M4 F82), or None."""
+        the title (S55 for a BMW M4 F82), or None. shortest = the least number of seconds, normally that of the FH6 audio mod."""
         from plugins.fh6audio import autoaudio as AA
+        shortest = AA.MIN_DUR if shortest is None else shortest
         make, mw, queries, ctx, stock, year, trim = car_terms(j["name"], j["make"], j["wish"])
         step("zoekt: " + " | ".join(queries), "searching: " + " | ".join(queries))
         yt = fn("/api/youtube/search", "GET")
@@ -532,10 +533,10 @@ def register(app, C):
                 step(f"zoeken '{q}' mislukt: {e.detail}", f"search '{q}' failed: {e.detail}")
                 continue
             for r in hits:
-                if r["id"] in seen or (r.get("dur") and not AA.MIN_DUR <= r["dur"] <= AA.MAX_DUR):
+                if r["id"] in seen or (r.get("dur") and not shortest <= r["dur"] <= AA.MAX_DUR):
                     continue
                 seen.add(r["id"])
-                r["total"] = AA.title_score(r, mw, j["wish"], year, trim, stock, ctx)
+                r["total"] = AA.title_score({**r, "dur": None}, mw, j["wish"], year, trim, stock, ctx)
                 AA.classify(r, AA.title_check(r.get("title"), ctx, stock))
                 if r["check"] != "ok":
                     r["total"] = min(r["total"], 2.9 if r["check"] != "weg" else 0.0)

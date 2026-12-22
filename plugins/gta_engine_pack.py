@@ -81,6 +81,16 @@ def even_out(x: np.ndarray, amount: float, rate: int = RATE) -> np.ndarray:
     return (x * np.clip((env / env.mean()) ** -amount, .25, 6)).astype(np.float32)
 
 
+def joint_gain(x0: np.ndarray, first: dict, x: np.ndarray, take: dict, n: int = 12) -> np.float32:
+    """Gain for a second take, so that it is as loud as the first one where the engine speed passes from one to the other."""
+    def loud(y, t, rpm):
+        near = np.argsort(np.abs(np.log(t["rpm"] / rpm)))[:n]
+        return np.sqrt(np.mean([np.mean(np.square(y[int(t["pos"][i]):int(t["pos"][i] + t["len"][i])])) for i in near]) + 1e-12)
+    lo, hi = np.percentile(first["rpm"], [3, 97])
+    edge = hi if np.median(take["rpm"]) > np.sqrt(lo * hi) else lo
+    return np.float32(np.clip(loud(x0, first, edge) / loud(x, take, edge), .25, 4))
+
+
 def from_takes(takes: dict, tone=None) -> list:
     """{(part, load): [take]} of plugins.gta_engine_pick.choose; a take has x at 48 kHz and pos, len and rpm of its cycles.
     The takes of one layer get the same level and half a second of silence in between, so the synth stays in one take instead
@@ -100,6 +110,8 @@ def from_takes(takes: dict, tone=None) -> list:
             if t.get("dull"):
                 x = signal.sosfiltfilt(signal.butter(2, 900, fs=RATE, output="sos"), x)
             x = np.asarray(x * 10 ** ((TARGET_DB - level(x, RATE)) / 20), dtype=np.float32)
+            if xs and load != "idle":
+                x = x * joint_gain(xs[0], rows[0], x, t)
             xs += [x, np.zeros(RATE // 2, np.float32)]
             pos.append(np.asarray(t["pos"], float) + n)
             n += len(x) + RATE // 2

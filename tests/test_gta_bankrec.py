@@ -85,7 +85,7 @@ def make_app(tmp):
             {"id": "aaaaaaaaaaa", "title": "Mercedes-Benz E350 W213 stock exhaust sound acceleration", "channel": "x",
              "dur": 300},
             {"id": "bbbbbbbbbbb", "title": "BMW M5 exhaust sound", "channel": "y", "dur": 300},
-            {"id": "ccccccccccc", "title": "Mercedes E350 W213 short", "channel": "z", "dur": 20}]}
+            {"id": "ccccccccccc", "title": "Mercedes-Benz E350 W213 stock exhaust", "channel": "z", "dur": 20}]}
 
     fetched = []
 
@@ -106,6 +106,7 @@ def make_app(tmp):
 
     C = types.SimpleNamespace(DATA=tmp / "data", gta_audio=audio)
     R.register(app, C)
+    app.state.bankrec = C.gta_bankrec
     return app, replaced, searched, fetched
 
 
@@ -201,6 +202,10 @@ def test_auto():
     assert "bbbbbbbbbbb" not in fetched, "een ander merk mag niet gekozen worden"
     assert j["replaced"] == 6 and len(replaced) == 6, j["sounds"]   # _P en _D
     assert all(v["source"] == "Auto: Mercedes-Benz E350 W213 2017" for v in replaced.values())
+    # the engine synth measures every part itself, so it also takes short videos
+    job = {"name": "Mercedes-Benz E350 W213 2017", "make": "", "wish": "", "cylinders": 4, "engine": "petrol"}
+    ids = [[r["id"] for r in app.state.bankrec.youtube_videos(dict(job), lambda nl, en: None, 6, s)] for s in (None, 20)]
+    assert ids == [["aaaaaaaaaaa"], ["aaaaaaaaaaa", "ccccccccccc"]], ids
     print("OK   automatisch: zoeken, juiste video, knipsels, _P en _D gevuld")
 
 

@@ -12,19 +12,29 @@ from __future__ import annotations
 
 import numpy as np
 from scipy import signal
+from scipy.ndimage import uniform_filter1d
 
 RATE = 48000
 KEEP = 6                     # measured parts per load and recording: cutting into cycles is the slow step
 IDLE_S = 3.0                 # length of one piece of idle
 IDLE_TAKES = 4
+MIN_CYCLES = 6               # a second take adds at least this many
 MIN_SCORE = {"accel": .3, "decel": .3, "idle": .45}
 OTHER_GENERATION = .25       # taken off a part from another generation than the best pull
 MAX_CLIPPED = 1.0            # percent of samples at full scale
 
 
-def measure(x: np.ndarray, cyl: int, engine: str, t: np.ndarray, r: np.ndarray) -> dict | None:
+def pulling(db: np.ndarray) -> slice:
+    """The cycles of a pull between the first and last one near its full level: before that the driver is not on the throttle
+    yet, after that not any more. Those cycles would leave a hole at the top or bottom of the range."""
+    on = np.flatnonzero(db > np.percentile(db, 75) - 5)
+    return slice(on[0], on[-1] + 1)
+
+
+def measure(x: np.ndarray, cyl: int, engine: str, t: np.ndarray, r: np.ndarray, pull: bool = False) -> dict | None:
     """Cuts x into cycles along the engine speed curve (t, r) and measures them. None when it has too few cycles.
-    likeness: correlation of neighbouring cycles (1 = the same); jump_db: 90th percentile of the level step between them."""
+    likeness: correlation of neighbouring cycles (1 = the same); jump_db: 90th percentile of the level step between them;
+    wobble_db: how much the level goes up and down more slowly."""
     from plugins import audio_core as AC
     AC.ensure()
     try:
@@ -32,24 +42,29 @@ def measure(x: np.ndarray, cyl: int, engine: str, t: np.ndarray, r: np.ndarray) 
     except ValueError:
         return None
     offs = np.asarray(offs, float)
+    offs = offs[offs <= len(x) - 1]
     ln = np.diff(offs)
     if len(ln) < 12 or ln.min() <= 0:
         return None
+    pos = offs[:-1]
+    db = np.array([20 * np.log10(x[int(p):int(p + n)].std() + 1e-9) for p, n in zip(pos, ln)])
+    slow = uniform_filter1d(db, 7, mode="nearest")
+    if pull:
+        keep = pulling(slow)
+        pos, ln, db, slow = pos[keep], ln[keep], db[keep], slow[keep]
+        if len(ln) < 12:
+            return None
     rpm = 120 * RATE / ln
     ok = np.abs(np.log(rpm / signal.medfilt(rpm, 9))) < .03           # a missed cycle stands out from its neighbours
     if ok.sum() < 12:
         return None
     grid = np.arange(512) / 512
-    cyc = [np.interp(p + grid * n, np.arange(int(p), int(p + n) + 1), x[int(p):int(p + n) + 1])
-           for p, n in zip(offs[:-1], ln) if int(p + n) + 1 <= len(x)]
-    if len(cyc) < 12:
-        return None
-    db = np.array([20 * np.log10(c.std() + 1e-9) for c in cyc])
+    cyc = [np.interp(p + grid * n, np.arange(int(p), int(p + n) + 1), x[int(p):int(p + n) + 1]) for p, n in zip(pos, ln)]
     like = [np.corrcoef(a, b)[0, 1] for a, b in zip(cyc, cyc[1:]) if a.std() > 0 and b.std() > 0]
     fire = AC.fireline.check(x, RATE, cyl, t, r)
-    return {"pos": offs[:-1][ok], "len": ln[ok], "rpm": rpm[ok], "steady": float(ok.mean()),
+    return {"pos": pos[ok], "len": ln[ok], "rpm": rpm[ok], "steady": float(ok.mean()),
             "likeness": float(np.mean(like)) if like else 0.0, "jump_db": float(np.percentile(np.abs(np.diff(db)), 90)),
-            "fire": fire["kind"], "clipped": float(np.mean(np.abs(x) > .985) * 100),
+            "wobble_db": float(slow.std()), "fire": fire["kind"], "clipped": float(np.mean(np.abs(x) > .985) * 100),
             "lo": float(np.percentile(rpm[ok], 3)), "hi": float(np.percentile(rpm[ok], 97))}
 
 
@@ -57,6 +72,7 @@ def rate(load: str, m: dict, seconds: float) -> float:
     """One number per part, higher is better. The range counts for a pull, not for idling."""
     s = m["likeness"] - .05 * m["jump_db"] - .5 * (1 - m["steady"])
     if load != "idle":
+        s -= .03 * m["wobble_db"] if load == "accel" else 0
         s += .03 * min(m["hi"] / m["lo"], 6) + .02 * min(seconds, 6)
     if m["fire"] == "wrong":                 # at idle the firing line is often weak, so it says less there
         s -= .1 if load == "idle" else .3
@@ -106,7 +122,7 @@ def parts(x: np.ndarray, cyl: int, engine: str = "petrol", rpm_max: float | None
     todo += [("idle", s, s + IDLE_S) for s in quiet]
     for load, s, e in todo:
         seg, w = x[int(s * RATE):int(e * RATE)], (t >= s) & (t <= e)
-        m = measure(seg, cyl, engine, t[w] - s, r[w]) if w.sum() >= 5 else None
+        m = measure(seg, cyl, engine, t[w] - s, r[w], load == "accel") if w.sum() >= 5 else None
         if m:
             out[load].append({"start": round(float(s), 2), "end": round(float(e), 2), "x": seg, "score": rate(load, m, e - s), **m})
     for rows in out.values():
@@ -116,6 +132,11 @@ def parts(x: np.ndarray, cyl: int, engine: str = "petrol", rpm_max: float | None
 
 def apart(a: dict, b: dict) -> bool:
     return a["end"] <= b["start"] or b["end"] <= a["start"]
+
+
+def complete(takes: dict) -> bool:
+    """All loads are there, with more than one piece of idle: a single one of 3 s has some 20 cycles, which repeat audibly."""
+    return all(takes.get(("exhaust", load)) for load in ("accel", "decel")) and len(takes.get(("exhaust", "idle"), ())) > 1
 
 
 def choose(records: list) -> dict:
@@ -135,11 +156,14 @@ def choose(records: list) -> dict:
         return [p for p in rows if p["hi"] >= .85 * top] or rows
 
     def with_more(first, rows):
-        """One more take of the same recording when it reaches clearly higher or lower."""
+        """One more take of the same recording, when it reaches clearly higher or lower: only its cycles outside the range of
+        the first. Where both had cycles, the synth would go back and forth between two takes with their own level."""
         for p in rows:
             if p["id"] == first["id"] and apart(p, first) and p["score"] > first["score"] - .25 and \
                     (p["hi"] > 1.05 * first["hi"] or p["lo"] < .85 * first["lo"]):
-                return [first, p]
+                new = (p["rpm"] > .99 * first["hi"]) | (p["rpm"] < 1.01 * first["lo"])
+                if new.sum() >= MIN_CYCLES:
+                    return [first, {**p, **{k: p[k][new] for k in ("pos", "len", "rpm")}}]
         return [first]
 
     accel = ranked("accel")

@@ -98,7 +98,7 @@ def test_app():
     rec = {"good": good, "noisy": good + .5 * good.std() * rng.standard_normal(len(good)).astype(np.float32)}
     fetched = []
 
-    def videos(j, step, count):
+    def videos(j, step, count, shortest):
         step("zoekt", "searching")
         return [{"id": k, "title": f"Test {k}", "generation": None, "total": 8} for k in ("noisy", "gone", "good")]
 
@@ -133,6 +133,10 @@ def test_app():
     assert post("/settings", model=445, idle_rpm=5000).status_code == 400
     assert post("/settings", model=445, idle_rpm=2000, redline=2600).status_code == 400
     assert post("/settings", volume=90, traffic=50).json() == {"volume": 90, "traffic": 50}
+    layers, s = EP.read_pack((tmp / "data/gta/engine/445.mle").read_bytes())
+    for n in E.GEARS:                           # flat out the engine stays clear of its highest speed, but the last gear is used
+        s = E.settings_for(layers, 50, n)
+        assert .65 < 50 / (s["wheel_top"] * s["ratios"][-1]) < .8 and .97 * s["wheel_top"] * s["ratios"][-2] < 50, s
     print("OK   preview and settings")
 
     plan = post("/install").json()

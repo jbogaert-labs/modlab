@@ -8,7 +8,7 @@ All notable changes to ModLab are listed here. Versions follow [Semantic Version
 - **GTA engine synth: better sounds from YouTube.** *Make a sound* measures every pull, lift-off and idle in six to ten
   videos and uses the calmest and longest parts, instead of the first part of two videos. A pack now has a second pull
   from another recording as engine layer and several pieces of one idle, and does not mix generations with another engine
-  when the titles tell them apart. On a BMW M4 the level steps between engine cycles at idle went from 4.3 to 0.2 dB and at
+  when the titles tell them apart. On a BMW M4 the level steps between engine cycles at idle went from 4.3 to 0.9 dB and at
   full throttle from 2.2 to 0.9 dB, measured in a simulated drive. Sounds you already made stay as they are; make them
   again to use this. It takes a few minutes per car.
 - **One explanation when no game PC is set up.** Pages that read the game files say once that the game PC must be set up
@@ -16,6 +16,9 @@ All notable changes to ModLab are listed here. Versions follow [Semantic Version
   repeat the same error in every panel.
 - **A session ends after 48 hours without use**, next to the existing limit of 7 days. `MODLAB_SESSION_IDLE_HOURS`
   changes it, 0 turns it off.
+- **GTA engine synth: no drone at top speed.** The last gear of a new sound is longer, so the engine turns at about 70 to
+  75% of its highest speed when the car goes flat out. Right below the highest speed a recording has only a few engine
+  cycles, and those kept repeating.
 - **Documentation** is published more reliably with a release: a deployment that fails at first is tried once more.
 - **Checks on GitHub** run less often for the same change. A new push or merge stops the older run of a pull request, a
   run that has started on `main` always finishes, every job has a time limit, and dependency updates come as one pull

@@ -35,6 +35,8 @@ def test_measure():
     assert not noisy["accel"] or noisy["accel"][0]["score"] < best["score"]
     # a thump that comes back at idle costs a lot
     p = got["idle"][0]
+    db = np.array([-25.0] * 9 + [-10.0] * 40 + [-19.0] * 5)
+    assert PK.pulling(db) == slice(9, 49)               # not on the throttle yet, and not any more
     y, t = p["x"].copy(), np.linspace(0, PK.IDLE_S, 50)
     for s in np.arange(.2, PK.IDLE_S, .3):
         y[int(s * PK.RATE):int((s + .15) * PK.RATE)] *= 4
@@ -56,6 +58,8 @@ def test_choose():
                      ("engine", "accel"): [("b", 0)],                 # another recording of the same engine
                      ("exhaust", "decel"): [("b", 5)],
                      ("exhaust", "idle"): [("b", 40), ("b", 43)]}, where      # not the one at another speed
+    assert got["exhaust", "accel"][1]["rpm"].min() > 6100               # only what the first one does not have
+    assert PK.complete(got) and not PK.complete({k: v[:1] for k, v in got.items()})
     assert PK.choose([record("d", [part(0, 5, .1, 1000, 6000)])]) == {}
     # a very calm pull that stops halfway does not win from one that goes on to the top
     got = PK.choose([record("e", [part(0, 5, 1.2, 1300, 3000), part(8, 12, .8, 1500, 6800)])])
@@ -66,6 +70,11 @@ def test_choose():
 def test_takes():
     layers = {(la["part"], la["load"]): la for la in EP.from_takes({("exhaust", "accel"): [part(0, 6, 1, 1300, 6200), part(9, 15, 1, 3000, 7100)]})}
     assert set(layers) == {("exhaust", "accel"), ("exhaust", "decel")}     # the pull stands in for the part off throttle
+    quiet = part(9, 15, 1, 6200, 7100)
+    quiet["x"] = quiet["x"] * np.linspace(1, .2, len(quiet["x"]), dtype=np.float32)
+    x = {(la["part"], la["load"]): la for la in EP.from_takes({("exhaust", "accel"): [part(0, 6, 1, 1300, 6200), quiet]})}["exhaust", "accel"]["x"]
+    at = lambda s: x[int(s * EP.RATE):int((s + .5) * EP.RATE)].astype(float).std()      # noqa: E731
+    assert abs(20 * np.log10(at(6.6) / at(3))) < 2                      # as loud as the first take where they meet
     la = layers["exhaust", "accel"]
     assert len(la["pos"]) == 80 and la["pos"][40] == int(6.5 * EP.RATE), la["pos"][40]
     assert np.abs(la["x"][6 * EP.RATE:int(6.5 * EP.RATE)]).max() == 0

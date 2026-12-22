@@ -48,9 +48,13 @@ DLL_NAME, SCRIPT_NAME = "modlab_gta_engine.dll", "modlab-gta-engine[mem][dll].js
 LIST_NAME, INI_NAME, PACKS = "modlab-engine-mute.txt", "modlab-engine.ini", "modlab-engine"
 PAK_NAME = "980-ModLab-EngineSilence_P.pak"
 LIMITS = {"idle_rpm": (400, 2000), "redline": (2500, 15000), "top_speed": (15, 130), "volume_db": (-12, 12), "pops": (0, 1.5)}
-GEARS = {4: [.33, .55, .78, 1.0], 5: [.28, .45, .63, .82, 1.0], 6: [.24, .37, .51, .66, .82, 1.0], 7: [.2, .32, .45, .58, .72, .86, 1.0]}
+# Top speed per gear, as a part of wheel_top. The last gear is a long one, as in a real car: at top speed the engine turns at
+# some 70 to 75% of its highest speed. Close to the top a recording has only a few cycles, and those would repeat for as long
+# as the car goes flat out.
+GEARS = {4: [.33, .55, .84, 1.25], 5: [.28, .45, .64, .86, 1.25], 6: [.24, .37, .51, .67, .86, 1.25], 7: [.2, .31, .43, .56, .7, .86, 1.25]}
 MAX_PACK = 64 << 20
-VIDEOS, MORE_VIDEOS = 6, 10          # measured for one car; the last ones only while a layer is missing
+VIDEOS, MORE_VIDEOS = 6, 10          # measured for one car; the last ones only while something is missing
+SHORTEST = 20                        # seconds; a short video is often one clean pull or a cold start
 
 
 def mute_text(cars: dict) -> str:
@@ -82,7 +86,7 @@ def settings_for(layers: list, top_speed: float, gears: int = 5, redline: float 
     idle = float(np.median(rpm["idle"])) if len(rpm["idle"]) else min(900.0, float(rpm["accel"].min()))
     idle = min(max(idle, 450.0), top / 3)
     return {"idle_rpm": round(idle), "redline": round(top), "launch_rpm": round(idle + .25 * (top - idle)), "top_speed": top_speed,
-            "wheel_top": round(top_speed / .89, 2), "ratios": GEARS[gears], "idle_db": -7.0, "decel_db": -5.0}
+            "wheel_top": round(top_speed / .89, 2), "ratios": GEARS[gears], "idle_db": -9.0, "decel_db": -5.0}
 
 
 def register(app, C):
@@ -270,11 +274,11 @@ def register(app, C):
                 for (part, load), rows in takes.items() for t in rows]
 
     def from_youtube(j, step) -> dict:
-        """Measures the recordings of the best videos. More videos than VIDEOS only while a layer is still missing."""
+        """Measures the recordings of the best videos. More videos than VIDEOS only while something is missing."""
         from plugins import gta_bankrec as BR
         records, takes = [], {}
-        for n, r in enumerate(C.gta_bankrec.youtube_videos(j, step, MORE_VIDEOS)):
-            if n >= VIDEOS and {("exhaust", load) for load in EP.LOADS} <= set(takes):
+        for n, r in enumerate(C.gta_bankrec.youtube_videos(j, step, MORE_VIDEOS, SHORTEST)):
+            if n >= VIDEOS and PK.complete(takes):
                 break
             got = C.gta_bankrec.youtube_fetch(r, step)
             if not got:
