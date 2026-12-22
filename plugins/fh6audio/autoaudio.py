@@ -444,6 +444,21 @@ LINES = [
      r"(?!)", (), [
          ("ZN6/ZC6", r"\bzn6\b|\bzc6\b|\bgt~?86\b|\bfa20\b", 2012, 2020, "FA20"),
          ("ZN8/ZD8", r"\bzn8\b|\bzd8\b|\bgr~?86\b|\bfa24\b", 2021, 2030, "FA24")]),
+    # Audi RS: elke generatie een andere motor (RS5 B8 = 4.2 V8 zonder turbo, B9 = 2.9 V6 biturbo)
+    ("rs3", ("audi",), r"\brs~?3\b", r"\brs~?3\b", r"(?!)", (), [
+        ("8P", r"\b8p\b", 2011, 2013, "2.5 EA855"), ("8V", r"\b8v\b", 2015, 2020, "2.5 EA855"),
+        ("8Y", r"\b8y\b", 2021, 2030, "2.5 EA855")]),
+    ("rs4", ("audi",), r"\brs~?4\b", r"\brs~?4\b", r"(?!)", (), [
+        ("B5", r"\bb5\b|\b2\.7\b", 1999, 2001, "2.7 V6 biturbo"), ("B7", r"\bb7\b", 2005, 2008, "4.2 V8"),
+        ("B8", r"\bb8(?:\.5)?\b", 2012, 2015, "4.2 V8"),
+        ("B9", r"\bb9(?:\.5)?\b|\b2\.9\b|\bv6\b", 2017, 2025, "2.9 V6 biturbo")]),
+    ("rs5", ("audi",), r"\brs~?5\b", r"\brs~?5\b", r"(?!)", (), [
+        ("B8", r"\bb8(?:\.5)?\b|\b8t\b|\b4\.2\b|\bv8\b", 2010, 2016, "4.2 V8"),
+        ("B9", r"\bb9(?:\.5)?\b|\bf5\b|\b2\.9\b|\bv6\b|\bsportback\b", 2017, 2025, "2.9 V6 biturbo"),
+        ("B10", r"\bb10\b|\blimo(?:usine)?\b|\bavant\b|\bp?hev\b|\bhybrid\b", 2026, 2030, "2.9 V6 hybride")]),
+    ("rs6", ("audi",), r"\brs~?6\b", r"\brs~?6\b", r"(?!)", (), [
+        ("C5", r"\bc5\b", 2002, 2004, "4.2 V8 biturbo"), ("C6", r"\bc6\b|\bv10\b", 2008, 2010, "5.0 V10"),
+        ("C7", r"\bc7(?:\.5)?\b", 2013, 2018, "4.0 V8"), ("C8", r"\bc8\b", 2019, 2030, "4.0 V8")]),
 ]
 LINES_RX = [(k, mk, _trx(n), _trx(o), _trx(a), [(lab, _trx(r)) for lab, r in rel],
              [(g, _trx(r), y0, y1, m) for g, r, y0, y1, m in gens]) for k, mk, n, o, a, rel, gens in LINES]
@@ -589,6 +604,18 @@ def title_check(title, ctx, stock=True):
     if am and stock:
         return "aftermarket", f"aftermarket-uitlaat ({', '.join(am)})", f"aftermarket exhaust ({', '.join(am)})", 6.0
     return "ok", None, None, 0.0
+
+
+def generation_conflict(title, ctx):
+    """(NL, EN) als de titel een andere generatie van hetzelfde model noemt (RS5 B9 bij een RS5 van 2011), anders None."""
+    t = _fold(title)
+    for ln in (ctx or {}).get("lines") or []:
+        named = [g for g in ln.get("gens") or [] if g[1].search(t)]
+        if named and ctx.get("gens") and not any(g[0] in ctx["gens"] for g in named):
+            mine = [g for g in ln["gens"] if g[0] in ctx["gens"]]
+            a, b = f"{named[0][0]} ({named[0][4]})", "/".join(f"{g[0]} ({g[4]})" for g in mine)
+            return f"{a} i.p.v. {b}", f"{a} instead of {b}"
+    return None
 
 
 def saved_check(r, ctx, stock=True):
@@ -1356,7 +1383,10 @@ def register(app, C):
         return asyncio.run_coroutine_threadsafe(coro, loop).result(timeout=900)
 
     def save(j):
-        (root / f"{j['id']}.json").write_text(json.dumps(j, indent=1, ensure_ascii=False))
+        # eerst volledig wegschrijven, dan vervangen: de takenlijst mag nooit een half bestand lezen (en de taak overslaan)
+        tmp = root / f"{j['id']}.tmp"
+        tmp.write_text(json.dumps(j, indent=1, ensure_ascii=False))
+        tmp.replace(root / f"{j['id']}.json")
 
     def load_job(jid):
         if jid in jobs:

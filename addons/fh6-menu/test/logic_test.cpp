@@ -7,6 +7,7 @@
 #include <cstdlib>
 #include <cstdio>
 #include <unistd.h>
+#include <sys/stat.h>
 static std::vector<std::pair<uintptr_t,size_t>> R; // regio's (gesorteerd)
 static uintptr_t IMG; static int TYPE_IMG_IDX = 0;
 SIZE_T VirtualQuery(LPCVOID a, MEMORY_BASIC_INFORMATION* m, SIZE_T) {
@@ -31,6 +32,7 @@ void AcquireSRWLockExclusive(PSRWLOCK){} void ReleaseSRWLockExclusive(PSRWLOCK){
 static std::string n(const wchar_t*w){std::string s; for(;*w;++w) s+=(char)*w; return s;}
 BOOL MoveFileExW(LPCWSTR a,LPCWSTR b,DWORD){return rename(n(a).c_str(),n(b).c_str())==0;}
 FILE* _wfopen(const wchar_t*p,const wchar_t*m){return fopen(n(p).c_str(),n(m).c_str());}
+BOOL CreateDirectoryW(LPCWSTR p,void*){return mkdir(n(p).c_str(),0755)==0;}
 BOOL WinHttpCrackUrl(LPCWSTR,DWORD,DWORD,URL_COMPONENTS*){return 0;} HINTERNET WinHttpOpen(LPCWSTR,DWORD,LPCWSTR,LPCWSTR,DWORD){return 0;}
 BOOL WinHttpSetTimeouts(HINTERNET,int,int,int,int){return 0;} HINTERNET WinHttpConnect(HINTERNET,LPCWSTR,INTERNET_PORT,DWORD){return 0;}
 HINTERNET WinHttpOpenRequest(HINTERNET,LPCWSTR,LPCWSTR,LPCWSTR,LPCWSTR,LPCWSTR*,DWORD){return 0;}
@@ -38,6 +40,7 @@ BOOL WinHttpSendRequest(HINTERNET,LPCWSTR,DWORD,LPVOID,DWORD,DWORD,ULONG_PTR){re
 BOOL WinHttpReceiveResponse(HINTERNET,LPVOID){return 0;} BOOL WinHttpReadData(HINTERNET,LPVOID,DWORD,LPDWORD){return 0;} BOOL WinHttpCloseHandle(HINTERNET){return 0;}
 
 #include "../modlab_fh6_menu.cpp"
+std::vector<uint8_t> *g_test_world;
 
 #define CHECK(c) do{ if(!(c)){ printf("FOUT: %s (regel %d)\n", #c, __LINE__); return 1;} else printf("ok: %s\n", #c);}while(0)
 int main(){
@@ -97,5 +100,217 @@ int main(){
   // JSON
   std::string js="{\"status\":\"ok\",\"age_s\":0.1,\"car\":{\"ordinal\":3390,\"name\":\"Ford GT 2017\"},\"gear\":3,\"raw_rpm\":4321.5,\"raw_speed\":22.25,\"raw_x\":-1.5,\"raw_y\":2,\"raw_z\":3}";
   double x; CHECK(json_num(js,"raw_rpm",x) && x==4321.5); CHECK(json_str(js,"name")=="Ford GT 2017"); CHECK(json_num(js,"ordinal",x)&&x==3390);
+  // camera zoeken: drietallen vlak bij de auto, dan verfijnen op hoger/gelijk
+  { Entry e; e.name="Positie"; e.kind=K_POS; e.addr=target; g_entries.push_back(e); }
+  float car[3]; memcpy(car,(void*)target,12);
+  float cam1[3]={car[0]+5, car[1]+30, car[2]-8}, cam2[3]={car[0]-20, car[1]+3, car[2]+1}, far_[3]={car[0]+900, car[1], car[2]};
+  uintptr_t ca=(uintptr_t)B+0x800, cb=(uintptr_t)B+0x900; memcpy((void*)ca,cam1,12); memcpy((void*)cb,cam2,12); memcpy(B+0xA00,far_,12);
+  g_cam_busy=1; cam_first_thread(nullptr);
+  bool has_a=false, has_b=false, has_far=false;
+  for (auto&c:g_cam){ has_a|=c.a==ca; has_b|=c.a==cb; has_far|=c.a==(uintptr_t)B+0xA00; }
+  CHECK(has_a && has_b && !has_far && g_cam_busy==0);
+  size_t before=g_cam.size();
+  cam1[1]+=12; memcpy((void*)ca,cam1,12);           // de drone vliegt omhoog
+  g_cam_busy=1; cam_next_thread((LPVOID)(intptr_t)1);
+  CHECK(g_cam.size()==1 && g_cam[0].a==ca && before>1);
+  g_cam_busy=1; cam_next_thread((LPVOID)(intptr_t)0); // stilhangen: blijft
+  CHECK(g_cam.size()==1);
+  use_as_camera(ca);
+  CHECK(cam_addr()==ca && pos_addr()==target);
+  // kaart opnemen: raster en tegels
+  g_satcfg.step=100; g_satcfg.xmin=0; g_satcfg.xmax=200; g_satcfg.zmin=0; g_satcfg.zmax=100; g_satcfg.settle=0;
+  sat_start(nullptr,false,false);
+  CHECK(g_sat.state==SAT_MOVE && g_sat.cols==3 && g_sat.rows==2);
+  int rr,cc; g_sat.i=3; sat_rc(3,rr,cc); CHECK(rr==1 && cc==2); // slang: rij 1 loopt terug
+  g_sat.i=0; sat_tick(nullptr);                       // naar vak 0: auto en camera geschreven
+  float nowc[3]; memcpy(nowc,(void*)ca,12); CHECK(nowc[0]==0.f && nowc[2]==100.f);
+  float nowp[3]; memcpy(nowp,(void*)target,12); CHECK(nowp[1]==nowc[1]+40);
+  { std::vector<unsigned char> px(8*6*4,200); auto bmp=encode_tile(px.data(),8,6,1000,4); CHECK(bmp.size()==54+4*12 && bmp[0]=='B'); }
+  g_sat.state=SAT_IDLE;
+  // positie zonder telemetrie: stilstaan, bewegen, testen in helften met ja/nee
+  g_tele.ok=false; g_entries.clear();
+  float p1[3]={2222.5f, 50.5f, 3333.25f}, d1[3]={1500.5f, 10.5f, 1600.5f}, m1[3]={-700.5f, 5.5f, 800.25f};
+  uintptr_t pa=(uintptr_t)A+0x500, da=(uintptr_t)B+0xB00, ma=(uintptr_t)B+0xC00;
+  memcpy((void*)pa,p1,12); memcpy((void*)da,d1,12); memcpy((void*)ma,m1,12);
+  { float in1[3]={100.f, 2.5f, 200.5f}; memcpy(B+0xD00,in1,12); } // geheel getal: geen positie
+  g_nt_busy=1; nt_first_thread(nullptr);
+  bool hp=false, hd=false, hi=false;
+  for (auto&c:g_nt){ hp|=c.a==pa; hd|=c.a==da; hi|=c.a==(uintptr_t)B+0xD00; }
+  CHECK(hp && hd && !hi && g_nt_busy==0);
+  p1[0]+=40; p1[2]-=30; memcpy((void*)pa,p1,12); m1[0]+=25; memcpy((void*)ma,m1,12); // auto + een kopie bewegen
+  g_nt_busy=1; nt_next_thread((LPVOID)(intptr_t)1);
+  printf("  %s\n", g_nt_msg.c_str());
+  CHECK(g_nt.size()==2 && ((g_nt[0].a==pa && g_nt[1].a==ma) || (g_nt[0].a==ma && g_nt[1].a==pa)));
+  uintptr_t first=g_nt[0].a, second=g_nt[1].a; float fv[3]; memcpy(fv,(void*)first,12);
+  g_nt_busy=1; nt_next_thread((LPVOID)(intptr_t)0); // stilgestaan: beide blijven
+  CHECK(g_nt.size()==2);
+  nt_test_start(1000);                               // test de eerste helft
+  CHECK(g_nt_test.size()==1 && g_nt_test[0]==first && g_nt_asking);
+  nt_test_tick(1100); float up[3]; memcpy(up,(void*)first,12); CHECK(up[1]==fv[1]+15);
+  nt_answer(false); CHECK(g_nt.size()==2);           // nog bezig: antwoord telt niet
+  nt_test_tick(1000+NT_TEST_MS); memcpy(up,(void*)first,12); CHECK(up[1]==fv[1] && g_nt_test.empty());
+  nt_answer(false); CHECK(g_nt.size()==1 && g_nt[0].a==second && !g_nt_asking);
+  nt_test_start(5000); nt_test_tick(5000+NT_TEST_MS); nt_answer(true);
+  CHECK(g_nt.empty() && pos_addr()==second && g_cmd==C_PSCAN && g_s.target==second);
+  g_cmd=C_NONE;
+  // geen kandidaat verplaatst de auto (kopieen) -> als referentie gebruiken -> pseudo-telemetrie
+  {
+    g_entries.clear();
+    float r1[3]={3001.5f, 12.5f, -2001.25f}; uintptr_t c1=(uintptr_t)B+0xF00, c2=(uintptr_t)A+0xF000;
+    memcpy((void*)c1,r1,12); memcpy((void*)c2,r1,12);
+    g_nt.clear(); g_nt.push_back({c1,r1[0],r1[2]}); g_nt.push_back({c2,r1[0],r1[2]});
+    nt_test_start(100); nt_test_tick(100+NT_TEST_MS); nt_answer(false);
+    nt_test_start(200); nt_test_tick(200+NT_TEST_MS); nt_answer(false);
+    CHECK(g_nt.empty() && g_nt_last.size()==2);
+    g_nt_busy=1; nt_ref_thread(nullptr); CHECK(g_nt_busy==0);
+    CHECK(g_ref_addr==g_nt_last.size()*0+c1 || g_ref_addr==c2);
+    CHECK(pos_addr()==g_ref_addr);
+    g_tele.ok=false; Tele t=tele(); CHECK(t.ok && t.x==r1[0] && t.y==r1[1] && t.status=="ref");
+    first_scan(K_POS);                                  // exacte zoekopdracht met de referentie: de andere kopie, niet de referentie zelf
+    bool self=false, other=false; for (auto a:g_s.cand){ self|=a==g_ref_addr; other|=a==(g_ref_addr==c1?c2:c1); }
+    CHECK(!self && other);
+    g_ref_addr=0; g_entries.clear();
+  }
+  // kopie springt op 0 (Drone-modus): laatste geldige positie blijft
+  {
+    g_entries.clear(); uintptr_t pa=(uintptr_t)B+0x1000; float v[3]={812.5f,33.f,-95.5f}; memcpy((void*)pa,v,12);
+    { Entry e; e.name="Positie"; e.kind=K_POS; e.addr=pa; g_entries.push_back(e); }
+    car_cache_tick(); float z0[3]={0,0,0}; memcpy((void*)pa,z0,12);
+    float out[3]; CHECK(car_pos(out) && out[0]==812.5f && out[2]==-95.5f);
+    g_entries.clear();
+  }
+  // referentie kiezen: een kopie op 0 (werkbuffer) valt af, de meerderheid wint
+  {
+    uintptr_t k1=(uintptr_t)B+0x1100, k2=(uintptr_t)B+0x1110, k3=(uintptr_t)B+0x1120, k4=(uintptr_t)B+0x1130;
+    float good[3]={4001.5f,7.5f,301.25f}, other[3]={-900.5f,7.5f,22.25f}, zero[3]={0,0,0};
+    memcpy((void*)k1,zero,12); memcpy((void*)k2,other,12); memcpy((void*)k3,good,12); memcpy((void*)k4,good,12);
+    CHECK(nt_pick_reference({k1,k2,k3,k4},3,0)==k3);
+    CHECK(nt_pick_reference({k1},3,0)==0);
+  }
+  // groepsfilter: de auto + kopie verplaatsen samen, een andere auto (verkeer) anders
+  {
+    std::vector<NtCand> k; std::vector<float> d;
+    for (int i=0;i<5;++i){ k.push_back({(uintptr_t)(0x1000+i*16),0,0}); d.push_back(40.f+i*0.3f); d.push_back(-30.f); } // auto + kopieen
+    for (int i=0;i<3;++i){ k.push_back({(uintptr_t)(0x2000+i*16),0,0}); d.push_back(-200.f); d.push_back(15.f+i*50); } // verkeer
+    nt_mode_filter(k,d);
+    CHECK(k.size()==5 && k[0].a==0x1000);
+  }
+  // camera automatisch: helften 30 m hoger zetten, beeld vergelijken (nagebootst: het beeld volgt de y van ca)
+  {
+    static float y0; static uintptr_t CA; CA=ca; float cv[3]; memcpy(cv,(void*)ca,12); y0=cv[1];
+    g_ac_grab=[](reshade::api::effect_runtime*, std::vector<uint8_t>&g){ float v[3]; memcpy(v,(void*)CA,12); g.assign(AC_GW*AC_GH, v[1]>y0+20?200:100); return true; };
+    g_entries.clear(); g_cam.clear();
+    for (int i=0;i<7;++i){ uintptr_t a=(uintptr_t)B+0xE00+i*16; float v[3]={10.f+i,20.f,30.f}; memcpy((void*)a,v,12); g_cam.push_back({a,{v[0],v[1],v[2]}}); }
+    g_cam.insert(g_cam.begin()+5,{ca,{cv[0],cv[1],cv[2]}});
+    g_cmd=C_NONE; ac_start(false); CHECK(g_ac_request==1);
+    int n=0; ac_tick(nullptr); CHECK(ac_running());
+    while (ac_running() && n<1000){ ac_tick(nullptr); ++n; }
+    printf("  %s (%d beelden)\n", g_cam_msg.c_str(), n);
+    CHECK(!ac_running() && cam_addr()==ca && g_cmd==C_PSCAN && g_s.target==ca);
+    float after[3]; memcpy(after,(void*)ca,12); CHECK(after[1]==y0);           // teruggezet
+    float o0[3]; memcpy(o0,(void*)((uintptr_t)B+0xE00),12); CHECK(o0[1]==20.f); // andere ook
+    // niemand beweegt het beeld -> stopt netjes
+    g_ac_grab=[](reshade::api::effect_runtime*, std::vector<uint8_t>&g){ g.assign(AC_GW*AC_GH,100); return true; };
+    g_cmd=C_NONE; ac_start(false); n=0; while ((ac_running()||g_ac_request) && n<1000){ ac_tick(nullptr); ++n; }
+    CHECK(!ac_running() && g_cam_msg.find("geen")!=std::string::npos);
+    g_cmd=C_NONE;
+  }
+  // kaart zonder positie van de auto: rond de camera, auto niet schrijven
+  {
+    g_entries.clear(); uintptr_t cm=(uintptr_t)B+0x1200; float cv[3]={555.5f, 300.f, -444.5f}; memcpy((void*)cm,cv,12);
+    use_as_camera(cm); g_cmd=C_NONE;
+    g_satcfg=SatCfg(); g_satcfg.settle=0;
+    sat_start(nullptr,false,true);
+    CHECK(g_sat.state==SAT_MOVE && g_sat.pos==0 && g_sat.cols==3 && g_sat.rows==3 && g_sat.cam_y==300.f);
+    sat_tick(nullptr); float now[3]; memcpy(now,(void*)cm,12); CHECK(now[1]==300.f && now[0]==555.5f-150.f);
+    g_sat.state=SAT_IDLE; g_entries.clear();
+  }
+  // drone-opname: nagebootste wereld (ruistextuur), toets ingedrukt = camera beweegt 3 px per beeld
+  {
+    static std::vector<uint8_t> W; g_test_world=&W; static const int WW=1200, WH=1200; static float camx=300, camy=600; static int held=-1;
+    W.resize(WW*WH); unsigned r=12345; for (auto &v:W){ r=r*1103515245+12345; v=(uint8_t)(r>>16); }
+    // wat vervagen zodat het volgen een glad landschap ziet
+    for (int pass=0; pass<3; ++pass) for (int y=1;y<WH-1;++y) for (int x=1;x<WW-1;++x) W[y*WW+x]=(W[y*WW+x]*4+W[y*WW+x-1]+W[y*WW+x+1]+W[(y-1)*WW+x]+W[(y+1)*WW+x])/8;
+    g_key_send=[](uint16_t sc, bool, bool down){ if(sc==0x39) return; if(!down){held=-1;return;} held = sc==0x11?0: sc==0x1F?1: sc==0x1E?2: sc==0x20?3:-1; };
+    g_dr_grab=[](reshade::api::effect_runtime*, std::vector<unsigned char>&px, uint32_t&w, uint32_t&h){
+      w=192; h=108; px.assign(w*h*4,255);
+      for (uint32_t y=0;y<h;++y) for (uint32_t x=0;x<w;++x){ int wx=(int)camx+x, wy=(int)camy+y; uint8_t v=(wx>=0&&wy>=0&&wx<WW&&wy<WH)?W[wy*WW+wx]:0; unsigned char*p=&px[(y*w+x)*4]; p[0]=p[1]=p[2]=v; }
+      return true; };
+    g_dcfg=DroneCfg(); g_dcfg.rows=2; g_dcfg.cols=3; g_dcfg.settle=6; g_dcfg.every=1;
+    dr_start(nullptr); CHECK(g_dr.st==DR_SETTLE);
+    for (int f=0; f<4000 && g_dr.st!=DR_IDLE; ++f){
+      dr_tick(nullptr);
+      if (held==0) camy-=3; else if (held==1) camy+=3; else if (held==2) camx-=3; else if (held==3) camx+=3;
+    }
+    printf("  %s\n", g_dr_msg.c_str());
+    CHECK(g_dr.st==DR_IDLE && g_dr.finished && g_dr.done==6 && g_dr.tiles.size()==6 && held==-1);
+    // gemeten posities kloppen met de echte: tegel 0 op (0,0), rij 0 gaat omhoog (y negatief), rij 1 is naar rechts
+    for (auto&t:g_dr.tiles) printf("  tegel r%d c%d: %.0f %.0f\n", t.r, t.c, t.px, t.py);
+    CHECK(g_dr.tiles[0].px==0 && g_dr.tiles[0].py==0);
+    CHECK(g_dr.tiles[2].py < -80 && fabsf(g_dr.tiles[2].px) < 10);
+    CHECK(g_dr.tiles[3].px > 40);
+    std::string ip; { std::wstring w=sat_dir()+L"\\dronemap.txt"; for(auto ch:w) ip+=(char)ch; } FILE*f=fopen(ip.c_str(),"r"); CHECK(f!=nullptr); if(f) fclose(f);
+  }
+  // stijgtoets zoeken: toets R (0x13) laat de camera stijgen = beeld zoomt uit
+  {
+    static float alt=1.0f; static int hk=-1;
+    g_key_send=[](uint16_t sc, bool, bool down){ if(sc==0x39||sc==0x0E) return; hk = down ? sc : -1; };
+    g_dr_grab=[](reshade::api::effect_runtime*, std::vector<unsigned char>&px, uint32_t&w, uint32_t&h){
+      extern std::vector<uint8_t> *g_test_world;
+      w=192; h=108; px.assign(w*h*4,255);
+      for (uint32_t y=0;y<h;++y) for (uint32_t x=0;x<w;++x){
+        int wx=600+(int)(((int)x-96)*alt), wy=600+(int)(((int)y-54)*alt);
+        uint8_t v=(*g_test_world)[wy*1200+wx]; unsigned char*p=&px[(y*w+x)*4]; p[0]=p[1]=p[2]=v; }
+      return true; };
+    g_pad_status=[](){ return -1; }; // geen ViGEmBus: controller-kandidaat overslaan
+    g_dcfg=DroneCfg(); dr_findup_start(nullptr); CHECK(g_dr.st==DR_FINDUP);
+    for (int f=0; f<2000 && g_dr.st!=DR_IDLE; ++f){ dr_tick(nullptr); if (hk==0x13) alt*=1.02f; }
+    printf("  %s\n", g_dr_msg.c_str());
+    CHECK(g_dcfg.up_sc==0x13 && hk==-1);
+  }
+  // stijgen met het muiswiel: elke klik omhoog = iets hoger
+  {
+    static float alt2=1.0f;
+    g_key_send=[](uint16_t sc, bool, bool down){ if(sc==0xF001 && down) alt2*=1.02f; };
+    g_dr_grab=[](reshade::api::effect_runtime*, std::vector<unsigned char>&px, uint32_t&w, uint32_t&h){
+      w=192; h=108; px.assign(w*h*4,255);
+      for (uint32_t y=0;y<h;++y) for (uint32_t x=0;x<w;++x){
+        int wx=600+(int)(((int)x-96)*alt2), wy=600+(int)(((int)y-54)*alt2);
+        uint8_t v=(*g_test_world)[wy*1200+wx]; unsigned char*p=&px[(y*w+x)*4]; p[0]=p[1]=p[2]=v; }
+      return true; };
+    g_dcfg=DroneCfg(); dr_findup_start(nullptr);
+    for (int f=0; f<4000 && g_dr.st!=DR_IDLE; ++f) dr_tick(nullptr);
+    printf("  %s\n", g_dr_msg.c_str());
+    CHECK(g_dcfg.up_sc==0xF001);
+  }
+  // virtuele controller: eerst een paar beelden "aansluiten", dan stijgt RT; zoeken vindt RT als eerste kandidaat
+  {
+    static float alt3=1.0f; static bool rt=false; static int calls=0;
+    g_pad_status=[](){ return ++calls < 20 ? 0 : 1; };
+    g_key_send=[](uint16_t sc, bool, bool down){ if(sc==0xF101) rt=down; };
+    g_dr_grab=[](reshade::api::effect_runtime*, std::vector<unsigned char>&px, uint32_t&w, uint32_t&h){
+      w=192; h=108; px.assign(w*h*4,255);
+      for (uint32_t y=0;y<h;++y) for (uint32_t x=0;x<w;++x){
+        int wx=600+(int)(((int)x-96)*alt3), wy=600+(int)(((int)y-54)*alt3);
+        uint8_t v=(*g_test_world)[wy*1200+wx]; unsigned char*p=&px[(y*w+x)*4]; p[0]=p[1]=p[2]=v; }
+      return true; };
+    g_dcfg=DroneCfg(); dr_findup_start(nullptr);
+    int f=0; for (; f<2000 && g_dr.st!=DR_IDLE; ++f){ dr_tick(nullptr); if (rt) alt3*=1.02f; }
+    printf("  %s (%d beelden)\n", g_dr_msg.c_str(), f);
+    CHECK(g_dcfg.up_sc==0xF101 && !rt && calls>=20);
+    // opname: stijgen telt pas na het aansluiten, daarna los
+    calls=0; float a0=alt3; g_dcfg.climb=30; g_dcfg.rows=1; g_dcfg.cols=1;
+    dr_start(nullptr); CHECK(g_dr.st==DR_CLIMB && rt);
+    for (int i=0;i<25;++i){ dr_tick(nullptr); if (rt) alt3*=1.01f; }
+    CHECK(g_dr.st==DR_CLIMB); // nog bezig: 19 beelden wachten + 30 stijgen
+    for (int i=0;i<40;++i){ dr_tick(nullptr); if (rt) alt3*=1.01f; }
+    CHECK(g_dr.st!=DR_CLIMB && !rt && alt3>a0*1.2f);
+    // zonder driver: opname stopt met een duidelijke melding
+    g_pad_status=[](){ return -1; }; g_pad_state=-1;
+    if (g_dr.st!=DR_IDLE) dr_stop(nullptr,"x","x");
+    dr_start(nullptr); dr_tick(nullptr);
+    CHECK(g_dr.st==DR_IDLE && g_dr_msg.find("ViGEmBus")!=std::string::npos);
+    printf("  %s\n", g_dr_msg.c_str());
+  }
   printf("ALLES OK\n"); return 0;
 }

@@ -1,7 +1,7 @@
 <!doctype html>
 <html lang="nl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>ModLab · FH6 Textures</title>
-<script src="/i18n.js"></script><script src="/carsearch.js"></script>
+<script src="/i18n.js"></script><script src="/ai-worker.js"></script><script src="/carsearch.js"></script>
 <style>
 :root{color-scheme:dark;--bg:#111018;--panel:#1b1924;--panel2:#242130;--line:#393447;--ac:#ff7a3c;--muted:#a9a2b6;--ok:#78d16b;--warn:#ffc45e;--bad:#ff6b6b}
 *{box-sizing:border-box}body{margin:0;background:var(--bg);color:#eee;font:14px/1.5 system-ui,Segoe UI,sans-serif}
@@ -40,8 +40,7 @@ details summary{cursor:pointer}
 <details class="section"><summary><b data-i18n="howTitle"></b></summary><div data-i18n-html="howBody" style="margin-top:8px"></div></details>
 
 <div class="section">
- <div class="row"><b data-i18n="aiTitle"></b><span id="aistate" class="muted"></span>
-  <input id="aiurl" style="width:260px" data-i18n-ph="aiPh"><button id="aisave" data-i18n="save"></button></div>
+ <div class="row"><b data-i18n="aiTitle"></b><span id="aiw" data-ai-worker="fh6"></span></div>
  <small data-i18n="aiHelp"></small>
 </div>
 
@@ -110,6 +109,7 @@ details summary{cursor:pointer}
     <label class="inl"><span data-i18n="minSide"></span> <select id="bmin"><option>32</option><option selected>64</option><option>128</option><option>256</option></select> px</label>
     <button id="bbplan" data-i18n="batchPlan"></button>
     <button class="pri" id="bbatch" data-i18n="batchGo" disabled></button>
+    <button id="bstop" data-i18n="batchStop" style="display:none"></button>
    </div>
    <div id="bplanout"></div>
    <div class="bar"><i id="bbar"></i></div><div id="bstate" class="muted"></div>
@@ -145,9 +145,8 @@ I18N.add({
 <li><b>Install</b> puts the staged textures as loose files in <code>mediapc</code>, at the same path as inside the zip. A backup on the game PC comes first. Undo with "Remove" or via Backup all.</li></ol>
 <div class="tip">Note: 2x larger costs 4x the video memory. Small textures benefit most: gauges, interior, logos. Normal maps are always scaled with Lanczos (AI breaks them). Loose car textures have not been tested in-game yet; try one car first.</div>`},
  aiTitle:{nl:'AI-opschaling (GPU-container):',en:'AI upscaling (GPU container):'},
- aiPh:{nl:'http://gpu-host:7860',en:'http://gpu-host:7860'},
- aiHelp:{nl:'Optioneel. Een aparte container met GPU (bv. Real-ESRGAN, zie upscaler/ in de repo). Zonder adres werkt Lanczos gewoon.',en:'Optional. A separate container with a GPU (e.g. Real-ESRGAN, see upscaler/ in the repo). Without an address Lanczos still works.'},
- aiOff:{nl:'niet ingesteld',en:'not configured'},aiOk:{nl:'verbonden',en:'connected'},aiBad:{nl:'niet bereikbaar',en:'unreachable'},
+ aiHelp:{nl:'Optioneel. Kies welke AI-worker (GPU) de texturen van Forza opschaalt: die op je game-pc of die op je AI-server. De adressen stel je in op de AI-pagina. Zonder AI-worker werkt Lanczos gewoon.',en:'Optional. Choose which AI worker (GPU) upscales the Forza textures: the one on your game PC or the one on your AI server. Set the addresses on the AI page. Without an AI worker Lanczos still works.'},
+ batchWait:{nl:'wacht op de AI-worker',en:'waiting for the AI worker'},batchStop:{nl:'Stoppen',en:'Stop'},batchStopped:{nl:'gestopt',en:'stopped'},
  save:{nl:'Opslaan',en:'Save'},
  sources:{nl:'Auto\'s en andere zips',en:'Cars and other zips'},
  search:{nl:'zoek auto of merk (bv. nissan, PG_Bus)',en:'search car or make (e.g. nissan, PG_Bus)'},
@@ -210,8 +209,7 @@ function msg(el,txt,cls){$(el).innerHTML=txt?`<div class="${cls||'muted'}" style
 
 async function loadStatus(){
  try{STATUS=await api('/api/textures/status');EXTRA=STATUS.extra_sources||[];$('src').textContent=STATUS.source;
-  const a=STATUS.ai||{};if(a.url&&!$('aiurl').value)$('aiurl').value=a.url;renderAi();renderCars()}catch(e){$('src').innerHTML=`<span class="bad">${esc(e.message)}</span>`}}
-function renderAi(){if(!STATUS)return;const a=STATUS.ai||{};$('aistate').innerHTML=!a.configured?`<span class="muted">${t('aiOff')}</span>`:a.ok?`<span class="ok">${t('aiOk')}</span>`:`<span class="bad">${t('aiBad')}</span>`}
+  renderCars()}catch(e){$('src').innerHTML=`<span class="bad">${esc(e.message)}</span>`}}
 function customSet(){const m=new Map();if(STATUS){(STATUS.staged||[]).forEach(x=>m.set(x.src,(m.get(x.src)||'')+'·'));(STATUS.installed||[]).forEach(x=>m.set(x.src,'✓'))}return m}
 async function loadCars(){try{CARS=await api('/api/textures/cars')}catch(e){CARS=[];$('carcount').textContent=e.message}renderCars()}
 function renderCars(){
@@ -296,6 +294,9 @@ async function pollBatch(){
  clearTimeout(btimer);const b=await api('/api/textures/batch');if(b.state==='idle')return;
  $('bbar').style.width=(b.total?100*b.done/b.total:0)+'%';
  $('bstate').innerHTML=esc(t('batchState',{d:b.done||0,t:b.total||0,cur:b.current?' · '+b.current:'',err:(b.errors||[]).length?' · '+b.errors.length+I18N.pick(' fout(en)',' error(s)'):''}))+(b.error?` <span class="bad">${esc(I18N.err(b.error))}</span>`:'')+((b.errors||[]).length?`<pre>${esc(b.errors.map(x=>I18N.err(x)).join('\n'))}</pre>`:'');
+ if(b.waiting)$('bstate').insertAdjacentHTML('beforeend',` <span class="warn" title="${esc(I18N.err(b.waiting.reason))}">· ${t('batchWait')}</span>`);
+ if(b.state==='stopped')$('bstate').insertAdjacentHTML('beforeend',` <span class="muted">· ${t('batchStopped')}</span>`);
+ $('bstop').style.display=b.state==='running'?'':'none';
  if(b.state==='running')$('bbatch').disabled=true;
  if(b.state==='running')btimer=setTimeout(pollBatch,1200);else if(b.src===SRC&&b.finished&&Date.now()/1000-b.finished<5){openSrc(SRC);loadStatus()}
 }
@@ -312,14 +313,13 @@ async function unPlan(){try{UNPLAN=await post('/api/textures/uninstall',{src:SRC
 async function doUninstall(){if(!confirm(t('confirmUninstall')))return;$('buninstall').disabled=true;
  try{const r=await post('/api/textures/uninstall',{src:SRC,dry_run:false});$('ilog').style.display='';$('ilog').textContent=r.log.join('\n');openSrc(SRC);loadStatus()}catch(e){$('ilog').style.display='';$('ilog').textContent=e.message}}
 async function clearStaged(){if(!confirm(t('confirmClear')))return;await post('/api/textures/unstage',{src:SRC,all:true});openSrc(SRC)}
-async function saveAi(){try{await post('/api/textures/config',{upscale_url:$('aiurl').value.trim()});loadStatus()}catch(e){$('aistate').innerHTML=`<span class="bad">${esc(e.message)}</span>`}}
 
 $('langsw').innerHTML=I18N.switcher();
 $('q').oninput=renderCars;CarSearch.attach('q',renderCars);$('qmod').onchange=renderCars;$('btrial').onclick=trial;$('bbplan').onclick=batchPlan;
 document.querySelectorAll('.bk,#bmethod,#bscale,#bmin').forEach(el=>el.onchange=()=>{BPLAN=null;$('bbatch').disabled=true;$('bplanout').innerHTML=''});$('fkind').onchange=renderGrid;$('fedit').onchange=renderGrid;
 $('method').onchange=()=>{if($('method').value==='upload')$('scale').value='1';hint()};$('scale').onchange=hint;
 $('bstage').onclick=stage;$('bunstage').onclick=unstage;$('bbatch').onclick=batch;
-$('bplan').onclick=showPlan;$('binstall').onclick=doInstall;$('imode').onchange=()=>{$('plan').innerHTML='';$('binstall').disabled=true};$('bunplan').onclick=unPlan;$('buninstall').onclick=doUninstall;$('bclear').onclick=clearStaged;$('aisave').onclick=saveAi;
+$('bplan').onclick=showPlan;$('binstall').onclick=doInstall;$('imode').onchange=()=>{$('plan').innerHTML='';$('binstall').disabled=true};$('bunplan').onclick=unPlan;$('buninstall').onclick=doUninstall;$('bclear').onclick=clearStaged;$('bstop').onclick=()=>post('/api/textures/batch/stop',{}).then(pollBatch).catch(()=>{});
 I18N.onchange(()=>{renderAi();if(SRC)$('carlinks').querySelectorAll('a').forEach((a,i)=>a.textContent=t(i?'linkHandling':'linkSounds'));renderCars();if(LIST)renderGrid();if(SEL){select(SEL.path)}});
 loadStatus();loadCars();pollBatch().catch(()=>{});
 </script></body></html>

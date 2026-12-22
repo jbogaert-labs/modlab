@@ -1090,7 +1090,6 @@ def register(app, C):
 
     # ---------------------------------------------------------------- automap inpakken (zoals FTS Zipper)
     CAR_NAME = re.compile(r"[A-Za-z0-9_.\-]{1,80}")
-    GAME_EXE = "forzahorizon6.exe"
 
     def share():
         if not getattr(C, "share_fs", None):
@@ -1103,24 +1102,8 @@ def register(app, C):
             raise HTTPException(400, "ongeldig pad")
         return "/".join(parts)
 
-    def locked(f, rel):
-        """True als een ander programma het bestand open heeft (SMB: exclusief openen lukt niet),
-        False als het vrij is, None als dit niet te bepalen is (lokale bron of bestand ontbreekt)."""
-        sm = getattr(f, "_smb", None)
-        if not sm:
-            return None
-        try:
-            with f._smb().open_file(f._unc(rel), mode="rb", share_access=None, **f._kw()):
-                return False
-        except Exception as e:
-            low = (type(e).__name__ + str(e)).lower()
-            if "sharing" in low or "c0000043" in low:
-                return True
-            return None
-
     def game_running(g):
-        exe = g.find(GAME_EXE)
-        return locked(g, exe) if exe else None
+        return gf.game_running(g)
 
     def walk(f, rel, out, dirs, depth=0):
         if depth > 12:
@@ -1179,7 +1162,7 @@ def register(app, C):
                 bak = f"{target}.bak.{n}"
         return {"f": f, "g": g, "src": src, "name": name, "files": files, "dirs": dirs, "target": target,
                 "exists": exists, "bak": bak, "running": game_running(g),
-                "target_locked": locked(g, g.find(target)) if exists else False,
+                "target_locked": gf.locked(g, g.find(target)) if exists else False,
                 "carbin": any(r.lower().endswith(".carbin") for r, _ in files)}
 
     def plan_view(p):
