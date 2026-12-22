@@ -21,6 +21,12 @@ All notable changes to ModLab are listed here. Versions follow [Semantic Version
 - **New screenshots** with example data in the READMEs and the guide: sound per car, the RPM curve of a recording,
   handling, textures, backups and the phone view.
 - **English interface**: words that were still Dutch on the Handling, Backup and FH6 Audio pages are translated.
+- **The installers show the address only once ModLab answers.** If it does not answer within two minutes, they stop and
+  say how to read the log.
+- **Uninstalling** is described for the game PC and the server, and so are a minimal Debian and Proxmox LXC.
+- **Image tags** exist with and without `v` (`v1.24.0` and `1.24.0`) from the next release on.
+- **Security policy** in this repository. It says plainly that the review behind 1.23.0 was AI-assisted and that no human
+  third party has audited the project yet.
 
 ### Performance
 - **Audio analysis needs up to 70 % less memory.** Every recording is now read in blocks and converted while streaming,
@@ -172,7 +178,7 @@ All notable changes to ModLab are listed here. Versions follow [Semantic Version
 
 ## [1.23.0] - 2026-12-21
 
-This release fixes the findings of an independent security review of 1.22.0. Read **Upgrade notes** before
+This release fixes the findings of a separate AI-assisted security review of 1.22.0. Read **Upgrade notes** before
 updating: proxy mode (`MODLAB_AUTH=off`) and the AI worker now refuse to start or answer without a shared key.
 
 ### Upgrade notes

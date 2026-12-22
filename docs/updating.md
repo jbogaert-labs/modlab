@@ -35,7 +35,7 @@ built yourself) the page shows the exact commands instead.
 pulls it out from under ClusterForge and can damage the cluster. Set `MODLAB_INSTALL=clusterforge` (or a label with
 `clusterforge`) and the button stays off.
 
-Stay on one version: set `MODLAB_TAG=1.0.0` in `.env` (default `latest`).
+Stay on one version: set `MODLAB_TAG=1.0.0` in `.env` (default `latest`). From the release after 1.23.0 on, `v1.24.0` works as well as `1.24.0`.
 
 From a git checkout (building from source):
 

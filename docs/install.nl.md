@@ -15,6 +15,9 @@
 curl -fsSL https://docs.jbogaert.be/modlab/install.sh | bash
 ```
 
+Op een kale Debian: eerst `apt install curl`; als root laat je `sudo` weg.
+Proxmox LXC: unprivileged, met nesting en keyctl aan.
+
 **Windows** (PowerShell, als je gewone gebruiker):
 
 ```powershell
@@ -68,7 +71,7 @@ de installers; onder de aanbevolen waarde waarschuwen ze.
    deel `build:`, want in die map staat geen broncode.
 5. Maakt `/opt/modlab/.env` met willekeurige geheimen en de tijdzone van de machine (`chmod 600`), alleen als die
    nog niet bestaat.
-6. Draait `docker compose pull` en `docker compose up -d` en toont de URL, de eenmalige instelcode voor
+6. Draait `docker compose pull` en `docker compose up -d`, wacht tot ModLab antwoordt en toont de URL, de eenmalige instelcode voor
    het eerste bezoek (zie [Login](#login)) en deze documentatie.
 
 Opties: `MODLAB_DIR` (installatiemap), `MODLAB_PORT` (webpoort voor een nieuwe `.env`), `MODLAB_BRANCH`,
@@ -83,7 +86,7 @@ Opties: `MODLAB_DIR` (installatiemap), `MODLAB_PORT` (webpoort voor een nieuwe `
 3. Stopt met een duidelijke melding als Docker wel geïnstalleerd is maar niet draait.
 4. Installeert in `%USERPROFILE%\modlab`: `compose.yaml` en een `.env` met geheimen uit `RandomNumberGenerator`
    (alleen leesbaar voor jouw gebruiker).
-5. Draait `docker compose pull` en `up -d`, toont de eenmalige instelcode voor het eerste bezoek en opent ModLab in je
+5. Draait `docker compose pull` en `up -d`, wacht tot ModLab antwoordt, toont de eenmalige instelcode voor het eerste bezoek en opent ModLab in je
    browser.
 
 ## Met de hand via Docker Compose
@@ -104,6 +107,47 @@ De gameshare instellen, toevoegen in ModLab en lokale AI op dezelfde pc: zie [Wi
 | `/opt/modlab/compose.yaml` of `%USERPROFILE%\modlab\compose.yaml` | wordt bij elke run van de installer bijgewerkt |
 | `.env` | je instellingen en geheimen; één keer aangemaakt, nooit overschreven |
 | `data/` | alle ModLab-data; maak er samen met `.env` een back-up van |
+
+## Verwijderen
+
+Begin met de game-pc: ModLab moet draaien om je gamebestanden terug te zetten.
+
+**1. Game-pc**
+
+- Zet je game terug: verwijder je mods in de tools die je gebruikte, of herstel een back-up van voor je eerste mod via
+  *Forza Horizon 6 › FH6 Back-up alles*. ModLab verwijderen verandert niets aan je gamebestanden, dus geïnstalleerde mods
+  blijven staan.
+- Gebruik je [Game-pc beheer](gamepc.nl.md)? Dubbelklik `uninstall-gamepc.bat` uit de installatiezip, en
+  `uninstall-aiworker.bat` als je de AI-worker installeerde. Zip kwijt? Download hem opnieuw op de pagina *Game-pc beheer*.
+- Stop met het delen van de gamemap (map → *Eigenschappen* → *Delen* → *Geavanceerd delen* → *Deze map delen* uitvinken)
+  en verwijder de lokale gebruiker die je ervoor maakte (*Instellingen → Accounts → Andere gebruikers*).
+- De map `ModLab-backups` naast je game bevat de kopieën die ModLab maakte. Verwijder ze als je ze niet meer nodig hebt.
+
+**2. Server**
+
+Het laatste commando wist alles wat ModLab bewaart: accounts, instellingen, opnames, motorgeluid-banken en back-ups op de
+server. Kopieer eerst `data` en `.env` naar een andere plek als je ze misschien nog wilt.
+
+Linux (als root laat je `sudo` weg):
+
+```bash
+cd /opt/modlab
+sudo docker compose down --rmi all
+cd /
+sudo rm -rf /opt/modlab
+```
+
+Windows (PowerShell):
+
+```powershell
+cd "$env:USERPROFILE\modlab"
+docker compose down --rmi all
+cd ..
+Remove-Item -Recurse -Force "$env:USERPROFILE\modlab"
+```
+
+`down --rmi all` verwijdert de container, het netwerk en de ModLab-image. Docker zelf blijft geïnstalleerd. Een AI-worker
+op een andere machine heeft een eigen map: draai daar hetzelfde `docker compose down --rmi all`.
 
 ## Login
 

@@ -77,6 +77,9 @@
 curl -fsSL https://docs.jbogaert.be/modlab/install.sh | bash
 ```
 
+On a minimal Debian: `apt install curl` first; as root, leave out `sudo`.
+Proxmox LXC: unprivileged, with nesting and keyctl enabled.
+
 **Windows** (PowerShell, Docker Desktop):
 ```powershell
 irm https://docs.jbogaert.be/modlab/install.ps1 | iex
@@ -112,6 +115,10 @@ Measured at rest after a fresh install: about 190 MB RAM and 1.8 GB disk. Analys
 - **Docker Compose by hand**: download [`compose.yaml`](compose.yaml) and [`.env.example`](.env.example) (save it as `.env` and fill in the secrets), `docker compose up -d`. See [Installation](https://docs.jbogaert.be/modlab/install/).
 - **Separate server**: ModLab can also run on a Linux server or a ClusterForge host and reach your gaming PC over SMB.
 
+## Uninstall
+
+Put your game files back first, then remove ModLab from the server: see [Uninstall](https://docs.jbogaert.be/modlab/install/#uninstall).
+
 ## Documentation
 
 [Installation](https://docs.jbogaert.be/modlab/install/) ·
@@ -127,6 +134,8 @@ Measured at rest after a fresh install: about 190 MB RAM and 1.8 GB disk. Analys
 ## Security
 
 Found a vulnerability? Please **do not** open a public issue. Report it privately as described in the [security policy](https://github.com/jbogaert-labs/modlab/security/policy).
+
+Version 1.23.0 fixes the findings of a separate AI-assisted security review. No human third party has audited this project yet.
 
 ## Support the project
 

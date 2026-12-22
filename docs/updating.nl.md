@@ -35,7 +35,7 @@ dat je zelf bouwt) toont de pagina de exacte commando's.
 vervangt, haalt hem onder ClusterForge vandaan en kan de cluster beschadigen. Zet `MODLAB_INSTALL=clusterforge` (of
 een label met `clusterforge`) en de knop blijft uit.
 
-Op één versie blijven: zet `MODLAB_TAG=1.0.0` in `.env` (standaard `latest`).
+Op één versie blijven: zet `MODLAB_TAG=1.0.0` in `.env` (standaard `latest`). Vanaf de release na 1.23.0 werkt `v1.24.0` even goed als `1.24.0`.
 
 Vanuit een git-checkout (bouwen uit broncode):
 
