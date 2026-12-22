@@ -50,6 +50,7 @@ from plugins import mod_catalog  # noqa: E402
 from plugins import gamepc_errors  # noqa: E402  leesbare 409/503/502 voor fouten van de game-pc
 from plugins import dircache, webfiles  # noqa: E402
 from plugins import auth  # noqa: E402  ingebouwde login met MFA
+from plugins import appearance  # noqa: E402  huisstijl: accentkleur, achtergrond, logo
 from plugins import storage  # noqa: E402  grens en opruimen voor uploads en jobs
 
 SAFE = re.compile(r"[^A-Za-z0-9._-]")
@@ -619,4 +620,5 @@ for _mod in (fh6_mycopies, fh6audio, reshade, fh6_handling, fh6_backup, fh6_ownc
     if _mod not in C.plugins:
         C.plugins.append(_mod)
 
+appearance.setup(app, C.db, HERE / "ui")
 app.mount("/", webfiles.UiFiles(str(HERE / "ui")), name="ui")

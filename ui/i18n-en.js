@@ -4389,4 +4389,8 @@ I18N.phrases({
 "# auto's · pagina #/#": "# cars · page #/#",
 "curve komt boven het max. toerental": "curve goes above the max. RPM",
 "controleer de RPM-schaal en het aantal cilinders": "check the RPM scale and the number of cylinders",
+"Een kleur schrijf je als #rrggbb": "Write a colour as #rrggbb",
+"Er is nog geen achtergrond geüpload": "No background has been uploaded yet",
+"Het bestand is groter dan {} MB": "The file is larger than {} MB",
+"Alleen PNG, JPEG of WebP": "Only PNG, JPEG or WebP",
 });

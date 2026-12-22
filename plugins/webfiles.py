@@ -17,6 +17,9 @@ from starlette.datastructures import Headers, MutableHeaders
 from starlette.responses import Response
 from starlette.staticfiles import StaticFiles
 
+# every page gets the colours of this installation and the choice of dark or light, before anything is drawn
+THEME = '<link rel="stylesheet" href="/theme.css"><script src="/theme.js"></script>'
+FIRST_SCRIPT = re.compile(r'(?=<script\b)')
 SCRIPT = re.compile(r'(<script\b[^>]*\bsrc="/[\w-]+\.js)(")')
 TEXT = ("text/", "application/json", "application/javascript", "application/manifest+json", "image/svg+xml")
 
@@ -40,7 +43,8 @@ class UiFiles(StaticFiles):
             key = (stat_result.st_mtime_ns, self.version())
             hit = self.pages.get(name)
             if not hit or hit[0] != key:
-                text = SCRIPT.sub(rf"\1?v={key[1]}\2", Path(full_path).read_text(encoding="utf-8")).encode("utf-8")
+                text = FIRST_SCRIPT.sub(lambda m: THEME, Path(full_path).read_text(encoding="utf-8"), count=1)
+                text = SCRIPT.sub(rf"\1?v={key[1]}\2", text).encode("utf-8")
                 hit = self.pages[name] = (key, text, '"' + hashlib.sha256(text).hexdigest()[:32] + '"')
             headers = {"etag": hit[2], "cache-control": "no-cache"}
             asked = [t.strip().removeprefix("W/") for t in Headers(scope=scope).get("if-none-match", "").split(",")]

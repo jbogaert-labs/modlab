@@ -4,24 +4,24 @@
 <script src="/i18n.js" data-phrases></script>
 <style>
 :root{color-scheme:dark;--bg:#111018;--panel:#1b1924;--panel2:#242130;--line:#393447;--ac:#ff7a3c;--muted:#a9a2b6;--ok:#78d16b;--warn:#ffc45e;--bad:#ff6b6b}
-*{box-sizing:border-box}body{margin:0;background:var(--bg);color:#eee;font:14px/1.5 system-ui,Segoe UI,sans-serif}
-main{max-width:1300px;margin:auto;padding:20px}a{color:#ffad83}
-h1{font-size:23px;margin:0}h2{font-size:17px;margin:0 0 8px}h3{font-size:14px;margin:12px 0 6px;color:var(--ac)}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--text,#eee);font:14px/1.5 system-ui,Segoe UI,sans-serif}
+main{max-width:1300px;margin:auto;padding:20px}a{color:var(--link,#ffad83)}
+h1{font-size:23px;margin:0}h2{font-size:17px;margin:0 0 8px}h3{font-size:14px;margin:12px 0 6px;color:var(--ac-ink,var(--ac))}
 .top{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:14px}
 button,input,select{font:inherit;color:inherit;background:var(--panel2);border:1px solid var(--line);border-radius:7px;padding:6px 9px}
-button{cursor:pointer}button:hover{border-color:var(--ac)}button.pri{background:var(--ac);border-color:var(--ac);color:#1a1010;font-weight:700}
-button.mini{padding:2px 8px;font-size:12px}button.on{border-color:var(--ac);color:var(--ac)}
+button{cursor:pointer}button:hover{border-color:var(--ac-ink,var(--ac))}button.pri{background:var(--ac);border-color:var(--ac-ink,var(--ac));color:var(--on-ac,#1a1010);font-weight:700}
+button.mini{padding:2px 8px;font-size:12px}button.on{border-color:var(--ac-ink,var(--ac));color:var(--ac-ink,var(--ac))}
 .section{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:16px;margin:12px 0}
 .muted,small{color:var(--muted)}.ok{color:var(--ok)}.warn{color:var(--warn)}.bad{color:var(--bad)}
 .row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
 table{border-collapse:collapse;width:100%;font-size:13px}th,td{text-align:left;padding:5px 6px;border-bottom:1px solid var(--line)}th{color:var(--muted);font-weight:600}
-tr.sel td{background:#2a1e1a}tbody.click tr{cursor:pointer}
+tr.sel td{background:var(--sel,#2a1e1a)}tbody.click tr{cursor:pointer}
 .grid{display:grid;grid-template-columns:minmax(0,1fr) 380px;gap:12px}@media(max-width:900px){.grid{grid-template-columns:1fr}}
 .mapbox{position:relative;background:#0b0a10;border:1px solid var(--line);border-radius:10px;overflow:hidden;aspect-ratio:1/1}
 .mapbox canvas{width:100%;height:100%;display:block;cursor:grab}
-.legend{position:absolute;left:8px;bottom:8px;background:#000a;border-radius:6px;padding:3px 8px;font-size:12px}
+.legend{position:absolute;left:8px;bottom:8px;background:#000a;color:#eeeeee;border-radius:6px;padding:3px 8px;font-size:12px}
 .kpi{display:flex;gap:18px;flex-wrap:wrap}.kpi div b{display:block;font-size:20px}
-.note{border-left:3px solid var(--ac);padding:6px 10px;margin:8px 0;background:#211e2b;border-radius:0 8px 8px 0;font-size:13px}
+.note{border-left:3px solid var(--ac-ink,var(--ac));padding:6px 10px;margin:8px 0;background:var(--note,#211e2b);border-radius:0 8px 8px 0;font-size:13px}
 .dpos{color:var(--bad)}.dneg{color:var(--ok)}
 </style></head><body><main>
 <div class="top"><div><h1>⏱️ <span data-i18n="title"></span></h1><div class="muted" data-i18n="subtitle"></div></div>

@@ -4,6 +4,13 @@ All notable changes to ModLab are listed here. Versions follow [Semantic Version
 
 ## [Unreleased]
 
+### Added
+- **Light theme.** Every page can be dark, light or like the system. Each visitor chooses with the button at the top
+  right; ModLab stays dark until you choose.
+- **House style** on the Admin page: an accent colour, a background picture (which can be switched off without losing
+  it) and a logo, for everyone and on the login page. Links and borders are adjusted per theme so that they stay
+  readable. Nothing changes until you set something.
+
 ### Changed
 - **Documentation** is published more reliably with a release: a deployment that fails at first is tried once more.
 - **Checks on GitHub** run less often for the same change. A new push or merge stops the older run of a pull request, a

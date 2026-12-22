@@ -32,30 +32,30 @@
   async function api(u, o) { const r = await fetch(u, o); const t = await r.text(); let j; try { j = JSON.parse(t) } catch { j = t } if (!r.ok) throw new Error(I18N.err((j && j.detail) || t || r.status)); return j }
   const post = (u, b) => api(u, {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(b || {})});
   let H = null, host = null;
-  const dot = (ok, txt) => `<span style="color:${ok ? 'var(--ok,#6cc24a)' : '#ffc04d'}">${ok ? '●' : '○'} ${esc(txt)}</span>`;
+  const dot = (ok, txt) => `<span style="color:${ok ? 'var(--ok,#6cc24a)' : 'var(--warn-ink,#ffc04d)'}">${ok ? '●' : '○'} ${esc(txt)}</span>`;
   function noLoader() {
     const l = H.fh6.ok && H.fh6.loader;
     const miss = l ? [l.dll ? '' : 'wevtapi.dll', l.manifest ? '' : 'zipmanifest.user.xml'].filter(Boolean) : [];
     const doc = I18N.lang === 'nl' ? 'windows.nl/#wat-er-in-de-gamemap-moet-staan' : 'windows/#what-the-game-folder-needs';
-    return miss.length ? `<div id="ssLoader" style="color:#ffc04d;font-size:.85rem;margin-top:.3rem">${esc(T('ss_noloader', {f: miss.join(', ')}))} <a href="https://docs.jbogaert.be/modlab/${doc}" target="_blank" rel="noopener" style="color:inherit">${T('ss_loaderhow')}</a></div>` : '';
+    return miss.length ? `<div id="ssLoader" style="color:var(--warn-ink,#ffc04d);font-size:.85rem;margin-top:.3rem">${esc(T('ss_noloader', {f: miss.join(', ')}))} <a href="https://docs.jbogaert.be/modlab/${doc}" target="_blank" rel="noopener" style="color:inherit">${T('ss_loaderhow')}</a></div>` : '';
   }
   function draw() {
-    const st = !H.configured ? `<b style="color:#ffc04d">${T('ss_none')}</b>` : H.ok ? `<b style="color:var(--ok,#6cc24a)">${T('ss_ok')}</b> <small>${esc(H.desc)}</small>` : `<b style="color:var(--bad,#ff5d5d)">${T('ss_err')}</b> <small>${esc(I18N.err(H.error || ''))}</small>`;
+    const st = !H.configured ? `<b style="color:var(--warn-ink,#ffc04d)">${T('ss_none')}</b>` : H.ok ? `<b style="color:var(--ok,#6cc24a)">${T('ss_ok')}</b> <small>${esc(H.desc)}</small>` : `<b style="color:var(--bad,#ff5d5d)">${T('ss_err')}</b> <small>${esc(I18N.err(H.error || ''))}</small>`;
     host.innerHTML = `<div class="row" style="justify-content:space-between"><div><b>🖧 ${T('ss_title')}</b>: ${st}</div>
       <button class="${H.configured && H.ok ? '' : 'pri'}" id="ssOpen">${H.configured ? T('ss_change') : T('ss_setup')}</button></div>
-      ${H.ok ? `<div class="row" style="margin-top:.4rem">${dot(H.fh6.ok, T('ss_fh6') + ': ' + (H.fh6.ok ? (H.fh6.path || '/') : T('ss_missing')))} ${dot(H.gta.ok, T('ss_gta') + ': ' + (H.gta.ok ? H.gta.path : T('ss_missing')))}</div>${noLoader()}` : `<div style="color:#b9b3c6;font-size:.85rem;margin-top:.3rem">${T('ss_why')}</div>`}`;
+      ${H.ok ? `<div class="row" style="margin-top:.4rem">${dot(H.fh6.ok, T('ss_fh6') + ': ' + (H.fh6.ok ? (H.fh6.path || '/') : T('ss_missing')))} ${dot(H.gta.ok, T('ss_gta') + ': ' + (H.gta.ok ? H.gta.path : T('ss_missing')))}</div>${noLoader()}` : `<div style="color:var(--soft,#b9b3c6);font-size:.85rem;margin-top:.3rem">${T('ss_why')}</div>`}`;
     host.querySelector('#ssOpen').onclick = open;
   }
   let dlg = null;
   function open() {
-    if (!dlg) { dlg = document.createElement('dialog'); dlg.style.cssText = 'background:#1d1a26;color:#eee;border:1px solid #332f40;border-radius:10px;max-width:640px;width:95%;padding:1.2rem'; document.body.appendChild(dlg) }
-    dlg.innerHTML = `<h3 style="margin-top:0">🖧 ${T('ss_title')}</h3><p style="color:#b9b3c6;font-size:.9rem">${T('ss_why')}</p>
-      <b>${T('ss_step1')}</b><p style="color:#b9b3c6;font-size:.85rem">${T('ss_help')}</p>
+    if (!dlg) { dlg = document.createElement('dialog'); dlg.style.cssText = 'background:var(--inset,#1d1a26);color:var(--text,#eee);border:1px solid var(--edge,#332f40);border-radius:10px;max-width:640px;width:95%;padding:1.2rem'; document.body.appendChild(dlg) }
+    dlg.innerHTML = `<h3 style="margin-top:0">🖧 ${T('ss_title')}</h3><p style="color:var(--soft,#b9b3c6);font-size:.9rem">${T('ss_why')}</p>
+      <b>${T('ss_step1')}</b><p style="color:var(--soft,#b9b3c6);font-size:.85rem">${T('ss_help')}</p>
       <div class="row"><label style="flex:2">${T('ss_server')}<input id="ssServer" style="width:100%" value="${esc(H.server)}" placeholder="GAME-PC"></label>
       <label style="flex:1">${T('ss_share')}<input id="ssShare" style="width:100%" value="${esc(H.share)}" placeholder="Mods"></label></div>
       <div class="row"><label style="flex:1">${T('ss_user')}<input id="ssUser" style="width:100%" value="${esc(H.username)}" autocomplete="off"></label>
       <label style="flex:1">${T('ss_pass')}<input id="ssPass" type="password" style="width:100%" autocomplete="new-password" placeholder="${H.has_password ? esc(T('ss_keep')) : ''}"></label></div>
-      <div class="row" style="margin-top:.8rem"><button class="pri" id="ssGo">${T('ss_connect')}</button><span id="ssMsg" style="color:#b9b3c6"></span></div>
+      <div class="row" style="margin-top:.8rem"><button class="pri" id="ssGo">${T('ss_connect')}</button><span id="ssMsg" style="color:var(--soft,#b9b3c6)"></span></div>
       <div id="ssFound"></div>
       <div class="row" style="margin-top:1rem;justify-content:flex-end"><button id="ssClose">${T('ss_close')}</button></div>`;
     dlg.querySelector('#ssClose').onclick = () => dlg.close();
@@ -81,12 +81,12 @@
   }
   function found(m, d) {
       m.innerHTML = `<span style="color:var(--ok,#6cc24a)">${T('ss_ok')}</span>`;
-      const opt = (name, list, cur) => list.length ? list.map((p, i) => `<label class="chk" style="color:#eee"><input type="radio" name="${name}" value="${esc(p)}" ${(cur ? p === cur : i === 0) ? 'checked' : ''}> /${esc(p)}</label>`).join('') : '';
+      const opt = (name, list, cur) => list.length ? list.map((p, i) => `<label class="chk" style="color:var(--text,#eee)"><input type="radio" name="${name}" value="${esc(p)}" ${(cur ? p === cur : i === 0) ? 'checked' : ''}> /${esc(p)}</label>`).join('') : '';
       dlg.querySelector('#ssFound').innerHTML = `<div style="margin-top:1rem"><b>${T('ss_step2')}</b>
-        <div style="margin-top:.4rem"><b>${T('ss_fh6')}</b>${opt('ssF', d.fh6, H.fh6.path) || `<div style="color:#b9b3c6">${T('ss_nofh6')}</div>`}</div>
-        <div style="margin-top:.4rem"><b>${T('ss_gta')}</b>${opt('ssG', d.gta, H.gta.path) || `<div style="color:#b9b3c6">${T('ss_nogta')}</div>`}</div>
-        ${d.complete ? '' : `<div style="color:#ffc04d">${T('ss_incomplete', {n: d.searched})}</div>`}
-        ${d.stopped ? `<div style="color:#b9b3c6;margin-top:.4rem">${T('ss_stopped')} <button id="ssMore">${T('ss_more')}</button></div>` : ''}
+        <div style="margin-top:.4rem"><b>${T('ss_fh6')}</b>${opt('ssF', d.fh6, H.fh6.path) || `<div style="color:var(--soft,#b9b3c6)">${T('ss_nofh6')}</div>`}</div>
+        <div style="margin-top:.4rem"><b>${T('ss_gta')}</b>${opt('ssG', d.gta, H.gta.path) || `<div style="color:var(--soft,#b9b3c6)">${T('ss_nogta')}</div>`}</div>
+        ${d.complete ? '' : `<div style="color:var(--warn-ink,#ffc04d)">${T('ss_incomplete', {n: d.searched})}</div>`}
+        ${d.stopped ? `<div style="color:var(--soft,#b9b3c6);margin-top:.4rem">${T('ss_stopped')} <button id="ssMore">${T('ss_more')}</button></div>` : ''}
         <div class="row" style="margin-top:.6rem"><button class="pri" id="ssSave">${T('ss_save')}</button></div></div>`;
       const more = dlg.querySelector('#ssMore');
       if (more) more.onclick = async () => {
@@ -100,7 +100,7 @@
         m.innerHTML = `<span style="color:var(--ok,#6cc24a)">${T('ss_saved')}</span>`;
         await refresh();
         if (f) {
-          try { await scanCars(m) } catch (e) { m.innerHTML = `<span style="color:#ffc04d">${esc(T('ss_scanbad', {e: e.message}))}</span>`; return }
+          try { await scanCars(m) } catch (e) { m.innerHTML = `<span style="color:var(--warn-ink,#ffc04d)">${esc(T('ss_scanbad', {e: e.message}))}</span>`; return }
         }
         setTimeout(() => { if (m.isConnected) dlg.close() }, 600);
       };

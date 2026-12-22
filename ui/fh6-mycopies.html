@@ -4,20 +4,20 @@
 <script src="/i18n.js" data-phrases></script>
 <style>
 :root{color-scheme:dark;--bg:#111018;--panel:#1b1924;--panel2:#242130;--line:#393447;--ac:#ff7a3c;--muted:#a9a2b6;--ok:#78d16b;--warn:#ffc45e;--bad:#ff6b6b}
-*{box-sizing:border-box}body{margin:0;background:var(--bg);color:#eee;font:14px/1.5 system-ui,Segoe UI,sans-serif}
-main{max-width:1300px;margin:auto;padding:20px}a{color:#ffad83}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--text,#eee);font:14px/1.5 system-ui,Segoe UI,sans-serif}
+main{max-width:1300px;margin:auto;padding:20px}a{color:var(--link,#ffad83)}
 h1{font-size:23px;margin:0}h2{font-size:17px;margin:0 0 6px}
 .top{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:10px}
 button,input,select{font:inherit;color:inherit;background:var(--panel2);border:1px solid var(--line);border-radius:7px;padding:6px 10px}
-button{cursor:pointer}button:hover{border-color:var(--ac)}button:disabled{opacity:.5;cursor:default}button.danger:hover{border-color:var(--bad)}
+button{cursor:pointer}button:hover{border-color:var(--ac-ink,var(--ac))}button:disabled{opacity:.5;cursor:default}button.danger:hover{border-color:var(--bad)}
 .section{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:16px;margin:12px 0}
 .muted,small{color:var(--muted)}.ok{color:var(--ok)}.warn{color:var(--warn)}.bad{color:var(--bad)}
 .row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
 table{border-collapse:collapse;width:100%;font-size:13px}th,td{text-align:left;padding:5px 8px;border-bottom:1px solid var(--line);vertical-align:top}th{color:var(--muted);font-weight:600}
 td.num{text-align:right;white-space:nowrap}
 .part td{border-bottom-style:dashed}.acts{flex-wrap:wrap;min-width:150px}.acts button{white-space:nowrap}.kind{display:inline-block;border:1px solid var(--line);border-radius:10px;padding:0 7px;font-size:12px;white-space:nowrap}
-pre{background:#0d0b12;border:1px solid var(--line);border-radius:7px;padding:10px;white-space:pre-wrap;max-height:260px;overflow:auto;font-size:12px}
-.tip{border-left:3px solid var(--ac);padding:6px 10px;margin:8px 0;background:#211e2b;border-radius:0 8px 8px 0}
+pre{background:var(--sunken,#0d0b12);border:1px solid var(--line);border-radius:7px;padding:10px;white-space:pre-wrap;max-height:260px;overflow:auto;font-size:12px}
+.tip{border-left:3px solid var(--ac-ink,var(--ac));padding:6px 10px;margin:8px 0;background:var(--note,#211e2b);border-radius:0 8px 8px 0}
 </style></head><body><main>
 <div class="top"><div><h1>🗂️ <span data-i18n="title"></span></h1><div class="muted" data-i18n="sub"></div></div>
 <div class="row"><a href="/fh6-backup.html">💾 <span data-i18n="backup"></span></a><a href="/fh6.html">← Forza Horizon 6</a><span id="langsw"></span></div></div>
@@ -95,7 +95,7 @@ function render(){
    ((acts||[]).includes('delete')?`<button class="danger" data-act="delete" ${extra}>${esc(t(extra?'del':'delAll'))}</button>`:'')+`</div>`;
  const histT=h=>(h||[]).map(x=>(I18N.date?I18N.date(x.when):'')+' · '+tr(x.origin)).join('\n');
  for(const i of l){
-  const c=i.car||'';if(c!==car){car=c;html+=`<tr><th colspan="7" style="color:#eee;padding-top:12px">${esc(c||t('general'))}</th></tr>`}
+  const c=i.car||'';if(c!==car){car=c;html+=`<tr><th colspan="7" style="color:var(--text,#eee);padding-top:12px">${esc(c||t('general'))}</th></tr>`}
   const parts=i.parts||[];
   const sub=[!parts.length&&((i.names||[]).length>1)?(i.names||[]).join(', '):'',!parts.length&&i.levels&&i.levels.length?t('levels',{l:i.levels.join(', ')}):'',
    i.count?t('files',{n:i.count}):'',i.note?tr(i.note):''].filter(Boolean).map(s=>`<br><small>${esc(s)}</small>`).join('');
