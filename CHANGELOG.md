@@ -5,7 +5,8 @@ All notable changes to ModLab are listed here. Versions follow [Semantic Version
 ## [Unreleased]
 
 ### Added
-- **FH6 Menu: record in-game sound for audio mods** *(experimental, not yet tested in the game)*. *Start recording* in the
+- **FH6 Menu: record in-game sound for audio mods** *(experimental; sound recording tested in the game, speed and rpm
+  stay empty until the menu has found their addresses)*. *Start recording* in the
   *Live* tab records the sound of FH6 only (WASAPI process loopback; falls back to all PC sound on older Windows) to
   `modlab-audio\rec_<date_time>.wav`, with a `.csv` next to it holding the telemetry every 33 ms on the same clock
   (position, speed, RPM when found, acceleration, and the game's Data Out when it sends it). Silence is padded so the
