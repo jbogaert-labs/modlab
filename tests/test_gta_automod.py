@@ -720,6 +720,10 @@ def test_roles():
     y = new["S_002"]["audio"]
     pops = np.abs(B.crackle(y, R, 0.8, seed=3))
     assert float(pops.max()) > 1.5 * float(np.abs(y).max()), "pops stand out above the engine"
+    from plugins import gta_audio as AU
+    ref, loud = orig[3]["x"][:, None], B.crackle(y, R, 0.8, seed=3)[:, None]
+    hard, soft = AU.prepare(loud, R, ref=ref, gain_db=9), AU.prepare(loud, R, ref=ref, gain_db=9, soft=True)
+    assert AU.rms(soft) > AU.rms(hard) * 1.3 and float(np.abs(soft).max()) <= 0.98, "a pop must not turn the engine down"
     print("OK   rol van elk sample: gas erop klimt door, start en loop gelijk, gas los met plofjes, stationair apart")
 
 

@@ -413,7 +413,7 @@ def register(app, C):
                     r.get("crackle_db", 0.0)        # pops come on top: the engine itself keeps its level
                 st = a.replace_samples(k, row["path"], r["audio"], label, gain_db=quiet,
                                        extra={extra_key: {"rpm": r["rpm"], "kind": r["kind"], **(tn or {})}},
-                                       rate=LONG_RATE if long else None)
+                                       rate=LONG_RATE if long else None, soft=True)
                 row.update(bytes=st["bytes"], max=st["max"], quality=st["quality"])
             except HTTPException as e:
                 row.update(status="skipped", reason=str(e.detail))

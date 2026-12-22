@@ -746,7 +746,7 @@ def register(app, C):
                 st = C.gta_audio.replace_samples(k, row["path"], r["audio"], label, gain_db=r.get("gain_db", 0.0),
                                                  extra={"automod": {"rpm": r["rpm"], "kind": r["kind"],
                                                                     **fit.get("sound", {})}},
-                                                 rate=r["rate"] if fit.get("long") else None)
+                                                 rate=r["rate"] if fit.get("long") else None, soft=True)
                 row.update(bytes=st["bytes"], max=st["max"], quality=st["quality"])
             except HTTPException as e:
                 row.update(status="skipped", reason=str(e.detail))

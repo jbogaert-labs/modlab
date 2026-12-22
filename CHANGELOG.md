@@ -14,7 +14,7 @@ All notable changes to ModLab are listed here. Versions follow [Semantic Version
   making and when installing a pack, so no GPU time goes into textures the game never shows. Search marks them with
   the mod's name and can show the mod's version next to the original.
 - **GTA San Andreas engine banks: pops and crackles stand out above the engine** instead of disappearing in it, and
-  *idle extra louder* raises only the idle sound.
+  *idle extra louder* raises only the idle sound. Short peaks are rounded off, so they no longer turn the whole sound down.
 
 ### Fixed
 - **GTA San Andreas engine banks follow what the game uses each sample for.** The engine note no longer drops before a

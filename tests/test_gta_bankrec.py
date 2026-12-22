@@ -58,7 +58,7 @@ def make_app(tmp):
                                     "silent": True}
     replaced = {}
 
-    def replace_samples(k, path, x, source, match=True, gain_db=0.0, extra=None, rate=None):
+    def replace_samples(k, path, x, source, match=True, gain_db=0.0, extra=None, rate=None, soft=False):
         assert np.isfinite(x).all() and len(x) > 0
         replaced[path] = {"source": source, "extra": extra, "n": len(x), "gain_db": gain_db, "rate": rate}
         return {"bytes": 1000, "max": 2000, "quality": 4}

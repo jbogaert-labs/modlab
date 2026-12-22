@@ -207,7 +207,9 @@ def rms(x):
 
 
 def prepare(x: np.ndarray, rate: int, start=0.0, end=0.0, loop_ms=0.0, ref: np.ndarray | None = None,
-            gain_db=0.0) -> np.ndarray:
+            gain_db=0.0, soft=False) -> np.ndarray:
+    """Cut, loop and level a sound. soft: round off short peaks (pops, a loud idle) instead of turning the whole sound
+    down for them, so it reaches the level asked for."""
     a = int(max(start, 0) * rate)
     b = int(end * rate) if end and end > start else len(x)
     x = x[a:b]
@@ -218,6 +220,11 @@ def prepare(x: np.ndarray, rate: int, start=0.0, end=0.0, loop_ms=0.0, ref: np.n
     if ref is not None and rms(x) > 1e-6 and rms(ref) > 1e-6:
         x = x * (rms(ref) / rms(x))
     x = x * (10 ** (gain_db / 20))
+    if soft:
+        body = float(np.percentile(np.abs(x), 99))
+        x = x * min(1.0, 0.98 / max(body, 1e-9))
+        over = np.abs(x) > 0.7
+        x = np.where(over, np.sign(x) * (0.7 + 0.28 * np.tanh((np.abs(x) - 0.7) / 0.28)), x)
     peak = float(np.max(np.abs(x))) if len(x) else 0
     if peak > 0.98:
         x = x * (0.98 / peak)
@@ -438,7 +445,7 @@ def register(app, C):
         return wrap(lambda: decode(u[w["start"]:w["start"] + w["size"]], w["rate"], w["channels"])), w["rate"], \
             w["channels"]
 
-    def replace_samples(k, path, x, source, match=True, gain_db=0.0, extra=None, rate=None):
+    def replace_samples(k, path, x, source, match=True, gain_db=0.0, extra=None, rate=None, soft=False):
         """Voor andere plugins (GTA V-automod): vervang dit geluid door samples die al op de samplerate van het
         origineel staan (mono of [n, kanalen]). Volume gelijk aan het origineel als match aan staat.
         rate = samples op een andere samplerate en van elke lengte: het bestand wordt dan opnieuw opgebouwd."""
@@ -452,7 +459,7 @@ def register(app, C):
             if y.shape[1] != w["channels"]:
                 raise WaveError(f"geluid moet {w['channels']} kanaal/kanalen hebben")
             ref = decode(u[w["start"]:w["start"] + w["size"]], w["rate"], w["channels"]) if match else None
-            return save_replacement(k, path, u, w, prepare(y, rate or w["rate"], 0.0, 0.0, 0.0, ref, gain_db), source, extra,
+            return save_replacement(k, path, u, w, prepare(y, rate or w["rate"], 0.0, 0.0, 0.0, ref, gain_db, soft), source, extra,
                                     rate)
         return wrap(go)
 
