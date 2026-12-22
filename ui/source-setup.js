@@ -17,6 +17,8 @@
     ss_step2: {nl: '2. Gevonden games', en: '2. Games found'},
     ss_nofh6: {nl: 'Forza Horizon 6 niet gevonden (geen probleem als je het niet hebt).', en: 'Forza Horizon 6 not found (no problem if you do not have it).'},
     ss_nogta: {nl: 'GTA Trilogy DE niet gevonden (geen probleem als je het niet hebt).', en: 'GTA Trilogy DE not found (no problem if you do not have it).'},
+    ss_noloader: {nl: 'FH6 gevonden, maar zonder mod-lader ({f}). Motorgeluid en andere zip-mods werken pas als die in de gamemap staat.', en: 'FH6 found, but without the mod loader ({f}). Engine sounds and other zip mods only work once it is in the game folder.'},
+    ss_loaderhow: {nl: 'Waar haal ik die?', en: 'Where do I get it?'},
     ss_save: {nl: 'Opslaan', en: 'Save'}, ss_close: {nl: 'Sluiten', en: 'Close'},
     ss_busy: {nl: 'Verbinden en zoeken (kan even duren)…', en: 'Connecting and searching (may take a moment)…'},
     ss_saved: {nl: 'Opgeslagen.', en: 'Saved.'}, ss_incomplete: {nl: 'Zoeken stopte na {n} mappen; staat je game dieper, kies hem dan op de pagina van die game.', en: 'Search stopped after {n} folders; if your game is deeper, pick it on that game\'s page.'},
@@ -27,11 +29,17 @@
   const post = (u, b) => api(u, {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(b || {})});
   let H = null, host = null;
   const dot = (ok, txt) => `<span style="color:${ok ? 'var(--ok,#6cc24a)' : '#ffc04d'}">${ok ? '●' : '○'} ${esc(txt)}</span>`;
+  function noLoader() {
+    const l = H.fh6.ok && H.fh6.loader;
+    const miss = l ? [l.dll ? '' : 'wevtapi.dll', l.manifest ? '' : 'zipmanifest.user.xml'].filter(Boolean) : [];
+    const doc = I18N.lang === 'nl' ? 'windows.nl/#wat-er-in-de-gamemap-moet-staan' : 'windows/#what-the-game-folder-needs';
+    return miss.length ? `<div id="ssLoader" style="color:#ffc04d;font-size:.85rem;margin-top:.3rem">${esc(T('ss_noloader', {f: miss.join(', ')}))} <a href="https://docs.jbogaert.be/modlab/${doc}" target="_blank" rel="noopener" style="color:inherit">${T('ss_loaderhow')}</a></div>` : '';
+  }
   function draw() {
     const st = !H.configured ? `<b style="color:#ffc04d">${T('ss_none')}</b>` : H.ok ? `<b style="color:var(--ok,#6cc24a)">${T('ss_ok')}</b> <small>${esc(H.desc)}</small>` : `<b style="color:var(--bad,#ff5d5d)">${T('ss_err')}</b> <small>${esc(I18N.err(H.error || ''))}</small>`;
     host.innerHTML = `<div class="row" style="justify-content:space-between"><div><b>🖧 ${T('ss_title')}</b>: ${st}</div>
       <button class="${H.configured && H.ok ? '' : 'pri'}" id="ssOpen">${H.configured ? T('ss_change') : T('ss_setup')}</button></div>
-      ${H.ok ? `<div class="row" style="margin-top:.4rem">${dot(H.fh6.ok, T('ss_fh6') + ': ' + (H.fh6.ok ? (H.fh6.path || '/') : T('ss_missing')))} ${dot(H.gta.ok, T('ss_gta') + ': ' + (H.gta.ok ? H.gta.path : T('ss_missing')))}</div>` : `<div style="color:#b9b3c6;font-size:.85rem;margin-top:.3rem">${T('ss_why')}</div>`}`;
+      ${H.ok ? `<div class="row" style="margin-top:.4rem">${dot(H.fh6.ok, T('ss_fh6') + ': ' + (H.fh6.ok ? (H.fh6.path || '/') : T('ss_missing')))} ${dot(H.gta.ok, T('ss_gta') + ': ' + (H.gta.ok ? H.gta.path : T('ss_missing')))}</div>${noLoader()}` : `<div style="color:#b9b3c6;font-size:.85rem;margin-top:.3rem">${T('ss_why')}</div>`}`;
     host.querySelector('#ssOpen').onclick = open;
   }
   let dlg = null;

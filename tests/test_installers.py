@@ -42,11 +42,11 @@ check("README: alleen docs.jbogaert.be", all(m.start() >= 5 and readme[m.start()
 
 # vereisten: scripts en tabellen gebruiken dezelfde waarden
 check("install.sh minimum/aanbevolen", all(s in sh for s in ("MIN_CPUS=2", "REC_CPUS=4", "MIN_RAM_MB=512",
-                                                              "REC_RAM_MB=4096", "MIN_DISK_GB=5", "REC_DISK_GB=20")))
+                                                              "REC_RAM_MB=2048", "MIN_DISK_GB=5", "REC_DISK_GB=20")))
 check("install.ps1 minimum/aanbevolen", all(s in ps for s in ("$MinCpus = 2", "$RecCpus = 4", "$MinRamGB = 4",
                                                                "$RecRamGB = 8", "$MinDiskGB = 5", "$RecDiskGB = 20")))
 for name, text in [("install.md", docs_en), ("install.nl.md", docs_nl)]:
-    check(f"{name}: vereistentabel", all(s in text for s in ("| 512 MB | 4 GB", "| 4 GB | 8 GB |", "| 5 GB | 20 GB",
+    check(f"{name}: vereistentabel", all(s in text for s in ("| 512 MB | 2 GB", "| 4 GB | 8 GB |", "| 5 GB | 20 GB",
                                                             "Compose v2", "WSL 2", "| 20 GB (", "| 50 GB |")))
 
 # README-volgorde
@@ -57,7 +57,7 @@ check("README: volgorde", all(p >= 0 for p in pos) and pos == sorted(pos), pos)
 check("README: AI-vermelding", "developed with the help of AI (Claude)" in readme)
 check("README: SMB-stappen", "Advanced Sharing" in readme and "\\\\GAME-PC\\Mods" in readme)
 for name, text in [("README", readme), ("README.nl", (ROOT / "README.nl.md").read_text())]:
-    check(f"{name}: vereisten (gemeten waarden)", all(s in text for s in ("| 512 MB", "| 4 GB", "| 5 GB | 20 GB", "Compose v2", "WSL 2")))
+    check(f"{name}: vereisten (gemeten waarden)", all(s in text for s in ("| 512 MB", "| 2 GB", "| 5 GB | 20 GB", "Compose v2", "WSL 2")))
 check("README.nl: zelfde opbouw", [l for l in readme.splitlines() if l.startswith("## ")].__len__() == [l for l in (ROOT / "README.nl.md").read_text().splitlines() if l.startswith("## ")].__len__())
 # .env.example (link in de README): alleen namen die compose.yaml kent, geen ingevulde geheimen
 example = (ROOT / ".env.example").read_text()
