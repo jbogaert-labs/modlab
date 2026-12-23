@@ -3,7 +3,10 @@
 // corners) and, in the full mode, reflections on more surfaces (SSR). It is traced on the screen, not hardware ray tracing: the
 // game was built without the shaders for that (r.RayTracing=False).
 //
-// It writes console variables of the engine and nothing else: no hooks, no files of the game. Off = the values of the game.
+// It also makes the sun a little stronger and the sky light, which fills every shadow evenly, weaker, and lets street lamps light
+// the street and cast shadows from further away.
+// It writes console variables of the engine and two numbers of the game's time of day: no hooks, no files of the game. Off = the
+// values of the game.
 // Keys: F8 = game > light > full. F11 = a screenshot of all three from the same spot, saved by ReShade.
 // modlab-light.log has the frame rate and the load of the graphics card per mode.
 #include <windows.h>
@@ -11,9 +14,11 @@
 #include <imgui.h>
 #include <reshade.hpp>
 
+#include <algorithm>
 #include <atomic>
 #include <cstdarg>
 #include <cstdio>
+#include <cstdlib>
 #include <string>
 
 #include "cvars.h"
@@ -31,6 +36,7 @@ using namespace mll;
 std::wstring g_dir;
 bool g_dutch = false;
 int g_mode = LIGHT;
+float g_strength = 1;       // of the deeper shadows and stronger sun, 0 to 1.5
 std::string g_problem;
 
 const char *tr(const char *nl, const char *en) { return g_dutch ? nl : en; }
@@ -61,6 +67,70 @@ bool crashed_last_time() {
 void running_well() {
     if (g_busy) DeleteFileW(busy_file().c_str());
     g_busy = false;
+}
+
+// ---- sun and sky light --------------------------------------------------------------------------------------------------
+
+// The object with the light of this moment (AGTATimeOfDay) and the clock. Patterns and offsets: SkyGfxDE. The game multiplies both
+// numbers with the colours of the moment in every frame, so writing them is enough. Reads and writes go through the system, which
+// refuses an address that is gone (loading a game) instead of crashing.
+constexpr size_t ENGINE_TOD = 0x688, TOD_SKY = 0x66C, TOD_SUN = 0x37BC;
+uint8_t *const *g_engine = nullptr;
+const uint8_t *g_hours = nullptr, *g_minutes = nullptr;
+
+template <class T> bool peek(const void *at, T &v) { SIZE_T n = 0; return at && ReadProcessMemory(GetCurrentProcess(), at, &v, sizeof v, &n) && n == sizeof v; }
+void poke(void *at, float v) { WriteProcessMemory(GetCurrentProcess(), at, &v, sizeof v, nullptr); }
+
+void light_frame(int mode) {
+    static uint8_t *known = nullptr;
+    static Scaled sun, sky;
+    uint8_t *engine = nullptr, *tod = nullptr;
+    float a = 0, b = 0;
+    if (!peek(g_engine, engine) || !peek(engine + ENGINE_TOD, tod) || !peek(tod + TOD_SUN, a) || !peek(tod + TOD_SKY, b)) return;
+    if (!(a > 0.01f && a < 1e6f && b > 0.001f && b < 1e4f)) return;     // not started yet, or not what we think it is
+    if (tod != known) {
+        // the previous one gets its own values back, or it would be multiplied twice if the game returns to it
+        float v;
+        if (known && peek(known + TOD_SUN, v) && v == sun.ours) poke(known + TOD_SUN, sun.theirs);
+        if (known && peek(known + TOD_SKY, v) && v == sky.ours) poke(known + TOD_SKY, sky.theirs);
+        sun = sky = Scaled();
+        known = tod;
+        log("sun %.3f, sky light %.3f, lamps %d and %d cm", a, b, g_lamps[0].theirs, g_lamps[1].theirs);
+    }
+    const Contrast c = contrast_of(mode, g_strength, *g_hours + *g_minutes / 60.0f);
+    const float na = sun.next(a, c.sun), nb = sky.next(b, c.sky);
+    if (na != a) poke(tod + TOD_SUN, na);
+    if (nb != b) poke(tod + TOD_SKY, nb);
+}
+
+const uint8_t *find_unique(const Image &x, const char *pattern) {
+    int p[64], n = 0;
+    for (const char *s = pattern; *s && n < 64; s += s[2] ? 3 : 2) p[n++] = *s == '?' ? -1 : (int)strtol(std::string(s, 2).c_str(), nullptr, 16);
+    const uint8_t *found = nullptr;
+    for (const uint8_t *c = x.text, *end = c + x.text_size - n; c < end; ++c) {
+        c = (const uint8_t *)memchr(c, p[0], end - c);
+        if (!c) break;
+        int k = 1;
+        while (k < n && (p[k] < 0 || c[k] == p[k])) ++k;
+        if (k < n) continue;
+        if (found) return nullptr;
+        found = c;
+    }
+    return found;
+}
+bool find_light(const Image &x) {
+    const uint8_t *update = find_unique(x, "4C 8B DC 55 56 49 8D 6B A1 48 81 EC C8 00 00 00 45 0F 29 4B A8 48 8B 05 ?? ?? ?? ?? 48 33 C4 48 89 45 D7");
+    // without its first bytes, which the ModLab weather replaces
+    const uint8_t *weather = find_unique(x, "F6 05 ?? ?? ?? ?? 0F 44 0F 29 64 24 50 48 89 58 10 48 89 70 18 48 89 78 F8 4C 89 78 E8");
+    if (!update || !weather) return false;
+    weather -= 10;
+    const uint8_t *e = update + 0xE2, *m = weather + 0x5E, *h = weather + 0x5D3;
+    if (memcmp(e, "\x48\x8B\x0D", 3) || memcmp(update + 0x2F4, "\x48\x8B\xB9\x88\x06\x00\x00", 7) || memcmp(m, "\x0F\xB6\x05", 3) || memcmp(h, "\x0F\xB6\x35", 3)) return false;
+    const auto target = [](const uint8_t *insn) { int32_t r; memcpy(&r, insn + 3, 4); return insn + 7 + r; };
+    g_engine = (uint8_t *const *)target(e);
+    g_minutes = target(m);
+    g_hours = target(h);
+    return true;
 }
 
 // ---- cost per mode ----------------------------------------------------------------------------------------------------
@@ -159,6 +229,8 @@ void on_present(reshade::api::effect_runtime *rt) {
     }
     compare(rt);
     apply(g_mode);
+    apply_lamps(g_mode);
+    light_frame(g_mode);
     count_frame();
 }
 
@@ -178,6 +250,8 @@ void draw(reshade::api::effect_runtime *) {
         if (m) ImGui::SameLine();
         if (ImGui::RadioButton(mode_name(m), g_mode == m) && g_shot < 0) { set_mode(m); save_mode(); }
     }
+    if (ImGui::SliderFloat(tr("Schaduwen en zon", "Shadows and sun"), &g_strength, 0, 1.5f, "%.2f")) g_strength = std::clamp(g_strength, 0.0f, 1.5f);
+    if (ImGui::IsItemDeactivatedAfterEdit()) WritePrivateProfileStringW(L"light", L"strength", std::to_wstring((int)(g_strength * 100)).c_str(), ini().c_str());
     ImGui::Text("%u%%, %u MHz", g_load.load(), g_clock.load());
 }
 
@@ -191,7 +265,9 @@ const char *find_all() {
     if (!x.text) return ".text";
     for (CVar &c : g_cvars)
         if (!(c.holder = find_cvar(x, c.name, c.is_float))) return c.name;
-    return nullptr;
+    for (Lamps &l : g_lamps)
+        if (!(l.at = find_ref(x, l.name))) return l.name;
+    return find_light(x) ? nullptr : "time of day";
 }
 
 }  // namespace
@@ -205,6 +281,7 @@ BOOL APIENTRY DllMain(HMODULE module, DWORD reason, LPVOID) {
         if (!reshade::register_addon(module)) return FALSE;
         g_dutch = GetPrivateProfileIntW(L"light", L"dutch", 0, ini().c_str()) != 0;
         g_mode = GetPrivateProfileIntW(L"light", L"mode", LIGHT, ini().c_str()) % MODES;
+        g_strength = std::clamp((int)GetPrivateProfileIntW(L"light", L"strength", 100, ini().c_str()), 0, 150) / 100.0f;
         if (crashed_last_time()) g_problem = tr("overgeslagen, omdat de game de vorige keer vlak na het starten stopte. Volgende start doet het weer mee",
                                                 "skipped once, because the game ended right after the last start");
         else if (const char *missing = find_all()) g_problem = std::string("missing ") + missing;

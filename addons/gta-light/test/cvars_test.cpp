@@ -28,7 +28,7 @@ static void test_find() {
 }
 
 static void test_modes() {
-    static int32_t game[CVARS][2] = {{0, 0}, {3, 3}, {0, 0}, {3, 3}, {bits(-1), bits(-1)}};
+    static int32_t game[CVARS][2] = {{0, 0}, {3, 3}, {0, 0}, {3, 3}, {bits(-1), bits(-1)}, {2048, 2048}};
     static int32_t *at[CVARS];
     for (int i = 0; i < CVARS; ++i) { at[i] = game[i]; g_cvars[i].holder = &at[i]; }
     apply(FULL);
@@ -41,6 +41,23 @@ static void test_modes() {
     CHECK(game[SSR_QUALITY][1] == 4, "still ours");
     apply(GAME);
     CHECK(game[SSGI][0] == 0 && game[SSGI_QUALITY][0] == 3 && game[SSGI_HALF][1] == 0 && game[SSR_QUALITY][1] == 1, "the game has its own values back");
+}
+
+static void test_light() {
+    static int32_t draw = 4, shadow = 30000;
+    g_lamps[0].at = &draw; g_lamps[1].at = &shadow;
+    apply_lamps(LIGHT);
+    CHECK(draw == 12000 && shadow == 30000, "lamps light further, and what is further already stays");
+    apply_lamps(FULL);
+    CHECK(draw == 15000, "full lamps");
+    apply_lamps(GAME);
+    CHECK(draw == 4 && shadow == 30000, "lamps back");
+    CHECK(day_of(12) == 1 && day_of(0) == 0 && day_of(23) == 0 && day_of(6.5f) == 0.5f, "day");
+    CHECK(contrast_of(GAME, 1, 12).sun == 1 && contrast_of(GAME, 1, 12).sky == 1 && contrast_of(FULL, 0, 12).sky == 1, "off is the game");
+    CHECK(contrast_of(FULL, 1.5f, 12).sky > 0 && contrast_of(LIGHT, 1, 0).sun == 1, "never negative, the moon stays");
+    Scaled v;
+    CHECK(v.next(10, 0.5f) == 5 && v.next(5, 0.5f) == 5 && v.next(5, 1) == 10, "scaled once, and back");
+    CHECK(v.next(8, 0.5f) == 4, "a new value of the game counts");
 }
 
 static void test_exe(const char *path) {
@@ -60,11 +77,17 @@ static void test_exe(const char *path) {
         CHECK(h, c.name);
         if (h) printf("%-20s %llx\n", c.name, (unsigned long long)((uint8_t *)h - im.data()));
     }
+    for (const Lamps &l : g_lamps) {
+        const int32_t *h = find_ref(x, l.name);
+        CHECK(h, l.name);
+        if (h) printf("%-20s %llx\n", l.name, (unsigned long long)((uint8_t *)h - im.data()));
+    }
 }
 
 int main(int argc, char **argv) {
     test_find();
     test_modes();
+    test_light();
     if (argc > 1) test_exe(argv[1]);
     printf(bad ? "%d failed\n" : "all good\n", bad);
     return bad != 0;
