@@ -2,9 +2,12 @@
 from __future__ import annotations
 
 import asyncio
+import contextvars
+import functools
 import json
 import os
 import re
+import shutil
 import sqlite3
 import sys
 import tempfile
@@ -93,6 +96,9 @@ def secret_path(q: Path) -> bool:
             or name.endswith((".key", ".pem")) or name.startswith("id_ed25519") or name.startswith("id_rsa"))
 
 
+_new_folders = contextvars.ContextVar("new_folders", default=None)
+
+
 class Ctx:
     """Gedeelde context voor plugins."""
     DATA, JOBS, UPLOAD, TOOL, GAME_REF = DATA, JOBS, UPLOAD, TOOL, GAME_REF
@@ -108,10 +114,38 @@ class Ctx:
         with closing(self.db()) as c, c:
             c.execute("INSERT INTO jobs(id, plugin, op, status, argv, exit_code, created) VALUES(?,?,?,?,?,?,?)",
                       (jid, pid, oid, "queued", json.dumps(argv), None, time.time()))
+        made = _new_folders.get()
+        if made and JOBS / jid in made:       # from here on it is a job, with a log to look at
+            made.remove(JOBS / jid)
 
     def setstatus(self, jid, status, code=None):
         with closing(self.db()) as c, c:
             c.execute("UPDATE jobs SET status=?, exit_code=? WHERE id=?", (status, code, jid))
+
+    def new_folder(self, jid):
+        """The folder of a job that is being made; see tidy()."""
+        d = JOBS / jid
+        d.mkdir(parents=True)
+        made = _new_folders.get()
+        if made is not None:
+            made.append(d)
+        return d
+
+    def tidy(self, endpoint):
+        """For an endpoint that fills a job folder before it calls newjob: when it fails before that, the folder goes."""
+        @functools.wraps(endpoint)
+        async def run(*args, **kw):
+            made = []
+            token = _new_folders.set(made)
+            try:
+                return await endpoint(*args, **kw)
+            except BaseException:
+                for d in made:
+                    await asyncio.to_thread(shutil.rmtree, d, ignore_errors=True)
+                raise
+            finally:
+                _new_folders.reset(token)
+        return run
 
     async def status(self, jid, status, code=None):
         """setstatus for a job that runs: never holds up the server, and a database that is in use or a full disk
@@ -536,6 +570,7 @@ def upload(file: UploadFile = File(...)):
 
 
 @app.post("/api/jobs")
+@C.tidy
 async def create(body: dict):
     p = next((m for m in C.plugins if m.ID == body.get("plugin")), None)
     if not p:
@@ -563,13 +598,12 @@ async def create(body: dict):
         vals[f["name"]] = v
     await asyncio.to_thread(C.storage.require)
     jid = uuid.uuid4().hex[:12]
-    d = JOBS / jid
-    argv = op["argv"](vals, d / "out")
+    argv = op["argv"](vals, JOBS / jid / "out")
     async with _create_lock:        # a double click or a repeated request gets the job that is already there
         same = await asyncio.to_thread(running_copy, p.ID, op["id"], json.dumps(argv).replace(jid, ""))
         if same:
             return {**same, "existing": True}
-        (d / "out").mkdir(parents=True)
+        (C.new_folder(jid) / "out").mkdir()
         await asyncio.to_thread(C.newjob, jid, p.ID, op["id"], argv)
     asyncio.create_task(C.run_plugin(jid, p, op, argv))
     return {"id": jid, "argv": argv}

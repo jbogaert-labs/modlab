@@ -1634,6 +1634,7 @@ def register(app, C):
 
     # ---------------------------------------------------------- automod
     @app.post("/api/automod/build")
+    @C.tidy
     async def am_build(body: dict):
         name = text(body.get("name"), "name").strip()
         if not re.fullmatch(r"[A-Z]_[A-Z0-9]+_[A-Za-z0-9_]+", name):
@@ -1661,7 +1662,7 @@ def register(app, C):
             except Exception as e:
                 raise HTTPException(400, f"Ongeldige {role}-bron: {e}")
         jid = uuid.uuid4().hex[:12]
-        cfg = C.JOBS / jid / "cfg"; cfg.mkdir(parents=True)
+        cfg = C.new_folder(jid) / "cfg"; cfg.mkdir()
         (C.JOBS / jid / "out").mkdir(exist_ok=True)
         chan = {}
         for role in ("Acc", "Dec"):
