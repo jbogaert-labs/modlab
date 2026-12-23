@@ -168,6 +168,12 @@ r = clean("failed")
 check("a folder without a job and a job without a folder go", r["removed"] == p["failed"]["count"] == 2 and not orphan.exists()
       and "ccccccccccc3" not in {j["id"] for j in c.get("/api/jobs").json()}, (p, r))
 check("kept: a folder that is being filled now", orphan_new.is_dir())
+built = JOBS / "ccccccccccc4"
+(built / "cfg" / "out" / "mediapc").mkdir(parents=True)
+for d in (built / "cfg" / "out" / "mediapc", built / "cfg" / "out", built / "cfg", built):
+    age(d, 60)
+clean("failed")
+check("kept: a finished build that is not in the database", built.is_dir())
 
 src = Path(up().json()["path"])
 n0 = {d.name for d in JOBS.iterdir()}
