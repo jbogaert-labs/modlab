@@ -10,6 +10,7 @@ import subprocess
 import sys
 import tarfile
 import tempfile
+import threading
 import time
 from contextlib import closing
 from pathlib import Path
@@ -204,7 +205,16 @@ def test_backup(tmp):
         (tmp / "m").write_text('{"format": 1}')
         t.add(tmp / "m", B.MANIFEST)
         t.add(tmp / "m", "../outside.txt")
-    for f, what in ((cut, "a cut off backup"), (strange, "another archive"), (evil, "a path outside the folder")):
+    (data / "banks/b/noise.wav").write_bytes(os.urandom(1 << 20))
+    raw = bytearray(B.create(data).read_bytes())
+    (data / "banks/b/noise.wav").unlink()
+    flipped, garbled = tmp / "flipped.tar.gz", tmp / "garbled.tar.gz"
+    half = len(raw) // 2
+    raw[half] ^= 1
+    flipped.write_bytes(raw)
+    raw[half:half + 4000] = b"\xff" * 4000
+    garbled.write_bytes(raw)
+    for f, what in ((cut, "a cut off backup"), (flipped, "one changed bit in a recording"), (garbled, "a damaged part"), (strange, "another archive"), (evil, "a path outside the folder")):
         time.sleep(1.1)
         try:
             B.restore(data, f)
@@ -233,6 +243,55 @@ def test_backup(tmp):
     check(ok and tree(data) == now and count(data) == 299, "a restore that fails while swapping is turned back")
 
 
+def test_backup_complete(tmp):
+    data = tmp / "data"
+    (data / "auth").mkdir(parents=True)
+    (data / "auth").chmod(0o700)
+    (data / "auth" / "state.json").write_text("one")
+    (data / "top.json").write_text("file in the data folder itself")
+    D.prepare(data)
+    (data / B.FOLDER).mkdir()
+    (data / B.FOLDER / ".0a1b2c3d.part").write_bytes(b"x")
+    os.utime(data / B.FOLDER / ".0a1b2c3d.part", (1, 1))
+    fill(data, 50)
+    made, errors = [], []
+
+    def go():
+        try:
+            made.append(B.create(data))
+        except Exception as e:  # noqa: BLE001
+            errors.append(e)
+    threads = [threading.Thread(target=go) for _ in range(4)]
+    for t in threads:
+        t.start()
+    for t in threads:
+        t.join()
+    inside = []
+    for f in made:
+        with tarfile.open(f) as t:
+            inside.append({"modlab.db", "top.json", "auth/state.json"} <= set(t.getnames()))
+    check(not errors and len(set(made)) == 4 and all(inside), "four backups at the same time: four complete files", errors or made)
+    check({p for p in (data / B.FOLDER).iterdir()} == set(made), "and no temporary files stay")
+    B.restore(data, made[0])
+    check((data / "auth").stat().st_mode & 0o777 == 0o700, "a restored folder keeps its rights")
+
+    real = os.scandir
+
+    def no_access(p="."):
+        if Path(os.fsdecode(p)).name == "auth":
+            raise PermissionError(13, "Permission denied", str(p))
+        return real(p)
+    os.scandir = no_access
+    try:
+        B.create(data)
+        ok = False
+    except B.BackupError as e:
+        ok = "auth" in str(e)
+    finally:
+        os.scandir = real
+    check(ok and len(list((data / B.FOLDER).iterdir())) == 4, "a folder that cannot be read: no backup that seems complete")
+
+
 def test_health():
     data = Path(tempfile.mkdtemp(prefix="modlab_health_")) / "data"
     os.environ.update(MODLAB_DATA=str(data), MODLAB_TELEMETRY_PORT="0", MODLAB_AUTH="off", MODLAB_AUTH_INSECURE="1",
@@ -252,7 +311,7 @@ def test_health():
 
 if __name__ == "__main__":
     with tempfile.TemporaryDirectory() as t:
-        for i, fn in enumerate((test_steps, test_start, test_backup)):
+        for i, fn in enumerate((test_steps, test_start, test_backup, test_backup_complete)):
             d = Path(t) / str(i)
             d.mkdir()
             fn(d)
