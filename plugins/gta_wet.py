@@ -1,4 +1,4 @@
-"""GTA Trilogy sub-plugin: ModLab wet roads in San Andreas DE (page ui/gta-wet.html).
+"""GTA Trilogy sub-plugin: ModLab wet roads in GTA III, Vice City and San Andreas DE (page ui/gta-wet.html).
 
 The add-on (addons/gta-wet, a ReShade add-on next to dxgi.dll) makes the wet layer that the game lays over the roads in the
 rain smoother and stronger, so streets reflect. No file of the game changes. This plugin puts the add-on in the game after a

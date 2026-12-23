@@ -1,4 +1,4 @@
-"""GTA Trilogy sub-plugin: ModLab rain and thunder in San Andreas DE (page ui/gta-rain.html).
+"""GTA Trilogy sub-plugin: ModLab rain and thunder in GTA III, Vice City and San Andreas DE (page ui/gta-rain.html).
 
 The sound layer addons/gta-ambience is a DLL that a small CLEO Redux script loads. It reads the rain and the lightning from the
 running game, plays the sounds of assets/gta-ambience with them and keeps the game's own rain and thunder silent meanwhile. No

@@ -1,4 +1,4 @@
-# Rain and thunder for San Andreas
+# Rain and thunder for the GTA Trilogy
 
 Eleven sounds for `addons/gta-ambience`: three seamless rain loops (light, heavy, on the roof of a car) and eight thunderclaps
 (far, middle, near). 48 kHz stereo Ogg Vorbis.
