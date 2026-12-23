@@ -64,6 +64,11 @@ All notable changes to ModLab are listed here. Versions follow [Semantic Version
   double click sends once; no connection gives a readable message. Pages fit on a phone of 360 pixels, the before/after
   line in the ReShade pages works by touch, and the cards on the start page work with the keyboard. Names from files are
   shown as plain text everywhere. The ReShade editor says so when a save is refused and always shows the newest preset.
+- **GTA mod menu: the camera follows the new car.** Spawning a vehicle and getting in while you were already in one left
+  the camera on the old car until you got out and in again. The new car also appears in front of where you are now, not
+  where you were when its model started loading.
+- **GTA mod menu: spawning a vehicle could crash the game.** The menu forced the model to load at once, which the engine
+  of the Definitive Edition does not always survive. It now waits until the game has loaded the vehicle, or nitro, itself.
 - **GTA HD textures showed the wrong AI model.** Each pack named RealESRGAN, whatever model the AI worker used. ModLab
   now keeps the model per image and shows that; for images made before this version the model is unknown.
 - **Database.** At rest everything is in `modlab.db`, so a copy of the data folder is complete. A damaged database gives a
