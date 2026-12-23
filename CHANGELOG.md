@@ -7,10 +7,20 @@ All notable changes to ModLab are listed here. Versions follow [Semantic Version
 ### Added
 - **GTA weather for GTA III and Vice City** (experimental), next to San Andreas. Vice City has the climate and light of
   Miami, GTA III those of New York. Choose the game on the *GTA weather* page; each game has its own backup and restore.
+- **GTA HD textures per vehicle.** *Vehicles* on the *HD textures* page lists every vehicle of the game. Choose one or
+  more and ModLab upscales all their textures into your own picks. Wheels, lights, glass and dirt that many vehicles
+  share are one entry. Textures that a pack already made are not made again, and vehicles replaced by a mod are skipped.
 
 ### Changed
 - **GTA weather: Classic Lighting goes off by itself** while our weather is on. Your setting in the game is kept and
   applies again when you switch our weather off with F9. Put the weather in the game again to get this.
+- **Vehicles are no longer part of the HD packs** San Andreas HD 3 part 3, Vice City HD 1, HD 2 and HD 3 part 1, and
+  GTA III HD 1 to 3. Vehicle images you already made with these packs move to your own picks when you make that vehicle.
+  San Andreas HD 1 and HD 2 stay as they are.
+
+### Fixed
+- **GTA HD textures showed the wrong AI model.** Each pack named RealESRGAN, whatever model the AI worker used. ModLab
+  now keeps the model per image and shows that; for images made before this version the model is unknown.
 
 ## [1.25.0] - 2026-12-23
 
