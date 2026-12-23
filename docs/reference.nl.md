@@ -356,7 +356,7 @@ De pagina's zijn NL/EN (`ui/i18n.js`).
   `modlab_gta_camera.addon64` na een back-up in de game, kiest de twee effecten, zet hem uit en aan en haalt hem weg. Nodig:
   ReShade en CLEO Redux. Geen hooks, en geen enkel bestand van de game verandert.
   - De add-on schrijft de filmcurve, witbalans, gain, belichting en vignet in het post-process-volume van de game zelf, met
-    eigen waarden voor dag, gouden uur en nacht. Bij sterkte 0 staan de waarden van de game er weer.
+    eigen waarden voor dag en gouden uur. De nacht houdt de waarden van de game, behalve met `night=1`. Bij sterkte 0 staan de waarden van de game er weer.
   - *Zachte verte* is de onscherpte op afstand van de engine. Ze staat uit na een nieuwe installatie.
   - *In de game*: F6 zet de filmkleur aan en uit, Shift+F6 de zachte verte, Ctrl+F6 bewaart drie screenshots om te
     vergelijken, en *Home > Add-ons > ModLab camera* heeft de schuifjes. Instellingen: `modlab-camera.ini`, logboek met de

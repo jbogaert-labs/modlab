@@ -28,12 +28,12 @@ static float curve(const Look &l, float c) {
     return a + (b - a) * t;
 }
 
-static void test_look() {
+static void test_look(bool night) {
     const float *t = &THEIRS.slope;
-    Look before = look_at(0, 1);
+    Look before = look_at(0, 1, night);
     for (int i = 0; i <= 24 * 60; ++i) {
         const float hour = i / 60.0f;
-        const Look off = look_at(hour, 0), l = look_at(hour, 1.5f), n = look_at(hour, 1);
+        const Look off = look_at(hour, 0, night), l = look_at(hour, 1.5f, night), n = look_at(hour, 1, night);
         for (int k = 0; k < LOOK_FLOATS; ++k) {
             CHECK((&off.slope)[k] == t[k], "strength 0 is the game");
             CHECK(std::fabs((&n.slope)[k] - (&before.slope)[k]) <= 0.01f * std::fabs(t[k]), "no visible step from minute to minute");
@@ -47,7 +47,8 @@ static void test_look() {
             last = y;
         }
     }
-    CHECK(look_at(24, 1).temp == look_at(0, 1).temp && look_at(-1, 1).temp == look_at(23, 1).temp, "midnight");
+    CHECK(look_at(24, 1, night).temp == look_at(0, 1, night).temp && look_at(-1, 1, night).temp == look_at(23, 1, night).temp, "midnight");
+    CHECK((look_at(0, 1, night).temp == THEIRS.temp) == !night && look_at(12, 1, night).temp == DAY.temp, "the night is that of the game, or ours");
 }
 
 static float at(const uint8_t *s, int o) { float v; memcpy(&v, s + o, 4); return v; }
@@ -60,7 +61,7 @@ static void test_hold() {
     for (int o : {0xB0, 0xB4, 0xB8, 0x150, 0x154, 0x158}) memcpy(s + o, &one, 4);
     s[0] = 0x3D;
     memcpy(copy, s, sizeof s);
-    const Look l = look_at(12, 1);
+    const Look l = look_at(12, 1, true);
     for (int i = 0; i < 3; ++i) hold_look(mem, s, l);
     CHECK(at(s, 0x6C) == 2 * l.exposure, "exposure is multiplied once");
     CHECK(at(s, 0x184) == l.slope && at(s, 0x24) == l.temp && at(s, 0x158) == l.highlights[2] && at(s, 0x400) == l.vignette, "all in place");
@@ -122,7 +123,8 @@ static void test_exe(const char *path) {
 }
 
 int main(int argc, char **argv) {
-    test_look();
+    test_look(true);
+    test_look(false);
     test_hold();
     test_blur();
     if (argc > 1) test_exe(argv[1]);

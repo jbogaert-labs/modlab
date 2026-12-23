@@ -37,14 +37,15 @@ inline Look mix(const Look &a, const Look &b, float t) {
     return r;
 }
 
-// strength 0 = the game, 1 = ours, up to 1.5.
-inline Look look_at(float hour, float strength) {
+// strength 0 = the game, 1 = ours, up to 1.5. night: also by night; without it the night keeps the values of the game.
+inline Look look_at(float hour, float strength, bool night) {
     hour = std::fmod(std::fmod(hour, 24.0f) + 24.0f, 24.0f);
-    Look r = NIGHT;
+    const auto look = [&](size_t i) { return KEYS[i].look == &NIGHT && !night ? THEIRS : *KEYS[i].look; };
+    Look r = look(0);
     for (size_t i = 1; i < std::size(KEYS); ++i)
         if (hour <= KEYS[i].hour) {
             const float t = (hour - KEYS[i - 1].hour) / (KEYS[i].hour - KEYS[i - 1].hour);
-            r = mix(*KEYS[i - 1].look, *KEYS[i].look, t * t * (3 - 2 * t));
+            r = mix(look(i - 1), look(i), t * t * (3 - 2 * t));
             break;
         }
     return mix(THEIRS, r, strength);

@@ -313,7 +313,7 @@ Code: `plugins/ai_*.py`, `ui/ai.html`; test: `tests/test_ai_assistant.py`.
   `modlab_gta_camera.addon64` after a backup, chooses the two effects, switches it off and on and removes it. Needs ReShade
   and CLEO Redux. No hooks, and no file of the game changes.
   - The add-on writes the film curve, white balance, gain, exposure and vignette in the post-process volume of the game
-    itself, with its own values for day, golden hour and night. At strength 0 the values of the game return.
+    itself, with its own values for day and golden hour. The night keeps the values of the game, unless `night=1`. At strength 0 the values of the game return.
   - *Soft distance* is the distance blur of the engine. It is off after a new installation.
   - *In the game*: F6 switches the look, Shift+F6 the soft distance, Ctrl+F6 saves three screenshots to compare, and *Home >
     Add-ons > ModLab camera* has the sliders. Settings: `modlab-camera.ini`, log with the frame rate: `modlab-camera.log`.

@@ -29,7 +29,7 @@ const char *DESCRIPTION = "Film look for GTA San Andreas DE. F6 = look, Shift+F6
 
 namespace {
 std::wstring g_dir;
-bool g_dutch = false, g_film = true, g_soft = true;
+bool g_dutch = false, g_film = true, g_soft = false, g_night = false;
 float g_strength = 1, g_softness = 1;       // 0 to 1.5
 std::string g_problem;
 mlf::Found g_found;
@@ -119,7 +119,7 @@ void camera_frame(float seconds) {
     g_mem.peek(g_found.minutes, m);
     if (g_film) {
         // follows within about two seconds, so a jump of the clock does not show
-        now = mlf::mix(now, mlf::look_at(h + m / 60.0f, g_strength), std::min(1.0f, seconds / 0.5f));
+        now = mlf::mix(now, mlf::look_at(h + m / 60.0f, g_strength, g_night), std::min(1.0f, seconds / 0.5f));
         mlf::hold_look(g_mem, s, now);
     } else {
         mlf::release_look(g_mem, s);
@@ -235,6 +235,7 @@ void draw(reshade::api::effect_runtime *) {
     bool film = g_film, soft = g_soft;
     const bool a = ImGui::Checkbox(tr("Filmkleur (F6)", "Film look (F6)"), &film), b = ImGui::Checkbox(tr("Zachte verte (Shift+F6)", "Soft distance (Shift+F6)"), &soft);
     if ((a || b) && g_shot < 0) { set(film, soft); keep(); }
+    if (ImGui::Checkbox(tr("Filmkleur ook 's nachts", "Film look by night too"), &g_night)) save(L"night", g_night);
     slider(tr("Sterkte kleur", "Strength of the look"), g_strength, L"strength");
     slider(tr("Sterkte zachte verte", "Strength of the soft distance"), g_softness, L"softness");
 }
@@ -262,7 +263,8 @@ BOOL APIENTRY DllMain(HMODULE module, DWORD reason, LPVOID) {
         if (!reshade::register_addon(module)) return FALSE;
         g_dutch = load(L"dutch", 0) != 0;
         g_film = load(L"film", 1) != 0;
-        g_soft = load(L"soft", 1) != 0;
+        g_soft = load(L"soft", 0) != 0;
+        g_night = load(L"night", 0) != 0;
         g_strength = std::clamp(load(L"strength", 100), 0, 150) / 100.0f;
         g_softness = std::clamp(load(L"softness", 100), 0, 150) / 100.0f;
         if (crashed_last_time()) log("ModLab camera: skipped once, because the game ended right after the last start"), g_problem = tr("overgeslagen, omdat de game de vorige keer vlak na het starten stopte. Volgende start doet het weer mee",
