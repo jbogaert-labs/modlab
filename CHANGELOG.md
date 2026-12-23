@@ -33,6 +33,8 @@ All notable changes to ModLab are listed here. Versions follow [Semantic Version
 - **Database.** At rest everything is in `modlab.db`, so a copy of the data folder is complete. A damaged database gives a
   clear message at start and `/api/health` reports it. Before an update changes the tables, ModLab makes a copy.
 - **A second ModLab on the same data folder** stops before it touches any file.
+- **ModLab keeps answering while another program uses the database**, and a finished job no longer stays on *running*. The
+  same job sent twice, such as with a double click, runs once.
 
 ## [1.25.0] - 2026-12-23
 
