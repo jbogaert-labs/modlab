@@ -366,6 +366,13 @@ De pagina's zijn NL/EN (`ui/i18n.js`).
   API: `GET /api/gta/light/sa`, `POST .../install` (`dry_run`, `mode`, `lang`), `.../mode`, `.../toggle`, `.../restore`. Tests:
   `python tests/test_gta_light.py`, `python tests/test_ui_gta_light.py`, `addons/gta-light/test.sh [SanAndreas.exe]`.
   De methode voor de instellingen en de indeling van het tijdstip komen uit [SkyGfxDE](https://github.com/RAZORRZR0/SkyGfxDE) (MIT).
+- **GTA Reliëf en glans** (`plugins/gta_relief.py`, `plugins/gta_relief_maps.py`, `ui/gta-relief.html`): maakt normal maps
+  (`_N`) en ruwheid (groen van `_P`) voor wegen en gebouwen van San Andreas uit de kleurtextures (`_BC`), en voegt de
+  parameters `Normal` en `PackedTexture` toe aan materialen die ze niet hebben. Werkbestanden staan in `gta/relief` in de
+  datamap, het resultaat is `964-ModLab-Relief_P.pak` in `~mods`. API: `GET /api/gta/relief/sa`, `.../job`,
+  `.../preview.jpg` (`relief`, `shine`, `after`), `POST .../make` (`relief`, `shine`: 0 tot 2), `.../stop`, `.../install`
+  (`dry_run`), `.../toggle`, `.../restore`, `.../clear`. Tests: `python tests/test_gta_relief.py`,
+  `python tests/test_ui_gta_relief.py`.
 - **GTA Geluidspakket** (`plugins/gta_soundpack.py`, `ui/gta-soundpack.html`): inventaris van alle geluiden van San
   Andreas, alleen lezen. Banken staan per groep volgens hun naam in het originele spel. Samplerate, kanalen, lengte en
   loop komen uit de geluidsbestanden: een achtergrondtaak, te starten per groep, leest ze één keer uit de basis-pak en bewaart ze in

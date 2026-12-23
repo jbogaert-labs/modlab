@@ -15,6 +15,10 @@ All notable changes to ModLab are listed here. Versions follow [Semantic Version
   bullet impacts and explosions of San Andreas (109 sounds), Vice City (77) and GTA III (69) with fuller ones. Listen to
   the original and the new sound, choose the groups you want and install them in one click, with a backup and a button
   that brings the original sounds back. All sounds were made from CC0 recordings; the page lists the sources.
+- **GTA relief and shine.** Many roads and walls of San Andreas are completely flat, so light does little on them. The new
+  page *Relief and shine* makes relief and roughness for some 1,500 textures of streets and buildings from the colour
+  textures of your own game, without AI, and puts them in one pak in `~mods`. The strength of both is adjustable with a
+  preview. It works next to the HD packs, with backup, on/off and removal.
 - **GTA view distance.** One button on the *HD textures* page makes San Andreas, Vice City and GTA III load the full
   version of the world three times as far, so that things in the distance are no longer coarse and blurry. It can be
   undone per game or everywhere. Tested in San Andreas; not yet in Vice City and GTA III.
