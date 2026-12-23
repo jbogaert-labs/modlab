@@ -634,8 +634,12 @@ def job_title(row) -> str:
 
 @app.get("/api/jobs")
 def jobs():
+    """The last 100 jobs, and always every sound that was built: the pages choose from those by car."""
     with closing(C.db()) as c:
-        rows = [C.job_row(r) for r in c.execute("SELECT * FROM jobs ORDER BY created DESC LIMIT 100")]
+        rows = [C.job_row(r) for r in c.execute(
+            "SELECT * FROM jobs WHERE id IN (SELECT id FROM jobs ORDER BY created DESC LIMIT 100) OR "
+            "(plugin='audio_workbench' AND op IN ('workbench-build','workbench-clone') AND status='done') "
+            "ORDER BY created DESC")]
     for r in rows:
         r["title"] = job_title(r)
     return rows

@@ -41,9 +41,8 @@ All notable changes to ModLab are listed here. Versions follow [Semantic Version
 - **AI tasks that wait go on after a restart.** A task whose AI server drops out tries again with a growing pause and
   stops after 8 attempts, a cancelled task never starts, and a long queue keeps every waiting task.
 - An account file that cannot be read is reported with what to do, and stays as it is.
-
-### --help
-
+- **Older sound builds no longer disappear from the lists.** Saved mods, comparing, installing and the recordings used
+  before showed only the last 100 to 200 jobs. Every build now stays in the list.
 
 ## [1.25.0] - 2026-12-23
 
