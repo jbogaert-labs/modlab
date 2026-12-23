@@ -61,6 +61,7 @@ from plugins import gta_trilogy, gta_handling, gta_trainer, gta_cars, gta_menu, 
 from plugins import gta_trilogy, gta_handling, gta_trainer, gta_cars, gta_menu, gta_audio, gta_carlist, gta_prereq, gta_map, gta_satmap, gta_automod, gta_bankrec, gta_audioslots, gta_engine, gta_weather, gta_soundpack, gta_hdtex, gta_viewdist, gta_people, unreal_engine, source_health  # noqa: E402
 from plugins import gta_trilogy, gta_handling, gta_trainer, gta_cars, gta_menu, gta_audio, gta_carlist, gta_prereq, gta_map, gta_satmap, gta_automod, gta_bankrec, gta_audioslots, gta_engine, gta_weather, gta_soundpack, gta_hdtex, gta_viewdist, gta_nature, unreal_engine, source_health  # noqa: E402
 from plugins import gta_trilogy, gta_handling, gta_trainer, gta_cars, gta_menu, gta_audio, gta_carlist, gta_prereq, gta_map, gta_satmap, gta_automod, gta_bankrec, gta_audioslots, gta_engine, gta_weather, gta_dlss, gta_soundpack, gta_hdtex, gta_viewdist, unreal_engine, source_health  # noqa: E402
+from plugins import gta_trilogy, gta_handling, gta_trainer, gta_cars, gta_menu, gta_audio, gta_carlist, gta_prereq, gta_map, gta_satmap, gta_automod, gta_bankrec, gta_audioslots, gta_engine, gta_weather, gta_rain, gta_soundpack, gta_hdtex, gta_viewdist, unreal_engine, source_health  # noqa: E402
 from plugins import mod_catalog  # noqa: E402
 from plugins import gamepc_errors  # noqa: E402  leesbare 409/503/502 voor fouten van de game-pc
 from plugins import dircache, webfiles  # noqa: E402
@@ -791,6 +792,7 @@ for _mod in (fh6_mycopies, fh6audio, reshade, fh6_handling, fh6_backup, fh6_ownc
              gta_cars, gta_menu, gta_audio, gta_bankrec, gta_audioslots, gta_engine, gta_weather, gta_soundpack, gta_carlist, gta_prereq, gta_map, gta_satmap, gta_automod, gta_hdtex, gta_viewdist, gta_people, mod_catalog, unreal_engine, source_health,
              gta_cars, gta_menu, gta_audio, gta_bankrec, gta_audioslots, gta_engine, gta_weather, gta_soundpack, gta_carlist, gta_prereq, gta_map, gta_satmap, gta_automod, gta_hdtex, gta_viewdist, gta_nature, mod_catalog, unreal_engine, source_health,
              gta_cars, gta_menu, gta_audio, gta_bankrec, gta_audioslots, gta_engine, gta_weather, gta_dlss, gta_soundpack, gta_carlist, gta_prereq, gta_map, gta_satmap, gta_automod, gta_hdtex, gta_viewdist, mod_catalog, unreal_engine, source_health,
+             gta_cars, gta_menu, gta_audio, gta_bankrec, gta_audioslots, gta_engine, gta_weather, gta_rain, gta_soundpack, gta_carlist, gta_prereq, gta_map, gta_satmap, gta_automod, gta_hdtex, gta_viewdist, mod_catalog, unreal_engine, source_health,
              crashlog, self_update, storage, gamepc):
     _mod.register(app, C)
     if _mod not in C.plugins:

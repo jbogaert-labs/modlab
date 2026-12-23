@@ -41,6 +41,10 @@ COPY addons/gta-night/cleo/ /app/addons/gta-night/cleo/
 # DLSS render size for San Andreas: ReShade add-on (built by addons/gta-dlss/build.sh) and CLEO Redux script
 COPY vendor/gta-dlss/ /app/vendor/gta-dlss/
 COPY addons/gta-dlss/cleo/ /app/addons/gta-dlss/cleo/
+# Rain and thunder for San Andreas: DLL (built by addons/gta-ambience/build.sh), CLEO Redux script and sounds
+COPY vendor/gta-ambience/ /app/vendor/gta-ambience/
+COPY addons/gta-ambience/cleo/ /app/addons/gta-ambience/cleo/
+COPY assets/gta-ambience/ /app/assets/gta-ambience/
 # the AI worker the game PC installer hands out (Game PC control > AI worker)
 COPY upscaler/app.py upscaler/audio_clean.py /app/upscaler/
 COPY plugins/ /app/plugins/
