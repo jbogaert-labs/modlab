@@ -35,6 +35,7 @@ All notable changes to ModLab are listed here. Versions follow [Semantic Version
 - **Storage finds everything that takes space**: YouTube recordings, cut-out parts, caches that ModLab makes again by
   itself, and folders of jobs that are no longer in the list. What a build still uses stays marked as used. Telemetry
   recordings and full backups of the game now have a delete button.
+- **FH6 Audio: the list of preferred YouTube channels starts empty** on a new install. An existing install keeps its list.
 
 ### Fixed
 - **FH6 map: the original stays the original.** After a map installed *in place*, switching to the normal way could make

@@ -32,7 +32,8 @@ De pagina's zijn NL/EN (`ui/i18n.js`).
   met het model van de auto (standaard met "stock"), een voor-score op titel, kanaal en duur met badges (onboard,
   muziek, praten, aftermarket-uitlaat, Doppler), de kaart "Aanbevolen voor deze auto" (startlijst
   `plugins/fh6audio/recsearch_known.json` met beoordeelde video's, alleen metadata, plus de opnames uit eerdere builds) met
-  instelbare voorkeurskanalen, en na het downloaden een score per rol met het beste stuk als voorstel.
+  instelbare voorkeurskanalen (leeg bij een nieuwe installatie, een bestaande houdt haar lijst), en na het downloaden
+  een score per rol met het beste stuk als voorstel.
   Knop "rustig optrekken 1000–3500 rpm" (uitgelicht bij turbo's: volgas-opnames zijn daar vaak pas vanaf ~3700 rpm
   bruikbaar): zoekt ook "POV drive", score "Acc laag" na download, en zo'n stuk gaat met het vinkje "als extra stuk
   voor laag toerental" als extra Acc-stuk mee in de build (naast het volgas-stuk uit een andere opname).

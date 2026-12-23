@@ -28,7 +28,8 @@ recording stops too early has to be rebuilt instead. Restore an adjustment under
 Choose *New mod* and pick a car, or open one from the list. Every car has the same five steps, one at a time:
 
 1. **Recording**: get the base sound from the game, then let ModLab search, paste a YouTube link, search Freesound or
-   upload your own recording. *Recording search* scores the results.
+   upload your own recording. *Recording search* scores the results. Recordings from your preferred channels score
+   higher; that list starts empty, add YouTube channels with *Edit* under *Recommended for this car*.
 2. **Cut**: ModLab detects the RPM curve and cuts Idle, Acc (on throttle) and Dec (off throttle) pieces.
 3. **Build**: choose with which upgrades you hear the sound and build. Rare options are behind *More settings*.
 4. **Listen**: switch between two builds while playing. Here you also compare with the original and rebuild with other
