@@ -23,13 +23,14 @@ from plugins import gta_engine as E  # noqa: E402
 from plugins import gta_engine_pack as EP  # noqa: E402
 from plugins import ue4pak  # noqa: E402
 from test_gta_bankrec import engine_recording, wav_bytes  # noqa: E402
+from test_gta_longsamples import make_wave, ogg  # noqa: E402
 
 SFX = "Gameface/Content/SanAndreas/Audio/SFX/GENRL/"
 SA = "GTA San Andreas - The Definitive Edition"
 
 
 def make_share(tmp):
-    """The share of test_gta.py with sounds in the free engine bank COUPE."""
+    """The share of test_gta.py with sounds in the free engine bank COUPE, and the skid sounds of the tyres."""
     share, tri = TG.make_share(tmp)
     base = tri / SA / "Gameface/Content/Paks/pakchunk0-WindowsNoEditor.pak"
     p = ue4pak.Pak(io.BytesIO(base.read_bytes()))
@@ -37,6 +38,8 @@ def make_share(tmp):
     for bank in "PD":
         for i in (0, 1):
             files[f"{SFX}COUPE_{bank}/S_00{i}.uexp"] = TG.synth_uexp(18000, 1.0 + i, 120)
+    for i in (24, 25):
+        files[f"{SFX}VEHICLE_GEN/S_0{i}.uasset"], files[f"{SFX}VEHICLE_GEN/S_0{i}.uexp"] = make_wave(ogg(1.0, 11025), True)
     base.write_bytes(TG.zlib_pak_v3(files))
     return share, tri / SA
 
@@ -52,7 +55,7 @@ def wait(c):
 
 def test_image_has_files():
     docker = (ROOT / "Dockerfile").read_text()
-    for f in (E.DLL, E.SCRIPT_SRC):
+    for f in (E.DLL, E.SCRIPT_SRC, E.TYRES):
         assert f.is_file() and f"COPY {f.relative_to(ROOT).parent.as_posix()}/ " in docker, f
     print("OK   the image holds the DLL and the CLEO script")
 
@@ -150,8 +153,16 @@ def test_app():
     assert (cleo / E.INI_NAME).read_text().split() == ["[engine]", "volume=90", "traffic=50"]
     assert (cleo / E.PACKS / "445.mle").read_bytes() == (tmp / "data/gta/engine/445.mle").read_bytes()
     p = ue4pak.Pak(io.BytesIO((mods / E.PAK_NAME).read_bytes()))
-    assert len(p.entries) == 4
+    assert len(p.entries) == 8
+    for i in (24, 25):                          # the tyres: a longer, softer loop that ends where it starts
+        ua, raw = (p.read(f"{SFX}VEHICLE_GEN/S_0{i}{ext}") for ext in (".uasset", ".uexp"))
+        snd = A.parse_wave(raw)
+        x = A.decode(raw[snd["start"]:snd["start"] + snd["size"]], snd["rate"])[:, 0]
+        assert A.is_looping(ua, raw) and abs(snd["duration"] - 4) < .01 and .001 < x.std() < .15
+        assert abs(x[0] - x[-1]) < 4 * np.abs(np.diff(x)).max()
     for n in p.entries:
+        if "/vehicle_gen/" in n.lower():
+            continue
         raw = p.read(n)
         snd = A.parse_wave(raw)
         x = A.decode(raw[snd["start"]:snd["start"] + snd["size"]], snd["rate"], snd["channels"])

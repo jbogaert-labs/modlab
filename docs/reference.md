@@ -251,7 +251,8 @@ Code: `plugins/ai_*.py`, `ui/ai.html`; test: `tests/test_ai_assistant.py`.
      gears, volume and pops. Packs are kept in `data/gta/engine`; ones that are only in the game are taken over.
   3. *Put in the game*: shows which cars lose the engine sound of the game, then makes a backup and writes the DLL, the
      script, the packs, the list of cars and `980-ModLab-EngineSilence_P.pak`, which makes one engine bank that no vehicle
-     uses silent. If writing fails halfway, everything is put back. *Switch off* renames the script to `.off`; *Restore
+     uses silent and replaces the two skid sounds of tyres on asphalt (`GENRL/VEHICLE_GEN/S_024` and `S_025`) for every
+     car, unless you replaced those yourself. *Switch off* and F10 leave these two in place. If writing fails halfway, everything is put back. *Switch off* renames the script to `.off`; *Restore
      everything* removes all files after a backup and keeps the sounds in ModLab. Needs CLEO Redux (`GTA Menu` installs it).
   API: `GET /api/gta/engine/sa`, `POST .../make`, `GET .../job`, `POST .../job/cancel`, `GET .../demo.wav?model=`,
   `POST .../settings`, `.../remove`, `.../install` (`dry_run`), `.../toggle`, `.../restore`. Tests:
@@ -266,12 +267,19 @@ Code: `plugins/ai_*.py`, `ui/ai.html`; test: `tests/test_ai_assistant.py`.
     cars that appear from then on. If the game ends right after the DLL starts working, the next start skips it once.
     Log: `modlab-gta-engine.log`. Throttle and brake come from the game, the keyboard (W, S and the arrow keys, by place, so also Z on AZERTY) and the controller's triggers
     (XInput). When none of them shows throttle although the car keeps accelerating, the synth works it out from the speed.
-  - `cleo/modlab-gta-engine.js`, the CLEO Redux script: passes speed, model, throttle, brake, health, camera and
+  - `tyres.h`, also plain C++17: the tyres of the car the player drives, with or without a sound pack. Slip is worked out
+    from how hard the car loses speed (9 to 18 m/s²) how fast it moves sideways and how
+    hard it leaves from a standstill; level follows slip, pitch follows speed, and a long slide gets fuller. It cannot tell the surface, so a slide on grass sounds like rubber too. The recording is
+    `vendor/gta-engine/tyres.pcm`, 8 s made from [sound 71739](https://freesound.org/people/audible-edge/sounds/71739/)
+    on Freesound (CC0), and is built into the DLL. `tyres=` in `modlab-engine.ini` sets the volume (0 to 200);
+    installing again sets it back to 100.
+  - `cleo/modlab-gta-engine.js`, the CLEO Redux script: passes speed, speed sideways, model, throttle, brake, health, camera and
     "in the air" every frame. It also finds the six nearest driven
     cars with a sound pack within 90 m; the DLL plays those with distance, Doppler shift and the `traffic`
     volume of `modlab-engine.ini`. It only reads. Commands that the game version does not know are skipped.
   `test/render.cpp` renders a drive (`.csv`) to sound on a PC without the game. `tests/test_gta_engine.py` tests packs,
-  synth and script with generated recordings. The repository holds no recordings from games or videos.
+  synth and script with generated recordings. The repository holds no recordings from games or videos;
+  the only recording is the CC0 one of the tyres.
 - **GTA weather** (`plugins/gta_weather.py`, `ui/gta-weather.html`, `addons/gta-weather`): replaces the weather of San
   Andreas with our own. The page installs the ReShade add-on `modlab_gta_weather.addon64` next to
   `dxgi.dll` after a backup, switches it off and on (`.off` behind the name) and removes it. No file of the game changes.

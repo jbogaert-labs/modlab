@@ -288,7 +288,8 @@ De pagina's zijn NL/EN (`ui/i18n.js`).
      staat, wordt overgenomen.
   3. *In de game zetten*: toont welke auto's het motorgeluid van de game verliezen, maakt een back-up en schrijft de DLL,
      het script, de pakketten, de lijst met auto's en `980-ModLab-EngineSilence_P.pak`, dat één motorbank die geen voertuig
-     gebruikt stil maakt. Mislukt het schrijven halverwege, dan wordt alles teruggezet. *Uitzetten* hernoemt het script
+     gebruikt stil maakt en voor elke auto de twee geluiden van slippende banden op asfalt vervangt
+     (`GENRL/VEHICLE_GEN/S_024` en `S_025`), tenzij je die zelf al verving. *Uitzetten* en F10 laten die twee staan. Mislukt het schrijven halverwege, dan wordt alles teruggezet. *Uitzetten* hernoemt het script
      naar `.off`; *Alles terugzetten* haalt na een back-up alle bestanden weg en bewaart de geluiden in ModLab. Heeft CLEO
      Redux nodig (`GTA Menu` installeert het).
   API: `GET /api/gta/engine/sa`, `POST .../make`, `GET .../job`, `POST .../job/cancel`, `GET .../demo.wav?model=`,
@@ -306,12 +307,19 @@ De pagina's zijn NL/EN (`ui/i18n.js`).
     slaat de volgende start hem één keer over. Logbestand: `modlab-gta-engine.log`. Gas en rem komen uit de game,
     het toetsenbord (W, S en de pijltjes, op hun plaats, dus ook Z op AZERTY) en de triggers van de controller (XInput). Ziet geen daarvan gas terwijl de auto blijft versnellen,
     dan leidt de geluidsmotor het gas af uit de snelheid.
-  - `cleo/modlab-gta-engine.js`, het CLEO Redux-script: geeft elk beeld snelheid, model, gas, rem, schade, camera en "in
+  - `tyres.h`, ook gewone C++17: de banden van de auto waarin de speler rijdt, met of zonder eigen motorgeluid. De slip
+    volgt uit hoe hard de auto snelheid verliest (9 tot 18 m/s²) hoe snel hij zijwaarts beweegt en hoe hard hij
+    wegrijdt; het niveau volgt de slip, de toonhoogte de snelheid, en een lange slip wordt voller. De ondergrond is niet bekend, dus slippen op gras klinkt ook naar rubber. De opname
+    is `vendor/gta-engine/tyres.pcm`, 8 s uit [geluid 71739](https://freesound.org/people/audible-edge/sounds/71739/)
+    van Freesound (CC0), en zit in de DLL. `tyres=` in `modlab-engine.ini` regelt het volume (0 tot 200); opnieuw
+    installeren zet het terug op 100.
+  - `cleo/modlab-gta-engine.js`, het CLEO Redux-script: geeft elk beeld snelheid, zijwaartse snelheid, model, gas, rem, schade, camera en "in
     de lucht" door. Het zoekt ook de zes dichtstbijzijnde rijdende auto's met een
     pakket binnen 90 m; de DLL speelt die met afstand, dopplereffect en het volume `traffic` uit `modlab-engine.ini`. Het
     leest alleen. Opdrachten die de gameversie niet kent, slaat het over.
   `test/render.cpp` maakt van een rit (`.csv`) geluid op een pc zonder de game. `tests/test_gta_engine.py` test
-  pakketten, geluidsmotor en script met gemaakte opnames. In de repository staan geen opnames uit games of video's.
+  pakketten, geluidsmotor en script met gemaakte opnames. In de repository staan geen opnames uit games of video's;
+  de enige opname is de CC0-opname van de banden.
 - **GTA Weer** (`plugins/gta_weather.py`, `ui/gta-weather.html`, `addons/gta-weather`): vervangt het weer van San Andreas
   door ons eigen weer. De pagina zet de ReShade-add-on `modlab_gta_weather.addon64` na een
   back-up naast `dxgi.dll`, zet hem uit en aan (`.off` achter de naam) en haalt hem weg. Geen enkel bestand van de game

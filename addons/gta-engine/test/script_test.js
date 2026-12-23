@@ -7,6 +7,7 @@ const logs = [], values = {}, game = {
   IS_CAR_IN_AIR_PROPER: () => false, IS_CAR_IN_WATER: () => false, GET_PLAYER_IN_CAR_CAMERA_MODE: () => 0,
   GET_ACTIVE_CAMERA_COORDINATES: () => ({ x: 0, y: 0, z: 0 }), GET_ACTIVE_CAMERA_POINT_AT: () => ({ x: 0, y: 1, z: 0 }),
   GET_CAR_COORDINATES: () => ({ x: 3, y: 4, z: 0 }), GET_RANDOM_CAR_IN_SPHERE_NO_SAVE: () => -1,
+  GET_CAR_HEADING: () => 90, GET_CAR_SPEED_VECTOR: () => ({ x: -8, y: 6, z: 0 }),      // drives west, slides north
 };
 let calls = 0;
 const native = (n, ...a) => { calls++; if (!game[n]) throw new Error("unknown command"); return game[n](...a); };
@@ -21,7 +22,11 @@ const dll = {
   commit: () => ++commits, has: (m) => (own.includes(m) ? 1 : 0),
 };
 frame(dll);
-assert.deepStrictEqual(values, { 0: 1, 1: 445, 2: 12346, 3: 200, 4: 0, 5: 900, 6: 500, 7: 600, 8: 1, 9: 0, 10: 9 });
+assert.deepStrictEqual(values, { 0: 1, 1: 445, 2: 12346, 3: 200, 4: 0, 5: 900, 6: 500, 7: 600, 8: 1, 9: 0, 10: 9, 11: 7407 });
+// a bike has no car tyres, and without the command there is no slide
+game.GET_CAR_MODEL = () => 522; frame(dll);
+assert(values[KEY.SLIDE] === -1);
+game.GET_CAR_MODEL = () => 445;
 // a command that does not exist is reported once, the rest keeps working
 delete game.GET_PLAYER_IN_CAR_CAMERA_MODE; delete game.GET_ACTIVE_CAMERA_COORDINATES;
 frame(dll); frame(dll);
@@ -31,7 +36,7 @@ frame(dll);
 assert(values[KEY.IN_CAR] === 0);
 game.IS_CHAR_IN_ANY_CAR = () => false;
 values[KEY.IN_CAR] = 1; frame(dll);
-assert(values[KEY.IN_CAR] === 0 && commits === 5);
+assert(values[KEY.IN_CAR] === 0 && commits === 6);
 // traffic: cars nearby with a sound of their own get a slot and keep it; parked, far, wrecked and other cars do not
 const ctx2 = { ...ctx };
 ctx2.globalThis = ctx2;

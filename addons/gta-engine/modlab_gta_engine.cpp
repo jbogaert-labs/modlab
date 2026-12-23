@@ -1,5 +1,5 @@
 // ModLab engine sound for GTA San Andreas DE: plays the engine of the player's car and of cars nearby
-// itself (engine_core.h).
+// itself (engine_core.h), and the tyres of every car the player drives (tyres.h).
 //
 // Loaded by the CLEO Redux script CLEO/modlab-gta-engine[mem][dll].js, which reports the cars once per frame:
 //   modlab_engine_hello(version)   starts the audio thread; returns the number of cars that have a sound pack
@@ -31,10 +31,15 @@
 #include <string>
 #include "audio_image.h"
 #include "engine_core.h"
+#include "tyres.h"
+
+// The recording of the tyres is part of the DLL, so there is no file to lose.
+__asm__(".section .rdata,\"dr\"\n.balign 4\nmodlab_tyres:\n.incbin \"../../vendor/gta-engine/tyres.pcm\"\nmodlab_tyres_end:\n.byte 0\n.text\n");
+extern "C" const int16_t modlab_tyres[], modlab_tyres_end[];
 
 namespace {
-constexpr int VERSION = 2, SLOTS = 7;
-enum Key { IN_CAR, MODEL, SPEED, THROTTLE, BRAKE, HEALTH, DISTANCE, PAN, INTERIOR, AIR, ID, KEYS };   // same as in the script
+constexpr int VERSION = 3, SLOTS = 7;
+enum Key { IN_CAR, MODEL, SPEED, THROTTLE, BRAKE, HEALTH, DISTANCE, PAN, INTERIOR, AIR, ID, SLIDE, KEYS };   // same as in the script
 
 const CLSID CLSID_Enumerator = {0xbcde0395, 0xe52f, 0x467c, {0x8e, 0x3d, 0xc4, 0x57, 0x92, 0x91, 0x69, 0x2e}};
 const IID IID_Enumerator = {0xa95664d2, 0x9614, 0x4f35, {0xa7, 0x46, 0xde, 0x8d, 0xb6, 0x36, 0x17, 0xe6}};
@@ -80,7 +85,8 @@ std::atomic<bool> g_open{false};     // the sound output works
 std::atomic<bool> g_broken{false};   // the synth failed: off until the next start
 std::atomic<bool> g_loaded{false};   // a pack was opened: the moment at which something new can go wrong
 std::atomic<int> g_muted[audio_table::ENTRIES];     // cars whose own engine sound is off
-float g_volume = 1, g_traffic = .7f;
+std::atomic<bool> g_on{true};        // not switched off with the key
+float g_volume = 1, g_traffic = .7f, g_tyres = 1;
 int g_gas[2] = {'W', VK_UP}, g_brake[2] = {'S', VK_DOWN}, g_toggle = VK_F10;
 
 void read_ini()
@@ -89,6 +95,7 @@ void read_ini()
     auto num = [&](const wchar_t *k, int d) { return (int)GetPrivateProfileIntW(L"engine", k, d, f.c_str()); };
     g_volume = (float)std::max(0, std::min(200, num(L"volume", 100))) / 100.f;
     g_traffic = (float)std::max(0, std::min(200, num(L"traffic", 70))) / 100.f;
+    g_tyres = (float)std::max(0, std::min(200, num(L"tyres", 100))) / 100.f;
     g_gas[0] = num(L"key_throttle", 'W') & 255; g_gas[1] = num(L"key_throttle2", VK_UP) & 255;
     g_toggle = num(L"key_toggle", VK_F10) & 255;
     g_brake[0] = num(L"key_brake", 'S') & 255; g_brake[1] = num(L"key_brake2", VK_DOWN) & 255;
@@ -311,8 +318,36 @@ struct Car {
     }
 };
 
+// The tyres of the player's car, also of a car without a sound pack. The script says which vehicles have car tyres.
+struct Rubber {
+    mle::Tyres tyres{modlab_tyres, (int)(modlab_tyres_end - modlab_tyres)};
+    int id = 0;
+    float fade = 0;
+
+    void render(const int *f, bool live, float *mix, float *part, int n)
+    {
+        mle::Input in;
+        in.in_car = f[IN_CAR] && f[SLIDE] >= 0 && g_on;
+        if (f[ID] != id) { id = f[ID]; tyres.reset(); }
+        in.speed = f[SPEED] / 1000.f;
+        in.distance = f[DISTANCE] / 100.f;
+        in.pan = std::max(-1.f, std::min(1.f, f[PAN] / 1000.f));
+        in.air = f[AIR] != 0;
+        in.interior = f[INTERIOR] != 0;
+        in.volume = g_volume * g_tyres;
+        if (!live) { in.in_car = false; if (fade <= 0) return; }
+        std::memset(part, 0, sizeof(float) * 2 * n);
+        tyres.render(in, f[SLIDE] / 1000.f, part, n);
+        for (int i = 0; i < n; ++i) {
+            fade = live ? std::min(1.f, fade + 1.f / (mle::RATE * .06f)) : std::max(0.f, fade - 1.f / (mle::RATE * .06f));
+            mix[i * 2] += part[i * 2] * fade; mix[i * 2 + 1] += part[i * 2 + 1] * fade;
+        }
+    }
+};
+
 struct Player {
     Car cars[SLOTS];
+    Rubber rubber;
     std::vector<float> part;
     float limit = 1;
     Player() { for (int i = 0; i < SLOTS; ++i) cars[i].slot = i; }
@@ -325,6 +360,7 @@ struct Player {
         { std::lock_guard<std::mutex> g(g_lock); std::memcpy(f, g_frame, sizeof f); }
         bool front = in_front(), live = GetTickCount64() - g_seen.load() < 200 && front;
         for (auto &c : cars) c.render(f[c.slot], front, live, out, part.data(), n);
+        rubber.render(f[0], live, out, part.data(), n);
         for (int i = 0; i < n; ++i) {           // one car never gets here; several together can
             float m = std::max(std::fabs(out[i * 2]), std::fabs(out[i * 2 + 1])), need = m > .95f ? .95f / m : 1.f;
             limit = need < limit ? need : limit + (1 - limit) * (1.f / (mle::RATE * .15f));
@@ -464,6 +500,7 @@ __declspec(dllexport) long long modlab_engine_commit()
     bool key = g_toggle && in_front() && (GetAsyncKeyState(g_toggle) & 0x8000);
     if (key && !down) { user_off = !user_off; note("switched %s with the key", user_off ? "off" : "on"); }
     down = key;
+    g_on = !user_off;
     if (g_open) worked = now;
     // A short gap (other headphones) is no reason to switch; a longer one gives the car its own sound back.
     g_mute.set(!user_off && !g_broken && (g_open || (g_mute.on && now - worked < 5000)));
