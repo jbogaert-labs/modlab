@@ -20,7 +20,7 @@ from fastapi import File, Form, HTTPException, Request, UploadFile
 from fastapi.responses import FileResponse
 
 from plugins import datafiles
-from plugins.inputs import number, whole
+from plugins.inputs import listed, number, text, whole
 
 ID = "audio_workbench"
 NAME = "Engine Audio Workbench"
@@ -119,7 +119,7 @@ def register(app, C):
         return folder
 
     def bank_dir(bid):
-        if not re.fullmatch(r"[0-9a-f]{12}", bid or ""):
+        if not re.fullmatch(r"[0-9a-f]{12}", text(bid, "bank_id")):
             raise HTTPException(400, "Ongeldig bank-ID.")
         d = BANKS / bid
         if not (d / "meta.json").is_file():
@@ -905,7 +905,7 @@ def register(app, C):
     @app.get("/api/workbench/banks/{bid}")
     def wb_bank(bid: str):
         """Bank-meta; een opgeruimde dubbele bank geeft de bewaarde (zelfde inhoud) terug, met zijn eigen id."""
-        if re.fullmatch(r"[0-9a-f]{12}", bid or "") and not (BANKS / bid / "meta.json").is_file():
+        if re.fullmatch(r"[0-9a-f]{12}", text(bid, "bank_id")) and not (BANKS / bid / "meta.json").is_file():
             bid = load_aliases().get(bid, bid)
         m = json.loads((bank_dir(bid) / "meta.json").read_text())
         return m
@@ -926,7 +926,7 @@ def register(app, C):
 
     @app.post("/api/workbench/compare")
     def wb_compare(body: dict):
-        ids = body.get("banks") or []
+        ids = listed(body.get("banks"), "banks")
         if len(ids) < 2 or len(ids) > 4:
             raise HTTPException(400, "Kies 2 tot 4 banken om te vergelijken.")
         banks = []
@@ -978,7 +978,7 @@ def register(app, C):
         m = json.loads((bank_dir(bid) / "meta.json").read_text()) if bid else None
         asset_root = vehicle_dir(body.get("vehicle"))
         car_path = asset_root / "car_xml.xml"
-        channel = (body.get("channel") or "").strip()
+        channel = text(body.get("channel"), "channel").strip()
         issues, warnings = [], []
         if not m:
             issues.append("Geen referentiebank geselecteerd.")
@@ -1838,7 +1838,7 @@ def register(app, C):
 
     @app.post("/api/workbench/build")
     async def wb_build(body: dict):
-        name = (body.get("name") or "").strip()
+        name = text(body.get("name"), "name").strip()
         own = bool(body.get("own_copy"))
         problems, _w, _p = check_name(name, code=str(body.get("part") or "Exh") if body.get("part") in PART_CODES else "Exh",
                                       own=own)

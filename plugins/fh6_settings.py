@@ -35,6 +35,7 @@ from plugins import fh6_gamefiles as G
 from plugins import ai_settings as AS
 from plugins import fh6_settings_info as I
 from plugins import fh6_settings_presets as PR
+from plugins.inputs import objects
 
 ID = "fh6_settings"
 NAME = "FH6 Game-instellingen"
@@ -918,8 +919,8 @@ def register(app, C):
         if not isinstance(plan, list) or not plan or len(plan) > 20:
             raise HTTPException(400, "leeg of te groot plan")
         seen, out = set(), []
-        for p in plan:
-            fid = str((p or {}).get("id") or "")
+        for p in objects(plan, "plan"):
+            fid = str(p.get("id") or "")
             if fid in seen:
                 raise HTTPException(400, f"bestand twee keer in het plan: {fid}")
             seen.add(fid)

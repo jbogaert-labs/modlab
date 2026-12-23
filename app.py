@@ -381,6 +381,17 @@ async def name_too_long(request: Request, exc: OSError):
                              "detail_en": "Invalid request: name or path is too long"}, status_code=400)
     raise exc
 
+
+@app.exception_handler(ValueError)
+async def impossible_character(request: Request, exc: ValueError):
+    """A character from the request that no path or answer can hold (NUL, half of a surrogate pair): 400 instead of a
+    500 with a stack trace. Every other ValueError stays a real server error."""
+    half = isinstance(exc, UnicodeEncodeError) and "\ud800" <= exc.object[exc.start] <= "\udfff"
+    if half or str(exc).startswith("embedded null "):
+        return JSONResponse({"detail": "Ongeldige aanvraag: ongeldig teken in de invoer",
+                             "detail_en": "Invalid request: invalid character in the input"}, status_code=400)
+    raise exc
+
 with C.db() as c:
     c.execute("""CREATE TABLE IF NOT EXISTS jobs(
         id TEXT PRIMARY KEY, plugin TEXT, op TEXT, status TEXT, argv TEXT,

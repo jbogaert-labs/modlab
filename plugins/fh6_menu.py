@@ -37,6 +37,7 @@ from fastapi import HTTPException, Request
 
 from plugins import fh6_gamefiles as G
 from plugins import gta_prereq as P
+from plugins.inputs import text
 
 ID = "fh6_menu"
 NAME = "FH6 Menu"
@@ -277,7 +278,7 @@ def register(app, C):
         if "lang" in body:
             c["lang"] = "en" if body["lang"] == "en" else "nl"
         if "key" in body:
-            if body["key"] not in KEYS:
+            if text(body["key"], "key") not in KEYS:
                 raise HTTPException(400, "toets moet F1 t/m F11 zijn")
             c["key"] = body["key"]
         if "url" in body:

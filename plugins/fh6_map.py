@@ -47,6 +47,7 @@ from PIL import Image
 from plugins import fh6_gamefiles as G
 from plugins import fh6_textures_format as T
 from plugins import satmap as S
+from plugins.inputs import texts
 
 ID = "fh6_map"
 NAME = "FH6 Kaart"
@@ -650,7 +651,7 @@ def register(app, C):
     def stage_map(body: dict):
         """Zet de kaarttegels van de gekozen seizoenen klaar met een stijl (of uit één eigen kaartbeeld).
         Er wordt nog niets naar de game geschreven."""
-        seasons = body.get("seasons") or ["Summer"]
+        seasons = texts(body.get("seasons"), "seasons") or ["Summer"]
         seasons = [season_src(s) and s for s in seasons]
         o = style_opts(body)
         big_path = None
@@ -720,7 +721,7 @@ def register(app, C):
     # ------------------------------------------------------------------ installeren / terugzetten
     def srcs_for(what, seasons):
         if what == "map":
-            return [season_src(s) for s in (seasons or SEASONS)]
+            return [season_src(s) for s in (texts(seasons, "seasons") or SEASONS)]
         if what == "marker":
             return [SHEET_SRC]
         raise HTTPException(400, "wat: map of marker")
