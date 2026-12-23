@@ -30,6 +30,7 @@ media/ blijft onaangeroerd, altijd eerst een back-up, geweigerd als de game draa
 """
 from __future__ import annotations
 
+import hashlib
 import io
 import json
 import math
@@ -90,6 +91,22 @@ def build_zip(orig: bytes, repl: dict) -> bytes:
             zi.external_attr = i.external_attr
             zout.writestr(zi, data)
     return buf.getvalue()
+
+
+def zip_systems(data: bytes):
+    """Set of 'created on' systems in a zip (0 = Windows, 3 = Unix, which is what build_zip writes); None = no zip."""
+    import zipfile
+    try:
+        with zipfile.ZipFile(io.BytesIO(data)) as z:
+            return {i.create_system for i in z.infolist()}
+    except Exception:
+        return None
+
+
+def built_here(data: bytes, original: bytes) -> bool:
+    """Does `data` look like a zip from build_zip while `original` does not? Only for installs from before ModLab
+    kept the hashes of what it wrote in media/."""
+    return zip_systems(data) == {3} and zip_systems(original) not in (None, {3})
 
 
 def manifest_entry(zip_bytes: bytes, rel: str, priority=ZIP_PRIORITY):
@@ -383,12 +400,22 @@ def register(app, C):
     orig_zips = {}
 
     def original_copy(src):
-        """Pad van de bewaarde originele zip op de server (of None)."""
+        """Pad van de bewaarde originele zip op de server (of None): de nieuwste. Een kopie die ModLab zelf maakte
+        (ooit ten onrechte als origineel bewaard) wordt overgeslagen als er een oudere, echte is."""
+        copies = original_copies(src)
+        for p in copies[:-1]:
+            if not built_here(p.read_bytes(), copies[-1].read_bytes()):
+                return p
+        return copies[-1] if copies else None
+
+    def original_copies(src):
+        """Alle bewaarde kopieën van deze zip, nieuwste eerst."""
+        out = []
         for b in reversed(load_state().get("orig_backups", [])):
             p = root / "originals" / b["id"] / src
             if src in b.get("srcs", []) and p.is_file():
-                return p
-        return None
+                out.append(p)
+        return out
 
     def read_tile(src, member):
         """Tegel uit het ORIGINEEL: staat de kaart 'in plaats' geïnstalleerd, dan is media/ al bewerkt en zou een
@@ -709,20 +736,8 @@ def register(app, C):
                 out[m] = p.read_bytes()
         return out
 
-    def original_zip(f, src, check=False):
-        """Originele zip: de kopie op de server (eerste installatie), anders uit media/ (en dan meteen bewaren).
-        check: vergelijk de kopie met media/; heeft een game-update die zip veranderd, dan wordt de nieuwe de basis."""
-        saved = original_copy(src)
-        real = f.find(src) if check or not saved else None
-        if saved:
-            data = saved.read_bytes()
-            if not real or f.read_bytes(real) == data:
-                return data
-        if not real:
-            raise HTTPException(404, f"{src} niet gevonden in de game-map")
-        data = f.read_bytes(real)
-        if len(data) != f.size(real):
-            raise HTTPException(502, f"{src} onvolledig gelezen")
+    def save_original(src, data):
+        """Bewaar deze zip als het (nieuwe) origineel. Oudere kopieën blijven staan."""
         stamp = time.strftime("%Y%m%d_%H%M%S")
         while (root / "originals" / stamp / src).exists():
             stamp += "_2"
@@ -733,7 +748,40 @@ def register(app, C):
         st["orig_backup_srcs"] = sorted(set(st.get("orig_backup_srcs", [])) | {src})
         st.setdefault("orig_backups", []).append({"id": stamp, "srcs": [src], "when": time.time()})
         save_state(st)
-        return data
+
+    def media_zip(f, src):
+        """Wat staat er nu in media/, en wat is het origineel? -> (bytes in media/, origineel, soort)
+        soort: 'original'; 'own' = door ModLab in plaats gezet (of half geschreven); 'update' = iets anders, dus een
+        game-update of een andere mod (het origineel is dan nog de oude kopie). De eerste keer wordt media/ bewaard."""
+        real = f.find(src)
+        if not real:
+            raise HTTPException(404, f"{src} niet gevonden in de game-map")
+        cur = f.read_bytes(real)
+        if len(cur) != f.size(real):
+            raise HTTPException(502, f"{src} onvolledig gelezen")
+        damaged = f"{src} op de game-pc is niet het origineel of is beschadigd: eerst Steam 'bestanden controleren'"
+        sha = hashlib.sha256(cur).hexdigest()
+        st = load_state()
+        z = st.get("zips", {}).get(src) or {}
+        inplace = z.get("mode") == "inplace"
+        written = st.get("media_written", {}).get(src, [])
+        saved = original_copy(src)
+        if not saved:
+            if zip_systems(cur) is None or sha in written or (inplace and sha != z.get("orig_sha256")):
+                raise HTTPException(409, damaged)
+            save_original(src, cur)
+            return cur, cur, "original"
+        orig = saved.read_bytes()
+        if cur == orig:
+            return cur, orig, "original"
+        if zip_systems(cur) is None:            # geen leesbare zip: nooit een nieuw origineel
+            if inplace:
+                return cur, orig, "own"
+            raise HTTPException(409, damaged)
+        if sha in written or built_here(cur, orig) \
+                or (inplace and not written and z.get("size") == len(cur)):
+            return cur, orig, "own"
+        return cur, orig, "update"
 
     def close_handles():
         if getattr(C, "textures_close_all", None):
@@ -800,18 +848,26 @@ def register(app, C):
         rels = [p["target"] for p in plan] + [MANIFEST]
         for p in plan:
             rels += [x["target"] for x in inst.get(p["src"], {}).values()]
-        bid = C.backup_to_game(rels, f"kaart als zip ({len(plan)} seizoen(en))")["id"]
-        built, ents = [], []
+        built, ents, media = [], [], []
         for p in plan:
-            # media/ zelf is alleen bij 'in plaats' door ModLab aangepast; anders kan een verschil alleen een update zijn
-            inplace = (load_state().get("zips", {}).get(p["src"]) or {}).get("mode") == "inplace"
-            orig = original_zip(f, p["src"], check=not inplace)
+            cur, orig, kind = media_zip(f, p["src"])
+            if kind == "own":           # stond 'in plaats': de zip in media/ gaat eerst terug naar het origineel
+                media.append((p["src"], f.find(p["src"]), orig))
+            elif kind == "update":
+                save_original(p["src"], cur)
+                orig = cur
             repl = {} if test == "original" else reencoded_tiles(orig) if test == "reencode" else staged_tiles(p["src"])
             if test:
                 p["tiles"] = len(repl)
             data = build_zip(orig, repl)
             ents.append(manifest_entry(data, p["target"]))
             built.append((p, data))
+        bid = C.backup_to_game(rels + [t for _, t, _ in media], f"kaart als zip ({len(plan)} seizoen(en))")["id"]
+        for src, target, orig in media:
+            write_file(f, target, orig)
+            st = load_state()
+            st.get("zips", {}).pop(src, None)
+            save_state(st)
         raw = f.read_bytes(mreal)       # vers gelezen, vlak voor het schrijven
         (root / f"zipmanifest_{bid}.xml").write_bytes(raw)
         new, added, changed = manifest_add(raw, ents)
@@ -820,7 +876,7 @@ def register(app, C):
         for (p, data), (path, _) in zip(built, ents):
             write_file(f, p["target"], data)
             zst[p["src"]] = {"target": p["target"], "manifest_path": path, "size": len(data), "backup": bid,
-                             "installed": time.time(), **({"test": test} if test else {})}
+                             "media": "original", "installed": time.time(), **({"test": test} if test else {})}
             save_state(st)
         if added or changed:
             write_file(f, mreal, new)
@@ -833,6 +889,7 @@ def register(app, C):
         extra = clean_leftovers(f, [s for s in SEASONS if season_src(s) in {p["src"] for p in plan}], loose_only=True)
         log = [f"back-up (game-pc): {bid}"] + [f"geschreven: {p['target']} ({len(d) / 1e6:.1f} MB, {p['tiles']} tegels)"
                                                 for p, d in built]
+        log += [f"origineel teruggezet: {t}" for _, t, _ in media]
         if test:
             log.append({"original": "TEST 1: originele tegels ongewijzigd. Start de game en kijk naar de kaart.",
                         "reencode": "TEST 2: originele tegels opnieuw gecodeerd, zonder stijl. Start de game en kijk "
@@ -844,10 +901,11 @@ def register(app, C):
         return {**out, "backup": bid, "backups": [bid], "manifest_added": added, "manifest_changed": changed,
                 "loose_removed": n_loose, "results": [{"files": out["results"][0]["files"], "log": log}]}
 
-    def install_inplace(srcs, dry, test=None):
+    def install_inplace(srcs, dry, test=None, rebase=False):
         """Experiment: de originele kaart-zip in media/ vervangen (zie uitleg bovenaan). Ruimt eerst alle andere
-        kaartvarianten op (overlay-zip, manifestregel, losse tegels, lege mappen), anders laadt de game die ook."""
-        import hashlib
+        kaartvarianten op (overlay-zip, manifestregel, losse tegels, lege mappen), anders laadt de game die ook.
+        Is de zip in media/ door iets anders veranderd (game-update), dan alleen met rebase: die versie wordt het
+        nieuwe origineel."""
         if test not in (None, "original", "reencode"):
             raise HTTPException(400, "test moet 'original' of 'reencode' zijn")
         f = fs()
@@ -876,40 +934,71 @@ def register(app, C):
         close_handles()   # gecachte zip-handles van FH6 Textures eerst dicht
         if not getattr(C, "backup_to_game", None):
             raise HTTPException(503, "Back-up alles is niet geladen: ModLab installeert niets zonder back-up")
+        found = [(p, *media_zip(f, p["src"])) for p in plan]      # eerste keer: kopie op de server
+        updated = [p["src"] for p, _, _, kind in found if kind == "update"]
+        if updated and not rebase:
+            names = ", ".join(x.rsplit("/", 1)[-1] for x in updated)
+            raise HTTPException(409, {
+                "nl": f"{names} op de game-pc is niet het origineel dat ModLab bewaarde, waarschijnlijk door een "
+                      "game-update. Je kunt de huidige versie als nieuw origineel nemen.",
+                "en": f"{names} on the game PC is not the original that ModLab saved, probably because of a game "
+                      "update. You can take the current version as the new original.", "rebase": True})
+        built = []
+        for p, cur, orig, kind in found:
+            if kind == "update":
+                save_original(p["src"], cur)
+                orig = cur
+            repl = {} if test == "original" else reencoded_tiles(orig) if test == "reencode" else staged_tiles(p["src"])
+            if test:
+                p["tiles"] = len(repl)
+            built.append((p, cur, orig, build_zip(orig, repl)))
         log = []
         zst = load_state().get("zips", {})
         overlay = [p["src"] for p in plan if p["src"] in zst and zst[p["src"]].get("mode") != "inplace"]
         if overlay:
             log += uninstall_zip(overlay, False).get("log", [])
         log += clean_leftovers(f, seasons)
-        built = []
-        for p in plan:
-            orig = original_zip(f, p["src"])     # eerste keer: kopie op de server
-            cur = f.read_bytes(p["target"])
-            if hashlib.sha256(cur).digest() != hashlib.sha256(orig).digest() and \
-                    (zst.get(p["src"]) or {}).get("mode") != "inplace":
-                raise HTTPException(409, f"{p['src']} op de game-pc is niet meer het origineel dat ModLab bewaarde "
-                                         f"(game-update?): eerst Steam 'bestanden controleren' en opnieuw proberen")
-            repl = {} if test == "original" else reencoded_tiles(orig) if test == "reencode" else staged_tiles(p["src"])
-            if test:
-                p["tiles"] = len(repl)
-            built.append((p, orig, build_zip(orig, repl)))
         bid = C.backup_to_game([p["target"] for p in plan], f"kaart in plaats ({len(plan)} seizoen(en))")["id"]
         log.insert(0, f"back-up (game-pc): {bid}")
-        st = load_state()
-        zst = st.setdefault("zips", {})
-        for p, orig, data in built:
-            write_file(f, p["target"], data)
-            zst[p["src"]] = {"mode": "inplace", "target": p["target"], "size": len(data), "backup": bid,
-                             "orig_sha256": hashlib.sha256(orig).hexdigest(), "orig_size": len(orig),
-                             "installed": time.time(), **({"test": test} if test else {})}
+        for p, cur, orig, data in built:
+            # eerst vastleggen, dan schrijven: valt de verbinding weg, dan weet 'Uit' wat er terug moet
+            st = load_state()
+            before = st.setdefault("zips", {}).get(p["src"])
+            st["zips"][p["src"]] = {"mode": "inplace", "target": p["target"], "size": len(data), "backup": bid,
+                                    "orig_sha256": hashlib.sha256(orig).hexdigest(), "orig_size": len(orig),
+                                    "installed": time.time(), **({"test": test} if test else {})}
+            seen = st.setdefault("media_written", {}).setdefault(p["src"], [])
+            sha = hashlib.sha256(data).hexdigest()
+            st["media_written"][p["src"]] = [x for x in seen if x != sha][-19:] + [sha]
             save_state(st)
+            try:
+                write_file(f, p["target"], data)
+            except Exception:
+                try:
+                    write_file(f, p["target"], cur)
+                    if before:
+                        st["zips"][p["src"]] = before
+                    else:
+                        st["zips"].pop(p["src"])
+                    save_state(st)
+                except Exception:
+                    pass                # ook terugdraaien lukt niet: 'Uit' zet later het origineel terug
+                raise
             log.append(f"vervangen in media/: {p['target']} ({len(data) / 1e6:.1f} MB, {p['tiles']} tegels)")
         if test:
             log.append({"original": "TEST 1 (in plaats): originele tegels ongewijzigd. Start de game en kijk naar de kaart.",
                         "reencode": "TEST 2 (in plaats): originele tegels opnieuw gecodeerd, zonder stijl. Start de game "
                                     "en kijk naar de kaart."}[test])
         return {**out, "backup": bid, "backups": [bid], "results": [{"files": plan, "log": log}]}
+
+    def right_original(src, z, orig):
+        """Het origineel dat bij deze installatie hoort (sha256 uit de staat), anders niets terugzetten."""
+        want = z.get("orig_sha256")
+        for p in [None, *original_copies(src)]:
+            data = p.read_bytes() if p else orig
+            if data is not None and (not want or hashlib.sha256(data).hexdigest() == want):
+                return data
+        raise HTTPException(500, f"bewaard origineel van {src} klopt niet (sha256): niets teruggezet")
 
     def uninstall_zip(srcs, dry):
         f = fs()
@@ -924,7 +1013,22 @@ def register(app, C):
         G.refuse_if_running(f)
         close_handles()   # gecachte zip-handles van FH6 Textures eerst dicht
         mreal = f.find(MANIFEST)
-        bid = C.backup_to_game([z["target"] for _, z in todo] + ([MANIFEST] if mreal else []), "kaart-zip verwijderd")["id"]
+        media = {}      # {src: origineel} voor de zips in media/ die van ModLab zijn
+        kept = []
+        for s, z in todo:
+            inplace = z.get("mode") == "inplace"
+            if (inplace or z.get("media") != "original") and f.find(s):
+                cur, orig, kind = media_zip(f, s)
+                if kind == "own":
+                    media[s] = right_original(s, z, orig)
+                elif kind == "update" and inplace:
+                    kept.append(s)      # door een game-update vervangen: niet de oude versie eroverheen
+            elif inplace:
+                media[s] = right_original(s, z, None)
+        st = load_state()                   # media_zip kan er een origineel in vastgelegd hebben
+        zst = st.get("zips", {})
+        rels = [z["target"] for _, z in todo] + [s for s, z in todo if s in media and z["target"] != s]
+        bid = C.backup_to_game(rels + ([MANIFEST] if mreal else []), "kaart-zip verwijderd")["id"]
         if mreal:
             raw = f.read_bytes(mreal)
             new = manifest_drop(raw, [z["manifest_path"] for _, z in todo if z.get("manifest_path")])
@@ -932,18 +1036,19 @@ def register(app, C):
                 write_file(f, mreal, new)
         log = [f"back-up (game-pc): {bid}"]
         for s, z in todo:
+            if s in media:
+                target = f.find(s) or s
+                write_file(f, target, media[s])
+                log.append(f"origineel teruggezet: {target}")
+            if s in kept:
+                log.append(f"niet teruggezet, want de game heeft een nieuwere versie: {z['target']}")
             if z.get("mode") == "inplace":
-                import hashlib
-                orig = original_zip(f, s)
-                if z.get("orig_sha256") and hashlib.sha256(orig).hexdigest() != z["orig_sha256"]:
-                    raise HTTPException(500, f"bewaard origineel van {s} klopt niet (sha256): niets teruggezet")
-                write_file(f, z["target"], orig)
-                log.append(f"origineel teruggezet: {z['target']}")
+                pass
             elif f.find(z["target"]):
                 f.remove(z["target"])
                 log.append(f"verwijderd: {z['target']}")
             zst.pop(s, None)
-        save_state(st)
+            save_state(st)
         return {**out, "backup": bid, "log": log + [f"{MANIFEST}: eigen regel(s) weggehaald"]}
 
     # ------------------------------------------------------------------ restanten (los van wat ModLab bijhoudt)
@@ -1034,7 +1139,8 @@ def register(app, C):
             return log
         st = load_state()
         for s in seasons:
-            st.get("zips", {}).pop(season_src(s), None)
+            if (st.get("zips", {}).get(season_src(s)) or {}).get("mode") != "inplace":   # die staat nog in media/
+                st.get("zips", {}).pop(season_src(s), None)
         save_state(st)
         forget = getattr(C, "textures_forget", None)
         if forget:
@@ -1051,7 +1157,8 @@ def register(app, C):
         if what == "map" and str(body.get("mode") or "zip") == "zip":
             return install_zip(srcs_for(what, body.get("seasons")), dry, body.get("test") or None)
         if what == "map" and str(body.get("mode")) == "inplace":
-            return install_inplace(srcs_for(what, body.get("seasons")), dry, body.get("test") or None)
+            return install_inplace(srcs_for(what, body.get("seasons")), dry, body.get("test") or None,
+                                   rebase=body.get("rebase") is True)
         meta_of = tex("staged_meta")
         srcs = [s for s in srcs_for(what, body.get("seasons")) if meta_of(s)]
         if not srcs:
