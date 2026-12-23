@@ -4,6 +4,10 @@ All notable changes to ModLab are listed here. Versions follow [Semantic Version
 
 ## [Unreleased]
 
+### Changed
+- **Car crashes in the new effect sounds** (*GTA Trilogy › New effect sounds*) are now a heavy blow, metal and folding sheet
+  metal instead of breaking glass. You hear glass only when a window really breaks. Install the sounds again to get them.
+
 ### Fixed
 - **GTA mod menu: changing CJ's muscle and fat could crash San Andreas.** Building his body makes the game finish everything
   that is still loading at once, which the engine does not always survive. The menu now waits until nothing has been
