@@ -35,7 +35,7 @@ from fastapi.responses import Response
 from plugins import fh6_gamefiles as G
 from plugins import fh6_textures_format as T
 from plugins.fh6_livery_format import BundleError
-from plugins.inputs import whole
+from plugins.inputs import listed, text, whole
 
 ID = "fh6_textures"
 NAME = "FH6 Textures"
@@ -161,13 +161,13 @@ def register(app, C):
 
     # ------------------------------------------------------------------ bronnen lezen
     def check_src(src):
-        src = (src or "").replace("\\", "/").strip("/")
+        src = text(src, "src").replace("\\", "/").strip("/")
         if not SRC_RE.fullmatch(src) or ".." in src.split("/"):
             raise HTTPException(400, "bron moet een .zip onder media/ zijn")
         return src
 
     def check_member(member):
-        member = (member or "").replace("\\", "/").strip("/")
+        member = text(member, "path").replace("\\", "/").strip("/")
         if not MEMBER_RE.fullmatch(member) or ".." in member.split("/"):
             raise HTTPException(400, "ongeldig texture-pad")
         return member
@@ -564,7 +564,7 @@ def register(app, C):
     @app.post("/api/textures/unstage")
     def unstage(body: dict):
         src = check_src(body.get("src"))
-        paths = body.get("paths") or ([body.get("path")] if body.get("path") else None)
+        paths = listed(body.get("paths"), "paths") or ([body.get("path")] if body.get("path") else None)
         with state_lock:
             meta = staged_meta(src)
             todo = list(meta) if body.get("all") else [check_member(p) for p in (paths or [])]
@@ -648,7 +648,7 @@ def register(app, C):
             raise HTTPException(400, "alles tegelijk kan alleen met opschalen")
         if scale == 1:
             raise HTTPException(400, "kies 2x of 4x")
-        kinds = [k for k in (body.get("kinds") or ["color", "light"]) if k in KINDS]
+        kinds = [k for k in (listed(body.get("kinds"), "kinds") or ["color", "light"]) if k in KINDS]
         min_side = whole(body.get("min_side") or 64, "min_side")
         plan = batch_plan(src, kinds, scale, min_side)
         if body.get("dry_run", True):
@@ -699,7 +699,7 @@ def register(app, C):
             game_io.release()
 
     def pick(body, keys):
-        paths = body.get("paths")
+        paths = listed(body.get("paths"), "paths")
         if not paths:
             return keys
         want = {check_member(p) for p in paths}

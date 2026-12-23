@@ -5,7 +5,7 @@ their own in `~mods`.
 
 ## How a pack works
 
-A pack is a **recipe**: the list of textures, the scale and the AI model. ModLab ships the recipe only, never images
+A pack is a **recipe**: the list of textures and the scale. ModLab ships the recipe only, never images
 from the game. The images come from one of three sources:
 
 | Source | What happens |
@@ -28,6 +28,33 @@ closed. *Turn off* renames the pak to `.off`; *Remove* deletes it (with a backup
 *San Andreas HD · part 1* covers the 1,640 smallest colour textures of San Andreas (256 px or less), upscaled four
 times. Masks, normal maps and signs with text are left out: an AI upscaler does not make distorted letters readable
 and can upset material lighting.
+
+## View distance
+
+The games load the world in blocks: full detail close by, a coarse version with blurry textures further away. No option
+in the graphics menu changes that. *3× view distance in all games* makes the full version load three times as far in San
+Andreas, Vice City and GTA III. Each game also has its own button, and the same buttons undo it.
+
+ModLab sets one line, `gta.worldcomp.distmult=3.0`, in the file the games have for this:
+`Documents\Rockstar Games\<game>\Config\WindowsNoEditor\CustomSettings.ini`. The rest of the file stays as it is, and a
+copy from before the change is kept in `gta/viewdistance` in ModLab's data folder. Undo brings back the value from before.
+
+- Start each game once before you use this: the game makes the file. Close the game before you change it.
+- ModLab must be able to see the `Users` folder, so share the whole drive.
+- It takes more memory and can cost frames per second. If a game stutters or crashes, undo it for that game.
+- Tested in San Andreas; not yet in Vice City and GTA III.
+
+## Vehicles
+
+Vehicles are not in the packs with larger textures (San Andreas HD 1 and HD 2 do hold small vehicle textures). Under
+*Vehicles*, pick a game and *Show vehicles*, tick the ones you want and press *Make chosen vehicles*. ModLab upscales
+their textures 4x (up to 512 px) or 2x (up to 1024 px) into the pack *your own picks*, which you install like any pack.
+Textures that a pack already made are not made again, and textures that another mod replaces are skipped. *Shared* holds
+the wheels, lights, glass and dirt that many vehicles use.
+
+## Which AI model was used
+
+The model is the one chosen for the worker on the *AI* page. ModLab keeps it per image and shows it next to the pack.
 
 ## Choosing the AI worker
 

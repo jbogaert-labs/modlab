@@ -49,7 +49,7 @@ const $=i=>document.getElementById(i);
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const gb=n=>n==null?'?':n>=1e9?(n/1e9).toFixed(2)+' GB':n>=1e6?(n/1e6).toFixed(1)+' MB':(n/1e3).toFixed(0)+' kB';
 const when=id=>id.replace(/^(\d{4})(\d\d)(\d\d)_(\d\d)(\d\d)(\d\d).*/,'$3/$2/$1 $4:$5');
-async function api(url,body){const r=await fetch(url,body===undefined?{}:{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
+async function api(url,body,method){const r=await fetch(url,body===undefined?{method:method||'GET'}:{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
  const j=await r.json().catch(()=>({detail:r.statusText}));if(!r.ok)throw new Error(j.detail||r.statusText);return j}
 function chosen(){return [...document.querySelectorAll('#secs input:checked')].map(x=>x.value)}
 async function loadSecs(){const s=await api('/api/backupall/sections');
@@ -73,11 +73,11 @@ async function poll(){
  clearTimeout(timer);const s=await api('/api/backupall/status');
  if(s.state==='idle'){$('jobBox').style.display='none';return}
  $('jobBox').style.display='block';
- $('jobTitle').textContent=(s.kind==='herstel'?'Herstel':'Back-up')+(s.state==='running'?' bezig':s.state==='done'?' klaar':' mislukt');
+ $('jobTitle').textContent=(s.kind==='herstel'?'Herstel':s.kind==='verwijderen'?'Verwijderen':'Back-up')+(s.state==='running'?' bezig':s.state==='done'?' klaar':' mislukt');
  const pct=s.bytes_total?Math.min(100,100*s.bytes_done/s.bytes_total):0;$('jobBar').style.width=pct.toFixed(1)+'%';
  let t=`${esc(s.message)} — ${s.files_done}/${s.files_total} bestanden, ${gb(s.bytes_done)} van ${gb(s.bytes_total)}`;
  if(s.state==='error')t=`<span class="bad">${esc(s.error)}</span>`;
- if(s.state==='done'&&s.result){const r=s.result;t=r.written!=null?`<span class="ok">Hersteld vanuit ${esc(r.id)}: ${r.written} bestanden teruggezet, ${r.removed} verwijderd, ${r.unchanged} al gelijk. Staat van vóór het herstel: back-up ${esc(r.auto_backup)}.</span>`
+ if(s.state==='done'&&s.result){const r=s.result;t=r.deleted?`<span class="ok">Back-up ${esc(r.deleted)} is verwijderd.</span>`:r.written!=null?`<span class="ok">Hersteld vanuit ${esc(r.id)}: ${r.written} bestanden teruggezet, ${r.removed} verwijderd, ${r.unchanged} al gelijk. Staat van vóór het herstel: back-up ${esc(r.auto_backup)}.</span>`
   :`<span class="ok">Back-up ${esc(r.id)} klaar: ${r.files} bestanden, ${gb(r.size)}.</span>`}
  $('jobText').innerHTML=t;
  if(s.state==='running'){if(s.kind!=='herstel')lock('Back-up loopt…');timer=setTimeout(poll,1000)}else{if(WHY==='Back-up loopt…')lock(FIRST);list()}}
@@ -87,8 +87,11 @@ async function list(){
    <td><small>${b.kind==='partial'?`<span title="${esc((b.paths||[]).join('\n'))}">gerichte back-up: ${esc((b.paths||[]).slice(0,2).map(p=>p.split('/').pop()).join(', '))}${(b.paths||[]).length>2?' …':''}</span>`:esc((b.sections||[]).join(', '))}</small></td>
    <td>${esc(b.files??'')}${b.absent?`<br><small class="muted" title="Bestonden nog niet vóór de actie: herstellen verwijdert ze weer, daarom staat er niets in de back-up">+${b.absent} nieuw</small>`:''}</td><td>${b.files||!b.absent?gb(b.size):'<small class="muted">niets nodig</small>'}</td>
    <td>${b.broken?'<span class="bad">manifest onleesbaar</span>':b.complete?'<span class="ok">volledig</span>':'<span class="warn">onvolledig</span>'}${(b.restores||[]).length?`<br><small>${b.restores.length}× hersteld</small>`:''}</td>
-   <td>${b.complete?`<button onclick="check(${jsArg(b.id)})">Herstellen…</button>`:''}</td></tr>`).join('')||'<tr><td colspan="7" class="muted">nog geen back-ups</td></tr>'}
+   <td>${b.complete?`<button onclick="check(${jsArg(b.id)})">Herstellen…</button>`:''} ${b.kind!=='partial'&&!b.broken?`<button onclick="del(${jsArg(b.id)},${+b.size||0})">Verwijderen…</button>`:''}</td></tr>`).join('')||'<tr><td colspan="7" class="muted">nog geen back-ups</td></tr>'}
  catch(e){$('list').innerHTML=`<tr><td colspan="7" class="bad">${esc(e.message)}</td></tr>`}}
+async function del(id,size){
+ if(!confirm('Deze back-up definitief verwijderen? Je kunt de game daarna niet meer naar dit moment terugzetten.\n\n'+id+' · '+gb(size)))return;
+ try{await api('/api/backupall/'+encodeURIComponent(id),undefined,'DELETE');poll()}catch(e){alert(e.message)}}
 async function check(id){
  $('restoreOut').innerHTML='<p class="muted">vergelijken…</p>';
  try{const d=await api('/api/backupall/restore',{id,dry_run:true});

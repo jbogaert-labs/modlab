@@ -530,9 +530,8 @@ def register(app, C):
         if not ID_RE.fullmatch(bid):
             raise err(400, "ongeldig back-up-id", "invalid backup id")
         tfs, root = target()
-        try:
-            man = json.loads(tfs.read_bytes(G.join(root, bid, "manifest.json")).decode("utf-8"))
-        except Exception:
+        man = G.backup_manifest(tfs, root, bid)
+        if man is None:
             raise err(404, "back-up niet gevonden", "backup not found")
         for x in man.get("files", []) + man.get("absent", []):
             if not restorable(x["rel"]):

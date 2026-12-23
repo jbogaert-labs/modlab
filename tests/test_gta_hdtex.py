@@ -33,12 +33,15 @@ def check(cond, name):
 
 
 TEX = "Gameface/Content/SanAndreas/Textures/gta3/Tilables/"
+VEH = "Gameface/Content/SanAndreas/Textures/gta3/Vehicles/"
+CAR1, CAR2, WHEEL = VEH + "T_elegy1body256_BC", VEH + "T_remapelegybody128_BC", VEH + "T_wheels_atlas_sa_01_BC"
 A, B = TEX + "T_test_grass_BC", TEX + "T_test_wall_BC"
 
 
 class Worker(BaseHTTPRequestHandler):
     """Fake AI worker: /health and /upscale (nearest neighbour, exactly scale x). Answers 503 while down > 0."""
     down = 0
+    model = "sub\\one.pth"      # a Windows worker reports backslashes
 
     def log_message(self, *a):
         pass
@@ -47,7 +50,7 @@ class Worker(BaseHTTPRequestHandler):
         self.send_response(200)
         self.send_header("Content-Type", "application/json")
         self.end_headers()
-        self.wfile.write(b'{"ok": true}')
+        self.wfile.write(json.dumps({"ok": True, "model": Worker.model}).encode())
 
     def do_POST(self):
         n = int(self.headers["Content-Length"])
@@ -78,7 +81,7 @@ def make_share(tmp):
     (sa / "Gameface/Content/Paks/~mods").mkdir(parents=True)
     yy, xx = np.mgrid[0:64, 0:64]
     files = {}
-    for path, inline in ((A, 16), (B, 4096)):
+    for path, inline in ((A, 16), (B, 4096), (CAR1, 4096), (CAR2, 4096), (WHEEL, 4096)):
         img = Image.fromarray(np.dstack([xx * 4, yy * 4, (xx + yy) * 2, np.full_like(xx, 255)]).astype(np.uint8))
         ua, ue, ub, _, _ = cooked(img, "PF_DXT1", inline_max=inline)
         files[path + ".uasset"], files[path + ".uexp"] = ua, ue
@@ -290,6 +293,58 @@ def main():
         j = wait(c)
         check(j.get("by_mod") == 1 and len(list(imgs.glob("*.png"))) == 1 and "andere mod" in j["note"],
               f"pack job skips textures a mod replaces ({j})")
+        # vehicles: listed per vehicle, made on demand into "your own picks", never twice
+        VU = "/api/gta/hdtex/vehicles"
+        lst = {v["id"]: v for v in c.get(VU, params={"game": "sa"}).json()["vehicles"]}
+        check(set(lst) == {"Elegy", "shared"} and lst["Elegy"]["textures"] == 2 and lst["shared"]["shared"],
+              f"vehicles listed from the game ({lst})")
+        r = c.get(S + "/search", params={"game": "sa", "vehicle": "Elegy"}).json()
+        check({t["path"] for t in r["textures"]} == {CAR1, CAR2}, "search shows the textures of one vehicle")
+        check(c.post(VU + "/make", json={"game": "sa", "vehicles": []}).status_code == 400
+              and c.post(VU + "/make", json={"game": "sa", "vehicles": ["Tank"]}).status_code == 404, "bad choice refused")
+        old = imgs / H.image_name(CAR2)          # made by a pack whose recipe no longer holds it
+        Image.new("RGBA", (256, 256), (1, 2, 3, 255)).save(old)
+        Worker.model = "two.pth"
+        r = c.post(VU + "/make", json={"game": "sa", "vehicles": ["Elegy"]})
+        j = wait(c)
+        own_imgs = tmp / "data" / "gta" / "hdtex" / "sa-hd-own" / "images"
+        check(r.status_code == 200 and j["error"] is None and j["done"] == j["total"] == 2
+              and (own_imgs / H.image_name(CAR1)).is_file() and not (own_imgs / H.image_name(WHEEL)).exists(),
+              f"only the chosen vehicle is made ({j})")
+        with Image.open(own_imgs / H.image_name(CAR2)) as im:
+            check(not old.exists() and im.getpixel((0, 0)) == (1, 2, 3, 255), "image from an older recipe taken over")
+        packs = {p["id"]: p for p in c.get("/api/gta/hdtex/status").json()["packs"]}
+        check(packs["sa-hd-own"]["models"] == {"one": 1, "two": 1, "": 1}, f"model kept per image ({packs['sa-hd-own']})")
+        lst = {v["id"]: v for v in c.get(VU, params={"game": "sa"}).json()["vehicles"]}
+        check(lst["Elegy"]["ready"] == 2 and lst["shared"]["ready"] == 0, "vehicle shown as ready")
+        z = zipfile.ZipFile(io.BytesIO(c.get("/api/gta/hdtex/sa-hd-own/export").content))
+        check(json.loads(z.read("manifest.json"))["models"].get(H.image_name(CAR1)) == "two", "export names the model")
+        for x in (CAR1, CAR2):
+            c.post(S + "/forget", json={"game": "sa", "path": x})
+        with open(sa / "Gameface/Content/Paks/pakchunk0-WindowsNoEditor.pak", "rb") as h:
+            p0 = ue4pak.Pak(h)
+            fb = {CAR1 + e: p0.read(CAR1 + e) for e in (".uasset", ".uexp")}
+        (mods_dir / "zz-GTA5-Elegy_P.pak").write_bytes(ue4pak.write_pak(fb))
+        lst = {v["id"]: v for v in c.get(VU, params={"game": "sa"}).json()["vehicles"]}
+        c.post(VU + "/make", json={"game": "sa", "vehicles": ["Elegy"]})
+        j = wait(c)
+        check(lst["Elegy"]["mod"] == 1 and j.get("by_mod") == 1 and not (own_imgs / H.image_name(CAR1)).exists(),
+              f"vehicle texture from a mod is skipped ({j})")
+        c.post(S + "/forget", json={"game": "sa", "path": CAR2})
+
+        from plugins.gta_hdtex_vehicles import vehicle_of
+        T3, VC = "Gameface/Content/GTA3/Textures/", "Gameface/Content/ViceCity/Textures/"
+        for path, want in ((VEH + "T_greenwoo92wheel64_BC", "Greenwood"), (VEH + "T_blistac92interior128_BC", "Blista Compact"),
+                           (VEH + "T_monsterb92body256a_BC", "Monster B"), (VEH + "T_streakcbody128_BC", "Streak carriage"),
+                           (VC + "Vehicle/T_sabretur868bit128_sabretur_BC", "Sabre Turbo"),
+                           (VC + "Vehicle/T_Was_scrpyd_engine_BC", None), (T3 + "Vehicles/T_subextfront64_BC", "Subway"),
+                           (TEX.replace("Tilables", "Misc") + "T_dodo92body8bit256_BC", "Dodo"),
+                           (TEX.replace("Tilables", "Misc") + "T_freight_crate1_BC", None), (TEX + "T_sphinxbody01_128_BC", None),
+                           ("Gameface/Content/SanAndreas/UI/Textures/T_vehicle_direction_BC", None)):
+            check(vehicle_of(path) == want, f"{path.rsplit('/', 1)[-1]}: {want}")
+        for pid, pk in H.load_packs().items():
+            if pid not in ("sa-hd-1", "sa-hd-2"):
+                check(not any(vehicle_of(x) for x in pk["textures"]), f"{pid}: no vehicles in the recipe")
         r = c.post(S + "/forget", json={"game": "sa", "path": A})
         st = c.get("/api/gta/hdtex/status").json()
         check(r.status_code == 200 and not any(p["id"] == "sa-hd-own" for p in st["packs"]), "forget a pick")

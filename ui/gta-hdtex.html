@@ -25,7 +25,14 @@ td input,td select{width:100%;padding:3px 6px}.wrap{max-height:640px;overflow:au
 <div class="row"><span id="langsw"></span><a href="/gta.html" data-i18n="back"></a></div></div>
 <div class="section"><div class="note" data-i18n-html="what"></div>
  <div class="row"><span data-ai-worker="gta"></span></div></div>
+<div class="section" id="dist"><h2 data-i18n="dT"></h2><div class="note" data-i18n-html="dWhat"></div>
+ <div class="row"><button id="dAll" class="on" disabled></button><span id="dMsg" class="muted"></span></div>
+ <div id="dList"></div></div>
 <div id="packs"></div>
+<div class="section" id="veh"><h2 data-i18n="vT"></h2><div class="note" data-i18n="vWhat"></div>
+ <div class="row"><select id="vGame"><option value="sa">San Andreas</option><option value="vc">Vice City</option><option value="gta3">GTA III</option></select>
+  <button id="vLoad" data-i18n="vLoad"></button><input id="vQ" style="flex:1;min-width:200px" data-i18n-ph="vPh"><button id="vMake" class="on" disabled></button></div>
+ <div id="vMsg" class="muted" style="margin-top:6px"></div><div id="vList" class="grid"></div></div>
 <div class="section" id="one"><h2 data-i18n="oneT"></h2><div class="note" data-i18n="oneWhat"></div>
  <div class="row"><select id="oGame"><option value="sa">San Andreas</option><option value="vc">Vice City</option><option value="gta3">GTA III</option></select>
   <input id="oQ" style="flex:1;min-width:220px" data-i18n-ph="oPh"><select id="oSrc"><option value="all" data-i18n="oAll"></option><option value="game" data-i18n="oGameOnly"></option><option value="mod" data-i18n="oModOnly"></option></select>
@@ -38,9 +45,25 @@ td input,td select{width:100%;padding:3px 6px}.wrap{max-height:640px;overflow:au
 I18N.add({
  title:{nl:'HD-textures',en:'HD textures'},back:{nl:'← GTA Trilogy',en:'← GTA Trilogy'},
  sub:{nl:'Textures van de game groter en scherper maken met AI, als één pak-mod in ~mods',en:'Make game textures larger and sharper with AI, as one pak mod in ~mods'},
- what:{nl:'Een texturepakket is een <b>recept</b>: welke textures, hoeveel keer groter en met welk AI-model. ModLab bevat zelf geen beelden van de game. <b>Maken</b> leest de textures uit je eigen game en schaalt ze op via de AI-worker (zie de AI-pagina). Is er een <b>downloadlink</b> ingesteld, dan haalt ModLab het kant-en-klare pakket daar op. <b>Installeren</b> zet alles in één eigen pak in <code>~mods</code>, met back-up en aan/uit. Borden met tekst zitten er niet in: AI maakt vervormde letters niet leesbaar.',
-  en:'A texture pack is a <b>recipe</b>: which textures, how many times larger and with which AI model. ModLab itself contains no images from the game. <b>Create</b> reads the textures from your own game and upscales them through the AI worker (see the AI page). If a <b>download link</b> is set, ModLab fetches the ready-made pack from there. <b>Install</b> puts everything in one pak of its own in <code>~mods</code>, with backup and on/off. Signs with text are left out: AI does not make distorted letters readable.'},
- textures:{nl:'{r} van {n} textures klaar · {s}× groter · model {m}',en:'{r} of {n} textures ready · {s}× larger · model {m}'},
+ what:{nl:'Een texturepakket is een <b>recept</b>: welke textures en hoeveel keer groter. Het AI-model kies je op de AI-pagina. ModLab bevat zelf geen beelden van de game. <b>Maken</b> leest de textures uit je eigen game en schaalt ze op via de AI-worker (zie de AI-pagina). Is er een <b>downloadlink</b> ingesteld, dan haalt ModLab het kant-en-klare pakket daar op. <b>Installeren</b> zet alles in één eigen pak in <code>~mods</code>, met back-up en aan/uit. Borden met tekst zitten er niet in: AI maakt vervormde letters niet leesbaar.',
+  en:'A texture pack is a <b>recipe</b>: which textures and how many times larger. You choose the AI model on the AI page. ModLab itself contains no images from the game. <b>Create</b> reads the textures from your own game and upscales them through the AI worker (see the AI page). If a <b>download link</b> is set, ModLab fetches the ready-made pack from there. <b>Install</b> puts everything in one pak of its own in <code>~mods</code>, with backup and on/off. Signs with text are left out: AI does not make distorted letters readable.'},
+ textures:{nl:'{r} van {n} textures klaar · {s}× groter',en:'{r} of {n} textures ready · {s}× larger'},
+ madeWith:{nl:'gemaakt met {m}',en:'made with {m}'},madeOld:{nl:'onbekend model',en:'unknown model'},
+ vT:{nl:'Voertuigen',en:'Vehicles'},vWhat:{nl:'Voertuigen zitten niet in de pakketten met grote textures. Kies hier welke je wil: ModLab schaalt al hun textures op (2× of 4×, tot 2048 px) en zet ze in het pakket "eigen keuze" hierboven, dat je installeert zoals elk pakket. Een voertuig dat een andere mod vervangt, wordt overgeslagen. Klik op een naam om de textures te bekijken.',
+  en:'Vehicles are not in the packs with large textures. Choose the ones you want here: ModLab upscales all their textures (2× or 4×, up to 2048 px) and puts them in the pack "your own picks" above, which you install like any pack. A vehicle that another mod replaces is skipped. Click a name to look at the textures.'},
+ vLoad:{nl:'Voertuigen tonen',en:'Show vehicles'},vPh:{nl:'zoek een voertuig',en:'search a vehicle'},vMake:{nl:'Gekozen voertuigen maken ({n})',en:'Make chosen vehicles ({n})'},
+ vShared:{nl:'Gedeeld: wielen, lichten, glas, vuil',en:'Shared: wheels, lights, glass, dirt'},vCount:{nl:'{r} van {n} klaar',en:'{r} of {n} ready'},vMod:{nl:'{n} uit een mod',en:'{n} from a mod'},vNone:{nl:'Geen voertuig gevonden.',en:'No vehicle found.'},
+ dT:{nl:'Kijkafstand',en:'View distance'},
+ dWhat:{nl:'De games tonen dingen in de verte als een grove, wazige versie, ook met alle grafische opties op max. ModLab laat de volledige versie <b>3× zo ver</b> laden. Dat kost geheugen en kan beelden per seconde kosten. Getest in San Andreas; in Vice City en GTA III nog niet. Je zet het hier ook weer terug. Er verandert één regel in <code>CustomSettings.ini</code> van de game, met eerst een kopie van dat bestand op de ModLab-server.',
+  en:'The games show things in the distance as a coarse, blurry version, even with every graphics option at maximum. ModLab makes the full version load <b>3× as far</b>. That takes memory and can cost frames per second. Tested in San Andreas, not yet in Vice City and GTA III. You can also undo it here. One line changes in <code>CustomSettings.ini</code> of the game, after a copy of that file is kept on the ModLab server.'},
+ dAllOn:{nl:'3× kijkafstand in alle games',en:'3× view distance in all games'},dAllOff:{nl:'Overal terugzetten',en:'Undo everywhere'},
+ dOn:{nl:'Aanzetten',en:'Turn on'},dOff:{nl:'Terugzetten',en:'Undo'},
+ dFar:{nl:'3× kijkafstand',en:'3× view distance'},dStock:{nl:'normale kijkafstand',en:'normal view distance'},dOther:{nl:'eigen waarde: {v}×',en:'own value: {v}×'},
+ dNoFile:{nl:'instellingen niet gevonden: start deze game eerst één keer',en:'settings not found: start this game once first'},
+ dNoUsers:{nl:'ModLab ziet de map Users van de game-pc niet: deel de hele schijf met ModLab.',en:'ModLab cannot see the Users folder of the game PC: share the whole drive with ModLab.'},
+ dRuns:{nl:'draait: sluit de game eerst af',en:'is running: close the game first'},
+ d_done:{nl:'{g}: aangepast',en:'{g}: changed'},d_same:{nl:'{g}: stond al goed',en:'{g}: already set'},d_running:{nl:'{g}: overgeslagen, de game draait',en:'{g}: skipped, the game is running'},
+ d_no_file:{nl:'{g}: overgeslagen, start de game eerst één keer',en:'{g}: skipped, start the game once first'},
  url:{nl:'Downloadlink (optioneel)',en:'Download link (optional)'},urlPh:{nl:'https://… (zip met manifest.json + images/)',en:'https://… (zip with manifest.json + images/)'},saveUrl:{nl:'Link opslaan',en:'Save link'},
  prepare:{nl:'Maken of downloaden',en:'Create or download'},local:{nl:'Lokaal maken (AI)',en:'Create locally (AI)'},
  imp:{nl:'Pakket importeren (zip)',en:'Import pack (zip)'},exp:{nl:'Exporteren (zip)',en:'Export (zip)'},
@@ -51,7 +74,7 @@ I18N.add({
  confirmDel:{nl:'De HD-textures uit de game halen (met back-up)?',en:'Remove the HD textures from the game (with backup)?'},
  jobT:{nl:'Taak',en:'Job'},stop:{nl:'Stoppen',en:'Stop'},idle:{nl:'geen taak bezig',en:'no job running'},
  jobRun:{nl:'{k}: {d} van {t}',en:'{k}: {d} of {t}'},jobEnd:{nl:'klaar',en:'finished'},jobErr:{nl:'fouten: {e}',en:'errors: {e}'},
- k_local:{nl:'maken',en:'creating'},k_download:{nl:'downloaden',en:'downloading'},k_import:{nl:'importeren',en:'importing'},k_install:{nl:'installeren',en:'installing'},
+ k_local:{nl:'maken',en:'creating'},k_vehicles:{nl:'voertuigen maken',en:'creating vehicles'},k_download:{nl:'downloaden',en:'downloading'},k_import:{nl:'importeren',en:'importing'},k_install:{nl:'installeren',en:'installing'},
  preview:{nl:'Voorbeelden',en:'Previews'},saved:{nl:'Opgeslagen.',en:'Saved.'},
  oneT:{nl:'Eén texture',en:'One texture'},
  oneWhat:{nl:'Zoek een texture, bekijk hem en schaal hem op wanneer je wil, één voor één. Textures die een andere mod vervangt (bv. een auto uit een GTA V-mod) zie je met de naam van die mod: die worden niet opgeschaald, ook niet in de pakketten, want de mod overschrijft ze toch. Wat je opschaalt, komt in het pakket "eigen keuze" hierboven; dat installeer je zoals elk pakket.',
@@ -77,9 +100,11 @@ async function load(){try{S=await api('/api/gta/hdtex/status');for(const p of S.
 function modLine(p){const m=MODS[p.id]||{};if(m.error)return `<span class="bad">${esc(m.error)}</span>`;
  let t=m.installed?(p.installed?T('inst',{n:p.installed.textures,mb:Math.round((p.installed.bytes||0)/1048576),b:p.installed.backup}):'')+' '+(m.enabled?T('isOn'):T('isOff')):T('notInst');
  if(m.running)t+=' <span class="warn">'+T('running')+'</span>';return t}
+function madeWith(p){const e=Object.entries(p.models||{}).sort((a,b)=>b[1]-a[1]);if(!e.length||(e.length===1&&!e[0][0]))return '';
+ return ' · '+esc(T('madeWith',{m:e.map(([m,n])=>(m||T('madeOld'))+(e.length>1?` (${n})`:'')).join(', ')}))}
 function render(){$('packs').innerHTML=S.packs.map(p=>{const m=MODS[p.id]||{};const pct=p.textures?Math.round(100*p.ready/p.textures):0;
  return `<div class="section" data-p="${esc(p.id)}"><h2>${esc((p.name||{})[lang()]||p.id)}</h2><div class="muted">${esc((p.description||{})[lang()]||'')}</div>
- <div class="row" style="margin-top:8px"><div class="bar"><div style="width:${pct}%"></div></div><span>${T('textures',{r:p.ready,n:p.textures,s:p.scale,m:esc(p.model||'')})}</span></div>
+ <div class="row" style="margin-top:8px"><div class="bar"><div style="width:${pct}%"></div></div><span>${T('textures',{r:p.ready,n:p.textures,s:p.scale})}${madeWith(p)}</span></div>
  <div class="row" style="margin-top:8px"><label>${T('url')}</label><input data-url style="flex:1;min-width:260px" value="${esc(p.download_url)}" placeholder="${esc(T('urlPh'))}"><button data-a="saveUrl">${T('saveUrl')}</button></div>
  <div class="row" style="margin-top:8px"><button data-a="prepare" class="on">${T('prepare')}</button><button data-a="local">${T('local')}</button>
   <label class="row" style="gap:4px"><button data-a="imp">${T('imp')}</button><input type="file" accept=".zip" data-file hidden></label>
@@ -91,7 +116,7 @@ async function previews(el,pid){const l=await api(`/api/gta/hdtex/${pid}/list`);
  el.querySelector('.grid').innerHTML=r.map(x=>`<figure><img loading="lazy" src="/api/gta/hdtex/${pid}/preview.png?max=256&path=${encodeURIComponent(x.path)}"><figcaption>${esc(x.path.split('/').pop())}</figcaption></figure>`).join('')}
 function job(j){if(!j||!j.kind){$('jobtxt').textContent=T('idle');return}const pct=j.total?Math.round(100*j.done/j.total):0;$('bar').style.width=pct+'%';
  let t=T('jobRun',{k:T('k_'+j.kind),d:j.done,t:j.total});if(j.errors)t+=' · '+T('jobErr',{e:j.errors});if(j.note)t+=' · '+I18N.err(j.note);if(j.waiting)t+=' ('+I18N.err(j.waiting.reason)+')';if(!j.running)t+=' · '+T('jobEnd');$('jobtxt').textContent=t;
- if(j.error)msg(j.error,'bad');if(j.running)setTimeout(async()=>{try{const n=await api('/api/gta/hdtex/job');job(n);if(!n.running)load()}catch(e){msg(e.message,'bad')}},1500)}
+ if(j.error)msg(j.error,'bad');if(j.running)setTimeout(async()=>{try{const n=await api('/api/gta/hdtex/job');job(n);if(!n.running){load();if(VEH)vLoad()}}catch(e){msg(e.message,'bad')}},1500)}
 $('packs').addEventListener('click',async ev=>{const b=ev.target.closest('button[data-a]');if(!b)return;const box=b.closest('[data-p]'),pid=box.dataset.p,p=S.packs.find(x=>x.id===pid);const P='/api/gta/hdtex/'+pid;
  try{switch(b.dataset.a){
   case 'saveUrl':await post(P+'/config',{download_url:box.querySelector('[data-url]').value});msg(T('saved'),'ok');break;
@@ -106,11 +131,34 @@ $('packs').addEventListener('click',async ev=>{const b=ev.target.closest('button
 $('packs').addEventListener('change',async ev=>{const f=ev.target.closest('[data-file]');if(!f||!f.files[0])return;const pid=f.closest('[data-p]').dataset.p;
  const fd=new FormData();fd.append('file',f.files[0]);try{job(await api(`/api/gta/hdtex/${pid}/import`,{method:'POST',body:fd}))}catch(e){msg(e.message,'bad')}});
 $('packs').addEventListener('toggle',ev=>{const d=ev.target.closest('[data-prev]');if(d&&d.open)previews(d,d.closest('[data-p]').dataset.p).catch(e=>msg(e.message,'bad'))},true);
+// ---------------------------------------------------------------- view distance
+let D=null;
+function dRender(){if(!D)return;const l=Object.entries(D.games),f=l.filter(([,g])=>g.file),all=f.length&&f.every(([,g])=>g.enabled);
+ $('dAll').textContent=T(all?'dAllOff':'dAllOn');$('dAll').disabled=!f.length;$('dAll').dataset.on=all?'':'1';
+ $('dList').innerHTML=D.users?l.map(([k,g])=>`<div class="row" style="margin-top:8px"><b style="min-width:150px">${esc(g.name)}</b>${g.file?`<span class="b ${g.enabled?'mod':g.value?'other':'stock'}">${g.enabled?T('dFar'):g.value?esc(T('dOther',{v:g.value})):T('dStock')}</span>
+  <button data-dist="${esc(k)}" ${g.enabled?'':'data-on="1"'}>${T(g.enabled?'dOff':'dOn')}</button>`:`<span class="muted">${T('dNoFile')}</span>`}${g.running?` <span class="warn">${T('dRuns')}</span>`:''}</div>`).join(''):`<div class="warn" style="margin-top:8px">${T('dNoUsers')}</div>`}
+async function dLoad(){try{D=await api('/api/gta/viewdistance');dRender()}catch(e){$('dMsg').textContent=e.message}}
+$('dist').addEventListener('click',async e=>{const b=e.target.closest('button');if(!b)return;const k=b.dataset.dist;$('dist').querySelectorAll('button').forEach(x=>x.disabled=true);$('dMsg').textContent='';
+ try{const r=await post('/api/gta/viewdistance',{enabled:!!b.dataset.on,...(k?{games:[k]}:{})});
+  $('dMsg').textContent=Object.entries(r.games).map(([g,x])=>T('d_'+x.result,{g:D.games[g].name})).join(' · ')}catch(err){$('dMsg').textContent=err.message}
+ await dLoad();dRender()});
+// ---------------------------------------------------------------- vehicles
+let VEH=null;const PICK=new Set();
+function vRender(){const n=PICK.size;$('vMake').textContent=T('vMake',{n});$('vMake').disabled=!n;if(!VEH){$('vList').innerHTML='';return}
+ const q=$('vQ').value.trim().toLowerCase(),name=v=>v.shared?T('vShared'):v.id;const l=VEH.filter(v=>name(v).toLowerCase().includes(q));
+ $('vMsg').textContent=l.length?'':T('vNone');
+ $('vList').innerHTML=l.map(v=>{const done=v.ready+v.mod>=v.textures;return `<figure style="font-size:13px;word-break:normal;overflow-wrap:anywhere"><label class="row" style="gap:6px;flex-wrap:nowrap"><input type="checkbox" data-v="${esc(v.id)}" ${PICK.has(v.id)?'checked':''} ${done?'disabled':''}>
+  <a href="#one" data-show="${esc(v.id)}">${esc(name(v))}</a></label><span class="${v.ready&&done?'ok':'muted'}">${T('vCount',{r:v.ready,n:v.textures})}</span>${v.mod?` <span class="b other">${T('vMod',{n:v.mod})}</span>`:''}</figure>`}).join('')}
+async function vLoad(){const g=$('vGame').value;$('vMsg').textContent=T('oLoading');try{const r=await api('/api/gta/hdtex/vehicles?game='+encodeURIComponent(g));if(g!==$('vGame').value)return;VEH=r.vehicles;$('vMsg').textContent='';vRender()}catch(e){$('vMsg').textContent='';msg(e.message,'bad')}}
+$('vLoad').onclick=vLoad;$('vGame').onchange=()=>{VEH=null;PICK.clear();vRender();vLoad()};$('vQ').oninput=()=>{if(VEH)vRender();else vLoad()};
+$('vList').addEventListener('change',e=>{const c=e.target.closest('[data-v]');if(!c)return;if(c.checked)PICK.add(c.dataset.v);else PICK.delete(c.dataset.v);vRender()});
+$('vList').addEventListener('click',e=>{const a=e.target.closest('[data-show]');if(!a)return;$('oGame').value=$('vGame').value;$('oQ').value='';$('oSrc').value='all';oSearch(a.dataset.show)});
+$('vMake').onclick=async()=>{try{job(await post('/api/gta/hdtex/vehicles/make',{game:$('vGame').value,vehicles:[...PICK]}));PICK.clear();vRender()}catch(e){msg(e.message,'bad')}};
 // ---------------------------------------------------------------- one texture
 const GAMES=['sa','vc','gta3'];const OG=()=>GAMES.includes($('oGame').value)?$('oGame').value:'sa';const enc=encodeURIComponent;
 const orig=(path,max,mod)=>`/api/gta/hdtex/tex/original.png?game=${enc(OG())}&max=${+max}&path=${enc(path)}${mod?'&mod=true':''}`;
-async function oSearch(){$('oRes').innerHTML='';$('oDet').innerHTML='';$('oCount').textContent=T('oLoading');
- try{const r=await api(`/api/gta/hdtex/tex/search?game=${enc(OG())}&source=${enc($('oSrc').value)}&q=${enc($('oQ').value)}`);
+async function oSearch(vehicle){$('oRes').innerHTML='';$('oDet').innerHTML='';$('oCount').textContent=T('oLoading');
+ try{const r=await api(`/api/gta/hdtex/tex/search?game=${enc(OG())}&source=${enc($('oSrc').value)}&q=${enc($('oQ').value)}${vehicle?'&vehicle='+enc(vehicle):''}`);
   $('oCount').textContent=T('oCount',{n:r.total,s:r.textures.length});
   $('oRes').innerHTML=r.textures.map(t=>`<figure data-path="${esc(t.path)}" style="cursor:pointer"><img loading="lazy" src="${esc(orig(t.path,128))}"><figcaption>${esc(t.path.split('/').pop())}<br>
    ${t.mod?`<span class="b other">${esc(T('oFromMod',{m:t.mod}))}</span>`:`<span class="b stock">${T('oOrig')}</span>`}${t.own?` <span class="b mod">${T('oOwn')}</span>`:''}${t.packs.length?` <span class="b">${esc(T('oInPack',{p:t.packs.join(', ')}))}</span>`:''}</figcaption></figure>`).join('')}
@@ -124,7 +172,7 @@ async function oDetail(path){const D=$('oDet');D.innerHTML=T('oLoading');
     +(i.own?`<button data-forget>${T('oForget')}</button>`:'')+`<span id="oMsg" class="muted"></span></div>
     <div class="row" style="align-items:flex-start">${fig(orig(path,1024),T('oBefore')+` (${+i.width}×${+i.height})`)}<span id="oAfter">${i.own?fig(`/api/gta/hdtex/${enc(OG())}-hd-own/preview.png?max=1024&path=${enc(path)}&t=${Date.now()}`,T('oAfter')+` (${+i.own}×)`):''}</span></div>`}
   D.innerHTML=h;D.dataset.path=path}catch(e){D.innerHTML='';msg(e.message,'bad')}}
-$('oGo').onclick=oSearch;$('oQ').addEventListener('keydown',e=>{if(e.key==='Enter')oSearch()});
+$('oGo').onclick=()=>oSearch();$('oQ').addEventListener('keydown',e=>{if(e.key==='Enter')oSearch()});
 $('oRes').addEventListener('click',e=>{const f=e.target.closest('[data-path]');if(f)oDetail(f.dataset.path)});
 $('oDet').addEventListener('click',async e=>{const D=$('oDet'),path=D.dataset.path;const b=e.target.closest('button');if(!b)return;
  try{if(b.dataset.up){D.querySelectorAll('button').forEach(x=>x.disabled=true);$('oMsg').textContent=T('oBusy');
@@ -132,6 +180,6 @@ $('oDet').addEventListener('click',async e=>{const D=$('oDet'),path=D.dataset.pa
   else if(b.hasAttribute('data-forget')){await post('/api/gta/hdtex/tex/forget',{game:OG(),path});await oDetail(path);load()}}
  catch(err){D.querySelectorAll('button').forEach(x=>x.disabled=false);const m=$('oMsg');if(m)m.textContent='';msg(err.message,'bad')}});
 $('btnStop').onclick=async()=>{try{job(await post('/api/gta/hdtex/stop'))}catch(e){msg(e.message,'bad')}};
-$('langsw').innerHTML=I18N.switcher();I18N.apply();I18N.onchange(()=>{if(S)render()});
-load();
+$('langsw').innerHTML=I18N.switcher();I18N.apply();I18N.onchange(()=>{if(S)render();vRender();dRender()});vRender();
+load();dLoad();
 </script></body></html>

@@ -19,6 +19,7 @@ from __future__ import annotations
 import copy
 import json
 import re
+import shutil
 import threading
 import time
 from pathlib import Path
@@ -26,6 +27,7 @@ from pathlib import Path
 from fastapi import HTTPException
 
 from plugins import fh6_gamefiles as G
+from plugins.inputs import texts
 
 ID = "fh6_backup"
 NAME = "FH6 Back-up alles"
@@ -96,7 +98,7 @@ def in_sections(rel, keys):
 
 
 def check_keys(keys):
-    keys = [k for k in (keys or []) if k in SECTIONS] or [k for k, v in SECTIONS.items() if v["default"]]
+    keys = [k for k in texts(keys, "sections") if k in SECTIONS] or [k for k, v in SECTIONS.items() if v["default"]]
     return list(dict.fromkeys(keys))
 
 
@@ -322,6 +324,46 @@ def register(app, C):
             from plugins.fh6_cars import fs_error
             raise fs_error(e)
         return {"target": desc, "items": sorted(out, key=lambda x: x["id"], reverse=True)}
+
+    @app.delete("/api/backupall/{bid}")
+    def delete(bid: str):
+        """Remove a full backup that the user no longer wants. Never one of a single action: the tools need those to
+        take their own changes out of the game again."""
+        if not ID_RE.fullmatch(bid):
+            raise HTTPException(400, "ongeldig back-up-id")
+        tfs, root, _ = target()
+
+        def folder(rel, depth=0):
+            if not G.is_smb(tfs):
+                shutil.rmtree(tfs._p(rel))      # does not follow links
+                return
+            if depth > 30:
+                raise OSError("mappen te diep")
+            for e in tfs.listdir(rel):
+                p = G.join(rel, e.name)
+                if e.is_dir:
+                    folder(p, depth + 1)
+                else:
+                    tfs.remove(p)
+            G.rmdir(tfs, rel)
+
+        def go():
+            try:
+                man = read_json(tfs, G.join(root, bid, "manifest.json"))
+            except Exception:
+                raise HTTPException(404, "back-up niet gevonden") from None
+            if partial(man) or man.get("id") != bid:
+                raise HTTPException(409, "alleen een volledige back-up kan hier weg: een gerichte back-up is nodig om een "
+                                         "wijziging terug te zetten")
+            man["complete"] = False         # a removal that stops halfway never looks like a usable backup
+            write_json(tfs, G.join(root, bid, "manifest.json"), man)
+            rest = [e for e in tfs.listdir(G.join(root, bid)) if e.name != "manifest.json"]
+            for e in rest:
+                p = G.join(root, bid, e.name)
+                folder(p) if e.is_dir else tfs.remove(p)
+            folder(G.join(root, bid))
+            return {"deleted": bid}
+        return run("verwijderen", go)
 
     def load_man(bid):
         if not ID_RE.fullmatch(bid or ""):
