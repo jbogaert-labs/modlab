@@ -651,7 +651,7 @@ def register(app, C):
         with closing(C.db()) as c:
             rows = [dict(r) for r in c.execute(
                 "SELECT * FROM jobs WHERE plugin=? AND op IN ('workbench-build','workbench-clone') AND status='done' "
-                "ORDER BY created DESC LIMIT 100", (ID,))]
+                "ORDER BY created DESC", (ID,))]
         out = []
         for r in rows:
             es = C.JOBS / r["id"] / "cfg" / "out" / "mediapc" / "Audio" / "EngineSynth"
@@ -1535,7 +1535,7 @@ def register(app, C):
         with closing(C.db()) as c:
             rows = [dict(r) for r in c.execute(
                 "SELECT * FROM jobs WHERE plugin=? AND op IN ('workbench-build','workbench-clone') AND status='done' "
-                "ORDER BY created DESC LIMIT 150", (ID,))]
+                "ORDER BY created DESC", (ID,))]
         out = []
         for r in rows:
             d = C.JOBS / r["id"]
