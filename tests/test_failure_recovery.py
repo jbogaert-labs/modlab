@@ -273,6 +273,22 @@ def test_lights(c, game, backups):
     check(r.status_code == 502 and "put back" in r.json()["detail"]["en"], "lights mod: failed install says so", r.text)
     check(tree(game) == before, "lights mod: failed install leaves the game folder as it was")
     check(up("/api/lights/modzip/install").status_code == 200, "lights mod: works after that")
+    from plugins.fh6_cars import LocalFS
+    installed, real = tree(game), LocalFS.open
+
+    def lost(self, rel):
+        if rel.endswith("manifest.json"):
+            raise ConnectionResetError("connection lost")
+        return real(self, rel)
+    LocalFS.open = lost
+    try:
+        r = c.post("/api/lights/modzip/uninstall")
+        r2 = c.post("/api/lights/modzip/uninstall", json={"forget": True})
+    finally:
+        LocalFS.open = real
+    check(r.status_code == 502 and r2.status_code == 502 and tree(game) == installed
+          and c.get("/api/lights/modzip").json()["installed"],
+          "lights mod: a backup that cannot be read is not gone, and the mod is not forgotten", r.text + r2.text)
     for p in backups.rglob("manifest.json"):
         p.unlink()
     r = c.post("/api/lights/modzip/uninstall")
