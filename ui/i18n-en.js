@@ -3567,6 +3567,7 @@ I18N.phrases({
 "klaar: oorspronkelijke build blijft": "done: original build stays",
 "AI-uitleg niet gebruikt: {}": "AI explanation not used: {}",
 "weergod: vóór installeren": "weather god: before installing",
+"weergod: na mislukt installeren": "weather god: after a failed install",
 "weergod: vóór verwijderen": "weather god: before removing",
 "Weergod is geïnstalleerd; verwijder Weergod eerst (de mod gebruikt dezelfde bestanden": "Weather God is installed; remove Weather God first (the mod uses the same files",
 "ModLab Weergod": "ModLab Weather God",

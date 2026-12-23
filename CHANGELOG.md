@@ -41,6 +41,10 @@ All notable changes to ModLab are listed here. Versions follow [Semantic Version
   recordings and full backups of the game now have a delete button.
 
 ### Fixed
+- **FH6 Weather: a failed install no longer costs the original file.** When writing stopped halfway, the half-written
+  `WeatherManager.ppr` could later be taken for the original (with *use current version as new basis*), so *Remove* put
+  Weergod's own file back instead of the game's. ModLab now records what it is about to write, puts the basis back right
+  away when a write fails, and never takes its own half-installed file for the original.
 - **FH6 map: the original stays the original.** After a map installed *in place*, switching to the normal way could make
   ModLab save its own map as the original. The game file is now put back first, and a map that ModLab wrote is never
   taken for the original. After a game update, installing in place asks whether the new version becomes the original,
