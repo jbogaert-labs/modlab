@@ -12,7 +12,7 @@ All notable changes to ModLab are listed here. Versions follow [Semantic Version
   more and ModLab upscales all their textures into your own picks. Wheels, lights, glass and dirt that many vehicles
   share are one entry. Textures that a pack already made are not made again, and vehicles replaced by a mod are skipped.
 - **Backup and restore of ModLab's own data** with one command: settings, login, projects, banks and the database, also
-  while ModLab runs. A restore checks the backup first and keeps what was there. Sound builds made after the backup
+  while ModLab runs. A restore checks every byte of the backup first and keeps what was there. Sound builds made after the backup
   stay in the lists. See the *Backups* page of the docs.
 
 ### Changed
