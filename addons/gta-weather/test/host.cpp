@@ -40,6 +40,13 @@ static void set_variable(void *v, const char16_t *text, unsigned flags) {
     var->real = (float)var->whole;
     var->set += flags == 0x08000000u;
 }
+// The physical sky of the level, its sun and the painted dome.
+static uint8_t sky_actor[0x400], sky_air[0x400], sun_actor[0x400], sun_lamp[0x400], dome[0x200];
+static int hidden_calls;
+static float game_ground = 220, game_bright = 8, seen_ground, seen_bright;
+static float &air_value(size_t o) { return *(float *)(sky_air + o); }
+static void game_clouds(uint8_t *) { seen_ground = air_value(0x1FC); seen_bright = air_value(0x278); air_value(0x1FC) = game_ground; for (int n = 0; n < 3; ++n) air_value(0x278 + 4 * n) = game_bright; }
+static void game_hide(uint8_t *c, bool hide, bool) { ++hidden_calls; c[COMPONENT_HIDDEN] = (uint8_t)((c[COMPONENT_HIDDEN] & ~4) | (hide ? 4 : 0)); }
 static float game_fog = 0.02f;
 static uintptr_t game_fog_update(uint8_t *a, float) { uint8_t *c = *(uint8_t **)(a + FOG_COMPONENT); *(float *)(c + FOG_DENSITY) = game_fog; *(float *)(c + FOG_SECOND) = game_fog; return 0; }
 static void game_dirty(uint8_t *) { ++dirty; }
@@ -178,6 +185,41 @@ int main(int argc, char **argv) {
     hook_weather_update(0, 0, 0, 0);
     CHECK(!g_smooth.started, "no slow dusk after loading a game");
     hook_tod_colours(tod);
+    g_cfg.on = false;
+    // the sky of the engine by day, the dome of the game at night and when switched off
+    *(uint8_t **)(tod + TOD_SKY) = sky_actor; *(uint8_t **)(sky_actor + ACTOR_COMPONENT) = sky_air;
+    *(uint8_t **)(tod + TOD_SUN) = sun_actor; *(uint8_t **)(sun_actor + ACTOR_COMPONENT) = sun_lamp;
+    *(uint8_t **)(tod + TOD_DOME) = dome; *(float *)(tod + TOD_GROUND) = 220;
+    *(float *)(sun_lamp + LIGHT_INTENSITY) = 3; memset(sun_lamp + LIGHT_COLOUR, 255, 4); *(float *)(sun_lamp + COMPONENT_ROTATION) = -50;
+    game_clouds(tod);
+    g.set_hidden = (uint8_t *)game_hide; o_clouds_update = game_clouds;
+    const auto scene = [&](int h) { hour = h; minute = 0; type_old = type_new = 1; g_ticks += 5000; hook_weather_update(0, 0, 0, 0); hook_tod_colours(tod); hook_clouds_update(tod); };
+    const auto dome_hidden = [&] { return (dome[COMPONENT_HIDDEN] & 4) != 0; };
+    g_cfg.on = true; type_forced = -1;
+    scene(12);
+    CHECK(g_real_sky && dome_hidden() && hidden_calls == 1, "the dome is gone by day");
+    CHECK(air_value(0x1FC) == 6360 && air_value(0x204) == 60 && std::fabs(air_value(0x210) - 0.0331f) < 1e-6f && air_value(0x278) > 1 && air_value(0x278) < 30, "the air of the earth");
+    game_ground = 219.5f; dirty = 0;
+    hook_clouds_update(tod);
+    CHECK(seen_ground == 220 && seen_bright == 8, "the game finds its own values");
+    CHECK(air_value(0x1FC) == 6359.5f && dirty == 1, "the horizon stays put while climbing");
+    for (int i = 0; i < 5; ++i) hook_clouds_update(tod);
+    CHECK(dirty == 1 && hidden_calls == 1, "the sky is only sent again when it changes");
+    const float noon = air_value(0x278);
+    *(float *)(sun_lamp + LIGHT_INTENSITY) = 6;
+    hook_clouds_update(tod);
+    CHECK(std::fabs(air_value(0x278) - noon / 2) < 0.01f, "as bright with a stronger lamp");
+    scene(1);
+    CHECK(!g_real_sky && !dome_hidden() && air_value(0x1FC) == 219.5f && air_value(0x210) == 0 && air_value(0x278) == 8, "the stars at night, everything as the game has it");
+    scene(12);
+    g_cfg.sky = false; hook_clouds_update(tod);
+    CHECK(!dome_hidden() && air_value(0x204) == 0, "sky switched off");
+    g_cfg.sky = true; hook_clouds_update(tod);
+    CHECK(dome_hidden(), "and on");
+    g_cfg.on = false; hook_tod_colours(tod); hook_clouds_update(tod);
+    CHECK(!dome_hidden() && air_value(0x278) == 8, "F9 brings the sky of the game back");
+    *(uint8_t **)(tod + TOD_SKY) = nullptr; g_cfg.on = true; hook_tod_colours(tod); hook_clouds_update(tod);
+    CHECK(!g_real_sky, "a level without that sky keeps its dome");
     g_cfg.on = false;
     // Classic Lighting: off while our weather is on, back to the setting of the player with the weather of the game
     refreshed = 0;

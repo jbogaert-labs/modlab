@@ -43,7 +43,8 @@ bool g_dutch = false;
 
 struct Config {
     std::atomic<bool> on{true}, plan{true}, effects{true};
-    std::atomic<float> strength{1.0f}, night{1.0f}, haze{1.0f}, sun{1.0f}, rain{1.0f};
+    std::atomic<float> strength{1.0f}, night{1.0f}, haze{1.0f}, sun{1.0f}, rain{1.0f}, bright{1.0f};
+    std::atomic<bool> sky{true};                  // the sky of the engine instead of the painted dome of the game
     std::atomic<int> key{VK_F9}, clouds{1};       // clouds: 0 = drawn as the game does, 1 = sharper, 2 = sharpest
 } g_cfg;
 
@@ -98,7 +99,9 @@ void load_config() {
     g_cfg.on = flag(L"on", 1);
     g_cfg.plan = flag(L"plan", 1);
     g_cfg.effects = flag(L"effects", 1);
+    g_cfg.sky = flag(L"sky", 1);
     g_dutch = flag(L"dutch", 0);
+    g_cfg.bright = ini_float(L"bright", 1, 0, 3);
     g_cfg.strength = ini_float(L"strength", 1, 0, 1);
     g_cfg.night = ini_float(L"night", 1, 0, 5);
     g_cfg.haze = ini_float(L"haze", 1, 0, 3);
@@ -115,6 +118,7 @@ void save_config() {
         WritePrivateProfileStringW(L"weather", k, b, ini().c_str());
     };
     put(L"on", g_cfg.on); put(L"plan", g_cfg.plan); put(L"effects", g_cfg.effects);
+    put(L"sky", g_cfg.sky); put(L"bright", g_cfg.bright);
     put(L"strength", g_cfg.strength); put(L"night", g_cfg.night); put(L"haze", g_cfg.haze);
     put(L"sun", g_cfg.sun); put(L"rain", g_cfg.rain); put(L"clouds", (float)g_cfg.clouds);
 }
@@ -126,7 +130,8 @@ struct Game {
     uint8_t *base = nullptr, *text = nullptr;
     size_t text_size = 0;
     // functions
-    uint8_t *tod_colours = nullptr, *weather_update = nullptr, *fog_update = nullptr, *mark_dirty = nullptr, *set_classic = nullptr;
+    uint8_t *tod_colours = nullptr, *weather_update = nullptr, *fog_update = nullptr, *mark_dirty = nullptr, *set_classic = nullptr,
+            *clouds_update = nullptr, *set_hidden = nullptr;
     // data
     uint8_t **engine = nullptr, *classic = nullptr, *minutes = nullptr, *hours = nullptr;
     int16_t *new_type = nullptr, *old_type = nullptr, *forced = nullptr, *region = nullptr;
@@ -236,7 +241,10 @@ const char *resolve(Game &x) {
     x.fog_update = find_unique(x, "48 8B C4 55 57 48 8D 68 A1 48 81 EC D8 00 00 00 48 83 B9 B0 02 00 00 00 48 8B F9");
     x.mark_dirty = find_unique(x, "40 53 48 83 EC 20 48 8B D9 0F B6 89 88 00 00 00 0F B6 C1 24 03 3C 03 0F 85");
     x.set_classic = find_unique(x, "4C 8B DC 55 57 49 8D 6B D8 48 81 EC 18 01 00 00 48 8B 05 ?? ?? ?? ?? 48 33 C4 48 89 45 E0 38 15 ?? ?? ?? ?? 48 8B F9 0F 84");
+    x.clouds_update = find_unique(x, "48 89 74 24 18 57 48 83 EC 70 48 8B B9 48 27 00 00 48 8B F1 48 85 FF 0F 84 ?? ?? ?? ?? 48 8B 81 38 27 00 00 48 85 C0 0F 84 ?? ?? ?? ?? 80 3D ?? ?? ?? ?? 00 F3 0F 10 A9 1C 03 00 00");
+    if (uint8_t *hide = find_unique(x, "48 8B 0B 41 B0 01 40 0F B6 D6 E8 ?? ?? ?? ?? 48 83 C3 08 49 3B DE 75 E8")) x.set_hidden = target(hide + 10, {0xE8}, 5);
     if (!x.tod_colours) return "time of day colours";
+    if (!x.clouds_update || !x.set_hidden) return "sky";
     if (!x.fog_update || !x.mark_dirty) return "fog update";
     // How the game applies the setting: world = engine->world(), set_classic(world, setting).
     uint8_t *apply = find_unique(x, "48 89 4A 20 33 D2 33 C9 E8 ?? ?? ?? ?? 48 8B 0D ?? ?? ?? ?? 0F B6 98 AF 01 00 00 48 8B 01 FF 90 58 01 00 00 48 8B C8 0F B6 D3 48 83 C4 20 5B E9");
@@ -290,6 +298,10 @@ float blended(float (*of)(int)) {
     return of(class_now(g_old)) * (1 - t) + of(class_now(g_new)) * t;
 }
 
+std::atomic<bool> g_real_sky{false};        // the sky of the engine is on the screen
+float g_sky_share = 0;                      // the part of the lamp colour that is that of a sun outside the air
+const float SUN_OUTSIDE[3] = {1.03f, 0.995f, 0.96f};     // the engine lets it turn gold and red in the air by itself
+
 void apply_colours(uint8_t *tod) {
     const float step = g_smooth.step();
     g_smooth.haze += (blended(haze_of) - g_smooth.haze) * step;
@@ -319,6 +331,7 @@ void apply_colours(uint8_t *tod) {
             float col[3];
             place_colour(g.title, c, p.field, hours, tune, col);
             const float level = now * day_of(c, p.field) * night * (p.field == SUN ? g_cfg.sun.load() : 1.0f);
+            if (p.field == SUN && !overcast(c)) mix(col, SUN_OUTSIDE, g_sky_share);
             for (int n = 0; n < 3; ++n) sum[n] += col[n] * level * share[k] / ours;
         }
         for (int n = 0; n < 3; ++n) {
@@ -423,6 +436,87 @@ uintptr_t hook_fog_update(uint8_t *actor, float dt) {
     return r;
 }
 
+// ---- the sky itself (game thread) ----------------------------------------------------------------------------------------
+
+// The level of the game has the physical sky of Unreal Engine 4.26 in it, lit by its own sun and moon. The clouds use it, but
+// on the screen a dome with two painted colours hangs in front of it. By day the add-on hides that dome and gives the
+// sky the air of the earth. The engine then colours sun, sky, clouds and distance together, from the height of the sun.
+constexpr size_t TOD_SKY = 0x2738, TOD_DOME = 0x650, TOD_SUN = 0x27A8, TOD_GROUND = 0x2800, ACTOR_COMPONENT = 0x220,
+                 COMPONENT_ROTATION = 0x128, COMPONENT_HIDDEN = 0x14D, LIGHT_INTENSITY = 0x20C, LIGHT_COLOUR = 0x210;
+constexpr size_t AIR_FIRST = 0x1FC, AIR_FLOATS = (0x28C - AIR_FIRST) / 4;     // BottomRadius up to AerialPerspectiveViewDistanceScale
+constexpr int at(size_t offset) { return (int)((offset - AIR_FIRST) / 4); }
+
+struct Sky {
+    uint8_t *air = nullptr, *dome = nullptr;
+    float theirs[AIR_FLOATS], ours[AIR_FLOATS];
+    bool held = false;
+} g_sky;
+
+void hide_dome(uint8_t *dome, bool hide) {
+    if (dome && ((dome[COMPONENT_HIDDEN] >> 2) & 1) != hide) ((void (*)(uint8_t *, bool, bool))g.set_hidden)(dome, hide, false);
+}
+
+void (*o_clouds_update)(uint8_t *);
+void hook_clouds_update(uint8_t *tod) {
+    if (tod != current_tod()) { o_clouds_update(tod); return; }
+    uint8_t *actor = *(uint8_t **)(tod + TOD_SKY), *lamp = *(uint8_t **)(tod + TOD_SUN), *dome = *(uint8_t **)(tod + TOD_DOME);
+    uint8_t *air = actor ? *(uint8_t **)(actor + ACTOR_COMPONENT) : nullptr, *sun = lamp ? *(uint8_t **)(lamp + ACTOR_COMPONENT) : nullptr;
+    // The game compares with its own values and changes some of them, so it must find those first.
+    if (g_sky.held && air == g_sky.air) memcpy(air + AIR_FIRST, g_sky.theirs, sizeof g_sky.theirs);
+    else g_sky.held = false;
+    o_clouds_update(tod);
+    if (!air || !sun || !dome) { g_real_sky = false; g_sky_share = 0; return; }
+    const int cls = class_now(g_blend_now > 0.5f ? g_new : g_old);
+    const bool want = g_active && g_cfg.sky && g_cfg.strength > 0.5f && real_sky(g_real_sky, cls, g_hours_now);
+    if (want != g_real_sky || (want && dome != g_sky.dome)) {
+        log("sky: %s", want ? "of the engine" : "dome of the game");
+        g_real_sky = want;
+    }
+    g_sky.dome = dome;
+    g_sky_share = want ? clampf(sky_colour(EXTRASUNNY, ZENITH, g_hours_now, Tuning()).level / 0.2f, 0, 1) : 0;
+    hide_dome(dome, want);
+    if (!want) {
+        if (g_sky.held) ((void (*)(uint8_t *))g.mark_dirty)(air);        // its own values are back in it
+        g_sky.held = false;
+        return;
+    }
+    float *f = g_sky.theirs, now[AIR_FLOATS];
+    memcpy(f, air + AIR_FIRST, sizeof g_sky.theirs);
+    memcpy(now, f, sizeof now);
+    const Air a = air_of(blended(dust_of));
+    // The game lowers the ground as the player climbs, so that the horizon stays put: the same number of kilometres here.
+    const float lowered = clampf(*(float *)(tod + TOD_GROUND) - f[at(0x1FC)], 0, 5);
+    now[at(0x1FC)] = a.ground - lowered;
+    now[at(0x204)] = a.height; now[at(0x208)] = a.multi;
+    now[at(0x210)] = a.rayleigh; std::copy_n(a.rayleigh_colour, 3, now + at(0x214)); now[at(0x224)] = a.rayleigh_fall;
+    now[at(0x228)] = a.mie; now[at(0x23C)] = a.mie_absorb; now[at(0x250)] = a.mie_g; now[at(0x254)] = a.mie_fall;
+    for (int n = 0; n < 3; ++n) now[at(0x22C) + n] = now[at(0x240) + n] = 1;
+    now[at(0x258)] = a.ozone; std::copy_n(a.ozone_colour, 3, now + at(0x25C));
+    now[at(0x288)] = 1;
+    // Brightness: that of the game at this hour, low in the sky, whatever the strength of its sun.
+    const float elevation = -*(float *)(sun + COMPONENT_ROTATION);          // pitch: the lamp looks down
+    const uint8_t *bgra = sun + LIGHT_COLOUR;
+    const float colour[3] = {std::pow(bgra[2] / 255.0f, 2.2f), std::pow(bgra[1] / 255.0f, 2.2f), std::pow(bgra[0] / 255.0f, 2.2f)};
+    const float power = *(float *)(sun + LIGHT_INTENSITY) * luma(colour);
+    const float *low = (const float *)(tod + TOD_LIVE + C_LOWER);
+    const float bright = clampf(luma(low) * low[3] * g_cfg.bright / std::max(sky_light(elevation) * power, 1e-5f), 0.05f, 60);
+    for (int n = 0; n < 3; ++n) now[at(0x278) + n] = bright;
+    // Sending it again costs a little, so only when something changed that can be seen.
+    bool send = !g_sky.held || air != g_sky.air;
+    for (size_t n = 0; n < AIR_FLOATS && !send; ++n) send = std::fabs(now[n] - g_sky.ours[n]) > (n == 0 ? 0.002f : 0.005f * std::fabs(now[n]));
+    if (send) memcpy(g_sky.ours, now, sizeof now);
+    memcpy(air + AIR_FIRST, g_sky.ours, sizeof now);
+    if (send) ((void (*)(uint8_t *))g.mark_dirty)(air);
+    g_sky.air = air;
+    g_sky.held = true;
+    static int logged = -1;
+    if (const int hour = (int)g_hours_now; hour != logged) {
+        logged = hour;
+        log("  sky        sun %.1f degrees, strength %.3f  ground %.2f (game %.2f)  dust %.2f  brightness %.2f (game %.2f)", elevation, power,
+            now[at(0x1FC)], f[at(0x1FC)], a.mie / 0.003996f, bright, f[at(0x278)]);
+    }
+}
+
 // ---- sharper clouds (game thread) --------------------------------------------------------------------------------------
 
 // The game computes its clouds at a quarter of the resolution, which gives them blocky edges. Two variables of the engine
@@ -510,6 +604,7 @@ const char *install() {
         {g.weather_update, (void *)hook_weather_update, (void **)&o_weather_update},
         {g.set_classic, (void *)hook_set_classic, (void **)&o_set_classic},
         {g.tod_colours, (void *)hook_tod_colours, (void **)&o_tod_colours},
+        {g.clouds_update, (void *)hook_clouds_update, (void **)&o_clouds_update},
         {g.fog_update, (void *)hook_fog_update, (void **)&o_fog_update}};
     for (const auto &h : hooks)
         if (MH_CreateHook(h.at, h.hook, h.old) != MH_OK) { MH_Uninitialize(); return "hook"; }
@@ -656,8 +751,10 @@ void draw(reshade::api::effect_runtime *) {
     if (g_script) ImGui::TextUnformatted(tr("Vastgezet door een missie, cheat of het F2-menu", "Held by a mission, a cheat or the F2 menu"));
     check(tr("Eigen weer aan (F9)", "ModLab weather on (F9)"), g_cfg.on);
     check(tr("Weer zelf laten kiezen", "Choose the weather too"), g_cfg.plan);
+    check(tr("Echte lucht (uit = koepel van de game)", "Real sky (off = the dome of the game)"), g_cfg.sky);
     check(tr("ReShade-effecten volgen het weer", "ReShade effects follow the weather"), g_cfg.effects);
     slider(tr("Sterkte", "Strength"), g_cfg.strength, 1);
+    slider(tr("Helderheid van de lucht", "Brightness of the sky"), g_cfg.bright, 3);
     slider(tr("Nevel", "Haze"), g_cfg.haze, 3);
     slider(tr("Zon", "Sun"), g_cfg.sun, 3);
     slider(tr("Licht 's nachts", "Light at night"), g_cfg.night, 5);

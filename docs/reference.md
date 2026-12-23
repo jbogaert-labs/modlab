@@ -283,6 +283,10 @@ Code: `plugins/ai_*.py`, `ui/ai.html`; test: `tests/test_ai_assistant.py`.
     per hour of the game. Everything moves smoothly when the weather changes.
   - *Classic Lighting* has its own green sky light and orange sun, so the add-on switches it off while our weather is on,
     with the function that the options menu uses. The setting of the player is not changed and applies again after F9.
+  - *Sky*: the levels of the game have the physical sky of Unreal Engine in them, behind a dome with two painted colours. By
+    day the add-on hides that dome and gives the sky the air of the earth, so that sun, sky, clouds and distance get their
+    colour together from the height of the sun. At night the dome is back, for the stars and the moon. *Real sky* in the
+    overlay switches this off, *Brightness of the sky* sets how light it is.
   - *Clouds*: the game draws real 3D clouds, at a quarter of the resolution. The slider *Clouds* sets the engine variables
     `r.VolumetricRenderTarget.Mode` and `r.VolumetricCloud.ViewRaySampleMaxCount` for sharper edges, which costs some
     frames per second; 0 leaves them to the game. The lamp of the sun also lights the clouds, so at sunset it is gold and

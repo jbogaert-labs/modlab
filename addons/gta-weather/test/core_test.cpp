@@ -42,6 +42,14 @@ int main() {
     place_colour(SAN_ANDREAS, RAIN, HORIZON, 12, t, x.rgb); hue(x, r, g, b); CHECK(b == 1 && r > 0.6f && r < 0.9f, "rain is blue grey");
     place_colour(SAN_ANDREAS, EXTRASUNNY, AMBIENT, 11.5f, t, x.rgb); hue(x, r, g, b); CHECK(r > 0.6f, "shade is not blue paint");
     place_colour(SAN_ANDREAS, SUNNY, SUN, 22.5f, t, x.rgb); hue(x, r, g, b); CHECK(b == 1, "moonlight, no orange, at night");
+    CHECK(real_sky(false, SUNNY, 12) && real_sky(true, RAIN, 19) && !real_sky(true, SUNNY, 23) && !real_sky(false, SUNNY, 2), "the sky of the engine by day, the stars of the game at night");
+    CHECK(!real_sky(true, SAND, 12) && !real_sky(true, NONE, 12), "not in a sandstorm or a special scene");
+    int flips = 0;
+    bool shown = false;
+    for (int m = 0; m < 48 * 60; ++m) { const bool now = real_sky(shown, SUNNY, m / 60.0f); flips += now != shown; shown = now; }
+    CHECK(flips == 4, "one change in the morning and one in the evening");
+    for (float e = -90; e < 90; e += 0.5f) CHECK(sky_light(e) > 0 && sky_light(e + 0.5f) < 0.1f, "usable sky brightness");
+    CHECK(sky_light(-4) < sky_light(0) && sky_light(0) < sky_light(20), "brighter as the sun climbs");
     place_colour(SAN_ANDREAS, SUNNY, SUN, 20, t, x.rgb); hue(x, r, g, b); CHECK(r == 1 && g > 0.45f && g < 0.7f && b > 0.2f && b < 0.5f, "clouds are gold at sunset, not orange paint");
     place_colour(SAN_ANDREAS, SUNNY, ZENITH, 13, t, x.rgb); hue(x, r, g, b); CHECK(b == 1 && r < 0.45f, "deep blue by day");
     for (Title title : {SAN_ANDREAS, VICE_CITY, GTA3}) for (int c : {EXTRASUNNY, SUNNY, CLOUDY, RAIN}) for (int f : {ZENITH, HORIZON, CLOUD}) for (int m = 0; m < 24 * 60; m += 2) {

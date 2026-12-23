@@ -4,6 +4,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdint>
+#include "atmosphere_table.h"
 #include "sky_table.h"
 
 namespace mlw {
@@ -125,6 +126,33 @@ inline void place_colour(Title title, int cls, int field, float hours, const Tun
         if (field == HORIZON) mix(out, turquoise, 0.25f * day);
     }
     if (title == GTA3 && field != SUN) mix(out, cool, 0.3f);
+}
+
+// ---- the sky of the engine itself ---------------------------------------------------------------------------------------
+
+// Air with the numbers of the earth, as Unreal's sky atmosphere wants them; the table is made with the same ones.
+struct Air { float ground, height, multi, rayleigh, rayleigh_colour[3], rayleigh_fall, mie, mie_absorb, mie_g, mie_fall, ozone, ozone_colour[3]; };
+inline Air air_of(float dust) {     // dust: 1 = a clear day, more = milky air with a wide glow around the sun
+    return {6360, 60, 1, 0.0331f, {0.175287f, 0.409607f, 1}, 8, 0.003996f * dust, 0.000444f * dust, 0.8f, 1.2f, 0.001881f, {0.345561f, 0.85f, 0.045189f}};
+}
+inline float dust_of(int cls) {
+    static const float d[CLASSES] = {0.8f, 1.2f, 5.0f, 2.5f, 3.5f, 6.0f, 6.0f};
+    return cls < 0 ? 1.0f : d[cls];
+}
+
+// How bright that sky is low above the horizon, for a sun of strength 1 at this height in degrees.
+inline float sky_light(float elevation) {
+    const float x = clampf((elevation + 8) / 2, 0, 48.999f);
+    const int i = (int)x;
+    const float f = x - i;
+    return std::exp(std::log(kAtmosphere[i][0]) * (1 - f) + std::log(kAtmosphere[i + 1][0]) * f);
+}
+
+// The dome of the game has the stars and the moon, so it stays for the night. Two limits: no flicker around one of them.
+inline bool real_sky(bool now, int cls, float hours) {
+    if (cls < 0 || cls == SAND) return false;
+    const float day = sky_colour(EXTRASUNNY, ZENITH, hours, Tuning()).level;
+    return day > (now ? 0.07f : 0.12f);
 }
 
 // The night slider: 1 by day, t.night at night.

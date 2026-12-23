@@ -324,6 +324,10 @@ De pagina's zijn NL/EN (`ui/i18n.js`).
     logboek `modlab-weather.log` geeft beide per uur van de game. Bij ander weer verloopt alles geleidelijk.
   - *Classic Lighting* heeft een eigen groen hemellicht en oranje zon. De add-on zet het daarom uit zolang ons weer aan
     staat, met de functie van het optiemenu. De instelling van de speler verandert niet en geldt weer na F9.
+  - *Lucht*: in de levels van de game zit de natuurkundige lucht van Unreal Engine, achter een koepel met twee geschilderde
+    kleuren. Overdag verbergt de add-on die koepel en krijgt de lucht de waarden van de aarde. Zon, lucht, wolken en verte
+    krijgen hun kleur dan samen, van de hoogte van de zon. 's Nachts is de koepel terug, voor de sterren en de maan. *Echte
+    lucht* in het venster zet dit uit, *Helderheid van de lucht* regelt hoe licht ze is.
   - *Wolken*: de game tekent echte 3D-wolken, op een kwart van de resolutie. Het schuifje *Wolken* zet de
     engine-variabelen `r.VolumetricRenderTarget.Mode` en `r.VolumetricCloud.ViewRaySampleMaxCount` voor scherpere randen.
     Dat kost wat beelden per seconde; 0 laat ze aan de game. De lamp van de zon verlicht ook de wolken. Daarom is ze bij
