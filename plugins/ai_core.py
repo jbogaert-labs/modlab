@@ -19,6 +19,8 @@ import uuid
 from pathlib import Path
 from urllib.parse import urlparse
 
+from plugins import datafiles
+
 CONNECT_TIMEOUT = float(os.environ.get("MODLAB_AI_CONNECT_S", "1.5"))
 DEFAULT_NUM_CTX = 8192
 LLM_TIMEOUT = float(os.environ.get("MODLAB_AI_LLM_S", "180"))
@@ -446,10 +448,16 @@ class Queue:
 
     status: queued -> waiting (venster dicht / AI niet bereikbaar) -> running -> done | failed | cancelled.
     Een taak met gpu=True draait alleen als het GPU-venster open is (of 'now' is gezet) en de host bereikbaar is.
-    De toestand staat in <data>/ai/queue.json zodat de lijst een herstart overleeft (lopende taken -> interrupted)."""
+    De toestand staat in <data>/ai/queue.json zodat de lijst een herstart overleeft: wachtende taken gaan gewoon door,
+    alleen een taak die liep wordt interrupted. Gaat de AI tijdens een taak weg of is hij bezet, dan wacht de taak
+    telkens langer voor de volgende poging ("next"); valt de AI MAX_TRIES keer weg, dan is de taak mislukt."""
 
     MAX_WAIT = float(os.environ.get("MODLAB_AI_MAX_WAIT_S", str(12 * 3600)))
     POLL = 5.0
+    KEEP = 200          # zoveel afgelopen taken blijven in de lijst; wachtende taken tellen niet mee
+    MAX_TRIES = 8
+    RETRY_S, RETRY_MAX_S = 15.0, 900.0
+    OPEN = ("queued", "waiting", "running")
 
     def __init__(self, file: Path, window_fn, ready_fn, handlers: dict):
         self.file, self.window_fn, self.ready_fn, self.handlers = file, window_fn, ready_fn, handlers
@@ -463,20 +471,28 @@ class Queue:
     # opslag
     def _load(self):
         try:
-            self.jobs = json.loads(self.file.read_text())
+            jobs = json.loads(self.file.read_text())
         except (OSError, ValueError):
-            self.jobs = []
+            jobs = []
+        self.jobs = [j for j in jobs if isinstance(j, dict) and j.get("id")] if isinstance(jobs, list) else []
         for j in self.jobs:
-            if j.get("status") in ("queued", "waiting", "running"):
+            if j.get("status") == "running" or (j.get("status") in self.OPEN and j.get("kind") not in self.handlers):
                 j["status"], j["error"] = "interrupted", "ModLab is herstart; start de taak opnieuw."
+                j["finished"] = time.time()
 
     def _save(self):
         with self.lock:
-            keep = self.jobs[-200:]
-            tmp = self.file.with_suffix(".part")
-            tmp.write_text(json.dumps(keep, indent=1))
-            tmp.replace(self.file)
-            self.jobs = keep
+            done = [j["id"] for j in self.jobs if j["status"] not in self.OPEN]
+            drop = set(done[:-self.KEEP])
+            self.jobs = [j for j in self.jobs if j["id"] not in drop]
+            datafiles.write_text(self.file, json.dumps(self.jobs, indent=1))
+
+    def _note(self):
+        """Zoals _save, maar een volle schijf houdt de taak zelf niet tegen; de volgende keer lukt het opslaan weer."""
+        try:
+            self._save()
+        except OSError as e:
+            print(f"[modlab] AI queue not saved: {type(e).__name__}", flush=True)
 
     def start(self):
         if self._t is None:
@@ -531,57 +547,71 @@ class Queue:
             if not j or j["status"] not in ("queued", "waiting"):
                 return False
             j["now"] = True
+            j.pop("next", None)
             self._save()
         self.wake.set()
         return True
 
     def clear_finished(self):
         with self.lock:
-            self.jobs = [j for j in self.jobs if j["status"] in ("queued", "waiting", "running")]
+            self.jobs = [j for j in self.jobs if j["status"] in self.OPEN]
             self._save()
 
     # uitvoeren
     def _pick(self):
-        """Eerste taak die nu mag draaien; zet de reden bij taken die moeten wachten."""
-        changed = False
+        """Eerste taak die nu mag draaien, al op running gezet; zet de reden bij taken die moeten wachten.
+        ready_fn vraagt het aan de AI-server en kan seconden duren. Dat gebeurt buiten het slot, zodat de lijst en
+        annuleren blijven werken; daarna telt een taak alleen als hij nog steeds wacht."""
         with self.lock:
-            for j in self.jobs:
+            pending = [j for j in self.jobs if j["status"] in ("queued", "waiting")]
+        for j in pending:
+            now = time.time()
+            if j.get("next", 0) > now and now - j["created"] <= self.MAX_WAIT:
+                continue                     # de reden van de vorige poging blijft staan
+            reason = ""
+            if j["gpu"] and not j.get("now"):
+                ok, why = self.window_fn()
+                if not ok:
+                    reason = {"paused": "gepauzeerd", "outside": "buiten GPU-venster",
+                              "never": "GPU-taken staan uit"}.get(why, why)
+            late = now - j["created"] > self.MAX_WAIT
+            if not reason and not late:
+                ok, why = self.ready_fn(j)
+                if not ok:
+                    reason = why or "AI niet bereikbaar"
+            with self.lock:
                 if j["status"] not in ("queued", "waiting"):
-                    continue
-                if time.time() - j["created"] > self.MAX_WAIT:
-                    j["status"], j["error"], j["finished"] = "failed", "te lang gewacht op de AI", time.time()
-                    changed = True
-                    continue
-                reason = ""
-                if j["gpu"] and not j.get("now"):
-                    ok, why = self.window_fn()
-                    if not ok:
-                        reason = {"paused": "gepauzeerd", "outside": "buiten GPU-venster",
-                                  "never": "GPU-taken staan uit"}.get(why, why)
-                if not reason:
-                    ok, why = self.ready_fn(j)
-                    if not ok:
-                        reason = why or "AI niet bereikbaar"
-                if reason:
-                    if j["status"] != "waiting" or j["reason"] != reason:
-                        j["status"], j["reason"] = "waiting", reason
-                        changed = True
-                    continue
-                if changed:
-                    self._save()
-                return j
-            if changed:
-                self._save()
+                    continue                 # ondertussen geannuleerd
+                if late:
+                    j["status"], j["error"], j["finished"] = "failed", "te lang gewacht op de AI", now
+                elif reason:
+                    if j["status"] == "waiting" and j["reason"] == reason:
+                        continue
+                    j["status"], j["reason"] = "waiting", reason
+                else:
+                    j["status"], j["reason"], j["started"] = "running", "", time.time()
+                    j.pop("next", None)
+                    self._note()
+                    return j
+                self._note()
         return None
+
+    def _again(self, j, reason, count=False):
+        """Terug in de wachtrij, met een pauze die telkens verdubbelt."""
+        with self.lock:
+            j["tries"] = j.get("tries", 0) + 1
+            j["lost"] = j.get("lost", 0) + count
+            if j["lost"] >= self.MAX_TRIES:
+                j["status"], j["error"] = "failed", f"AI viel {j['lost']} keer weg tijdens deze taak"
+                return
+            j["status"], j["reason"], j["started"] = "waiting", reason, None
+            j["next"] = time.time() + min(self.RETRY_S * 2 ** min(j["tries"] - 1, 20), self.RETRY_MAX_S)
 
     def run_one(self):
         """Draai hoogstens één taak (ook bruikbaar in tests). -> taak of None."""
         j = self._pick()
         if j is None:
             return None
-        with self.lock:
-            j["status"], j["reason"], j["started"] = "running", "", time.time()
-            self._save()
         try:
             if j["gpu"]:
                 with self.gpu_lock:
@@ -590,19 +620,17 @@ class Queue:
                 res = self.handlers[j["kind"]](j)
             with self.lock:
                 j["status"], j["result"] = "done", res
-        except AIUnavailable:
-            with self.lock:  # host viel weg tijdens de taak: opnieuw in de wachtrij
-                j["status"], j["reason"], j["started"] = "waiting", "AI niet bereikbaar", None
+        except AIUnavailable:                # host viel weg tijdens de taak
+            self._again(j, "AI niet bereikbaar", count=True)
         except AIBusy as e:
-            with self.lock:
-                j["status"], j["reason"], j["started"] = "waiting", str(e)[:200], None
+            self._again(j, str(e)[:200])
         except Exception as e:
             with self.lock:
                 j["status"], j["error"] = "failed", f"{type(e).__name__}: {str(e)[:300]}"
         with self.lock:
             if j["status"] != "waiting":
                 j["finished"] = time.time()
-            self._save()
+            self._note()
         return j
 
     def _loop(self):

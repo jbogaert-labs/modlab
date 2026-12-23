@@ -1030,6 +1030,23 @@ def register(app, C):
             parts[rr] = info
         return parts
 
+    build_car = {}        # job id -> (mtime of config.json, car): a build is read again only when it changed
+
+    def car_of(jid):
+        """Car of a finished build, in lower case; None when its config cannot be read."""
+        f = C.JOBS / jid / "cfg" / "config.json"
+        try:
+            at = f.stat().st_mtime_ns
+            if build_car.get(jid, (None,))[0] != at:
+                cfg = json.loads(f.read_text())
+                xml = (cfg.get("car") or {}).get("engine_xml") or ""
+                car = cfg.get("vehicle") or re.sub(r"-Engine\.xml$", "", xml, flags=re.I)
+                build_car[jid] = (at, str(car or "").strip().lower())
+            return build_car[jid][1]
+        except (OSError, ValueError, AttributeError):
+            build_car.pop(jid, None)
+            return None
+
     def used_for(vehicle):
         """Ruwe opnames uit eerdere builds voor deze auto (raw/index.json van audio_workbench-jobs)."""
         v = str(vehicle or "").strip().lower()
@@ -1039,19 +1056,17 @@ def register(app, C):
             with closing(C.db()) as db:
                 rows = [dict(r) for r in db.execute(
                     "SELECT id, argv, created FROM jobs WHERE plugin='audio_workbench' AND "
-                    "op IN ('workbench-build','workbench-clone') AND status='done' ORDER BY created DESC LIMIT 200")]
+                    "op IN ('workbench-build','workbench-clone') AND status='done' ORDER BY created DESC")]
         except Exception:
             return []
         out, seen = [], set()
         for r in rows:
+            if car_of(r["id"]) != v:
+                continue
             d = C.JOBS / r["id"]
             try:
                 cfg = json.loads((d / "cfg" / "config.json").read_text())
             except (OSError, ValueError):
-                continue
-            car = ((cfg.get("car") or {}).get("engine_xml") or "")
-            veh = cfg.get("vehicle") or re.sub(r"-Engine\.xml$", "", car, flags=re.I)
-            if str(veh or "").strip().lower() != v:
                 continue
             try:
                 name = json.loads(r["argv"])[0]

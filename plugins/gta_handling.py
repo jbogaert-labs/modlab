@@ -26,6 +26,7 @@ from plugins import fh6_gamefiles as G
 from plugins import gta_trilogy as T
 from plugins import oodle
 from plugins import ue4pak
+from plugins.inputs import number, table, text
 
 ID = "gta_handling"
 NAME = "GTA Handling & topsnelheid"
@@ -376,26 +377,26 @@ def register(app, C):
         T.game_key(k)
         e = edits_of(k)
         if "factor" in body:
-            fac = float(body["factor"])
+            fac = number(body["factor"], "factor")
             if not 0.1 <= fac <= 2:
                 raise HTTPException(400, "factor moet tussen 0.1 en 2 liggen")
             e["factor"] = fac
         if body.get("preset"):
-            pr = PRESETS.get(body["preset"])
+            pr = PRESETS.get(text(body["preset"], "preset"))
             if not pr:
                 raise HTTPException(400, f"onbekend niveau: {body['preset']}")
             e["global"] = dict(pr["global"])
             e["preset"] = body["preset"]
         elif "global" in body:
             e["preset"] = None
-            e["global"] = {kk: float(v) for kk, v in (body["global"] or {}).items()
-                           if kk in LIMITS and v not in (None, "") and 0.1 <= float(v) <= 10}
+            e["global"] = {kk: number(v, kk) for kk, v in table(body["global"], "global").items()
+                           if kk in LIMITS and v not in (None, "") and 0.1 <= number(v, kk) <= 10}
         if "cars" in body:
             cars = {}
-            for cid, vals in (body["cars"] or {}).items():
+            for cid, vals in table(body["cars"], "cars").items():
                 if not re.fullmatch(r"[A-Za-z0-9_]{1,32}", cid):
                     raise HTTPException(400, f"ongeldige auto-naam: {cid}")
-                v = {kk: float(x) for kk, x in (vals or {}).items() if kk in LIMITS and x not in (None, "")}
+                v = {kk: number(x, kk) for kk, x in table(vals, cid).items() if kk in LIMITS and x not in (None, "")}
                 if v:
                     cars[cid.upper()] = v
             e["cars"] = cars

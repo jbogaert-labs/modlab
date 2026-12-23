@@ -29,6 +29,21 @@ closed. *Turn off* renames the pak to `.off`; *Remove* deletes it (with a backup
 times. Masks, normal maps and signs with text are left out: an AI upscaler does not make distorted letters readable
 and can upset material lighting.
 
+## View distance
+
+The games load the world in blocks: full detail close by, a coarse version with blurry textures further away. No option
+in the graphics menu changes that. *3× view distance in all games* makes the full version load three times as far in San
+Andreas, Vice City and GTA III. Each game also has its own button, and the same buttons undo it.
+
+ModLab sets one line, `gta.worldcomp.distmult=3.0`, in the file the games have for this:
+`Documents\Rockstar Games\<game>\Config\WindowsNoEditor\CustomSettings.ini`. The rest of the file stays as it is, and a
+copy from before the change is kept in `gta/viewdistance` in ModLab's data folder. Undo brings back the value from before.
+
+- Start each game once before you use this: the game makes the file. Close the game before you change it.
+- ModLab must be able to see the `Users` folder, so share the whole drive.
+- It takes more memory and can cost frames per second. If a game stutters or crashes, undo it for that game.
+- Tested in San Andreas; not yet in Vice City and GTA III.
+
 ## Vehicles
 
 Vehicles are not in the packs with larger textures (San Andreas HD 1 and HD 2 do hold small vehicle textures). Under

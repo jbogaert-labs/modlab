@@ -195,6 +195,37 @@ check(out.returncode == 0 and newcode and newcode in out.stdout and not json.loa
       "reset: account removed, new setup code printed")
 check(c.get("/api/jobs").status_code == 401, "reset: existing sessions no longer work")
 
+# ---------------------------------------------------------------- an account file that cannot be read
+D2 = TMP / "damaged"
+store = auth.Store(D2)
+check(not store.has_user() and not store.damaged(), "no account file yet: not damaged")
+for raw in ("", '{"users": {"jo', "[]"):
+    store.file.write_text(raw)
+    s2 = auth.Store(D2)
+    check(s2.damaged() and s2.has_user() and s2.setup_code() is None, f"unreadable account file {raw!r}: no new account")
+    check(s2.session_user("x" * 20) is None, f"unreadable account file {raw!r}: nobody is signed in")
+    try:
+        s2.save({**s2.load(), "users": {}})
+        kept = False
+    except OSError:
+        kept = store.file.read_text() == raw
+    check(kept, f"unreadable account file {raw!r}: not overwritten")
+state = DATA / "auth" / "state.json"
+good = state.read_text()
+state.write_text(good[:20])
+r = c.post("/api/auth/login", json={"username": "x", "password": "y", "totp": "1"})
+check(r.status_code == 503 and "backup" in r.json()["detail_en"], f"sign-in explains the damage ({r.status_code})")
+r = c.post("/api/auth/setup/begin", json={"code": "x", "username": "x"})
+check(r.status_code == 503 and c.get("/api/auth/status").json()["setup_needed"] is False, "setup is not offered")
+state.write_text(good)
+check(c.post("/api/auth/login", json={"username": "x", "password": "y", "totp": "1"}).status_code != 503,
+      "file put back: works again without a restart")
+out = subprocess.run([sys.executable, "-m", "plugins.auth", "reset"], cwd=ROOT, capture_output=True, text=True,
+                     env={**os.environ, "MODLAB_DATA": str(D2)})
+check(out.returncode == 0 and "setup code" in out.stdout and not auth.Store(D2).damaged()
+      and len(list((D2 / "auth").glob("state-damaged-*.json"))) == 1, "reset: keeps the damaged file aside")
+check(stat.S_IMODE(store.file.stat().st_mode) == 0o600, "account file: only for the owner")
+
 probe = """
 import sys; sys.path.insert(0, %r)
 from fastapi.testclient import TestClient

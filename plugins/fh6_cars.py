@@ -28,7 +28,7 @@ from plugins import datafiles
 from plugins import dircache
 from plugins import fh6_gamefiles as G
 from plugins import fh6_owncopy as OC
-from plugins.inputs import whole
+from plugins.inputs import objects, text, whole
 
 LEVELS = ("Stock", "Street", "Sport", "Race")
 CHANNELS = ("Engine", "Exhaust", "Intake")
@@ -483,7 +483,7 @@ def register(app, C, carindex, fsmod):
         cfg = merged(body)
         if cfg.get("mode") == "local":
             raise HTTPException(400, "bladeren is alleen voor SMB; vul bij 'lokaal' het pad in")
-        path = "/".join(_parts(body.get("path", "")))
+        path = "/".join(_parts(text(body.get("path"), "path")))
         try:
             fs = make_fs(cfg, base="")
             ents = fs.listdir(path)
@@ -1470,12 +1470,12 @@ def register(app, C, carindex, fsmod):
         if not 1 <= len(items) <= 200:
             raise HTTPException(400, "geef 1 tot 200 auto's")
         cars = []
-        for it in items:
-            code = str((it or {}).get("vehicle") or "").strip()
+        for it in objects(items, "vehicles"):
+            code = str(it.get("vehicle") or "").strip()
             if not re.fullmatch(r"[A-Za-z0-9_]{3,64}", code):
                 raise HTTPException(400, "ongeldige autocode")
             try:
-                limiter = float((it or {}).get("limiter_rpm") or 0) or None
+                limiter = float(it.get("limiter_rpm") or 0) or None
             except (TypeError, ValueError):
                 raise HTTPException(400, "ongeldige limiter_rpm")
             cars.append((code, limiter))

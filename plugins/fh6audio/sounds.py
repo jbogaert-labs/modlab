@@ -35,7 +35,7 @@ from fastapi.responses import Response
 
 from plugins import datafiles
 from plugins import fh6_gamefiles as G
-from plugins.inputs import whole
+from plugins.inputs import listed, texts, whole
 
 ID = "fh6_sounds"
 NAME = "FH6 Geluid per auto"
@@ -394,8 +394,8 @@ def register(app, C):
     @app.post("/api/sounds/assign")
     def assign(body: dict):
         seed = whole(body.get("seed") or 1, "seed")
-        levels = [lv for lv in (body.get("levels") or DEFAULT_LEVELS) if lv in LEVELS] or list(DEFAULT_LEVELS)
-        only = set(body.get("types") or [])
+        levels = [lv for lv in (listed(body.get("levels"), "levels") or DEFAULT_LEVELS) if lv in LEVELS] or list(DEFAULT_LEVELS)
+        only = set(texts(body.get("types"), "types"))
         d, cars, pools, _ = context()
         with lock:
             st = load_state()
@@ -473,7 +473,7 @@ def register(app, C):
                 n = len(st["cars"])
                 st["cars"] = {}
             else:
-                n = sum(1 for c in (codes or []) if st["cars"].pop(str(c), None) is not None)
+                n = sum(1 for c in listed(codes, "codes") if st["cars"].pop(str(c), None) is not None)
             save_state(st)
         return {"reset": n}
 
@@ -488,7 +488,7 @@ def register(app, C):
 
     def pick(cars, st, codes):
         if codes:
-            want = {str(x) for x in codes}
+            want = {str(x) for x in listed(codes, "codes")}
             sel = [c for c in cars if c["code"] in want]
         else:
             sel = cars

@@ -572,7 +572,8 @@ de controle uit.
 **Uploadlimiet.** `/api/uploads` neemt bestanden tot `MODLAB_MAX_UPLOAD_MB` (standaard 4096 MB); grotere krijgen een 413
 en laten niets achter op schijf. Uploads en jobs samen blijven onder `MODLAB_MAX_STORAGE_GB` (standaard 200, 0 = geen
 grens) en een upload laat `MODLAB_MIN_FREE_MB` (standaard 1024) vrij op de schijf; anders antwoordt ModLab 507 en wist
-het niets. De pagina Beheer verwijdert ongebruikte uploads en oude jobs; `MODLAB_CLEANUP_DAYS` doet dat elke dag voor
+het niets. De pagina Beheer verwijdert ongebruikte uploads, YouTube-opnames, knipsels, oude jobs en
+bestanden van de AI-worker; `MODLAB_CLEANUP_DAYS` doet dat elke dag voor
 ongebruikte uploads en mislukte jobs ouder dan dat aantal dagen (standaard 0 = uit).
 
 **API-documentatie.** De interactieve API-pagina's (`/docs`, `/redoc`) en `/openapi.json` staan standaard uit, omdat ze
