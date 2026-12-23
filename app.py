@@ -267,7 +267,10 @@ class Ctx:
             except Exception as e:
                 if p and p.returncode is None:      # nobody reads its output any more
                     p.kill()
-                    await p.wait()
+                    try:        # read what is left: wait() alone never returns while the pipe is full
+                        await asyncio.wait_for(p.communicate(), 10)
+                    except TimeoutError:        # a process that the tool started still holds the pipe
+                        pass
                 await self.broke(jid, e)
 
     async def broke(self, jid, e):
