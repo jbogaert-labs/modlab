@@ -119,6 +119,74 @@ c.post("/api/storage/cleanup", json={"days": 30, "kinds": ["done"]})
 check("finished jobs only when chosen", not done.exists() and child.is_dir() and busy.is_dir())
 for body in ({}, {"days": 0, "kinds": ["uploads"]}, {"days": "x", "kinds": ["uploads"]}, {"days": 5, "kinds": ["x"]}):
     check(f"refused: {body}", c.post("/api/storage/cleanup", json=body).status_code == 400)
+
+# what the audio pages put in uploads, folders that never became a job, jobs without a folder
+def old_file(name, days=60):
+    f = UPS / name
+    f.parent.mkdir(exist_ok=True)
+    f.write_bytes(b"x" * 100)
+    age(f, days)
+    return f
+
+
+def clean(*kinds):
+    return c.post("/api/storage/cleanup", json={"days": 30, "kinds": list(kinds)}).json()
+
+
+clean("uploads")
+unused = [old_file(n) for n in ("ytabcdefghijk.wav", "clean_0a1b2c3d.wav", "idle_resynth_0a1b2c3d.wav", "fs12_preview.wav",
+                                "resynth_0a1b2c3d_Acc.wav", "resynth_0a1b2c3d_model.npz", "youtube/ytx.webm")]
+used = [old_file(n) for n in ("yt_bcdefghij-.wav", "clean_1a1b2c3d.wav", "resynth_1a1b2c3d_Dec.wav")]
+fresh, unknown = old_file("ytzbcdefghijk.wav", 2), old_file("notes.txt")
+cuts = [old_file(f"split_{x}a1b2c3d/acc.wav").parent for x in "01"]
+for d in cuts:
+    age(d, 60)
+(DATA / "audio-workbench").mkdir(exist_ok=True)
+(DATA / "audio-workbench" / "session.json").write_text(json.dumps([str(f) for f in used] + [str(cuts[1] / "acc.wav")]))
+r = clean("uploads")
+check("cleanup: unused recordings and cut pieces go", not any(f.exists() for f in unused) and not cuts[0].exists(), r)
+check("kept: those a project mentions, recent ones and unknown files",
+      all(f.exists() for f in (*used, cuts[1], fresh, unknown)))
+check("and the bytes are counted", r["bytes"] == 800 and r["removed"] == 8, r)
+
+argv_only = upload(60)
+with closing(modlab.C.db()) as db, db:
+    db.execute("INSERT INTO jobs VALUES('bbbbbbbbbbb1','p','o','done',?,0,?)", (json.dumps([f"{argv_only}/a.wav"]), time.time()))
+(JOBS / "bbbbbbbbbbb1").mkdir()
+clean("uploads")
+check("kept: an upload that only the command of a finished job mentions", argv_only.is_dir())
+
+orphan, orphan_new = JOBS / "ccccccccccc1", JOBS / "ccccccccccc2"
+for d, days in ((orphan, 60), (orphan_new, 0)):
+    d.mkdir()
+    (d / "x.wav").write_bytes(b"x" * 10)
+    age(d, days)
+with closing(modlab.C.db()) as db, db:
+    db.execute("INSERT INTO jobs VALUES('ccccccccccc3','p','o','done','[]',0,?)", (time.time() - 60 * 86400,))
+p = c.get("/api/storage/cleanup?kinds=failed").json()
+r = clean("failed")
+check("a folder without a job and a job without a folder go", r["removed"] == p["failed"]["count"] == 2 and not orphan.exists()
+      and "ccccccccccc3" not in {j["id"] for j in c.get("/api/jobs").json()}, (p, r))
+check("kept: a folder that is being filled now", orphan_new.is_dir())
+
+src = Path(up().json()["path"])
+n0 = {d.name for d in JOBS.iterdir()}
+r = c.post("/api/automod/build", json={"name": "G_V8NM_BMW_S54_Race_1", "template_xml": str(DATA / "none.xml"),
+                                       "sources": {k: {"path": str(src)} for k in ("Acc", "Dec")}})
+check("a refused build leaves no folder behind", r.status_code == 400 and {d.name for d in JOBS.iterdir()} == n0, r.text[:200])
+
+images, sounds = DATA / "ai" / "images", DATA / "ai" / "audio-clean"
+(DATA / "ai" / "queue.json").write_text(json.dumps([{"id": "eeeeeeeeeee2"}]))
+cache = [images / "eeeeeeeeeee1-out.png", images / "eeeeeeeeeee2-in.png", sounds / f"a_ai_{'1' * 20}.wav", sounds / f"b_ai_{'2' * 20}.wav"]
+for f in cache:
+    f.write_bytes(b"x")
+    age(f, 60)
+(DATA / "audio-workbench" / "x.json").write_text(json.dumps({"path": str(cache[3])}))
+clean("uploads", "failed", "done")
+check("files of the AI worker only when chosen", all(f.exists() for f in cache))
+clean("cache")
+check("and then only those that nothing uses", [f.exists() for f in cache] == [False, True, False, True])
+
 s = c.get("/api/storage").json()
 check("the page gets sizes and limits", s["uploads"] > 0 and s["free"] > 0 and s["max"] == 0, s)
 

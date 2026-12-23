@@ -86,6 +86,7 @@ tr.e{cursor:pointer}tr.e:hover{background:var(--panel2)}
   <label><input type="checkbox" id="stUp" checked> <span data-i18n="stUp"></span></label>
   <label><input type="checkbox" id="stFail" checked> <span data-i18n="stFail"></span></label>
   <label><input type="checkbox" id="stDone"> <span data-i18n="stDone"></span></label>
+  <label><input type="checkbox" id="stCache"> <span data-i18n="stCache"></span></label>
   <label><span data-i18n="stOlder"></span> <input id="stDays" type="number" min="1" max="3650" value="30" style="width:5em"> <span data-i18n="stDays"></span></label>
   <button id="stGo" data-i18n="stGo"></button>
  </div>
@@ -144,12 +145,13 @@ I18N.add({
  hsMode:{nl:'Donker of licht',en:'Dark or light'},hsModeD:{nl:'Alleen voor jou, in deze browser. Ook te wisselen met de knop rechtsboven op elke pagina.',en:'Only for you, in this browser. You can also switch with the button at the top right of every page.'},
  hsOk:{nl:'Bewaard.',en:'Saved.'},hsBad:{nl:'Een kleur schrijf je als #rrggbb',en:'Write a colour as #rrggbb'},hsBig:{nl:'Het bestand is groter dan {m} MB',en:'The file is larger than {m} MB'},
  stT:{nl:'Opslag',en:'Storage'},
- stD:{nl:'Opruimen verwijdert alleen uploads en jobs die nergens meer genoemd worden: niet in een auto, project of andere job. Je ziet eerst hoeveel het is.',en:'Cleaning up only removes uploads and jobs that nothing mentions any more: no car, project or other job. You first see how much it is.'},
+ stD:{nl:'Opruimen verwijdert alleen uploads, YouTube-opnames, knipsels en jobs die nergens meer genoemd worden: niet in een auto, project of andere job. Je ziet eerst hoeveel het is.',en:'Cleaning up only removes uploads, YouTube recordings, cut pieces and jobs that nothing mentions any more: no car, project or other job. You first see how much it is.'},
  stUp:{nl:'ongebruikte uploads',en:'unused uploads'},stFail:{nl:'mislukte jobs',en:'failed jobs'},stDone:{nl:'afgewerkte jobs met hun resultaat',en:'finished jobs with their result'},
+ stCache:{nl:'beelden en opnames van de AI-worker (worden opnieuw gemaakt als je ze nodig hebt)',en:'pictures and recordings from the AI worker (made again when you need them)'},
  stOlder:{nl:'ouder dan',en:'older than'},stDays:{nl:'dagen',en:'days'},stGo:{nl:'Opruimen…',en:'Clean up…'},
  stUse:{nl:'Uploads {u} · jobs {j} · nog vrij op de schijf {f}',en:'Uploads {u} · jobs {j} · free on the disk {f}'},stMax:{nl:' · grens voor uploads en jobs samen {m}',en:' · limit for uploads and jobs together {m}'},
  stBusy:{nl:'bezig met zoeken…',en:'searching…'},stNone:{nl:'Niets om op te ruimen.',en:'Nothing to clean up.'},
- stAsk:{nl:'{n} map(pen) van samen {b} definitief verwijderen?',en:'Permanently delete {n} folder(s), {b} in total?'},stOk:{nl:'{n} map(pen) verwijderd, {b} vrijgemaakt.',en:'{n} folder(s) deleted, {b} freed.'},
+ stAsk:{nl:'{n} onderdelen van samen {b} definitief verwijderen?',en:'Permanently delete {n} items, {b} in total?'},stOk:{nl:'{n} onderdelen verwijderd, {b} vrijgemaakt.',en:'{n} items deleted, {b} freed.'},
  badKey:{nl:'<b>MODLAB_SECRET_KEY</b> in .env is geen geldige sleutel en wordt niet gebruikt: bewaarde wachtwoorden en sleutels zijn versleuteld met het sleutelbestand in de datamap. In .env.example staat hoe je een geldige sleutel maakt.',en:'<b>MODLAB_SECRET_KEY</b> in .env is not a valid key and is not used: stored passwords and keys are encrypted with the key file in the data folder. .env.example shows how to make a valid key.'},
  when:{nl:'Wanneer',en:'When'},kind:{nl:'Soort',en:'Kind'},where:{nl:'Waar',en:'Where'},msg:{nl:'Melding',en:'Message'},k_server:{nl:'server',en:'server'},k_page:{nl:'pagina',en:'page'},
 });
@@ -197,7 +199,7 @@ $('clClear').onclick=async()=>{if(!confirm(I18N.t('clearQ')))return;await post('
 let ST=null;const size=b=>b>=2**30?(b/2**30).toFixed(1)+' GB':(b/2**20).toFixed(b<1e7?1:0)+' MB';
 function renderSt(){if(!ST)return;$('stUse').textContent=I18N.t('stUse',{u:size(ST.uploads),j:size(ST.jobs),f:size(ST.free)})+(ST.max?I18N.t('stMax',{m:size(ST.max)}):'')}
 async function loadSt(){try{ST=await api('/api/storage');renderSt()}catch(e){$('stUse').textContent=e.message}}
-$('stGo').onclick=async()=>{const kinds=[['stUp','uploads'],['stFail','failed'],['stDone','done']].filter(k=>$(k[0]).checked).map(k=>k[1]),days=+$('stDays').value;
+$('stGo').onclick=async()=>{const kinds=[['stUp','uploads'],['stFail','failed'],['stDone','done'],['stCache','cache']].filter(k=>$(k[0]).checked).map(k=>k[1]),days=+$('stDays').value;
  $('stGo').disabled=true;$('stMsg').textContent=I18N.t('stBusy');
  try{const p=Object.values(await api(`/api/storage/cleanup?days=${days}&kinds=${kinds}`)),n=p.reduce((a,x)=>a+x.count,0),b=p.reduce((a,x)=>a+x.bytes,0);
   if(!n)$('stMsg').textContent=I18N.t('stNone');

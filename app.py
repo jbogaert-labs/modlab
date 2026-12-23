@@ -2,9 +2,12 @@
 from __future__ import annotations
 
 import asyncio
+import contextvars
+import functools
 import json
 import os
 import re
+import shutil
 import sqlite3
 import sys
 import tempfile
@@ -49,7 +52,7 @@ from plugins import i18n_server  # noqa: E402
 from plugins import crashlog, self_update  # noqa: E402  Beheer: crashlog en zelfupdate
 from plugins import gamepc  # noqa: E402  Game PC control over OpenSSH
 from plugins import fh6audio  # noqa: E402  FH6 Audio: alle audio-onderdelen in één plugin (plugins/fh6audio/)
-from plugins import gta_trilogy, gta_handling, gta_trainer, gta_cars, gta_menu, gta_audio, gta_carlist, gta_prereq, gta_map, gta_satmap, gta_automod, gta_bankrec, gta_audioslots, gta_engine, gta_weather, gta_soundpack, gta_hdtex, unreal_engine, source_health  # noqa: E402
+from plugins import gta_trilogy, gta_handling, gta_trainer, gta_cars, gta_menu, gta_audio, gta_carlist, gta_prereq, gta_map, gta_satmap, gta_automod, gta_bankrec, gta_audioslots, gta_engine, gta_weather, gta_soundpack, gta_hdtex, gta_viewdist, unreal_engine, source_health  # noqa: E402
 from plugins import mod_catalog  # noqa: E402
 from plugins import gamepc_errors  # noqa: E402  leesbare 409/503/502 voor fouten van de game-pc
 from plugins import dircache, webfiles  # noqa: E402
@@ -93,24 +96,86 @@ def secret_path(q: Path) -> bool:
             or name.endswith((".key", ".pem")) or name.startswith("id_ed25519") or name.startswith("id_rsa"))
 
 
+_new_folders = contextvars.ContextVar("new_folders", default=None)
+
+
 class Ctx:
     """Gedeelde context voor plugins."""
     DATA, JOBS, UPLOAD, TOOL, GAME_REF = DATA, JOBS, UPLOAD, TOOL, GAME_REF
     SEM = asyncio.Semaphore(2)
+    unwritten, _writer = {}, None       # job -> (status, exit code) that the database did not take yet
     plugins = []
 
-    def db(self):
-        return database.connect(DATA)
+    def db(self, timeout=10):
+        return database.connect(DATA, timeout)
 
     def newjob(self, jid, pid, oid, argv):
         self.storage.require()
         with closing(self.db()) as c, c:
             c.execute("INSERT INTO jobs(id, plugin, op, status, argv, exit_code, created) VALUES(?,?,?,?,?,?,?)",
                       (jid, pid, oid, "queued", json.dumps(argv), None, time.time()))
+        made = _new_folders.get()
+        if made and JOBS / jid in made:       # from here on it is a job, with a log to look at
+            made.remove(JOBS / jid)
 
     def setstatus(self, jid, status, code=None):
         with closing(self.db()) as c, c:
             c.execute("UPDATE jobs SET status=?, exit_code=? WHERE id=?", (status, code, jid))
+
+    def new_folder(self, jid):
+        """The folder of a job that is being made; see tidy()."""
+        d = JOBS / jid
+        d.mkdir(parents=True)
+        made = _new_folders.get()
+        if made is not None:
+            made.append(d)
+        return d
+
+    def tidy(self, endpoint):
+        """For an endpoint that fills a job folder before it calls newjob: when it fails before that, the folder goes."""
+        @functools.wraps(endpoint)
+        async def run(*args, **kw):
+            made = []
+            token = _new_folders.set(made)
+            try:
+                return await endpoint(*args, **kw)
+            except BaseException:
+                for d in made:
+                    await asyncio.to_thread(shutil.rmtree, d, ignore_errors=True)
+                raise
+            finally:
+                _new_folders.reset(token)
+        return run
+
+    async def status(self, jid, status, code=None):
+        """setstatus for a job that runs: never holds up the server, and a database that is in use or a full disk
+        never stops the job. What could not be written is tried again until it is."""
+        self.unwritten[jid] = (status, code)
+        await self._write(jid)
+        if self.unwritten and (self._writer is None or self._writer.done()):
+            self._writer = asyncio.create_task(self._write_later())
+
+    async def _write(self, jid):
+        new = self.unwritten.get(jid)
+        try:
+            await asyncio.to_thread(self.setstatus, jid, *new)
+        except sqlite3.Error as e:
+            print(f"[modlab] status of job {jid} not stored yet: {e}", flush=True)
+            return
+        if self.unwritten.get(jid) == new:      # not changed again in the meantime
+            del self.unwritten[jid]
+
+    async def _write_later(self):
+        while self.unwritten:
+            await asyncio.sleep(5)
+            for jid in list(self.unwritten):
+                await self._write(jid)
+
+    def job_row(self, row):
+        r = dict(row)
+        if r["id"] in self.unwritten:
+            r["status"], r["exit_code"] = self.unwritten[r["id"]]
+        return r
 
     def job_dir(self, jid):
         if not re.fullmatch(r"[0-9a-f]{12}", jid or ""):
@@ -170,7 +235,7 @@ class Ctx:
     async def run_cli(self, jid, script, args, cwd, append=False, post=None):
         """Draai een CLI-commando als subprocess; log naar jobs/<id>/log.txt."""
         async with self.SEM:
-            self.setstatus(jid, "running")
+            await self.status(jid, "running")
             code = 0
             try:
                 mode = "a" if append else "w"
@@ -185,11 +250,11 @@ class Ctx:
                     f.write(f"[exit {code}]\n"); f.flush()
                 if code == 0 and post:
                     await asyncio.to_thread(post, JOBS / jid / "cfg")   # zip maken: niet op de event loop
-                self.setstatus(jid, "done" if code == 0 else "failed", code)
+                await self.status(jid, "done" if code == 0 else "failed", code)
             except Exception as e:
                 with (JOBS / jid / "log.txt").open("a") as f:
                     f.write(f"\n[modlab] {type(e).__name__}: {e}\n")
-                self.setstatus(jid, "failed", -1)
+                await self.status(jid, "failed", -1)
 
     async def run_plugin(self, jid, plugin, op, argv):
         d = JOBS / jid
@@ -213,11 +278,11 @@ class Ctx:
                 await asyncio.to_thread(unpack)
             except (zipfile.BadZipFile, OSError) as e:
                 (d / "log.txt").write_text(f"[modlab] project-zip niet uit te pakken: {e}\n")
-                self.setstatus(jid, "failed", -1)
+                await self.status(jid, "failed", -1)
                 return
             if not (cfg / "config.json").is_file():
                 (d / "log.txt").write_text("[modlab] project-zip bevat geen config.json in de hoofdmap\n")
-                self.setstatus(jid, "failed", -1)
+                await self.status(jid, "failed", -1)
                 return
             # project van iemand anders: paden uit config.json blijven in de projectmap, uitvoer alleen naar cfg/out
             cwd, args = cfg, ["build", "config.json", "--wav-preview", "--confine", "--out", str(cfg / "out")]
@@ -393,6 +458,15 @@ async def impossible_character(request: Request, exc: ValueError):
     raise exc
 
 
+@app.exception_handler(sqlite3.OperationalError)
+async def database_busy(request: Request, exc: sqlite3.OperationalError):
+    """Another program holds the database for longer than the timeout: try again, not a server error."""
+    if getattr(exc, "sqlite_errorcode", 0) & 0xFF in (sqlite3.SQLITE_BUSY, sqlite3.SQLITE_LOCKED):
+        return JSONResponse({"detail": "De database is even bezet. Probeer het zo opnieuw.",
+                             "detail_en": "The database is busy for a moment. Try again shortly."}, status_code=503)
+    raise exc
+
+
 def mark_orphaned_jobs():
     """Jobs die bij het starten nog op 'queued' of 'running' staan, draaien niet meer (de taak zat in het geheugen van
     het vorige proces, bv. vóór een herstart of docker compose up). Zet ze op 'interrupted' i.p.v. eeuwig 'queued'."""
@@ -496,6 +570,7 @@ def upload(file: UploadFile = File(...)):
 
 
 @app.post("/api/jobs")
+@C.tidy
 async def create(body: dict):
     p = next((m for m in C.plugins if m.ID == body.get("plugin")), None)
     if not p:
@@ -523,11 +598,26 @@ async def create(body: dict):
         vals[f["name"]] = v
     await asyncio.to_thread(C.storage.require)
     jid = uuid.uuid4().hex[:12]
-    d = JOBS / jid; (d / "out").mkdir(parents=True)
-    argv = op["argv"](vals, d / "out")
-    C.newjob(jid, p.ID, op["id"], argv)
+    argv = op["argv"](vals, JOBS / jid / "out")
+    async with _create_lock:        # a double click or a repeated request gets the job that is already there
+        same = await asyncio.to_thread(running_copy, p.ID, op["id"], json.dumps(argv).replace(jid, ""))
+        if same:
+            return {**same, "existing": True}
+        (C.new_folder(jid) / "out").mkdir()
+        await asyncio.to_thread(C.newjob, jid, p.ID, op["id"], argv)
     asyncio.create_task(C.run_plugin(jid, p, op, argv))
     return {"id": jid, "argv": argv}
+
+
+_create_lock = asyncio.Lock()
+
+
+def running_copy(plugin, op, argv):
+    """The job with the same work that waits or runs now, if any. argv: as JSON, without the id of the new job."""
+    with closing(C.db()) as c:
+        rows = c.execute("SELECT * FROM jobs WHERE plugin=? AND op=? AND status IN ('queued','running')", (plugin, op)).fetchall()
+    return next(({"id": r["id"], "argv": json.loads(r["argv"])} for r in rows
+                 if C.job_row(r)["status"] in ("queued", "running") and r["argv"].replace(r["id"], "") == argv), None)
 
 
 def job_title(row) -> str:
@@ -544,8 +634,12 @@ def job_title(row) -> str:
 
 @app.get("/api/jobs")
 def jobs():
+    """The last 100 jobs, and always every sound that was built: the pages choose from those by car."""
     with closing(C.db()) as c:
-        rows = [dict(r) for r in c.execute("SELECT * FROM jobs ORDER BY created DESC LIMIT 100")]
+        rows = [C.job_row(r) for r in c.execute(
+            "SELECT * FROM jobs WHERE id IN (SELECT id FROM jobs ORDER BY created DESC LIMIT 100) OR "
+            "(plugin='audio_workbench' AND op IN ('workbench-build','workbench-clone') AND status='done') "
+            "ORDER BY created DESC")]
     for r in rows:
         r["title"] = job_title(r)
     return rows
@@ -558,7 +652,7 @@ def job(jid: str):
     if not row:
         raise HTTPException(404)
     d = JOBS / jid; log = d / "log.txt"
-    return {**dict(row),
+    return {**C.job_row(row),
             "artifacts": sorted(str(f.relative_to(d)) for f in d.rglob("*") if f.is_file()),
             "log": log.read_text(errors="replace")[-20000:] if log.exists() else ""}
 
@@ -632,7 +726,7 @@ for _mod in (fh6_mycopies, fh6audio, reshade, fh6_handling, fh6_backup, fh6_ownc
              fh6_tuning, fh6_livery, fh6_settings, fh6_tirefx, fh6_textures, fh6_branding, fh6_quickstart, fh6_hud,
              fh6_map, fh6_crashlog, fh6_addon, fh6_parts, reshade_ingame, reshade_packs, fh6_weergod, fh6_lights, fh6_lucht,
              fh6_mods, fh6_telemetry2, fh6_fxvalues, fh6_menu, ai_assistant, gta_trilogy, gta_handling, gta_trainer,
-             gta_cars, gta_menu, gta_audio, gta_bankrec, gta_audioslots, gta_engine, gta_weather, gta_soundpack, gta_carlist, gta_prereq, gta_map, gta_satmap, gta_automod, gta_hdtex, mod_catalog, unreal_engine, source_health,
+             gta_cars, gta_menu, gta_audio, gta_bankrec, gta_audioslots, gta_engine, gta_weather, gta_soundpack, gta_carlist, gta_prereq, gta_map, gta_satmap, gta_automod, gta_hdtex, gta_viewdist, mod_catalog, unreal_engine, source_health,
              crashlog, self_update, storage, gamepc):
     _mod.register(app, C)
     if _mod not in C.plugins:

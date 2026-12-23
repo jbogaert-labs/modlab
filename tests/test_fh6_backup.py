@@ -108,6 +108,21 @@ def main():
     (root / "manifest.json").write_text(json.dumps(man))
     assert c.post("/api/backupall/restore", json={"id": bid}).status_code == 400
 
+    # ---- een volledige back-up verwijderen; een gerichte nooit
+    keep = tmp / "data/backups/full/20200101_000000"
+    keep.mkdir()
+    (keep / "manifest.json").write_text(json.dumps({"id": keep.name, "kind": "partial", "complete": True}))
+    outside = tmp / "buiten"
+    outside.mkdir()
+    (outside / "x").write_text("x")
+    (root / "files" / "link").symlink_to(outside)
+    for what, state in ((keep.name, "error"), ("20190101_000000", "error"), (bid, "done")):
+        assert c.delete("/api/backupall/" + what).status_code == 200
+        assert wait(c)["state"] == state, what
+    assert keep.is_dir() and not root.exists() and (outside / "x").is_file()
+    assert c.delete("/api/backupall/x").status_code == 400
+    assert [i["id"] for i in c.get("/api/backupall/list").json()["items"]] == [r["auto_backup"], keep.name]
+
     # ---- hulpjes: lokale bron kan 'draait de game' niet zien; streamend kopiëren met sha256
     fs = LocalFS(game)
     assert G.game_running(fs) is None and G.locked(fs, "forzahorizon6.exe") is None
