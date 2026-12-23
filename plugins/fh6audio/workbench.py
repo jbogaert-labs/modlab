@@ -749,8 +749,8 @@ def register(app, C):
             log.append("! De auto-xml verwees niet naar dit onderdeel; alleen de zip + xml zijn gekloond.")
         log += [f"! {w}" for w in warnings]
         (C.JOBS / jid / "log.txt").write_text("\n".join(log) + "\n")
-        C.newjob(jid, ID, "workbench-clone", [name])
-        C.setstatus(jid, "done", 0)
+        await asyncio.to_thread(C.newjob, jid, ID, "workbench-clone", [name])
+        await asyncio.to_thread(C.setstatus, jid, "done", 0)
         return {"id": jid, "name": new_part, "from": old_part, "channel": code, "car_xml": car_name,
                 "references_changed": n_ref, "warnings": warnings, "files": [zname, new_part + ".xml", car_name]}
 
@@ -1788,8 +1788,7 @@ def register(app, C):
         (C.JOBS / new / "out").mkdir(exist_ok=True)
         name = config.get("name") or new
         (C.JOBS / new / "log.txt").write_text(f"Herbouw van job {jid}: {name}\n" + "".join(f"  {n_}\n" for n_ in lv_notes))
-        C.newjob(new, ID, "workbench-build", [name])
-        import asyncio
+        await asyncio.to_thread(C.newjob, new, ID, "workbench-build", [name])
         asyncio.create_task(C.run_cli(new, C.TOOL / SCRIPT, ["build", "config.json", "--wav-preview"], dst,
                                       append=True, post=post_workbench))
         return {"id": new, "name": name, "from": jid, "cyl": config.get("cylinders"), "peak_db": config.get("peak_db"),
@@ -2065,8 +2064,7 @@ def register(app, C):
         (cfg / "install.ps1").write_text("param(\n  [string]$SourceDir = (Join-Path $PSScriptRoot 'mediapc'),\n  [string]$GameDir = 'C:\\Games\\Forza Horizon 6',\n  [switch]$DryRun,\n  [string]$Restore\n)\n$ErrorActionPreference = 'Stop'\n$target = Join-Path $GameDir 'mediapc'\nfunction Say($m, $c = 'Gray') { Write-Host $m -ForegroundColor $c }\nif ($Restore) {\n  if (-not (Test-Path $Restore)) { throw \"Back-upmap niet gevonden: $Restore\" }\n  $added = Join-Path $Restore 'added.txt'\n  if (Test-Path $added) { foreach ($rel in Get-Content $added) { $p = Join-Path $target $rel; if (Test-Path $p) { Say \"Verwijder nieuw bestand: $rel\" 'Yellow'; if (-not $DryRun) { Remove-Item $p -Force } } } }\n  $bk = Join-Path $Restore 'mediapc'\n  if (Test-Path $bk) { $bk = (Resolve-Path $bk).Path; Get-ChildItem $bk -Recurse -File | ForEach-Object { $rel = $_.FullName.Substring($bk.Length).TrimStart('\\'); $dst = Join-Path $target $rel; Say \"Terugzetten: $rel\" 'Cyan'; if (-not $DryRun) { New-Item -ItemType Directory -Force (Split-Path $dst) | Out-Null; Copy-Item $_.FullName $dst -Force } } }\n  Say ($(if ($DryRun) { 'DRY-RUN: niets gewijzigd.' } else { 'Terugzetten klaar.' })) 'Green'\n  return\n}\nif (-not (Test-Path $SourceDir)) { throw \"SourceDir niet gevonden: $SourceDir\" }\nif (-not (Test-Path (Join-Path $GameDir 'forzahorizon6.exe'))) { throw \"Geen forzahorizon6.exe in $GameDir\" }\nif (-not (Test-Path (Join-Path $GameDir 'wevtapi.dll'))) { Say 'LET OP: wevtapi.dll niet gevonden; custom motornamen worden mogelijk niet geladen.' 'Yellow' }\nif (Get-Process -Name 'forzahorizon6' -ErrorAction SilentlyContinue) { throw 'Sluit eerst de game.' }\n$stamp = Get-Date -Format 'yyyyMMdd_HHmmss'\n$backup = Join-Path (Split-Path $GameDir) \"FH6_audio_backup_$stamp\"\n$files = Get-ChildItem $SourceDir -Recurse -File\nif (-not $files) { throw \"Geen bestanden in $SourceDir\" }\nSay \"Bron: $SourceDir\"; Say \"Doel: $target\"; Say \"Back-up: $backup\"\nif ($DryRun) { Say '*** DRY-RUN: er wordt niets gekopieerd ***' 'Yellow' }\n$added = @()\nforeach ($f in $files) {\n  $rel = $f.FullName.Substring((Resolve-Path $SourceDir).Path.Length).TrimStart('\\')\n  $dst = Join-Path $target $rel\n  if (Test-Path $dst) { Say \"Overschrijf (met back-up): $rel\" 'Cyan'; if (-not $DryRun) { $b = Join-Path (Join-Path $backup 'mediapc') $rel; New-Item -ItemType Directory -Force (Split-Path $b) | Out-Null; Copy-Item $dst $b -Force } }\n  else { Say \"Nieuw: $rel\" 'Green'; $added += $rel }\n  if (-not $DryRun) { New-Item -ItemType Directory -Force (Split-Path $dst) | Out-Null; Copy-Item $f.FullName $dst -Force }\n}\nif (-not $DryRun) { New-Item -ItemType Directory -Force $backup | Out-Null; $added | Set-Content (Join-Path $backup 'added.txt'); Say \"Installatie klaar. Back-up: $backup\" 'Green' }\nelse { Say \"DRY-RUN klaar: $($files.Count) bestanden, $($added.Count) nieuw.\" 'Yellow' }\n", encoding="utf-8")
         (C.JOBS / jid / "log.txt").write_text(f"Engine Audio Workbench build: {name} · onderdelen: {', '.join(sp['part'] for sp in specs)}\n"
                                               + "".join(f"  {n_}\n" for n_ in build_notes))
-        C.newjob(jid, ID, "workbench-build", [name])
-        import asyncio
+        await asyncio.to_thread(C.newjob, jid, ID, "workbench-build", [name])
         asyncio.create_task(C.run_cli(jid, C.TOOL / SCRIPT,
             ["build", "config.json", "--wav-preview"], cfg, append=True, post=post_workbench))
         return {"id": jid, "name": name, "part": part, "parts": [sp["part"] for sp in specs], "notes": build_notes, "cyl": cyl, "reference": reference_meta["name"],
