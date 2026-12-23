@@ -4,14 +4,21 @@ All notable changes to ModLab are listed here. Versions follow [Semantic Version
 
 ## [Unreleased]
 
+### Added
+- **GTA weather for GTA III and Vice City** (experimental), next to San Andreas. Vice City has the climate and light of
+  Miami, GTA III those of New York. Choose the game on the *GTA weather* page; each game has its own backup and restore.
+
+### Changed
+- **GTA weather: Classic Lighting goes off by itself** while our weather is on. Your setting in the game is kept and
+  applies again when you switch our weather off with F9. Put the weather in the game again to get this.
+
 ## [1.25.0] - 2026-12-23
 
 ### Added
-- **GTA weather** (experimental): our own weather for GTA III, Vice City and San Andreas - The Definitive Edition. The
-  colours of the sky, sun, clouds and haze come from a calculation of real daylight, without the green and orange glow of
-  some weather types, and the order of the weather is chosen per city or region. F9 compares it with the weather of the
-  game, and ReShade has sliders for it. Classic Lighting goes off by itself while our weather is on. Installed as a
-  ReShade add-on, with a backup, on/off and one button to restore.
+- **GTA weather** (experimental): our own weather for San Andreas - The Definitive Edition. The colours of the sky, sun,
+  clouds and haze come from a calculation of real daylight, without the green and orange glow of some weather types, and
+  the order of the weather is chosen per region. F9 compares it with the weather of the game, and ReShade has sliders for
+  it. Installed as a ReShade add-on, with a backup, on/off and one button to restore.
 - **Light theme.** Every page can be dark, light or like the system. Each visitor chooses with the button at the top
   right; ModLab stays dark until you choose.
 - **House style** on the Admin page: an accent colour, a background picture (which can be switched off without losing
