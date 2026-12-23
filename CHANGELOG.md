@@ -24,6 +24,11 @@ All notable changes to ModLab are listed here. Versions follow [Semantic Version
   recordings and full backups of the game now have a delete button.
 
 ### Fixed
+- **Small page fixes on the GTA and FH6 pages** (web scan): the labels of the FH6 dashboard stay readable while no data
+  comes in; the GTA menu page asks the prerequisites status once instead of three to six times; the view distance
+  button has its text before the data is loaded; following an HD texture job survives a longer interruption; FH6
+  audio simulation and automatic audio no longer start another round after a job has ended; the file field of FH6
+  Quick start and the checkboxes of FH6 Weather have labels.
 - **FH6 map: the original stays the original.** After a map installed *in place*, switching to the normal way could make
   ModLab save its own map as the original. The game file is now put back first, and a map that ModLab wrote is never
   taken for the original. After a game update, installing in place asks whether the new version becomes the original,
