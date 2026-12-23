@@ -34,12 +34,12 @@ VOLUME = range(25, 201)
 def register(app, C):
     lock = threading.Lock()
 
-    def place():
+    def place(game):
         a = getattr(C, "gta", None)
         if not a:
             raise HTTPException(503, "GTA Trilogy-plugin niet geladen")
         f = a.fs()
-        g = a.game("sa", f)
+        g = a.game(game, f)
         if not g.get("win64"):
             raise HTTPException(404, f"{g['name']}: map Gameface/Binaries/Win64 niet gevonden")
         return a, f, g
@@ -129,18 +129,18 @@ def register(app, C):
         if not state(f, g)["installed"]:
             raise HTTPException(404, "regen en donder van ModLab staan niet in de game")
 
-    @app.get("/api/gta/rain/sa")
-    def overview():
-        a, f, g = place()
+    @app.get("/api/gta/rain/{game}")
+    def overview(game: str):
+        a, f, g = place(game)
         return {"game": g["name"], **state(f, g), "running": a.running(f, g), "last_run": last_run(f, g)}
 
-    @app.post("/api/gta/rain/sa/install")
-    def install(body: dict):
+    @app.post("/api/gta/rain/{game}/install")
+    def install(game: str, body: dict):
         """Put the layer in the game, after a backup. dry_run is the default. Without volume an update keeps the old one."""
         volume = wanted(body)
         if not DLL.is_file() or not SCRIPT_SRC.is_file() or not (SOUNDS / "scene.txt").is_file():
             raise HTTPException(500, "modlab_gta_ambience.dll, het CLEO-script of de geluiden ontbreken op de server (addons/gta-ambience)")
-        a, f, g = place()
+        a, f, g = place(game)
         st = state(f, g)
         if not st["cleo"]:
             raise HTTPException(409, "CLEO Redux ontbreekt in deze game: zet het erin via GTA Menu")
@@ -160,32 +160,32 @@ def register(app, C):
                 raise
         return dict(plan, dry_run=False, backup=man["id"])
 
-    @app.post("/api/gta/rain/sa/volume")
-    def set_volume(body: dict):
+    @app.post("/api/gta/rain/{game}/volume")
+    def set_volume(game: str, body: dict):
         """Volume in percent, from the next start of the game."""
         volume = wanted(body, 0)
-        a, f, g = place()
+        a, f, g = place(game)
         installed(f, g)
         a.refuse_if_running(f, g)
         with lock:
             write(f, g, INI_NAME, with_setting(text(f, g, INI_NAME) or "[ambience]", volume=volume).encode())
         return {"volume": volume}
 
-    @app.post("/api/gta/rain/sa/toggle")
-    def toggle(body: dict):
+    @app.post("/api/gta/rain/{game}/toggle")
+    def toggle(game: str, body: dict):
         """On and off: when off, the game plays its own rain and thunder."""
         want = bool(body.get("enabled"))
-        a, f, g = place()
+        a, f, g = place(game)
         installed(f, g)
         a.refuse_if_running(f, g)
         with lock:
             write(f, g, INI_NAME, with_setting(text(f, g, INI_NAME) or "[ambience]", rain_thunder=int(want)).encode())
         return {"installed": True, "enabled": want}
 
-    @app.post("/api/gta/rain/sa/restore")
-    def restore():
+    @app.post("/api/gta/rain/{game}/restore")
+    def restore(game: str):
         """Remove the layer, its sounds, settings and log from the game, after a backup."""
-        a, f, g = place()
+        a, f, g = place(game)
         a.refuse_if_running(f, g)
         folder = f.find(at(g, FOLDER))
         names = [SCRIPT_NAME, DLL_NAME, INI_NAME, LOG_NAME, BUSY_NAME, *([f"{FOLDER}/{e.name}" for e in f.listdir(folder)] if folder else [])]

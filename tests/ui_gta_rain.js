@@ -41,6 +41,11 @@ const check = (name, ok, extra = '') => { console.log((ok ? 'OK   ' : 'FAIL ') +
   await shows(p, '#state', 'staan aan');
   check('the volume is kept', await p.inputValue('#vol') === '80' && await p.textContent('#volOut') === '80%');
   await shot(p, 'rain-desktop-nl');
+  await p.click('[data-game="vc"]');
+  await shows(p, '#state', 'staan niet in de game');
+  check('each game has its own state', p.url().endsWith('?game=vc') && await p.isHidden('#btnToggle') && (await p.textContent('[data-game][aria-pressed="true"]')) === 'Vice City');
+  await p.click('[data-game="sa"]');
+  await shows(p, '#state', 'staan aan');
   await p.click('#btnToggle');
   await shows(p, '#state', 'staan uit');
   await p.click('#btnToggle');
