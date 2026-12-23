@@ -182,6 +182,4 @@ $('oDet').addEventListener('click',async e=>{const D=$('oDet'),path=D.dataset.pa
 $('btnStop').onclick=async()=>{try{job(await post('/api/gta/hdtex/stop'))}catch(e){msg(e.message,'bad')}};
 $('langsw').innerHTML=I18N.switcher();I18N.apply();I18N.onchange(()=>{if(S)render();vRender();dRender()});vRender();
 load();dLoad();
-$('langsw').innerHTML=I18N.switcher();I18N.apply();I18N.onchange(()=>{if(S)render();vRender()});vRender();
-load();
 </script></body></html>
