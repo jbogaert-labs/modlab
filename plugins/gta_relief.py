@@ -18,6 +18,7 @@ from __future__ import annotations
 import collections
 import io
 import json
+import math
 import re
 import shutil
 import struct
@@ -57,7 +58,7 @@ PREVIEW = ((TILES + "craproad6_LAe", 5.0), (TILES + "newall10_seamless", 3.0))  
 
 SKIP = re.compile(r"grass|lawn|sign|win(?!e)|window|door|dr\d*$|husdr|decal|fence|railing|vent|knob|mailbox|light|glass|water"
                   r"|poster|graf|logo|menu|neon|bill|flag|curtain|leaf|leaves|tree|bush|plant|palm|hedge|_CT$|Colou?rCheck"
-                  r"|white|^black|wire|rope|net\d*$|mesh", re.I)
+                  r"|keyboard|white|^black|wire|rope|net\d*$|mesh", re.I)
 FOLDER = re.compile(r"/Textures/(gta3|gta_int)/(Tilables|Tileables|Buildings|Misc|StoreFront)/|/Environment/"
                     r"|/Textures/(Tilables|Buildings)/")
 NAMES = [(k, re.compile(r)) for k, r in (
@@ -189,9 +190,35 @@ def picture(fl: dict):
     return X.decode(fl["uexp"], info_of(fl), fl["ubulk"])
 
 
-def side(img) -> int:
-    """Width as a power of two, 0 without a picture."""
-    return min(MAX_SIDE, 1 << (img.size[0].bit_length() - 1)) if img else 0
+def power2(n: float) -> int:
+    return min(MAX_SIDE, 1 << max(2, round(math.log2(max(1, n)))))
+
+
+def map_sizes(colour, normal, packed) -> dict:
+    """{"N": (width, height), "P": ...}: 1024 wide for a texture of 512 or more and else 512, half of that for P, and in no
+    direction smaller than the map that the game has. Narrow strips stay narrow."""
+    w, h = colour.size
+    wide = min(1024 if max(w, h) >= 512 else 512, MAX_SIDE * w / h)
+    out = {}
+    for s, old, part in (("N", normal, 1), ("P", packed, 2)):
+        was = old.size if old else (1, 1)
+        out[s] = max(power2(wide / part), power2(was[0])), max(power2(wide * h / w / part), power2(was[1]))
+    return out
+
+
+def resized(img, size, normal=False):
+    """The picture at another size; a normal map gets its length back."""
+    import numpy as np
+    from PIL import Image
+    if img.size == size:
+        return img
+    smaller = size[0] <= img.size[0] and size[1] <= img.size[1]
+    img = img.resize(size, Image.BOX if smaller else Image.BICUBIC)
+    if normal:
+        v = np.asarray(img, np.float32) / 127.5 - 1
+        v /= np.maximum(np.linalg.norm(v, axis=-1, keepdims=True), 1e-3)
+        img = Image.fromarray(np.clip((v + 1) * 127.5 + .5, 0, 255).astype(np.uint8))
+    return img
 
 
 def maps_for(colour, normal, packed, kind, relief, shine):
@@ -199,12 +226,14 @@ def maps_for(colour, normal, packed, kind, relief, shine):
     from PIL import Image
     if normal is not None and normal.size[0] <= 16:      # an empty placeholder
         normal = None
-    size = max(1024 if max(colour.size) >= 512 else 512, side(normal), side(packed))
-    n, p = M.make(colour, normal, packed, kind, size, relief, shine)
-    small = max(size // 2, side(packed))
-    out = {"P": Image.fromarray(p).resize((small, max(4, p.shape[0] * small // p.shape[1])), Image.BOX)}
+    sizes = map_sizes(colour, normal, packed)
+    w, h = colour.size
+    work = max(max(x, y * w / h) for x, y in sizes.values())     # both maps fit in it, in the shape of the colour texture
+    work = max(4, round(work * min(1, MAX_SIDE / max(work, work * h / w))))
+    n, p = M.make(colour, normal, packed, kind, work, relief, shine)
+    out = {"P": resized(Image.fromarray(p), sizes["P"])}
     if normal is None or not M.has_good_relief(normal):
-        out["N"] = Image.fromarray(n)
+        out["N"] = resized(Image.fromarray(n), sizes["N"], normal=True)
     return out
 
 
