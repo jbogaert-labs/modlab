@@ -25,6 +25,9 @@ All notable changes to ModLab are listed here. Versions follow [Semantic Version
 - **GTA night** (experimental): lamps, neon and headlights in San Andreas - The Definitive Edition get a soft, wider glow at
   night. Beams of light in the air are an extra choice, in a lite and a full version. F5 changes the mode while playing.
   Installed as a ReShade add-on, with a backup, on/off and one button to restore.
+- **New explosions for GTA San Andreas DE.** *GTA Trilogy › New explosions* gives vehicle, small and large explosions a
+  fireball that really moves, sharp smoke that breaks up into shreds, a flash, a shock wave, more sparks and more debris.
+  ModLab makes them from the files of your own game, in one pak with a backup and a button that brings the originals back.
 - **GTA view distance.** One button on the *HD textures* page makes San Andreas, Vice City and GTA III load the full
   version of the world three times as far, so that things in the distance are no longer coarse and blurry. It can be
   undone per game or everywhere. Tested in San Andreas; not yet in Vice City and GTA III.
