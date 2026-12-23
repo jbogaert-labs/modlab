@@ -1,11 +1,12 @@
 # Builds and tests the add-ons (FH6 menu, GTA menu, GTA audio, GTA engine) on pull requests and merges that touch
 # addons/, or by hand (Actions > Add-ons > Run workflow). The results are the artifacts 'modlab-fh6-menu', 'modlab-gta-menu' and
-# 'modlab-gta-audio', 'modlab-gta-engine' and 'modlab-gta-weather' of the run; put them in vendor/ so ModLab can install them:
+# 'modlab-gta-audio', 'modlab-gta-engine', 'modlab-gta-weather' and 'modlab-gta-wet' of the run; put them in vendor/ so ModLab can install them:
 #   gh run download --repo jbogaert-labs/modlab -n modlab-fh6-menu -D vendor/fh6-menu
 #   gh run download --repo jbogaert-labs/modlab -n modlab-gta-menu -D vendor/gta-menu
 #   gh run download --repo jbogaert-labs/modlab -n modlab-gta-audio -D vendor/gta-audio
 #   gh run download --repo jbogaert-labs/modlab -n modlab-gta-engine -D vendor/gta-engine
 #   gh run download --repo jbogaert-labs/modlab -n modlab-gta-weather -D vendor/gta-weather
+#   gh run download --repo jbogaert-labs/modlab -n modlab-gta-wet -D vendor/gta-wet
 # then update vendor/SHA256SUMS (cd vendor && sha256sum */*.addon64 */*.dll > SHA256SUMS); the job summary
 # shows the checksum of each build, and tests/test_vendor_sums.py fails when a binary and the list differ.
 name: Add-ons
@@ -146,4 +147,28 @@ jobs:
         with:
           name: modlab-gta-weather
           path: addons/gta-weather/modlab_gta_weather.addon64
+          if-no-files-found: error
+
+  gta-wet:
+    if: github.event.action != 'closed'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30  # normally under 1 minute; a slow package mirror has taken 20
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          persist-credentials: false
+      - name: MinGW-w64
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends g++-mingw-w64-x86-64
+      - name: The wet layer is found and only gets sensible numbers
+        run: addons/gta-wet/test.sh
+      - name: Build
+        run: addons/gta-wet/build.sh
+      - name: Checksum (compare with vendor/SHA256SUMS before committing the binary)
+        run: |
+          sum=$(sha256sum addons/gta-wet/modlab_gta_wet.addon64 | cut -d' ' -f1)
+          echo "gta-wet/modlab_gta_wet.addon64: $sum" | tee -a "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: modlab-gta-wet
+          path: addons/gta-wet/modlab_gta_wet.addon64
           if-no-files-found: error
