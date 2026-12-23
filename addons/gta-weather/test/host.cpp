@@ -199,6 +199,9 @@ int main(int argc, char **argv) {
     game_clouds(tod);
     g.set_hidden = (uint8_t *)game_hide; o_clouds_update = game_clouds;
     const auto scene = [&](int h) { hour = h; minute = 0; type_old = type_new = 1; g_ticks += 5000; hook_weather_update(0, 0, 0, 0); hook_tod_colours(tod); hook_clouds_update(tod); };
+    o_lamps_update = [](uint8_t *t, float) {       // as the game: the lamp gets darker with the height it has for the sun
+        memset(sun_lamp + LIGHT_COLOUR, (int)(255 * clampf(*(float *)(t + TOD_SUN_HEIGHT) * 2.5f + 0.25f, 0, 1)), 4);
+    };
     const auto dome_hidden = [&] { return (dome[COMPONENT_HIDDEN] & 4) != 0; };
     g_cfg.on = true; type_forced = -1;
     scene(12);
@@ -209,6 +212,13 @@ int main(int argc, char **argv) {
     *(float *)(sun_lamp + COMPONENT_ROTATION) = -30;
     scene(20);
     CHECK(g_real_sky && toward[2] > 0 && toward[2] < 0.06f && std::fabs(std::hypot(toward[0], toward[1], toward[2]) - 1) < 0.001f && air_value(0x290) == 3, "a low sun at sunset, though the lamp stays high");
+    *(float *)(tod + TOD_SUN_HEIGHT) = -0.3f;        // for the game the sun is long gone
+    hook_lamps_update(tod, 0.016f); hook_clouds_update(tod);
+    CHECK(sun_lamp[LIGHT_COLOUR] > 100 && *(float *)(tod + TOD_SUN_HEIGHT) == -0.3f, "the lamp burns until our sun is down");
+    g_cfg.on = false; hook_tod_colours(tod); hook_clouds_update(tod); hook_lamps_update(tod, 0.016f);
+    CHECK(sun_lamp[LIGHT_COLOUR] == 0, "the lamp of the game when switched off");
+    g_cfg.on = true; *(float *)(tod + TOD_SUN_HEIGHT) = 1; hook_lamps_update(tod, 0.016f);
+    hidden_calls = 0;
     *(float *)(sun_lamp + COMPONENT_ROTATION) = -50;
     scene(12);
     game_ground = 219.5f; dirty = 0;

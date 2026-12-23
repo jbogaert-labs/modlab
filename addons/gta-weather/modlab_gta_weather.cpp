@@ -136,7 +136,7 @@ struct Game {
     size_t text_size = 0;
     // functions
     uint8_t *tod_colours = nullptr, *weather_update = nullptr, *fog_update = nullptr, *mark_dirty = nullptr, *set_classic = nullptr,
-            *clouds_update = nullptr, *set_hidden = nullptr, *set_scalar = nullptr;
+            *clouds_update = nullptr, *lamps_update = nullptr, *set_hidden = nullptr, *set_scalar = nullptr;
     // data
     uint8_t **engine = nullptr, *classic = nullptr, *minutes = nullptr, *hours = nullptr;
     int16_t *new_type = nullptr, *old_type = nullptr, *forced = nullptr, *region = nullptr;
@@ -247,12 +247,13 @@ const char *resolve(Game &x) {
     x.mark_dirty = find_unique(x, "40 53 48 83 EC 20 48 8B D9 0F B6 89 88 00 00 00 0F B6 C1 24 03 3C 03 0F 85");
     x.set_classic = find_unique(x, "4C 8B DC 55 57 49 8D 6B D8 48 81 EC 18 01 00 00 48 8B 05 ?? ?? ?? ?? 48 33 C4 48 89 45 E0 38 15 ?? ?? ?? ?? 48 8B F9 0F 84");
     x.clouds_update = find_unique(x, "48 89 74 24 18 57 48 83 EC 70 48 8B B9 48 27 00 00 48 8B F1 48 85 FF 0F 84 ?? ?? ?? ?? 48 8B 81 38 27 00 00 48 85 C0 0F 84 ?? ?? ?? ?? 80 3D ?? ?? ?? ?? 00 F3 0F 10 A9 1C 03 00 00");
+    x.lamps_update = find_unique(x, "48 8B C4 48 89 58 18 55 57 41 56 48 8D 68 A1 48 81 EC E0 00 00 00 F3 0F 10 91 DC 27 00 00");
     if (uint8_t *hide = find_unique(x, "48 8B 0B 41 B0 01 40 0F B6 D6 E8 ?? ?? ?? ?? 48 83 C3 08 49 3B DE 75 E8")) x.set_hidden = target(hide + 10, {0xE8}, 5);
     // The end of SetScalarParameterValue(name, value) of a dynamic material, as scripts call it
     if (uint8_t *scalar = find_unique(x, "F3 0F 10 54 24 58 48 85 C0 48 8B CE C6 44 24 28 02 40 0F 95 C7 C7 44 24 2C FF FF FF FF 48 03 F8 48 8B 44 24 68 48 89 44 24 20 48 89 7B 20 E8"))
         x.set_scalar = target(scalar + 0x2E, {0xE8}, 5);
     if (!x.tod_colours) return "time of day colours";
-    if (!x.clouds_update || !x.set_hidden || !x.set_scalar) return "sky";
+    if (!x.clouds_update || !x.lamps_update || !x.set_hidden || !x.set_scalar) return "sky";
     if (!x.fog_update || !x.mark_dirty) return "fog update";
     // How the game applies the setting: world = engine->world(), set_classic(world, setting).
     uint8_t *apply = find_unique(x, "48 89 4A 20 33 D2 33 C9 E8 ?? ?? ?? ?? 48 8B 0D ?? ?? ?? ?? 0F B6 98 AF 01 00 00 48 8B 01 FF 90 58 01 00 00 48 8B C8 0F B6 D3 48 83 C4 20 5B E9");
@@ -449,7 +450,7 @@ uintptr_t hook_fog_update(uint8_t *actor, float dt) {
 // The level of the game has the physical sky of Unreal Engine 4.26 in it, lit by its own sun and moon. The clouds use it, but
 // on the screen a dome with two painted colours hangs in front of it. By day the add-on hides that dome and gives the
 // sky the air of the earth. The engine then colours sun, sky, clouds and distance together, from the height of the sun.
-constexpr size_t TOD_SKY = 0x2738, TOD_DOME = 0x650, TOD_SUN = 0x27A8, TOD_GROUND = 0x2800, ACTOR_COMPONENT = 0x220,
+constexpr size_t TOD_SKY = 0x2738, TOD_DOME = 0x650, TOD_SUN = 0x27A8, TOD_GROUND = 0x2800, TOD_SUN_HEIGHT = 0x27DC, ACTOR_COMPONENT = 0x220,
                  COMPONENT_ROTATION = 0x128, COMPONENT_HIDDEN = 0x14D, LIGHT_INTENSITY = 0x20C, LIGHT_COLOUR = 0x210;
 constexpr size_t AIR_FIRST = 0x1FC, AIR_FLOATS = (0x294 - AIR_FIRST) / 4;     // BottomRadius up to TransmittanceMinLightElevationAngle
 // The engine can light the sky from another direction than the lamp: a switch and a direction towards the light, per light.
@@ -607,6 +608,18 @@ void hook_clouds_update(uint8_t *tod) {
     }
 }
 
+// The colours of the lamps. The game fades its sun out with a height of its own (black at -0.1, full at 0.3) that sets hours
+// before ours, and a black lamp leaves the sky and the clouds dark. So the lamp stays on until our sun is down.
+void (*o_lamps_update)(uint8_t *, float);
+void hook_lamps_update(uint8_t *tod, float dt) {
+    if (tod != current_tod() || !g_active || !g_real_sky || !g_sky.held) { o_lamps_update(tod, dt); return; }
+    float *height = (float *)(tod + TOD_SUN_HEIGHT);
+    const float theirs = *height;
+    *height = std::max(theirs, lamp_fade_height(g_sky.height));
+    o_lamps_update(tod, dt);
+    *height = theirs;
+}
+
 // ---- sharper clouds (game thread) --------------------------------------------------------------------------------------
 
 // The game computes its clouds at a quarter of the resolution, which gives them blocky edges. Two variables of the engine
@@ -695,6 +708,7 @@ const char *install() {
         {g.set_classic, (void *)hook_set_classic, (void **)&o_set_classic},
         {g.tod_colours, (void *)hook_tod_colours, (void **)&o_tod_colours},
         {g.clouds_update, (void *)hook_clouds_update, (void **)&o_clouds_update},
+        {g.lamps_update, (void *)hook_lamps_update, (void **)&o_lamps_update},
         {g.fog_update, (void *)hook_fog_update, (void **)&o_fog_update}};
     for (const auto &h : hooks)
         if (MH_CreateHook(h.at, h.hook, h.old) != MH_OK) { MH_Uninitialize(); return "hook"; }

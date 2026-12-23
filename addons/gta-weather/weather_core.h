@@ -157,6 +157,9 @@ inline float sun_height(float hours, float lamp) {
     return clampf(std::asin(clampf(up, -1, 1)) / rad, -8, std::max(lamp, 30.0f));
 }
 
+// The same height as the game counts it when it fades its lamps: half the strength on the horizon, black at 11.5 degrees below.
+inline float lamp_fade_height(float elevation) { return std::sin(elevation * 3.14159265f / 180) + 0.1f; }
+
 // The dome of the game has the stars and the moon, so it stays for the night. Two limits: no flicker around one of them.
 inline bool real_sky(bool now, int cls, float hours) {
     if (cls < 0 || cls == SAND) return false;
