@@ -28,7 +28,7 @@ import zlib
 from contextlib import closing
 from pathlib import Path
 
-from plugins import database, instance
+from plugins import database, datafiles, instance
 
 FOLDER = "own-backups"
 MANIFEST = "modlab-backup.json"
@@ -235,16 +235,6 @@ def restore(data, file, wait_s=2) -> Path:
     return old
 
 
-def _drop_root(data):
-    """`docker compose exec` runs as root: files that root makes in the data folder would lock ModLab itself out."""
-    if hasattr(os, "geteuid") and os.geteuid() == 0 and data.is_dir():
-        st = data.stat()
-        if st.st_uid:
-            os.setgroups([])
-            os.setgid(st.st_gid)
-            os.setuid(st.st_uid)
-
-
 def main(argv=None):
     ap = argparse.ArgumentParser(prog="python -m plugins.data_backup", description="Backup of ModLab's own data")
     sub = ap.add_subparsers(dest="do", required=True)
@@ -254,7 +244,7 @@ def main(argv=None):
     sub.add_parser("restore", help="put a backup back (stop ModLab first)").add_argument("file")
     a = ap.parse_args(argv)
     data = Path(os.environ.get("MODLAB_DATA", "/data"))
-    _drop_root(data)
+    datafiles.drop_root(data)
     try:
         if a.do == "create":
             f = create(data, a.full)

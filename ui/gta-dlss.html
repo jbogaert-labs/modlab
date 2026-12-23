@@ -1,0 +1,136 @@
+<!doctype html>
+<html lang="nl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>ModLab · GTA DLSS</title>
+<script src="/i18n.js" data-phrases></script>
+<style>
+:root{color-scheme:dark;--bg:#111018;--panel:#1b1924;--panel2:#242130;--line:#393447;--ac:#ff7a3c;--muted:#a9a2b6;--ok:#78d16b;--warn:#ffc45e;--bad:#ff6b6b}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--text,#eee);font:14px/1.5 system-ui,Segoe UI,sans-serif}
+main{max-width:900px;margin:auto;padding:20px}a{color:var(--link,#ffad83)}
+h1{font-size:23px;margin:0}h2{font-size:17px;margin:0 0 8px}
+.top{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:14px}
+select{font:inherit;color:inherit;background:var(--panel2);border:1px solid var(--line);border-radius:7px;padding:6px 10px}
+button{font:inherit;color:inherit;background:var(--panel2);border:1px solid var(--line);border-radius:7px;padding:6px 10px;cursor:pointer}button:hover{border-color:var(--ac-ink,var(--ac))}button.pri{background:var(--ac);border-color:var(--ac-ink,var(--ac));color:var(--on-ac,#1a1010);font-weight:700}button.mini{padding:2px 8px;font-size:12px}button:disabled{opacity:.5;cursor:default}
+.section{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:16px;margin:12px 0}
+.muted{color:var(--muted)}.ok{color:var(--ok)}.warn{color:var(--warn)}.bad{color:var(--bad)}.hidden{display:none!important}
+.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.note{border-left:3px solid var(--warn);padding:6px 10px;background:var(--note,#211e2b);border-radius:0 8px 8px 0;margin-top:10px}
+p{margin:0}li{margin:4px 0}ul{margin:0;padding-left:20px}
+@media(max-width:760px){main{padding:12px}}
+.mono{font-family:ui-monospace,Consolas,monospace;font-size:12px;overflow-wrap:anywhere}
+</style></head><body><main>
+<div class="top"><div><h1>🔍 <span data-i18n="title"></span></h1><div class="muted" data-i18n="sub"></div></div>
+<div class="row"><span id="langsw"></span><a href="/reshade.html">ReShade</a><a href="/gta.html" data-i18n="back"></a></div></div>
+
+<div class="section">
+ <p data-i18n="what"></p>
+ <div class="note" data-i18n="menu"></div>
+ <div class="muted" style="margin-top:10px" data-i18n="games"></div>
+</div>
+
+<div class="section">
+ <h2 data-i18n="gameT"></h2>
+ <div id="state" role="status">…</div>
+ <div class="row" style="margin-top:10px"><label for="mode" data-i18n="modeL"></label><select id="mode"></select></div>
+ <div class="muted" id="modeInfo" style="margin-top:6px"></div>
+ <div class="row" style="margin-top:10px"><button class="pri" id="btnInstall"></button><button id="btnRestore" class="hidden" data-i18n="restore"></button></div>
+ <div id="msg" role="status" style="margin-top:8px"></div>
+</div>
+
+<div class="section">
+ <h2 data-i18n="useT"></h2>
+ <ul><li data-i18n="use1"></li><li data-i18n="use2"></li><li data-i18n="use3"></li></ul>
+</div>
+
+<div class="section">
+ <h2 data-i18n="dllT"></h2>
+ <div id="dllState">…</div>
+ <p style="margin-top:8px"><span data-i18n="dll1"></span> <a href="https://github.com/NVIDIA/DLSS/tree/main/lib/Windows_x86_64/rel" target="_blank" rel="noopener" data-i18n="dllLink"></a>. <span data-i18n="dll2"></span> <a href="https://github.com/NVIDIA/DLSS/blob/main/LICENSE.txt" target="_blank" rel="noopener" data-i18n="dllLicence"></a>.</p>
+ <div class="row" style="margin-top:10px"><label for="dllFile" data-i18n="dllPick"></label><input type="file" id="dllFile" accept=".dll"></div>
+ <div id="dllNew" class="hidden" style="margin-top:8px"></div>
+ <div class="row" style="margin-top:10px"><button class="pri" id="btnDll" disabled data-i18n="dllPut"></button><button id="btnDllBack" class="hidden"></button></div>
+ <div id="dllMsg" role="status" style="margin-top:8px"></div>
+</div>
+</main>
+<script>
+I18N.add({
+ title:{nl:'DLSS San Andreas',en:'San Andreas DLSS'},back:{nl:'← GTA Trilogy',en:'← GTA Trilogy'},
+ sub:{nl:'Scherper beeld met DLAA, en zelf een nieuwere DLSS kiezen',en:'A sharper picture with DLAA, and your own choice of a newer DLSS'},
+ what:{nl:'Met DLSS op Quality berekent de game 67% van de breedte en hoogte van je scherm, en DLSS vult de rest aan. Deze add-on maakt daar 80% of 100% van. Bij 100% heet het DLAA: DLSS verzacht dan alleen nog de randen. De bestanden van de game veranderen niet.',
+  en:'With DLSS on Quality the game renders 67% of the width and height of your screen, and DLSS fills in the rest. This add-on makes that 80% or 100%. At 100% it is called DLAA: DLSS then only smooths the edges. The files of the game do not change.'},
+ menu:{nl:'Zet DLSS in het menu van de game op Quality. In een andere stand, of met DLSS uit, doet de add-on niets.',en:'Set DLSS to Quality in the menu of the game. In another mode, or with DLSS off, the add-on does nothing.'},
+ games:{nl:'Alleen voor San Andreas. Vice City en GTA III worden niet ondersteund.',en:'Only for San Andreas. Vice City and GTA III are not supported.'},
+ gameT:{nl:'In de game',en:'In the game'},modeL:{nl:'Stand bij het starten',en:'Mode at the start'},
+ m_quality:{nl:'Quality (67%, zoals de game)',en:'Quality (67%, like the game)'},m_high:{nl:'80%',en:'80%'},m_dlaa:{nl:'DLAA (100%, zwaar)',en:'DLAA (100%, heavy)'},
+ i_quality:{nl:'De add-on laat alles zoals het is, tot je in de game op F3 drukt.',en:'The add-on leaves everything as it is, until you press F3 in the game.'},
+ i_high:{nl:'Tussen Quality en DLAA in. De videokaart berekent 1,4 keer zoveel pixels als bij Quality.',en:'Between Quality and DLAA. The graphics card renders 1.4 times as many pixels as with Quality.'},
+ i_dlaa:{nl:'Het scherpste beeld, maar zwaar: 2,2 keer zoveel pixels als bij Quality. Op een RTX 3080 Ti in 4K gaf dit 42 tot 45 fps, en Quality 56 fps op een andere plek in de game.',en:'The sharpest picture, but heavy: 2.2 times as many pixels as with Quality. On an RTX 3080 Ti in 4K this gave 42 to 45 fps, and Quality 56 fps at another place in the game.'},
+ stNone:{nl:'De DLSS-add-on staat niet in de game.',en:'The DLSS add-on is not in the game.'},stOn:{nl:'De DLSS-add-on staat in de game.',en:'The DLSS add-on is in the game.'},
+ stOld:{nl:'Er is een nieuwere versie. Zet de add-on opnieuw in de game; je stand blijft staan.',en:'There is a newer version. Put the add-on in the game again; your mode stays.'},
+ stRun:{nl:'San Andreas draait: sluit de game af voor je iets verandert.',en:'San Andreas is running: close the game before you change anything.'},
+ stVersion:{nl:'De add-on past alleen bij versie {need} van San Andreas. In deze map staat versie {have}.',en:'The add-on only fits version {need} of San Andreas. This folder has version {have}.'},unknown:{nl:'onbekend',en:'unknown'},
+ stShade:{nl:'ReShade ontbreekt in de game. Zet ReShade eerst in de game via',en:'ReShade is missing in the game. First install ReShade through'},
+ stCleo:{nl:'CLEO Redux ontbreekt in de game. Zet dat er eerst in via',en:'CLEO Redux is missing in the game. Install it first through'},
+ last_never:{nl:'De add-on heeft nog niet gedraaid. Start de game en kijk hier daarna opnieuw.',en:'The add-on has not run yet. Start the game and look here again afterwards.'},
+ last_working:{nl:'De laatste keer in de game werkte de add-on.',en:'The add-on worked the last time in the game.'},
+ last_menu:{nl:'De laatste keer stond DLSS in het menu van de game niet op Quality. De add-on deed toen niets.',en:'The last time DLSS was not on Quality in the menu of the game. The add-on did nothing then.'},
+ last_stopped:{nl:'De laatste keer is de add-on gestopt, omdat iets anders dezelfde instelling van DLSS veranderde of omdat die niet klopte.',en:'The add-on stopped the last time, because something else changed the same setting of DLSS or because it was not right.'},
+ last_skipped:{nl:'De laatste keer is de add-on overgeslagen, omdat de game daarvoor vlak na het starten stopte. Bij de volgende start doet hij weer mee.',en:'The add-on was skipped the last time, because the game had ended right after a start. It takes part again at the next start.'},
+ last_missing:{nl:'De add-on past niet bij deze versie van de game en doet dan niets.',en:'The add-on does not fit this version of the game, and then does nothing.'},
+ install:{nl:'In de game zetten',en:'Put in the game'},again:{nl:'Opnieuw in de game zetten',en:'Put in the game again'},restore:{nl:'Add-on weghalen',en:'Remove the add-on'},
+ busy:{nl:'Bezig…',en:'Working…'},
+ confirm:{nl:'ModLab maakt eerst een back-up en zet daarna de DLSS-add-on in San Andreas. Doorgaan?',en:'ModLab first makes a backup and then puts the DLSS add-on in San Andreas. Continue?'},
+ done:{nl:'Klaar (back-up {b}). Start de game en zet DLSS op Quality.',en:'Done (backup {b}). Start the game and set DLSS to Quality.'},
+ modeSet:{nl:'Opgeslagen: de game start voortaan in deze stand.',en:'Saved: from now on the game starts in this mode.'},
+ restoreQ:{nl:'De DLSS-add-on en de instellingen ervan uit de game halen? Het DLSS-bestand van de game blijft zoals het is.',en:'Remove the DLSS add-on and its settings from the game? The DLSS file of the game stays as it is.'},
+ restored:{nl:'Weggehaald (back-up {b}).',en:'Removed (backup {b}).'},
+ useT:{nl:'Tijdens het spelen',en:'While playing'},
+ use1:{nl:'F3 wisselt tussen Quality, 80% en DLAA. De game onthoudt je keuze.',en:'F3 goes from Quality to 80% to DLAA. The game remembers your choice.'},
+ use2:{nl:'Loopt de game niet vlot genoeg? Kies dan 80% of Quality.',en:'Is the game not smooth enough? Then choose 80% or Quality.'},
+ use3:{nl:'DLSS werkt alleen met een RTX-videokaart van NVIDIA.',en:'DLSS only works with an RTX graphics card from NVIDIA.'},
+ dllT:{nl:'DLSS-bestand van NVIDIA',en:'DLSS file from NVIDIA'},
+ dllNow:{nl:'In de game staat nu nvngx_dlss.dll versie {v}.',en:'The game now has nvngx_dlss.dll version {v}.'},dllNone:{nl:'nvngx_dlss.dll is niet gevonden in de game.',en:'nvngx_dlss.dll was not found in the game.'},
+ dll1:{nl:'Een nieuwere versie kan een rustiger en scherper beeld geven. ModLab mag het bestand van NVIDIA niet meeleveren. Download nvngx_dlss.dll zelf',en:'A newer version can give a calmer and sharper picture. ModLab may not include the file of NVIDIA. Download nvngx_dlss.dll yourself'},
+ dllLink:{nl:'bij NVIDIA op GitHub',en:'from NVIDIA on GitHub'},dll2:{nl:'Daarbij geldt',en:'It comes with'},dllLicence:{nl:'de licentie van NVIDIA',en:'the licence of NVIDIA'},
+ dllPick:{nl:'Je gedownloade bestand',en:'The file you downloaded'},
+ dllPut:{nl:'DLSS-bestand vervangen',en:'Replace the DLSS file'},dllBack:{nl:'Vorige versie terugzetten ({v})',en:'Put the previous version back ({v})'},
+ dllChecking:{nl:'Bestand controleren…',en:'Checking the file…'},
+ dllGood:{nl:'Ondertekend door NVIDIA, versie {v}.',en:'Signed by NVIDIA, version {v}.'},dllSame:{nl:'Dit bestand staat al in de game.',en:'This file is already in the game.'},
+ dllQ:{nl:'nvngx_dlss.dll in de game vervangen: van versie {a} naar {b}? ModLab maakt eerst een back-up.',en:'Replace nvngx_dlss.dll in the game: from version {a} to {b}? ModLab makes a backup first.'},
+ dllDone:{nl:'Versie {v} staat in de game (back-up {b}).',en:'Version {v} is in the game (backup {b}).'},
+ dllBackQ:{nl:'De vorige versie van nvngx_dlss.dll terugzetten ({v})? ModLab maakt eerst een back-up.',en:'Put the previous version of nvngx_dlss.dll back ({v})? ModLab makes a backup first.'},
+ dllBackDone:{nl:'Versie {v} is teruggezet (back-up {b}).',en:'Version {v} is back (backup {b}).'},
+});
+const T=(k,v)=>I18N.t(k,v),$=id=>document.getElementById(id),BASE='/api/gta/dlss/sa';
+async function api(u,o){const r=await fetch(u,o);const t=await r.text();let j;try{j=JSON.parse(t)}catch{j=t}if(!r.ok)throw new Error(I18N.err((j&&j.detail)||t||r.status));return j}
+const post=(p,b)=>api(BASE+p,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(b||{})});
+const send=dry=>{const f=new FormData();f.append('file',$('dllFile').files[0]);f.append('dry_run',dry);return api(BASE+'/dll',{method:'POST',body:f})};
+const say=(id,t,c)=>{$(id).className=c||'muted';$(id).textContent=t};
+const MODES=['quality','high','dlaa'];
+let D=null,N=null,working=false,pick='quality';
+function render(){
+ $('mode').innerHTML=MODES.map(m=>`<option value="${m}"${m===pick?' selected':''}>${T('m_'+m)}</option>`).join('');$('modeInfo').textContent=T('i_'+pick);
+ $('btnInstall').textContent=T(D&&D.installed?'again':'install');$('btnRestore').classList.toggle('hidden',!D||!D.installed);
+ for(const b of ['btnInstall','btnRestore','mode','btnDll','btnDllBack'])$(b).disabled=working||!D||D.running;
+ $('dllFile').disabled=working;
+ $('dllNew').classList.toggle('hidden',!N);
+ if(N)$('dllNew').innerHTML=`<div class="ok">${escHtml(T('dllGood',{v:N.new.version}))}</div>${N.same?`<div>${T('dllSame')}</div>`:''}<div class="muted mono">SHA-256 ${escHtml(N.new.sha256)}</div>`;
+ if(!N||N.same)$('btnDll').disabled=true;
+ if(!D)return;
+ if(!D.reshade||!D.cleo||!D.supported)$('btnInstall').disabled=true;
+ const line=(c,t,x='')=>`<div class="${c}">${escHtml(t)}${x}</div>`;$('state').className='';
+ $('state').innerHTML=line(D.installed?'ok':'muted',T(D.installed?'stOn':'stNone'))+(D.installed?line(['working',''].includes(D.last_run)?'muted':'warn',T('last_'+(D.last_run||'never'))):'')+
+  (D.supported?'':line('warn',T('stVersion',{need:D.needs_version,have:D.game_version||T('unknown')})))+(D.installed&&!D.current&&D.supported?line('warn',T('stOld')):'')+(D.running?line('warn',T('stRun')):'')+
+  (D.reshade?'':line('warn',T('stShade'),' <a href="/reshade.html">ReShade</a>.'))+(D.cleo?'':line('warn',T('stCleo'),' <a href="/gta-menu.html">GTA Menu</a>.'));
+ $('dllState').textContent=D.dll.found?T('dllNow',{v:D.dll.version||T('unknown')}):T('dllNone');
+ $('btnDllBack').classList.toggle('hidden',D.dll.previous===null);$('btnDllBack').textContent=T('dllBack',{v:D.dll.previous||T('unknown')})}
+async function load(){try{D=await api(BASE);if(D.installed)pick=D.mode}catch(e){D=null;say('state',e.message,'bad')}render()}
+async function act(f,msg='msg'){working=true;render();say(msg,T('busy'));try{const t=await f();await load();say(msg,t||'',t?'ok':'')}catch(e){say(msg,e.message,'bad')}finally{working=false;render()}}
+$('btnInstall').onclick=()=>act(async()=>confirm(T('confirm'))?T('done',{b:(await post('/install',{dry_run:false,lang:I18N.lang,mode:pick})).backup}):'');
+$('mode').onchange=()=>{pick=$('mode').value;if(!D||!D.installed)return render();act(async()=>{await post('/mode',{mode:pick});return T('modeSet')})};
+$('btnRestore').onclick=()=>act(async()=>confirm(T('restoreQ'))?T('restored',{b:(await post('/restore')).backup}):'');
+$('dllFile').onchange=async()=>{N=null;if(!$('dllFile').files.length){say('dllMsg','');return render()}working=true;render();say('dllMsg',T('dllChecking'));
+ try{N=await send(true);say('dllMsg','')}catch(e){say('dllMsg',e.message,'bad')}finally{working=false;render()}};
+$('btnDll').onclick=()=>act(async()=>{if(!confirm(T('dllQ',{a:N.old.version||T('unknown'),b:N.new.version})))return '';const r=await send(false);N=null;$('dllFile').value='';return T('dllDone',{v:r.new.version,b:r.backup})},'dllMsg');
+$('btnDllBack').onclick=()=>act(async()=>{if(!confirm(T('dllBackQ',{v:D.dll.previous||T('unknown')})))return '';const r=await post('/dll/restore');N=null;$('dllFile').value='';return T('dllBackDone',{v:r.version,b:r.backup})},'dllMsg');
+$('langsw').innerHTML=I18N.switcher();I18N.apply();I18N.onchange(render);render();load();
+</script></body></html>

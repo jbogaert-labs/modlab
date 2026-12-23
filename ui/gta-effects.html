@@ -1,0 +1,82 @@
+<!doctype html>
+<html lang="nl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>ModLab · GTA Effectgeluiden</title>
+<script src="/i18n.js" data-phrases></script>
+<style>
+:root{color-scheme:dark;--bg:#111018;--panel:#1b1924;--panel2:#242130;--line:#393447;--ac:#ff7a3c;--muted:#a9a2b6;--ok:#78d16b;--warn:#ffc45e;--bad:#ff6b6b}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--text,#eee);font:14px/1.5 system-ui,Segoe UI,sans-serif}
+main{max-width:1000px;margin:auto;padding:20px}a{color:var(--link,#ffad83)}
+h1{font-size:23px;margin:0}h2{font-size:17px;margin:0 0 8px}
+.top{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:14px}
+button{font:inherit;color:inherit;background:var(--panel2);border:1px solid var(--line);border-radius:7px;padding:6px 10px;cursor:pointer}button:hover{border-color:var(--ac-ink,var(--ac))}button:disabled{opacity:.5;cursor:default}
+button.pri{background:var(--ac);border-color:var(--ac-ink,var(--ac));color:var(--on-ac,#1a1010);font-weight:700}button.mini{padding:2px 8px;font-size:12px}button.on{border-color:var(--ac-ink,var(--ac));background:var(--sel,#3a2418)}
+.section{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:16px;margin:12px 0}
+.muted,small{color:var(--muted)}.ok{color:var(--ok)}.bad{color:var(--bad)}.hidden{display:none!important}
+.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.note{border-left:3px solid var(--ac-ink,var(--ac));padding:6px 10px;background:var(--note,#211e2b);border-radius:0 8px 8px 0;font-size:13px}
+.item{display:flex;gap:4px 12px;flex-wrap:wrap;align-items:center;justify-content:space-between;padding:7px 0;border-top:1px solid var(--line)}
+summary{cursor:pointer}ul{margin:8px 0 0;padding-left:20px;font-size:13px}
+</style></head><body><main>
+<div class="top"><div><h1>💥 <span data-i18n="title"></span></h1><div class="muted" data-i18n="sub"></div></div>
+<div class="row"><span id="langsw"></span><a href="/gta-audio.html" data-i18n="toAudio"></a><a href="/gta.html" data-i18n="back"></a></div></div>
+<div class="row" id="tabs"></div>
+<div class="section">
+ <div class="note" data-i18n="what"></div>
+ <div id="stat" class="muted" role="status" style="margin-top:12px">…</div>
+ <div id="foot" class="muted"></div>
+ <div class="row" style="margin-top:10px"><button class="pri" id="btnInstall" data-i18n="install" disabled></button><button id="btnRemove" class="hidden" data-i18n="remove"></button></div>
+ <div id="msg" class="muted" role="status" style="margin-top:8px"></div>
+</div>
+<div id="groups"></div>
+<details class="section"><summary data-i18n="credits"></summary><div class="muted" data-i18n="cc0"></div><ul id="sources"></ul></details>
+<audio id="player"></audio>
+</main>
+<script>
+I18N.add({
+ title:{nl:'Nieuwe effectgeluiden',en:'New effect sounds'},back:{nl:'← GTA Trilogy',en:'← GTA Trilogy'},toAudio:{nl:'GTA Geluid',en:'GTA Sound'},
+ sub:{nl:'Wapens, botsingen, inslagen en explosies met een voller geluid',en:'Weapons, collisions, impacts and explosions with a fuller sound'},
+ what:{nl:'Vink aan wat je wilt, luister, en zet het in de game. De geluiden komen in één eigen pak-mod: de bestanden van de game zelf veranderen niet, en eerst komt er een back-up. Heb je in GTA Geluid zelf een geluid vervangen, dan blijft dat van jou gelden.',
+  en:'Tick what you want, listen, and put it in the game. The sounds go into one pak mod of their own: the files of the game itself do not change, and a backup is made first. A sound that you replaced yourself in GTA Sound stays yours.'},
+ weapons:{nl:'Wapens',en:'Weapons'},explosions:{nl:'Explosies',en:'Explosions'},collisions:{nl:'Botsingen',en:'Collisions'},bullets:{nl:'Kogelinslagen',en:'Bullet impacts'},
+ n:{nl:'{n} geluiden',en:'{n} sounds'},n1:{nl:'1 geluid',en:'1 sound'},orig:{nl:'▶ origineel',en:'▶ original'},neu:{nl:'▶ nieuw',en:'▶ new'},
+ install:{nl:'In de game zetten',en:'Put in the game'},remove:{nl:'Originele geluiden terug',en:'Original sounds back'},
+ on:{nl:'Staat in de game: {g}.',en:'In the game: {g}.'},off:{nl:'Nog niet in de game.',en:'Not in the game yet.'},
+ ask:{nl:'{n} nieuwe geluiden in {g} zetten? Eerst komt er een back-up.',en:'Put {n} new sounds in {g}? A backup is made first.'},
+ askOff:{nl:'De nieuwe geluiden uit {g} halen? Eerst komt er een back-up.',en:'Take the new sounds out of {g}? A backup is made first.'},
+ footOn:{nl:'Tegen een auto lopen geeft geen botsingsgeluid.',en:'Walking into a car makes no crash sound.'},
+ footCleo:{nl:'Zonder CLEO Redux hoor je bij lopen tegen een auto ook een botsing. Installeer het bij Benodigdheden en zet de geluiden daarna opnieuw in de game.',en:'Without CLEO Redux you also hear a crash when you walk into a car. Install it under Prerequisites, then put the sounds in the game again.'},
+ busy:{nl:'Bezig…',en:'Working…'},done:{nl:'Klaar (back-up {b}). Start de game om te luisteren.',en:'Done (backup {b}). Start the game to listen.'},removed:{nl:'De originele geluiden zijn terug (back-up {b}).',en:'The original sounds are back (backup {b}).'},
+ credits:{nl:'Bronnen',en:'Credits'},cc0:{nl:'Alle geluiden zijn gemaakt uit CC0-opnames en vallen zelf ook onder CC0. Met dank aan:',en:'All sounds were made from CC0 recordings and are CC0 themselves. With thanks to:'},
+});
+const T=(k,v)=>I18N.t(k,v),$=id=>document.getElementById(id),esc=window.escHtml,NAMES={gta3:'GTA III',vc:'Vice City',sa:'San Andreas'};
+let K='sa',D=null,pick=new Set(),busy=false;
+async function api(u,o){const r=await fetch(u,o);const t=await r.text();let j;try{j=JSON.parse(t)}catch{j=t}if(!r.ok)throw new Error(I18N.err((j&&j.detail)||t||r.status));return j}
+const post=b=>api(`/api/gta/effects/${K}/install`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(b)});
+const count=i=>Object.keys(i.sounds).length,num=n=>n===1?T('n1'):T('n',{n});
+function say(t,c){$('msg').className=c||'muted';$('msg').textContent=t}
+function render(){if(!D)return;
+ $('tabs').innerHTML=D.games.length>1?D.games.map(g=>`<button data-game="${g}" class="${g===K?'on':''}" aria-pressed="${g===K}">${esc(NAMES[g])}</button>`).join(''):'';
+ const all=[...new Set(D.items.map(i=>i.group))];
+ $('stat').className=D.installed?'ok':'muted';$('stat').textContent=D.installed?T('on',{g:D.groups.map(g=>T(g)).join(', ')}):T('off');
+ const foot=D.on_foot===true?'footOn':D.on_foot==='no_cleo'&&(!D.installed||D.groups.includes('collisions'))?'footCleo':'';$('foot').textContent=foot?T(foot):'';
+ $('groups').innerHTML=all.map(g=>{const its=D.items.filter(i=>i.group===g);
+  return `<div class="section"><label class="row"><input type="checkbox" data-g="${g}" ${pick.has(g)?'checked':''}><b>${T(g)}</b><small>${num(its.reduce((a,i)=>a+count(i),0))}</small></label>
+  <div style="margin-top:8px">${its.map(i=>{const s=esc(Object.keys(i.sounds)[0]);return `<div class="item"><span>${esc(I18N.pick(i.nl,i.en))} <small>${num(count(i))}</small></span>
+   <span class="row"><button class="mini" data-play="orig" data-s="${s}">${T('orig')}</button><button class="mini" data-play="new" data-s="${s}">${T('neu')}</button></span></div>`}).join('')}</div></div>`}).join('');
+ $('sources').innerHTML=D.sources.map(s=>`<li><a href="${esc(s.url)}" target="_blank" rel="noopener">${esc(s.title)}</a> <small>${esc(s.author)}</small></li>`).join('');
+ $('btnInstall').disabled=busy||!pick.size;$('btnRemove').disabled=busy;$('btnRemove').classList.toggle('hidden',!D.installed)}
+async function load(fresh){const k=K;try{const d=await api('/api/gta/effects/'+k);if(k!==K)return;D=d;if(fresh)pick=new Set(D.installed?D.groups:D.items.map(i=>i.group));render()}
+ catch(e){if(k!==K)return;$('stat').className='bad';$('stat').textContent=e.message}}
+async function run(body,question,ok){busy=true;render();try{
+  const p=await post({...body,dry_run:true});if(!confirm(T(question,{n:p.count,g:p.game})))return;
+  say(T('busy'));const r=await post({...body,dry_run:false});say(T(ok,{b:r.backup}),'ok');await load(true)}
+ catch(e){say(e.message,'bad')}finally{busy=false;render()}}
+$('btnInstall').onclick=()=>run({groups:[...pick]},'ask','done');
+$('btnRemove').onclick=()=>run({remove:true},'askOff','removed');
+$('tabs').onclick=e=>{const g=e.target.dataset.game;if(g&&g!==K&&!busy){K=g;D=null;$('groups').innerHTML='';$('foot').textContent='';say('');load(true)}};
+$('groups').onchange=e=>{const g=e.target.dataset.g;if(g){e.target.checked?pick.add(g):pick.delete(g);$('btnInstall').disabled=busy||!pick.size}};
+$('groups').onclick=async e=>{const {play,s}=e.target.dataset;if(!play)return;const a=$('player');
+ a.src=play==='new'?`/api/gta/effects/${K}/sound.ogg?sound=`+encodeURIComponent(s):`/api/gta/audio/${K}/original.ogg?path=`+encodeURIComponent(D.prefix+s+'.uexp');
+ try{await a.play();say('')}catch(err){if(err.name==='AbortError')return;try{await api(a.src)}catch(x){err=x}say(err.message,'bad')}};
+$('langsw').innerHTML=I18N.switcher();I18N.apply();I18N.onchange(render);load(true);
+</script></body></html>

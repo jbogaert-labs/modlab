@@ -53,7 +53,7 @@ pre{background:var(--sunken,#0d0b12);border:1px solid var(--line);border-radius:
   <div class="row" style="margin-top:8px">
    <label><span data-i18n="bolt"></span> <select id="lbolt"></select></label>
    <label><span data-i18n="mask"></span> <select id="lmask"><option>0</option><option>1</option><option>2</option></select></label>
-   <label class="row"><input type="checkbox" id="ltintOn"> <span data-i18n="tint"></span> <input type="color" id="ltint" value="#d9d4ff" style="padding:0;width:40px;height:30px"></label>
+   <label class="row"><input type="checkbox" id="ltintOn"> <span data-i18n="tint"></span> <input type="color" id="ltint" aria-label="tint" value="#d9d4ff" style="padding:0;width:40px;height:30px"></label>
   </div>
   <small data-i18n="advHelp"></small>
  </details>
@@ -196,7 +196,7 @@ function render(){
  $('mix').innerHTML=SEASONS.map(s=>`<tr><td>${esc(T(s))}</td>${KINDS.map(k=>`<td><input type="number" min="0" max="100" step="1" data-mix="${s}.${k}" value="${CFG.mix.seasons[s][k]}"${CFG.mix.on?'':' disabled'}></td>`).join('')}<td><small>${cur[s]?KINDS.map(k=>fmt(cur[s][k]??0)).join(' / ')+(cur[s].special?` · ${esc(T('special'))} ${fmt(cur[s].special)}`:''):'—'}</small></td></tr>`).join('');
  $('rwctl').innerHTML=ctl('c_rain',T('c_rain'),T('c_rain_h'),CFG.rain,0.3,3,0.05)+ctl('c_wind',T('c_wind'),T('c_wind_h'),CFG.wind,0.3,3,0.05);
  $('smode').value=CFG.storm_mode||'replace';$('smodeHelp').textContent=T('smode_'+$('smode').value+'_h');
- $('specials').innerHTML=Object.keys(META.specials).map(k=>{const s=CFG.specials[k];return `<div class="special"><h4><input type="checkbox" data-sp="${k}" ${s.on?'checked':''}> ${esc(T('s_'+k))}</h4>
+ $('specials').innerHTML=Object.keys(META.specials).map(k=>{const s=CFG.specials[k];return `<div class="special"><h4><label><input type="checkbox" data-sp="${k}" ${s.on?'checked':''}> ${esc(T('s_'+k))}</label></h4>
   <div class="row">${SEASONS.map(se=>`<label class="row"><input type="checkbox" data-sps="${k}.${se}" ${s.seasons.includes(se)?'checked':''}><small>${esc(T(se))}</small></label>`).join('')}</div>
   ${ctl('sp_'+k,T('chanceS'),META.specials[k].effects.join(', '),s.chance,0,1,0.05)}</div>`}).join('');
 }

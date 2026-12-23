@@ -5,8 +5,8 @@ Nieuwe ontploffingen* vervangt dat door vuur en rook die echt bewegen. Een AI-wo
 
 ## Gebruik
 
-1. Kies de game, sluit hem en klik op *In de game zetten*. ModLab leest de ontploffingen van je eigen game, bouwt de nieuwe en maakt
-   eerst een back-up. Dat duurt ongeveer een minuut.
+1. Kies de game, sluit hem en klik op *In de game zetten*. ModLab leest de ontploffingen van je eigen game, bouwt de
+   nieuwe en maakt eerst een back-up. Dat duurt ongeveer een minuut.
 2. Start de game. Alles zit in één eigen pak, `983-ModLab-Explosions_P.pak` in `~mods`.
 
 *Originele ontploffingen terug* verwijdert de pak, met een back-up.

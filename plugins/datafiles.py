@@ -54,3 +54,18 @@ def interrupt_running(folder):
             continue
         out.append(d.get("id") or f.stem)
     return out
+
+
+def drop_root(data: Path):
+    """`docker compose exec` runs as root: files that root makes in the data folder would lock ModLab itself out.
+    A command line tool calls this first, and goes on as the owner of the data folder."""
+    if hasattr(os, "geteuid") and os.geteuid() == 0 and data.is_dir():
+        st = data.stat()
+        if st.st_uid:
+            # files of the login that an earlier version of a command left behind as root
+            for f in [data / "auth", *(data / "auth").glob("*")]:
+                if f.exists() and not f.is_symlink() and f.stat().st_uid == 0:
+                    os.lchown(f, st.st_uid, st.st_gid)
+            os.setgroups([])
+            os.setgid(st.st_gid)
+            os.setuid(st.st_uid)

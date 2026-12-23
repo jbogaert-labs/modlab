@@ -91,6 +91,22 @@ Say 'ModLab AI-worker op deze game-pc instellen' 'ModLab AI worker: setting up t
 Write-Host ("  " + (T 'ModLab-server:  ' 'ModLab server:  ') + $AllowFrom)
 Write-Host ("  " + (T 'poort:          ' 'port:           ') + $Port)
 Write-Host ''
+Say 'Hiermee rekent de NVIDIA-GPU van deze pc voor ModLab (texturen opschalen, opnames opschonen) terwijl je niet gamet.' `
+    'This lets the NVIDIA GPU of this PC work for ModLab (upscaling textures, cleaning recordings) while you are not gaming.'
+Say 'Dit script verandert het volgende:' 'This script changes the following:'
+Say '  - Een eigen Python, PyTorch (eenmalig ~3 GB downloaden) en een AI-model in C:\ProgramData\ModLab\aiworker. Een andere Python op deze pc verandert niet.' `
+    '  - A private Python, PyTorch (once ~3 GB to download) and an AI model in C:\ProgramData\ModLab\aiworker. Any other Python on this PC does not change.'
+Say '  - Windows Firewall: een regel voor deze poort, alleen vanaf de ModLab-server.' `
+    '  - Windows Firewall: one rule for this port, only from the ModLab server.'
+Say '  - Een geplande taak "ModLab AI worker" die met Windows start en de GPU vrijgeeft zodra je een game start. De gamemap verandert niet.' `
+    '  - A scheduled task "ModLab AI worker" that starts with Windows and frees the GPU as soon as you start a game. The game folder does not change.'
+Say 'Weer weghalen: dubbelklik uninstall-aiworker.bat in deze map.' 'To remove it: double-click uninstall-aiworker.bat in this folder.'
+Write-Host ''
+if (-not $NoPause) {
+    $answer = Read-Host (T 'Doorgaan? [J/n]' 'Continue? [Y/n]')
+    if ($answer -and $answer -notmatch '^(y|yes|j|ja)$') { Stop-Install 'er is niets veranderd.' 'nothing was changed.' }
+    Write-Host ''
+}
 
 # ------------------------------------------------------------------ 1. GPU
 $Smi = Join-Path $env:WINDIR 'System32\nvidia-smi.exe'

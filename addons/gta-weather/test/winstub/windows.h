@@ -14,6 +14,7 @@ typedef wchar_t WCHAR, *LPWSTR; typedef DWORD *LPDWORD; typedef uintptr_t ULONG_
 #define FALSE 0
 #define MAX_PATH 260
 #define VK_F9 0x78
+#define VK_SHIFT 0x10
 #define DLL_PROCESS_ATTACH 1
 #define DLL_PROCESS_DETACH 0
 #define GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS 4

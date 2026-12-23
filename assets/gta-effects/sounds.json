@@ -1,0 +1,1004 @@
+{
+ "licence": "CC0 1.0",
+ "sources": [
+  {
+   "title": "The Free Firearm Sound Library",
+   "author": "OpenGameArt",
+   "url": "https://opengameart.org/content/the-free-firearm-sound-library",
+   "licence": "CC0 1.0"
+  },
+  {
+   "title": "bullet ricochet",
+   "author": "aust_paul",
+   "url": "https://freesound.org/s/30932/",
+   "licence": "CC0 1.0"
+  },
+  {
+   "title": "Wood Crate Destory 1",
+   "author": "Bertsz",
+   "url": "https://freesound.org/s/500902/",
+   "licence": "CC0 1.0"
+  },
+  {
+   "title": "Wood Crate Destory 2",
+   "author": "Bertsz",
+   "url": "https://freesound.org/s/500901/",
+   "licence": "CC0 1.0"
+  },
+  {
+   "title": "Crash",
+   "author": "CogFireStudios",
+   "url": "https://freesound.org/s/420356/",
+   "licence": "CC0 1.0"
+  },
+  {
+   "title": "G24-09-Falling on Wooden or Dirt Floor with Splinters",
+   "author": "craigsmith",
+   "url": "https://freesound.org/s/438308/",
+   "licence": "CC0 1.0"
+  },
+  {
+   "title": "G26-18-Car Crash with Siren",
+   "author": "craigsmith",
+   "url": "https://freesound.org/s/438337/",
+   "licence": "CC0 1.0"
+  },
+  {
+   "title": "R09-01-Metal Door Slam",
+   "author": "craigsmith",
+   "url": "https://freesound.org/s/483191/",
+   "licence": "CC0 1.0"
+  },
+  {
+   "title": "R12-14-Artillery Explosions",
+   "author": "craigsmith",
+   "url": "https://freesound.org/s/486022/",
+   "licence": "CC0 1.0"
+  },
+  {
+   "title": "R30-07-Big Explosions Some Debris",
+   "author": "craigsmith",
+   "url": "https://freesound.org/s/483295/",
+   "licence": "CC0 1.0"
+  },
+  {
+   "title": "S10-10 Metal objects hitting and fall",
+   "author": "craigsmith",
+   "url": "https://freesound.org/s/675477/",
+   "licence": "CC0 1.0"
+  },
+  {
+   "title": "S30-36 Napalm bomb explosion",
+   "author": "craigsmith",
+   "url": "https://freesound.org/s/674902/",
+   "licence": "CC0 1.0"
+  },
+  {
+   "title": "S31-15 Shooting gallery; hitting metal targets",
+   "author": "craigsmith",
+   "url": "https://freesound.org/s/675951/",
+   "licence": "CC0 1.0"
+  },
+  {
+   "title": "S31-17 Bullets hitting water",
+   "author": "craigsmith",
+   "url": "https://freesound.org/s/675947/",
+   "licence": "CC0 1.0"
+  },
+  {
+   "title": "S35-11 Volcano explosion with debris; lava. rumble; 2 versions",
+   "author": "craigsmith",
+   "url": "https://freesound.org/s/675740/",
+   "licence": "CC0 1.0"
+  },
+  {
+   "title": "S35-22 Steel girders wrench and tear; creaking metal",
+   "author": "craigsmith",
+   "url": "https://freesound.org/s/675486/",
+   "licence": "CC0 1.0"
+  },
+  {
+   "title": "S36-09 Metal foley for car crash; much crunching",
+   "author": "craigsmith",
+   "url": "https://freesound.org/s/675475/",
+   "licence": "CC0 1.0"
+  },
+  {
+   "title": "S37-25 Car body crushed by machine; leaks and moans",
+   "author": "craigsmith",
+   "url": "https://freesound.org/s/675480/",
+   "licence": "CC0 1.0"
+  },
+  {
+   "title": "S37-28 Metal hits against metal; foley",
+   "author": "craigsmith",
+   "url": "https://freesound.org/s/675476/",
+   "licence": "CC0 1.0"
+  },
+  {
+   "title": "S41-22 Fender flapping on damaged car; bouncing metal movement",
+   "author": "craigsmith",
+   "url": "https://freesound.org/s/675482/",
+   "licence": "CC0 1.0"
+  },
+  {
+   "title": "Metal thud.WAV",
+   "author": "DDT197",
+   "url": "https://freesound.org/s/445775/",
+   "licence": "CC0 1.0"
+  },
+  {
+   "title": "Oil Drum Soft Impact",
+   "author": "DeVern",
+   "url": "https://freesound.org/s/524817/",
+   "licence": "CC0 1.0"
+  },
+  {
+   "title": "Metal Hit 2",
+   "author": "dslrguide",
+   "url": "https://freesound.org/s/321482/",
+   "licence": "CC0 1.0"
+  },
+  {
+   "title": "Glass Break 1",
+   "author": "ElevatorFan2020",
+   "url": "https://freesound.org/s/848281/",
+   "licence": "CC0 1.0"
+  },
+  {
+   "title": "shaking chain link fence vibration",
+   "author": "FartMuffin",
+   "url": "https://freesound.org/s/571421/",
+   "licence": "CC0 1.0"
+  },
+  {
+   "title": "Dynamite explosion in the mountain",
+   "author": "felix.blume",
+   "url": "https://freesound.org/s/251401/",
+   "licence": "CC0 1.0"
+  },
+  {
+   "title": "Explosion",
+   "author": "FlashTrauma",
+   "url": "https://freesound.org/s/398283/",
+   "licence": "CC0 1.0"
+  },
+  {
+   "title": "Car Accident with Squeal and Crash",
+   "author": "HoBoTrails",
+   "url": "https://freesound.org/s/426021/",
+   "licence": "CC0 1.0"
+  },
+  {
+   "title": "Crate Break 1",
+   "author": "kevinkace",
+   "url": "https://freesound.org/s/66777/",
+   "licence": "CC0 1.0"
+  },
+  {
+   "title": "Crate Break 2",
+   "author": "kevinkace",
+   "url": "https://freesound.org/s/66778/",
+   "licence": "CC0 1.0"
+  },
+  {
+   "title": "Crate Break 3",
+   "author": "kevinkace",
+   "url": "https://freesound.org/s/66779/",
+   "licence": "CC0 1.0"
+  },
+  {
+   "title": "Crate Break 4",
+   "author": "kevinkace",
+   "url": "https://freesound.org/s/66780/",
+   "licence": "CC0 1.0"
+  },
+  {
+   "title": "Smashing a Wooden Container",
+   "author": "Kreastricon62",
+   "url": "https://freesound.org/s/241601/",
+   "licence": "CC0 1.0"
+  },
+  {
+   "title": "Heavy glass break 1",
+   "author": "LPHypeR",
+   "url": "https://freesound.org/s/660214/",
+   "licence": "CC0 1.0"
+  },
+  {
+   "title": "Car Crash (with Glass)",
+   "author": "magnuswaker",
+   "url": "https://freesound.org/s/592388/",
+   "licence": "CC0 1.0"
+  },
+  {
+   "title": "Wood Impact",
+   "author": "michorvath",
+   "url": "https://freesound.org/s/269717/",
+   "licence": "CC0 1.0"
+  },
+  {
+   "title": "Breaking Glass",
+   "author": "ngruber",
+   "url": "https://freesound.org/s/204777/",
+   "licence": "CC0 1.0"
+  },
+  {
+   "title": "Foley_Ammo_Bullet_Shell_Concrete_Drop_Sequence_Mono",
+   "author": "Nox_Sound",
+   "url": "https://freesound.org/s/490309/",
+   "licence": "CC0 1.0"
+  },
+  {
+   "title": "Collision",
+   "author": "qubodup",
+   "url": "https://freesound.org/s/332058/",
+   "licence": "CC0 1.0"
+  },
+  {
+   "title": "Door Smash 1",
+   "author": "qubodup",
+   "url": "https://freesound.org/s/218890/",
+   "licence": "CC0 1.0"
+  },
+  {
+   "title": "Door Smash 3",
+   "author": "qubodup",
+   "url": "https://freesound.org/s/218888/",
+   "licence": "CC0 1.0"
+  },
+  {
+   "title": "Metal Barrel Hit",
+   "author": "rtyrtyrtyrtyrtyrtyrtyrty",
+   "url": "https://freesound.org/s/795432/",
+   "licence": "CC0 1.0"
+  },
+  {
+   "title": "Car windshield crack",
+   "author": "Sanderboah",
+   "url": "https://freesound.org/s/806423/",
+   "licence": "CC0 1.0"
+  },
+  {
+   "title": "Car Crash",
+   "author": "squareal",
+   "url": "https://freesound.org/s/237375/",
+   "licence": "CC0 1.0"
+  },
+  {
+   "title": "Glass Break",
+   "author": "unfa",
+   "url": "https://freesound.org/s/221528/",
+   "licence": "CC0 1.0"
+  },
+  {
+   "title": "Sticks in dirt 2",
+   "author": "worthahep88",
+   "url": "https://freesound.org/s/319214/",
+   "licence": "CC0 1.0"
+  },
+  {
+   "title": "Fall debris (crash)",
+   "author": "xkeril",
+   "url": "https://freesound.org/s/703248/",
+   "licence": "CC0 1.0"
+  }
+ ],
+ "games": {
+  "sa": {
+   "prefix": "Gameface/Content/SanAndreas/Audio/SFX/",
+   "items": [
+    {
+     "group": "weapons",
+     "nl": "Pistool en Desert Eagle",
+     "en": "Pistol and Desert Eagle",
+     "sounds": {
+      "GENRL/WEAPONS/S_006": "sa/WEAPONS_S_006.ogg",
+      "GENRL/WEAPONS/S_007": "sa/WEAPONS_S_007.ogg",
+      "GENRL/WEAPONS/S_008": "sa/WEAPONS_S_008.ogg",
+      "GENRL/WEAPONS/S_052": "sa/WEAPONS_S_052.ogg"
+     }
+    },
+    {
+     "group": "weapons",
+     "nl": "Pistool met demper",
+     "en": "Silenced pistol",
+     "sounds": {
+      "GENRL/WEAPONS/S_024": "sa/WEAPONS_S_024.ogg",
+      "GENRL/WEAPONS/S_025": "sa/WEAPONS_S_025.ogg",
+      "GENRL/WEAPONS/S_076": "sa/WEAPONS_S_076.ogg",
+      "GENRL/WEAPONS/S_077": "sa/WEAPONS_S_077.ogg"
+     }
+    },
+    {
+     "group": "weapons",
+     "nl": "Micro Uzi en Tec-9",
+     "en": "Micro Uzi and Tec-9",
+     "sounds": {
+      "GENRL/WEAPONS/S_000": "sa/WEAPONS_S_000.ogg",
+      "GENRL/WEAPONS/S_001": "sa/WEAPONS_S_001.ogg",
+      "GENRL/WEAPONS/S_002": "sa/WEAPONS_S_002.ogg",
+      "GENRL/WEAPONS/S_029": "sa/WEAPONS_S_029.ogg",
+      "GENRL/WEAPONS/S_030": "sa/WEAPONS_S_030.ogg"
+     }
+    },
+    {
+     "group": "weapons",
+     "nl": "MP5",
+     "en": "MP5",
+     "sounds": {
+      "GENRL/WEAPONS/S_017": "sa/WEAPONS_S_017.ogg",
+      "GENRL/WEAPONS/S_018": "sa/WEAPONS_S_018.ogg"
+     }
+    },
+    {
+     "group": "weapons",
+     "nl": "Shotguns",
+     "en": "Shotguns",
+     "sounds": {
+      "GENRL/WEAPONS/S_021": "sa/WEAPONS_S_021.ogg",
+      "GENRL/WEAPONS/S_022": "sa/WEAPONS_S_022.ogg",
+      "GENRL/WEAPONS/S_023": "sa/WEAPONS_S_023.ogg",
+      "GENRL/WEAPONS/S_073": "sa/WEAPONS_S_073.ogg",
+      "GENRL/WEAPONS/S_074": "sa/WEAPONS_S_074.ogg"
+     }
+    },
+    {
+     "group": "weapons",
+     "nl": "AK-47 en M4",
+     "en": "AK-47 and M4",
+     "sounds": {
+      "GENRL/WEAPONS/S_003": "sa/WEAPONS_S_003.ogg",
+      "GENRL/WEAPONS/S_004": "sa/WEAPONS_S_004.ogg",
+      "GENRL/WEAPONS/S_005": "sa/WEAPONS_S_005.ogg",
+      "GENRL/WEAPONS/S_033": "sa/WEAPONS_S_033.ogg",
+      "GENRL/WEAPONS/S_053": "sa/WEAPONS_S_053.ogg"
+     }
+    },
+    {
+     "group": "weapons",
+     "nl": "Geweer en sniper",
+     "en": "Rifle and sniper rifle",
+     "sounds": {
+      "GENRL/WEAPONS/S_026": "sa/WEAPONS_S_026.ogg",
+      "GENRL/WEAPONS/S_027": "sa/WEAPONS_S_027.ogg"
+     }
+    },
+    {
+     "group": "weapons",
+     "nl": "Minigun",
+     "en": "Minigun",
+     "sounds": {
+      "GENRL/WEAPONS/S_011_Loop": "sa/WEAPONS_S_011_Loop.ogg",
+      "GENRL/WEAPONS/S_011_Start": "sa/WEAPONS_S_011_Start.ogg",
+      "GENRL/WEAPONS/S_012_Loop": "sa/WEAPONS_S_012_Loop.ogg",
+      "GENRL/WEAPONS/S_012_Start": "sa/WEAPONS_S_012_Start.ogg",
+      "GENRL/WEAPONS/S_013_Loop": "sa/WEAPONS_S_013_Loop.ogg",
+      "GENRL/WEAPONS/S_013_Start": "sa/WEAPONS_S_013_Start.ogg",
+      "GENRL/WEAPONS/S_016_Loop": "sa/WEAPONS_S_016_Loop.ogg",
+      "GENRL/WEAPONS/S_016_Start": "sa/WEAPONS_S_016_Start.ogg"
+     }
+    },
+    {
+     "group": "weapons",
+     "nl": "Raketwerper",
+     "en": "Rocket launcher",
+     "sounds": {
+      "GENRL/WEAPONS/S_068": "sa/WEAPONS_S_068.ogg"
+     }
+    },
+    {
+     "group": "explosions",
+     "nl": "Explosies",
+     "en": "Explosions",
+     "sounds": {
+      "GENRL/EXPLOSIONS/S_003": "sa/EXPLOSIONS_S_003.ogg",
+      "GENRL/EXPLOSIONS/S_001": "sa/EXPLOSIONS_S_001.ogg",
+      "GENRL/EXPLOSIONS/S_002": "sa/EXPLOSIONS_S_002.ogg",
+      "GENRL/EXPLOSIONS/S_004": "sa/EXPLOSIONS_S_004.ogg"
+     }
+    },
+    {
+     "group": "collisions",
+     "nl": "Autobotsingen",
+     "en": "Car crashes",
+     "sounds": {
+      "GENRL/COLLISIONS/S_020": "sa/COLLISIONS_S_020.ogg",
+      "GENRL/COLLISIONS/S_021": "sa/COLLISIONS_S_021.ogg",
+      "GENRL/COLLISIONS/S_022": "sa/COLLISIONS_S_022.ogg",
+      "GENRL/COLLISIONS/S_023": "sa/COLLISIONS_S_023.ogg",
+      "GENRL/COLLISIONS/S_024": "sa/COLLISIONS_S_024.ogg",
+      "GENRL/COLLISIONS/S_025": "sa/COLLISIONS_S_025.ogg",
+      "GENRL/COLLISIONS/S_026": "sa/COLLISIONS_S_026.ogg",
+      "GENRL/COLLISIONS/S_027": "sa/COLLISIONS_S_027.ogg",
+      "GENRL/COLLISIONS/S_028": "sa/COLLISIONS_S_028.ogg"
+     }
+    },
+    {
+     "group": "collisions",
+     "nl": "Motor- en fietsbotsingen",
+     "en": "Motorbike and bicycle crashes",
+     "sounds": {
+      "GENRL/COLLISIONS/S_007": "sa/COLLISIONS_S_007.ogg",
+      "GENRL/COLLISIONS/S_005": "sa/COLLISIONS_S_005.ogg",
+      "GENRL/COLLISIONS/S_006": "sa/COLLISIONS_S_006.ogg",
+      "GENRL/COLLISIONS/S_008": "sa/COLLISIONS_S_008.ogg",
+      "GENRL/COLLISIONS/S_009": "sa/COLLISIONS_S_009.ogg"
+     }
+    },
+    {
+     "group": "collisions",
+     "nl": "Metaal: containers, tonnen, palen en borden",
+     "en": "Metal: containers, barrels, posts and signs",
+     "sounds": {
+      "GENRL/COLLISIONS/S_039": "sa/COLLISIONS_S_039.ogg",
+      "GENRL/COLLISIONS/S_019": "sa/COLLISIONS_S_019.ogg",
+      "GENRL/COLLISIONS/S_030": "sa/COLLISIONS_S_030.ogg",
+      "GENRL/COLLISIONS/S_032": "sa/COLLISIONS_S_032.ogg",
+      "GENRL/COLLISIONS/S_038": "sa/COLLISIONS_S_038.ogg",
+      "GENRL/COLLISIONS/S_046": "sa/COLLISIONS_S_046.ogg",
+      "GENRL/COLLISIONS/S_054": "sa/COLLISIONS_S_054.ogg",
+      "GENRL/COLLISIONS/S_055": "sa/COLLISIONS_S_055.ogg",
+      "GENRL/COLLISIONS/S_057": "sa/COLLISIONS_S_057.ogg",
+      "GENRL/COLLISIONS/S_062": "sa/COLLISIONS_S_062.ogg",
+      "GENRL/COLLISIONS/S_063": "sa/COLLISIONS_S_063.ogg",
+      "GENRL/COLLISIONS/S_064": "sa/COLLISIONS_S_064.ogg",
+      "GENRL/COLLISIONS/S_065": "sa/COLLISIONS_S_065.ogg"
+     }
+    },
+    {
+     "group": "collisions",
+     "nl": "Hekken",
+     "en": "Fences",
+     "sounds": {
+      "GENRL/COLLISIONS/S_040": "sa/COLLISIONS_S_040.ogg",
+      "GENRL/COLLISIONS/S_041": "sa/COLLISIONS_S_041.ogg",
+      "GENRL/COLLISIONS/S_042": "sa/COLLISIONS_S_042.ogg",
+      "GENRL/COLLISIONS/S_043": "sa/COLLISIONS_S_043.ogg",
+      "GENRL/COLLISIONS/S_044": "sa/COLLISIONS_S_044.ogg",
+      "GENRL/COLLISIONS/S_045": "sa/COLLISIONS_S_045.ogg",
+      "GENRL/COLLISIONS/S_069": "sa/COLLISIONS_S_069.ogg",
+      "GENRL/COLLISIONS/S_070": "sa/COLLISIONS_S_070.ogg",
+      "GENRL/COLLISIONS/S_071": "sa/COLLISIONS_S_071.ogg"
+     }
+    },
+    {
+     "group": "collisions",
+     "nl": "Glas",
+     "en": "Glass",
+     "sounds": {
+      "GENRL/COLLISIONS/S_056": "sa/COLLISIONS_S_056.ogg",
+      "GENRL/COLLISIONS/S_011": "sa/COLLISIONS_S_011.ogg",
+      "GENRL/COLLISIONS/S_015": "sa/COLLISIONS_S_015.ogg",
+      "GENRL/COLLISIONS/S_016": "sa/COLLISIONS_S_016.ogg",
+      "GENRL/COLLISIONS/S_017": "sa/COLLISIONS_S_017.ogg",
+      "GENRL/COLLISIONS/S_018": "sa/COLLISIONS_S_018.ogg",
+      "GENRL/COLLISIONS/S_051": "sa/COLLISIONS_S_051.ogg",
+      "GENRL/COLLISIONS/S_053": "sa/COLLISIONS_S_053.ogg",
+      "GENRL/COLLISIONS/S_068": "sa/COLLISIONS_S_068.ogg"
+     }
+    },
+    {
+     "group": "collisions",
+     "nl": "Hout en kratten",
+     "en": "Wood and crates",
+     "sounds": {
+      "GENRL/COLLISIONS/S_035": "sa/COLLISIONS_S_035.ogg",
+      "GENRL/COLLISIONS/S_033": "sa/COLLISIONS_S_033.ogg",
+      "GENRL/COLLISIONS/S_036": "sa/COLLISIONS_S_036.ogg",
+      "GENRL/COLLISIONS/S_037": "sa/COLLISIONS_S_037.ogg"
+     }
+    },
+    {
+     "group": "bullets",
+     "nl": "Kogels op metaal",
+     "en": "Bullets on metal",
+     "sounds": {
+      "GENRL/BULLET_HITS/S_004": "sa/BULLET_HITS_S_004.ogg",
+      "GENRL/BULLET_HITS/S_005": "sa/BULLET_HITS_S_005.ogg",
+      "GENRL/BULLET_HITS/S_006": "sa/BULLET_HITS_S_006.ogg"
+     }
+    },
+    {
+     "group": "bullets",
+     "nl": "Afketsende kogels",
+     "en": "Ricochets",
+     "sounds": {
+      "GENRL/BULLET_HITS/S_010": "sa/BULLET_HITS_S_010.ogg",
+      "GENRL/BULLET_HITS/S_011": "sa/BULLET_HITS_S_011.ogg",
+      "GENRL/BULLET_HITS/S_012": "sa/BULLET_HITS_S_012.ogg"
+     }
+    },
+    {
+     "group": "bullets",
+     "nl": "Kogels op muren",
+     "en": "Bullets on walls",
+     "sounds": {
+      "GENRL/BULLET_HITS/S_013": "sa/BULLET_HITS_S_013.ogg",
+      "GENRL/BULLET_HITS/S_014": "sa/BULLET_HITS_S_014.ogg",
+      "GENRL/BULLET_HITS/S_015": "sa/BULLET_HITS_S_015.ogg"
+     }
+    },
+    {
+     "group": "bullets",
+     "nl": "Kogels op hout",
+     "en": "Bullets on wood",
+     "sounds": {
+      "GENRL/BULLET_HITS/S_019": "sa/BULLET_HITS_S_019.ogg",
+      "GENRL/BULLET_HITS/S_020": "sa/BULLET_HITS_S_020.ogg",
+      "GENRL/BULLET_HITS/S_021": "sa/BULLET_HITS_S_021.ogg"
+     }
+    },
+    {
+     "group": "bullets",
+     "nl": "Kogels op aarde",
+     "en": "Bullets on earth",
+     "sounds": {
+      "GENRL/BULLET_HITS/S_001": "sa/BULLET_HITS_S_001.ogg",
+      "GENRL/BULLET_HITS/S_002": "sa/BULLET_HITS_S_002.ogg",
+      "GENRL/BULLET_HITS/S_003": "sa/BULLET_HITS_S_003.ogg"
+     }
+    },
+    {
+     "group": "bullets",
+     "nl": "Kogels in water",
+     "en": "Bullets in water",
+     "sounds": {
+      "GENRL/BULLET_HITS/S_016": "sa/BULLET_HITS_S_016.ogg",
+      "GENRL/BULLET_HITS/S_017": "sa/BULLET_HITS_S_017.ogg",
+      "GENRL/BULLET_HITS/S_018": "sa/BULLET_HITS_S_018.ogg"
+     }
+    },
+    {
+     "group": "bullets",
+     "nl": "Hulzen",
+     "en": "Shell casings",
+     "sounds": {
+      "GENRL/BULLET_HITS/S_022": "sa/BULLET_HITS_S_022.ogg",
+      "GENRL/BULLET_HITS/S_023": "sa/BULLET_HITS_S_023.ogg"
+     }
+    }
+   ],
+   "volume": {
+    "GENRL/COLLISIONS/S_020": 2.0,
+    "GENRL/COLLISIONS/S_021": 2.0,
+    "GENRL/COLLISIONS/S_022": 2.0,
+    "GENRL/COLLISIONS/S_023": 2.0,
+    "GENRL/COLLISIONS/S_024": 2.0,
+    "GENRL/COLLISIONS/S_025": 2.0,
+    "GENRL/COLLISIONS/S_026": 2.0,
+    "GENRL/COLLISIONS/S_027": 2.0,
+    "GENRL/COLLISIONS/S_028": 2.0
+   }
+  },
+  "gta3": {
+   "prefix": "Gameface/Content/GTA3/Audio/Sfx/",
+   "items": [
+    {
+     "group": "weapons",
+     "nl": "Pistool",
+     "en": "Pistol",
+     "sounds": {
+      "Colt45/Left": "gta3/Colt45-Left.ogg",
+      "Colt45/Right": "gta3/Colt45-Right.ogg"
+     }
+    },
+    {
+     "group": "weapons",
+     "nl": "AK-47",
+     "en": "AK-47",
+     "sounds": {
+      "Ak47/Left": "gta3/Ak47-Left.ogg",
+      "Ak47/Right": "gta3/Ak47-Right.ogg"
+     }
+    },
+    {
+     "group": "weapons",
+     "nl": "M16",
+     "en": "M16",
+     "sounds": {
+      "M16/Left": "gta3/M16-Left.ogg",
+      "M16/Right": "gta3/M16-Right.ogg"
+     }
+    },
+    {
+     "group": "weapons",
+     "nl": "Uzi",
+     "en": "Uzi",
+     "sounds": {
+      "Uzi/Left": "gta3/Uzi-Left.ogg",
+      "Uzi/Right": "gta3/Uzi-Right.ogg",
+      "Uzi/End/Left": "gta3/Uzi-End-Left.ogg",
+      "Uzi/End/Right": "gta3/Uzi-End-Right.ogg"
+     }
+    },
+    {
+     "group": "weapons",
+     "nl": "Shotgun",
+     "en": "Shotgun",
+     "sounds": {
+      "Shotgun/Left": "gta3/Shotgun-Left.ogg",
+      "Shotgun/Right": "gta3/Shotgun-Right.ogg"
+     }
+    },
+    {
+     "group": "weapons",
+     "nl": "Sniper",
+     "en": "Sniper rifle",
+     "sounds": {
+      "Sniper/Left": "gta3/Sniper-Left.ogg",
+      "Sniper/Right": "gta3/Sniper-Right.ogg"
+     }
+    },
+    {
+     "group": "weapons",
+     "nl": "Raketwerper",
+     "en": "Rocket launcher",
+     "sounds": {
+      "Rocket/Left": "gta3/Rocket-Left.ogg",
+      "Rocket/Right": "gta3/Rocket-Right.ogg"
+     }
+    },
+    {
+     "group": "explosions",
+     "nl": "Explosies",
+     "en": "Explosions",
+     "sounds": {
+      "Explosion_1": "gta3/Explosion_1.ogg",
+      "Explosion_2": "gta3/Explosion_2.ogg"
+     }
+    },
+    {
+     "group": "collisions",
+     "nl": "Autobotsingen",
+     "en": "Car crashes",
+     "sounds": {
+      "Col/Car_1": "gta3/Col-Car_1.ogg",
+      "Col/Car_2": "gta3/Col-Car_2.ogg",
+      "Col/Car_3": "gta3/Col-Car_3.ogg",
+      "Col/Car_4": "gta3/Col-Car_4.ogg",
+      "Col/Car_5": "gta3/Col-Car_5.ogg",
+      "Col/Car/Panel_1": "gta3/Col-Car-Panel_1.ogg",
+      "Col/Car/Panel_2": "gta3/Col-Car-Panel_2.ogg",
+      "Col/Car/Panel_3": "gta3/Col-Car-Panel_3.ogg",
+      "Col/Car/Panel_4": "gta3/Col-Car-Panel_4.ogg",
+      "Col/Car/Panel_5": "gta3/Col-Car-Panel_5.ogg",
+      "Col/Car/Panel_6": "gta3/Col-Car-Panel_6.ogg"
+     }
+    },
+    {
+     "group": "collisions",
+     "nl": "Metaal: containers, palen en borden",
+     "en": "Metal: containers, posts and signs",
+     "sounds": {
+      "Col/Container_1": "gta3/Col-Container_1.ogg",
+      "Col/Gate": "gta3/Col-Gate.ogg",
+      "Col/Thick/Metal/Plate_1": "gta3/Col-Thick-Metal-Plate_1.ogg",
+      "Col/Scaffold/Pole_1": "gta3/Col-Scaffold-Pole_1.ogg",
+      "Col/Lamp/Post_1": "gta3/Col-Lamp-Post_1.ogg",
+      "Col/Hydrant_1": "gta3/Col-Hydrant_1.ogg",
+      "Col/News/Vendor_1": "gta3/Col-News-Vendor_1.ogg",
+      "Col/News/Vendor_2": "gta3/Col-News-Vendor_2.ogg",
+      "Col/News/Vendor_3": "gta3/Col-News-Vendor_3.ogg"
+     }
+    },
+    {
+     "group": "collisions",
+     "nl": "Hekken",
+     "en": "Fences",
+     "sounds": {
+      "Col/Metal/Chain/Fence_1": "gta3/Col-Metal-Chain-Fence_1.ogg",
+      "Col/Metal/Chain/Fence_2": "gta3/Col-Metal-Chain-Fence_2.ogg",
+      "Col/Metal/Chain/Fence_3": "gta3/Col-Metal-Chain-Fence_3.ogg",
+      "Col/Metal/Chain/Fence_4": "gta3/Col-Metal-Chain-Fence_4.ogg"
+     }
+    },
+    {
+     "group": "collisions",
+     "nl": "Glas",
+     "en": "Glass",
+     "sounds": {
+      "Glass/Crack": "gta3/Glass-Crack.ogg",
+      "Glass/Smash": "gta3/Glass-Smash.ogg",
+      "Glass/Shard_1": "gta3/Glass-Shard_1.ogg",
+      "Glass/Shard_2": "gta3/Glass-Shard_2.ogg",
+      "Glass/Shard_3": "gta3/Glass-Shard_3.ogg",
+      "Glass/Shard_4": "gta3/Glass-Shard_4.ogg"
+     }
+    },
+    {
+     "group": "collisions",
+     "nl": "Hout en kratten",
+     "en": "Wood and crates",
+     "sounds": {
+      "Col/Wood/Crates_1": "gta3/Col-Wood-Crates_1.ogg",
+      "Col/Wood/Crates_2": "gta3/Col-Wood-Crates_2.ogg",
+      "Col/Wood/Crates_3": "gta3/Col-Wood-Crates_3.ogg",
+      "Col/Wood/Crates_4": "gta3/Col-Wood-Crates_4.ogg",
+      "Col/Wood/Bench_1": "gta3/Col-Wood-Bench_1.ogg",
+      "Col/Wood/Bench_2": "gta3/Col-Wood-Bench_2.ogg",
+      "Col/Wood/Bench_3": "gta3/Col-Wood-Bench_3.ogg",
+      "Col/Wood/Bench_4": "gta3/Col-Wood-Bench_4.ogg",
+      "Col/Wood/Solid_1": "gta3/Col-Wood-Solid_1.ogg",
+      "Crate/Smash": "gta3/Crate-Smash.ogg",
+      "Wooden/Box/Smash": "gta3/Wooden-Box-Smash.ogg"
+     }
+    },
+    {
+     "group": "bullets",
+     "nl": "Kogels op auto's",
+     "en": "Bullets on cars",
+     "sounds": {
+      "Bullet/Car_1": "gta3/Bullet-Car_1.ogg",
+      "Bullet/Car_2": "gta3/Bullet-Car_2.ogg",
+      "Bullet/Car_3": "gta3/Bullet-Car_3.ogg",
+      "Bullet/Car_4": "gta3/Bullet-Car_4.ogg",
+      "Bullet/Car_5": "gta3/Bullet-Car_5.ogg",
+      "Bullet/Car_6": "gta3/Bullet-Car_6.ogg"
+     }
+    },
+    {
+     "group": "bullets",
+     "nl": "Kogels op muren en ricochets",
+     "en": "Bullets on walls and ricochets",
+     "sounds": {
+      "Bullet/Wall_1": "gta3/Bullet-Wall_1.ogg",
+      "Bullet/Wall_2": "gta3/Bullet-Wall_2.ogg",
+      "Bullet/Wall_3": "gta3/Bullet-Wall_3.ogg"
+     }
+    },
+    {
+     "group": "bullets",
+     "nl": "Hulzen",
+     "en": "Shell casings",
+     "sounds": {
+      "Bullet/Shell/Hit/Ground_1": "gta3/Bullet-Shell-Hit-Ground_1.ogg"
+     }
+    }
+   ],
+   "volume": {
+    "Col/Car_1": 2.0,
+    "Col/Car_2": 2.0,
+    "Col/Car_3": 2.0,
+    "Col/Car_4": 2.0,
+    "Col/Car_5": 2.0
+   }
+  },
+  "vc": {
+   "prefix": "Gameface/Content/ViceCity/Audio/Sfx/",
+   "items": [
+    {
+     "group": "weapons",
+     "nl": "Pistool",
+     "en": "Pistol",
+     "sounds": {
+      "Colt45/Left": "vc/Colt45-Left.ogg",
+      "Colt45/Right": "vc/Colt45-Right.ogg"
+     }
+    },
+    {
+     "group": "weapons",
+     "nl": "AK-47",
+     "en": "AK-47",
+     "sounds": {
+      "Ak47/Left": "vc/Ak47-Left.ogg",
+      "Ak47/Right": "vc/Ak47-Right.ogg"
+     }
+    },
+    {
+     "group": "weapons",
+     "nl": "Ruger-geweer",
+     "en": "Ruger rifle",
+     "sounds": {
+      "Ruger/Left": "vc/Ruger-Left.ogg",
+      "Ruger/Right": "vc/Ruger-Right.ogg",
+      "Ruger/Tail": "vc/Ruger-Tail.ogg"
+     }
+    },
+    {
+     "group": "weapons",
+     "nl": "Uzi",
+     "en": "Uzi",
+     "sounds": {
+      "Uzi/Left": "vc/Uzi-Left.ogg",
+      "Uzi/Right": "vc/Uzi-Right.ogg",
+      "Uzi/End/Left": "vc/Uzi-End-Left.ogg"
+     }
+    },
+    {
+     "group": "weapons",
+     "nl": "Tec-9",
+     "en": "Tec-9",
+     "sounds": {
+      "Tec/Left": "vc/Tec-Left.ogg",
+      "Tec/Right": "vc/Tec-Right.ogg",
+      "Tec/Tail": "vc/Tec-Tail.ogg"
+     }
+    },
+    {
+     "group": "weapons",
+     "nl": "MP5",
+     "en": "MP5",
+     "sounds": {
+      "Mp5/Left": "vc/Mp5-Left.ogg",
+      "Mp5/Right": "vc/Mp5-Right.ogg"
+     }
+    },
+    {
+     "group": "weapons",
+     "nl": "Python-revolver",
+     "en": "Python revolver",
+     "sounds": {
+      "Python/Left": "vc/Python-Left.ogg",
+      "Python/Right": "vc/Python-Right.ogg"
+     }
+    },
+    {
+     "group": "weapons",
+     "nl": "Shotgun",
+     "en": "Shotgun",
+     "sounds": {
+      "Shotgun/Left": "vc/Shotgun-Left.ogg",
+      "Shotgun/Right": "vc/Shotgun-Right.ogg"
+     }
+    },
+    {
+     "group": "weapons",
+     "nl": "SPAS-12",
+     "en": "SPAS-12",
+     "sounds": {
+      "Spas12/Left": "vc/Spas12-Left.ogg",
+      "Spas12/Right": "vc/Spas12-Right.ogg",
+      "Spas12/Tail/Left": "vc/Spas12-Tail-Left.ogg"
+     }
+    },
+    {
+     "group": "weapons",
+     "nl": "Sniper",
+     "en": "Sniper rifle",
+     "sounds": {
+      "Sniper/Left": "vc/Sniper-Left.ogg",
+      "Sniper/Right": "vc/Sniper-Right.ogg"
+     }
+    },
+    {
+     "group": "weapons",
+     "nl": "Minigun",
+     "en": "Minigun",
+     "sounds": {
+      "Minigun/Fire/With/Ammo": "vc/Minigun-Fire-With-Ammo.ogg"
+     }
+    },
+    {
+     "group": "weapons",
+     "nl": "Raketwerper",
+     "en": "Rocket launcher",
+     "sounds": {
+      "Rocket/Left": "vc/Rocket-Left.ogg",
+      "Rocket/Right": "vc/Rocket-Right.ogg"
+     }
+    },
+    {
+     "group": "explosions",
+     "nl": "Explosies",
+     "en": "Explosions",
+     "sounds": {
+      "Explosion_1": "vc/Explosion_1.ogg",
+      "Explosion_2": "vc/Explosion_2.ogg"
+     }
+    },
+    {
+     "group": "collisions",
+     "nl": "Autobotsingen",
+     "en": "Car crashes",
+     "sounds": {
+      "Col/Car_1": "vc/Col-Car_1.ogg",
+      "Col/Car_2": "vc/Col-Car_2.ogg",
+      "Col/Car_3": "vc/Col-Car_3.ogg",
+      "Col/Car_4": "vc/Col-Car_4.ogg",
+      "Col/Car_5": "vc/Col-Car_5.ogg",
+      "Col/Car/Panel_1": "vc/Col-Car-Panel_1.ogg",
+      "Col/Car/Panel_2": "vc/Col-Car-Panel_2.ogg",
+      "Col/Car/Panel_3": "vc/Col-Car-Panel_3.ogg",
+      "Col/Car/Panel_4": "vc/Col-Car-Panel_4.ogg",
+      "Col/Car/Panel_5": "vc/Col-Car-Panel_5.ogg",
+      "Col/Car/Panel_6": "vc/Col-Car-Panel_6.ogg"
+     }
+    },
+    {
+     "group": "collisions",
+     "nl": "Metaal: containers, palen en borden",
+     "en": "Metal: containers, posts and signs",
+     "sounds": {
+      "Col/Container_1": "vc/Col-Container_1.ogg",
+      "Col/Gate": "vc/Col-Gate.ogg",
+      "Col/Thick/Metal/Plate_1": "vc/Col-Thick-Metal-Plate_1.ogg",
+      "Col/Scaffold/Pole_1": "vc/Col-Scaffold-Pole_1.ogg",
+      "Col/Lamp/Post_1": "vc/Col-Lamp-Post_1.ogg",
+      "Col/Hydrant_1": "vc/Col-Hydrant_1.ogg",
+      "Col/News/Vendor_1": "vc/Col-News-Vendor_1.ogg",
+      "Col/News/Vendor_2": "vc/Col-News-Vendor_2.ogg",
+      "Col/News/Vendor_3": "vc/Col-News-Vendor_3.ogg"
+     }
+    },
+    {
+     "group": "collisions",
+     "nl": "Hekken",
+     "en": "Fences",
+     "sounds": {
+      "Col/Metal/Chain/Fence_1": "vc/Col-Metal-Chain-Fence_1.ogg",
+      "Col/Metal/Chain/Fence_2": "vc/Col-Metal-Chain-Fence_2.ogg",
+      "Col/Metal/Chain/Fence_3": "vc/Col-Metal-Chain-Fence_3.ogg",
+      "Col/Metal/Chain/Fence_4": "vc/Col-Metal-Chain-Fence_4.ogg"
+     }
+    },
+    {
+     "group": "collisions",
+     "nl": "Glas",
+     "en": "Glass",
+     "sounds": {
+      "Glass/Crack": "vc/Glass-Crack.ogg",
+      "Glass/Smash": "vc/Glass-Smash.ogg",
+      "Glass/Shard_1": "vc/Glass-Shard_1.ogg",
+      "Glass/Shard_2": "vc/Glass-Shard_2.ogg",
+      "Glass/Shard_3": "vc/Glass-Shard_3.ogg",
+      "Glass/Shard_4": "vc/Glass-Shard_4.ogg"
+     }
+    },
+    {
+     "group": "collisions",
+     "nl": "Hout en kratten",
+     "en": "Wood and crates",
+     "sounds": {
+      "Col/Wood/Crates_1": "vc/Col-Wood-Crates_1.ogg",
+      "Col/Wood/Crates_2": "vc/Col-Wood-Crates_2.ogg",
+      "Col/Wood/Crates_3": "vc/Col-Wood-Crates_3.ogg",
+      "Col/Wood/Crates_4": "vc/Col-Wood-Crates_4.ogg",
+      "Col/Wood/Bench_1": "vc/Col-Wood-Bench_1.ogg",
+      "Col/Wood/Bench_2": "vc/Col-Wood-Bench_2.ogg",
+      "Col/Wood/Bench_3": "vc/Col-Wood-Bench_3.ogg",
+      "Col/Wood/Bench_4": "vc/Col-Wood-Bench_4.ogg",
+      "Col/Wood/Solid_1": "vc/Col-Wood-Solid_1.ogg",
+      "Crate/Smash": "vc/Crate-Smash.ogg",
+      "Wooden/Box/Smash": "vc/Wooden-Box-Smash.ogg"
+     }
+    },
+    {
+     "group": "bullets",
+     "nl": "Kogels op auto's",
+     "en": "Bullets on cars",
+     "sounds": {
+      "Bullet/Car_1": "vc/Bullet-Car_1.ogg",
+      "Bullet/Car_2": "vc/Bullet-Car_2.ogg",
+      "Bullet/Car_3": "vc/Bullet-Car_3.ogg"
+     }
+    },
+    {
+     "group": "bullets",
+     "nl": "Kogels op muren en ricochets",
+     "en": "Bullets on walls and ricochets",
+     "sounds": {
+      "Bullet/Wall_1": "vc/Bullet-Wall_1.ogg",
+      "Bullet/Wall_2": "vc/Bullet-Wall_2.ogg",
+      "Bullet/Wall_3": "vc/Bullet-Wall_3.ogg"
+     }
+    },
+    {
+     "group": "bullets",
+     "nl": "Hulzen",
+     "en": "Shell casings",
+     "sounds": {
+      "Bullet/Shell/Hit/Ground_1": "vc/Bullet-Shell-Hit-Ground_1.ogg"
+     }
+    }
+   ],
+   "volume": {
+    "Col/Car_1": 2.0,
+    "Col/Car_2": 2.0,
+    "Col/Car_3": 2.0,
+    "Col/Car_4": 2.0,
+    "Col/Car_5": 2.0
+   }
+  }
+ }
+}

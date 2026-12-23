@@ -1,5 +1,5 @@
 // Tests of engine_core.h on Linux: core_test <pack.mle>
-#include "../engine_core.h"
+#include "../tyres.h"
 #include <cassert>
 #include <cstdio>
 #include <fstream>
@@ -46,11 +46,49 @@ static std::vector<uint8_t> two_takes()
     return o;
 }
 
+// Tyres: loud while braking hard or sliding, silent otherwise.
+static void test_tyres()
+{
+    std::vector<int16_t> x(Tyres::SAMPLE_RATE * 3);
+    for (size_t i = 0; i < x.size(); ++i) x[i] = (int16_t)(8000 * std::sin(2 * PI * 900 * i / Tyres::SAMPLE_RATE));
+    Tyres t(x.data(), (int)x.size());
+    Input in;
+    in.in_car = true;
+    auto drive = [&](float seconds, float acc, float slide) {       // RMS level while the speed changes by acc m/s2
+        double e = 0; size_t n = 0;
+        for (int i = 0; i < (int)(seconds * 100); ++i) {
+            if (i % 2 == 0) in.speed = std::max(0.f, in.speed + acc * .02f);        // 50 frames a second
+            buf.assign(960, 0);
+            t.render(in, slide, buf.data(), 480);
+            for (float v : buf) { assert(std::isfinite(v) && std::fabs(v) < 1); e += v * v; ++n; }
+        }
+        return (float)std::sqrt(e / n);
+    };
+    in.speed = 40;
+    assert(drive(1, 0, 0) == 0 && drive(2, -5, 0) == 0 && drive(1, 4, .5f) == 0);
+    in.speed = 40; drive(.5f, 0, 0);
+    float hard = drive(1.2f, -19, 0);
+    assert(hard > .01f && drive(2, 0, 0) < hard && drive(1, 0, 0) == 0);        // stops with the braking
+    in.speed = 20; drive(1, 0, 0);
+    float little = drive(1, 0, 3), much = drive(1, 0, 8);
+    assert(little > .0005f && much > 2 * little);
+    in.air = true; drive(2, 0, 8); assert(drive(.5f, 0, 8) == 0); in.air = false;
+    in.speed = 30; drive(2, 0, 0); in.speed = 3; drive(.1f, 0, 0);
+    assert(t.amount() < .5f);                                                    // a crash is not braking
+    in.in_car = false; drive(1.5f, 0, 0); in.speed = 0; in.in_car = true; drive(.2f, 0, 0);
+    assert(t.amount() == 0);
+    Tyres none(nullptr, 0);
+    buf.assign(960, 0); in.speed = 20;
+    for (int i = 0; i < 100; ++i) none.render(in, 9, buf.data(), 480);          // no recording: only the scrub
+    puts("OK   tyres: braking, sliding, air, crash, silence");
+}
+
 int main(int, char **argv)
 {
     std::ifstream f(argv[1], std::ios::binary);
     std::vector<uint8_t> b((std::istreambuf_iterator<char>(f)), {});
     std::string err;
+    test_tyres();
     assert(read_pack(b, pack, err));
     // damaged files are refused, never read past their end
     Pack bad;

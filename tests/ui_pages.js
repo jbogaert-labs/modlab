@@ -133,6 +133,11 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
     r = await rows();
     check('start page: "Show more" adds 10 rows', r.length === 20 && /\(3\)/.test(await page.textContent('#moreJobs')), String(r.length));
 
+    check('start page: says to use mods offline and to make a backup first', /offline only.*backup/s.test(await page.textContent('#safety')));
+    await page.setViewportSize({ width: 1300, height: 900 }); await page.click('#ssOpen');
+    const box = await page.evaluate(() => { const b = id => document.getElementById(id).getBoundingClientRect(), d = document.querySelector('dialog'); return { gap: Math.min(b('ssShare').left - b('ssServer').right, b('ssPass').left - b('ssUser').right), over: d.scrollWidth - d.clientWidth }; });
+    check('shared folder: the fields do not overlap or stick out of the window', box.gap >= 0 && box.over <= 0, JSON.stringify(box));
+    await page.click('#ssClose'); await page.setViewportSize({ width: 390, height: 844 });
     await page.click('#ssOpen'); await page.click('#ssGo'); await page.waitForSelector('#ssSave'); await page.click('#ssSave'); await sleep(300);
     check('shared folder: saving starts reading the car list and shows progress', calls.includes('/api/cars/scan') && /5\/691/.test(await page.textContent('#ssMsg')), await page.textContent('#ssMsg'));
     await sleep(2000);

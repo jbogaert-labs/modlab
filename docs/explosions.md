@@ -5,8 +5,8 @@ explosions* replaces it with fire and smoke that really move. No AI worker is ne
 
 ## Use
 
-1. Choose the game, close it and press *Put in the game*. ModLab reads the explosions of your own game, builds the new ones and makes a
-   backup first. This takes about a minute.
+1. Choose the game, close it and press *Put in the game*. ModLab reads the explosions of your own game, builds the new
+   ones and makes a backup first. This takes about a minute.
 2. Start the game. Everything is in one pak of its own, `983-ModLab-Explosions_P.pak` in `~mods`.
 
 *Original explosions back* removes the pak, with a backup.

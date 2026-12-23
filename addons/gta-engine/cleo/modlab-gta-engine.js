@@ -1,8 +1,8 @@
 // ModLab engine sound (San Andreas DE): tells modlab_gta_engine.dll every frame what the player's car and cars nearby do. ModLab installs
 // this script as CLEO/modlab-gta-engine[mem][dll].js with the DLL next to it; the [mem] and [dll] tokens give CLEO Redux
 // permission to load the DLL. The script only reads. Commands: Sanny Builder library, sa_unreal.
-const VERSION = 2;
-const KEY = { IN_CAR: 0, MODEL: 1, SPEED: 2, THROTTLE: 3, BRAKE: 4, HEALTH: 5, DISTANCE: 6, PAN: 7, INTERIOR: 8, AIR: 9, ID: 10 };
+const VERSION = 3;
+const KEY = { IN_CAR: 0, MODEL: 1, SPEED: 2, THROTTLE: 3, BRAKE: 4, HEALTH: 5, DISTANCE: 6, PAN: 7, INTERIOR: 8, AIR: 9, ID: 10, SLIDE: 11 };
 const SLOT = 32, OTHERS = 6, RANGE = 90;     // keys per car, other cars at once, metres
 const CROSS = 16, SQUARE = 14;      // throttle and brake on a controller
 
@@ -34,6 +34,19 @@ function ask(name, fallback, ...args) {
 }
 
 const usable = (car) => !ask("IS_CAR_IN_WATER", false, car) && native("GET_CAR_HEALTH", car) >= 250;     // not drowned or on fire
+
+// Vehicles without car tyres on the road: boats, aircraft, bikes, trains, trailers, remote-controlled toys, tank and hovercraft.
+const NO_TYRES = new Set([417, 425, 430, 432, 435, 441, 446, 447, 448, 449, 450, 452, 453, 454, 460, 461, 462, 463, 464, 465, 468, 469, 472, 473,
+  476, 481, 484, 487, 488, 493, 497, 501, 509, 510, 511, 512, 513, 519, 520, 521, 522, 523, 537, 538, 539, 548, 553, 563, 564, 569, 570, 577,
+  581, 584, 586, 590, 591, 592, 593, 594, 595, 606, 607, 608, 610, 611]);
+// Speed sideways in m/s: how far the tyres slip in a bend. -1 for a vehicle without car tyres.
+function slide(car, model, speed) {
+  if (NO_TYRES.has(model)) return -1;
+  const v = ask("GET_CAR_SPEED_VECTOR", null, car), h = ask("GET_CAR_HEADING", null, car);
+  if (!v || h === null) return 0;
+  const size = Math.hypot(v.x, v.y, v.z), a = h * Math.PI / 180;        // only the direction: its unit does not matter
+  return size > 0.01 ? Math.abs(v.x * Math.cos(a) + v.y * Math.sin(a)) / size * Math.abs(speed) : 0;
+}
 
 // Where a car is, seen from the camera.
 function place(set, car, view) {
@@ -99,8 +112,10 @@ function frame(dll) {
   if (mine && usable(mine)) {
     set(KEY.IN_CAR, 1);
     set(KEY.ID, mine);
-    set(KEY.MODEL, native("GET_CAR_MODEL", mine));
-    set(KEY.SPEED, native("GET_CAR_SPEED", mine) * 1000);
+    const model = native("GET_CAR_MODEL", mine), speed = native("GET_CAR_SPEED", mine), side = slide(mine, model, speed);
+    set(KEY.MODEL, model);
+    set(KEY.SPEED, speed * 1000);
+    set(KEY.SLIDE, side < 0 ? -1 : side * 1000);
     set(KEY.HEALTH, native("GET_CAR_HEALTH", mine));
     set(KEY.THROTTLE, ask("GET_PAD_STATE", 0, 0, CROSS));
     set(KEY.BRAKE, ask("GET_PAD_STATE", 0, 0, SQUARE));

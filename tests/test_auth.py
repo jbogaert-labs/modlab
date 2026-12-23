@@ -194,6 +194,22 @@ newcode = cf.read_text().strip() if cf.exists() else ""
 check(out.returncode == 0 and newcode and newcode in out.stdout and not json.loads(statef.read_text())["users"],
       "reset: account removed, new setup code printed")
 check(c.get("/api/jobs").status_code == 401, "reset: existing sessions no longer work")
+if os.geteuid() == 0:   # `docker compose exec` is root, ModLab is not
+    D3 = TMP / "asroot"
+    (D3 / "auth").mkdir(parents=True)
+    (D3 / "auth" / "state.json").write_text('{"users": {"x": {}}, "sessions": {}}')     # left behind by an older reset
+    for d in (TMP, D3):
+        os.chmod(d, 0o755)
+    os.chown(D3, 10001, 10001)
+    out = subprocess.run([sys.executable, "-m", "plugins.auth", "reset"], cwd=ROOT, capture_output=True, text=True,
+                         env={**os.environ, "MODLAB_DATA": str(D3), "PYTHONDONTWRITEBYTECODE": "1"}, timeout=60)
+    owners = {f.name: f.stat().st_uid for f in [D3 / "auth", *(D3 / "auth").iterdir()]}
+    check(out.returncode == 0 and set(owners.values()) == {10001} and "setup-code.txt" in owners,
+          f"reset as root: the files stay readable for ModLab ({owners} {out.stderr[-200:]})")
+else:
+    print("SKIPPED reset as root (not root)")
+entry = (ROOT / "docker-entrypoint.sh").read_text()
+check('find "$DATA/auth"' in entry and "-user 0" in entry, "container start: repairs login files owned by root")
 
 # ---------------------------------------------------------------- an account file that cannot be read
 D2 = TMP / "damaged"

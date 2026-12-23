@@ -82,15 +82,13 @@ function makeGame(host) {
   const inCar = (c) => !!native("IS_CHAR_IN_ANY_CAR", c);
   const car = (c) => (inCar(c) ? native("STORE_CAR_CHAR_IS_IN_NO_SAVE", c) : 0);
 
-  // force = LOAD_ALL_MODELS_NOW: sneller, maar in de DE laadt dat wapens (blueprints) buiten de game-thread en laat het
-  // de engine crashen (AssembleReferenceTokenStream ... non-game thread). Wapens daarom zonder: de game laadt ze zelf.
-  function loadModel(id, force = true) {
+  // Zonder LOAD_ALL_MODELS_NOW: dat laadt in de DE de blueprint van een wapen of voertuig buiten de game-thread en dan
+  // crasht de engine (AssembleReferenceTokenStream ... non-game thread). De game laadt het model zelf, dat duurt even.
+  function loadModel(id) {
     native("REQUEST_MODEL", id);
-    const tries = force ? 100 : 120;
-    for (let i = 0; i < tries; i++) {
-      if (force) native("LOAD_ALL_MODELS_NOW");
+    for (let i = 0; i < 120; i++) {
       if (native("HAS_MODEL_LOADED", id)) return true;
-      wait(force ? 20 : 50);
+      wait(50);
     }
     return false;
   }
@@ -101,15 +99,28 @@ function makeGame(host) {
   function deleteCar(v) {
     try { native("DELETE_CAR", v); } catch (e) { /* al weg */ }
   }
+  // De speler in auto v zetten. Rechtstreeks van de ene auto in de andere laat de camera op de oude auto staan: de game
+  // kiest pas een nieuw doel als de speler even te voet is. Daarom eerst uitstappen en een paar beelden wachten.
+  function enterCar(c, v) {
+    const old = car(c);
+    if (old) {
+      if (host !== 1) native("SET_CAR_FORWARD_SPEED", old, 0);   // anders rijdt hij in op de nieuwe auto
+      const p = native("GET_CHAR_COORDINATES", c);
+      native("WARP_CHAR_FROM_CAR_TO_COORD", c, p.x, p.y, p.z + 3);
+      wait(100);
+    }
+    native("WARP_CHAR_INTO_CAR", c, v);
+    if (old) native("RESTORE_CAMERA_JUMPCUT");   // meteen achter de nieuwe auto
+  }
   run[CMD.SPAWN] = (a) => {
-    const c = char();
+    if (!loadModel(a[0])) return ERR.MODEL;
+    const c = char();         // plek pas na het laden: dat kan even duren en intussen rijdt de speler door
     const p = native("GET_CHAR_COORDINATES", c);
     const h = native("GET_CHAR_HEADING", c);
     const r = (h * Math.PI) / 180;
-    if (!loadModel(a[0])) return ERR.MODEL;
     const v = native("CREATE_CAR", a[0], p.x - Math.sin(r) * 6, p.y + Math.cos(r) * 6, p.z + 1);
     native("SET_CAR_HEADING", v, h);
-    if (a[1]) native("WARP_CHAR_INTO_CAR", c, v);
+    if (a[1]) enterCar(c, v);
     native("MARK_MODEL_AS_NO_LONGER_NEEDED", a[0]);
     spawned.push(v);
     const mine = car(c);
@@ -273,7 +284,7 @@ function makeGame(host) {
   };
   run[CMD.RESPRAYS] = (a) => { native("SET_FREE_RESPRAYS", !!a[0]); return ERR.OK; };
   run[CMD.WEAPON] = (a) => {
-    if (a[1] > 0 && !loadModel(a[1], false)) return ERR.MODEL;
+    if (a[1] > 0 && !loadModel(a[1])) return ERR.MODEL;
     native("GIVE_WEAPON_TO_CHAR", char(), a[0], a[2] || 500);
     if (a[1] > 0) native("MARK_MODEL_AS_NO_LONGER_NEEDED", a[1]);
     return ERR.OK;
