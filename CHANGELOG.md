@@ -5,6 +5,11 @@ All notable changes to ModLab are listed here. Versions follow [Semantic Version
 ## [Unreleased]
 
 ### Added
+- **GTA DLSS** (experimental): DLAA for San Andreas - The Definitive Edition. DLSS on *Quality* normally renders 67% of the
+  screen; a ReShade add-on makes that 80% or 100% (DLAA). It starts with the size of the game, and F3 changes it while
+  playing. DLAA is heavy: 42 to 45 fps on an RTX 3080 Ti in 4K. The same page replaces `nvngx_dlss.dll` by a newer version that
+  you download from NVIDIA, after checking the signature, and puts the old one back. Only for game version 1.0.112.48699928;
+  Vice City and GTA III are not supported.
 - **GTA view distance.** One button on the *HD textures* page makes San Andreas, Vice City and GTA III load the full
   version of the world three times as far, so that things in the distance are no longer coarse and blurry. It can be
   undone per game or everywhere. Tested in San Andreas; not yet in Vice City and GTA III.

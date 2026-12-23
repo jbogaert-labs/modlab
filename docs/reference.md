@@ -293,6 +293,26 @@ Code: `plugins/ai_*.py`, `ui/ai.html`; test: `tests/test_ai_assistant.py`.
   API: `GET /api/gta/weather/sa`, `POST .../install` (`dry_run`, `lang`), `.../toggle`, `.../restore`. Tests:
   `python tests/test_gta_weather.py`, `python tests/test_ui_gta_weather.py`, `addons/gta-weather/test.sh [SanAndreas.exe]`.
   Byte patterns and the layout of the colours come from [SkyGfxDE](https://github.com/RAZORRZR0/SkyGfxDE) (MIT).
+- **GTA DLSS** (`plugins/gta_dlss.py`, `ui/gta-dlss.html`, `addons/gta-dlss`): the render size of DLSS in San Andreas, and the
+  file of DLSS itself. Only for San Andreas 1.0.112.48699928, not for Vice City and GTA III.
+  - *Add-on*: the game asks its built-in DLSS plugin in every frame how much of the screen to render. For *Quality* the answer is
+    67% of the width and height. The ReShade add-on `modlab_gta_dlss.addon64` changes that one number in memory to 80% or
+    100% (DLAA). No hooks, and no file of the game changes. It needs ReShade and CLEO Redux, like the weather.
+  - *In the menu of the game* DLSS must be on *Quality*. With another mode, or with DLSS off, the add-on does nothing.
+  - *Speed*: DLAA renders 2.2 times as many pixels as Quality, 80% renders 1.4 times as many. New installs start with Quality.
+    F3 changes the mode while playing, and the last choice is kept in `modlab-dlss.ini`. The log `modlab-dlss.log` has the
+    frame rate and the load of the graphics card per mode.
+  - *Safety*: the add-on compares the code of the game first, and stops when something else changes the same number. After
+    a crash right after loading, the next start goes without it once.
+  - *`nvngx_dlss.dll`*: ModLab does not include or download this file, because the
+    [licence of NVIDIA](https://github.com/NVIDIA/DLSS/blob/main/LICENSE.txt) does not allow handing it out separately.
+    Download it from [NVIDIA](https://github.com/NVIDIA/DLSS/tree/main/lib/Windows_x86_64/rel) and choose it on the page. ModLab
+    accepts only that name, checks the signature of NVIDIA (`plugins/authenticode.py`) and shows the version and SHA-256
+    before anything changes. Files of other DLSS parts, such as `nvngx_dlssnr.dll`, are refused. Every replacement makes a backup
+    and can be undone, also after several replacements.
+  API: `GET /api/gta/dlss/sa`, `POST .../install` (`dry_run`, `mode`, `lang`), `.../mode`, `.../restore`, `.../dll` (form: `file`,
+  `dry_run`), `.../dll/restore`. Tests: `python tests/test_gta_dlss.py`, `python tests/test_ui_gta_dlss.py`,
+  `addons/gta-dlss/test.sh [SanAndreas.exe]`.
 - **GTA sound pack** (`plugins/gta_soundpack.py`, `ui/gta-soundpack.html`): inventory of all sounds of San Andreas,
   read only. Banks are grouped by their name from the original game. Sample rate, channels, length and loop come from
   the sound files: a background job, started per group, reads them once from the base pak and keeps them in
