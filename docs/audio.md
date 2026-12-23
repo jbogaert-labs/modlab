@@ -28,7 +28,8 @@ recording stops too early has to be rebuilt instead. Restore an adjustment under
 Choose *New mod* and pick a car, or open one from the list. Every car has the same five steps, one at a time:
 
 1. **Recording**: get the base sound from the game, then let ModLab search, paste a YouTube link, search Freesound or
-   upload your own recording. *Recording search* scores the results.
+   upload your own recording. *Recording search* scores the results. Recordings from your preferred channels score
+   higher; that list starts empty, add YouTube channels with *Edit* under *Recommended for this car*.
 2. **Cut**: ModLab detects the RPM curve and cuts Idle, Acc (on throttle) and Dec (off throttle) pieces.
 3. **Build**: choose with which upgrades you hear the sound and build. Rare options are behind *More settings*.
 4. **Listen**: switch between two builds while playing. Here you also compare with the original and rebuild with other
@@ -61,6 +62,11 @@ The page **GTA Trilogy › Sound pack** shows every sound of San Andreas (Defini
 collisions, footsteps and more. Open a group and click *Read* for the length, sample rate and loops; you can stop and
 continue later, and download the result as a report. It only reads, so nothing in the game changes. Replacing sounds happens in
 **GTA Sound**; voices and radio stay original.
+
+The page **GTA Trilogy › New effect sounds** replaces weapons, collisions, bullet impacts and explosions with fuller
+sounds, in San Andreas, Vice City and GTA III. Every row has the original and the new sound to compare. Tick the groups
+you want and click *Put in the game*; *Original sounds back* removes them again. Reload clicks, melee hits and bullets on
+people stay original. A sound that you replaced yourself in GTA Sound keeps your version.
 
 For developers: the game-independent part (RPM tracking, resynthesis, granules, wav, MS-ADPCM, FMOD banks) is in
 `audiocore/`, so other games can reuse it; FH6 Audio itself is `plugins/fh6audio/` + `vendor/fh6synth/`.

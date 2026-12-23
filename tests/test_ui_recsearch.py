@@ -75,6 +75,8 @@ write_wav(wavs["long"], 0.5 * xl / np.max(np.abs(xl)))
                                                     # R8-1: oude scan: auto-xml zegt compressor, de bank biturbo
                                                     '{"code": "TOY_SupraRZHE_98", "aspiration": "compressor", "layout": "I6", "fuel": "G", '
                                                     '"Exhaust_Stock": "G_I6TTM_JDM_Sport_2_Exh"}]}')
+# an install from 1.25 or older: it keeps the preferred channels it had
+(TMP / "data" / "source.json").write_text("{}")
 s = socket.socket(); s.bind(("127.0.0.1", 0)); port = s.getsockname()[1]; s.close()
 env = {**os.environ, "MODLAB_DATA": str(TMP / "data"), "MODLAB_TOOL": str(ROOT / "vendor" / "fh6synth")}
 srv = subprocess.Popen([sys.executable, "-m", "uvicorn", "app:app", "--port", str(port)], cwd=ROOT, env=env,

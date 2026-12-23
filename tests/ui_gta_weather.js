@@ -36,6 +36,11 @@ const check = (name, ok, extra = '') => { console.log((ok ? 'OK   ' : 'FAIL ') +
   await shows(p, '#msg', 'Klaar (back-up');
   await shows(p, '#state', 'staat aan');
   await shot(p, 'weather-desktop-nl');
+  await p.click('[data-game="vc"]');
+  await shows(p, '#state', 'staat niet in de game');
+  check('each game has its own state', p.url().endsWith('?game=vc') && await p.isHidden('#btnToggle') && (await p.textContent('[data-game][aria-pressed="true"]')) === 'Vice City');
+  await p.click('[data-game="sa"]');
+  await shows(p, '#state', 'staat aan');
   await p.click('#btnToggle');
   await shows(p, '#state', 'staat uit');
   await p.click('#btnToggle');

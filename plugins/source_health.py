@@ -60,6 +60,8 @@ def search(f, full=False, progress=None):
         try:
             ents = f.listdir(rel)
         except Exception:  # noqa: BLE001 - no access or gone: the rest of the share still counts
+            if not rel:     # the share itself: that is an error, not "no games"
+                raise
             continue
         seen += 1
         low = {e.name.lower(): e for e in ents}
@@ -154,5 +156,8 @@ def register(app, C):
         PROGRESS.update(running=True, searched=0, found=0)
         try:
             return search(f, full=bool((body or {}).get("full")), progress=PROGRESS)
+        except Exception as e:  # noqa: BLE001
+            from plugins.fh6_cars import fs_error
+            raise fs_error(e)
         finally:
             PROGRESS["running"] = False

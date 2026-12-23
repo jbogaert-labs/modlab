@@ -1,0 +1,7 @@
+# Rain and thunder; the format is explained in addons/gta-ambience/ambience_core.h
+loop rain         -3 rain-light.ogg
+loop rain_heavy   -1 rain-heavy.ogg
+loop rain_roof     0 rain-roof.ogg
+hit -6 0    0.35 thunder-far-1.ogg thunder-far-2.ogg
+hit -3 0.36 0.75 thunder-mid-1.ogg thunder-mid-2.ogg thunder-mid-3.ogg
+hit  0 0.76 1    thunder-near-1.ogg thunder-near-2.ogg thunder-near-3.ogg

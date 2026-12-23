@@ -5,10 +5,47 @@ All notable changes to ModLab are listed here. Versions follow [Semantic Version
 ## [Unreleased]
 
 ### Added
+- **GTA weather for GTA III and Vice City** (experimental), next to San Andreas. Vice City has the climate and light of
+  Miami, GTA III those of New York. Choose the game on the *GTA weather* page; each game has its own backup and restore.
 - **GTA light** (experimental): deeper shadows, a stronger sun, sunlight that bounces off walls and streets, and shadow
   where cars, feet and plants touch the ground in San Andreas - The Definitive Edition. It switches on light that the
   engine has but the game leaves off; it is not hardware ray tracing. Three modes, of which *Lite* is for slower PCs. F8
   changes the mode while playing. Installed as a ReShade add-on, with a backup, on/off and one button to restore.
+- **New effect sounds for the GTA Trilogy.** *GTA Trilogy › New effect sounds* replaces the thin weapons, collisions,
+  bullet impacts and explosions of San Andreas (109 sounds), Vice City (77) and GTA III (69) with fuller ones. Listen to
+  the original and the new sound, choose the groups you want and install them in one click, with a backup and a button
+  that brings the original sounds back. All sounds were made from CC0 recordings; the page lists the sources.
+- **GTA relief and shine.** Many roads and walls of San Andreas are completely flat, so light does little on them. The new
+  page *Relief and shine* makes relief and roughness for some 1,500 textures of streets and buildings from the colour
+  textures of your own game, without AI, and puts them in one pak in `~mods`. The strength of both is adjustable with a
+  preview. It works next to the HD packs, with backup, on/off and removal.
+- **GTA wet roads** (experimental): streets in San Andreas - The Definitive Edition reflect cars, lamps and buildings in the
+  rain. The game already has a wet layer, but one that hardly reflects; ModLab makes it smoother. Two modes, *Wet* and
+  *Mirror*. F7 changes the mode while playing. Installed as a ReShade add-on, with a backup, on/off and one button to restore.
+- **GTA night** (experimental): lamps, neon and headlights in San Andreas - The Definitive Edition get a soft, wider glow at
+  night. Beams of light in the air are an extra choice, in a lite and a full version. F5 changes the mode while playing.
+  Installed as a ReShade add-on, with a backup, on/off and one button to restore.
+- **New explosions for GTA San Andreas DE.** *GTA Trilogy › New explosions* gives vehicle, small and large explosions a
+  fireball that really moves, sharp smoke that breaks up into shreds, a flash, a shock wave, more sparks and more debris.
+  ModLab makes them from the files of your own game, in one pak with a backup and a button that brings the originals back.
+- **Real skin and clothes for GTA San Andreas DE.** *GTA Trilogy › Real skin and clothes* makes CJ and the people in the
+  street look less like plastic: light enters the skin, skin gets a soft shine and pores, and clothes shine less. ModLab
+  makes it from the files of your own game, in one pak with a backup and a button that brings the originals back.
+- **Grass, leaves and water for GTA San Andreas DE.** *GTA Trilogy › Grass, leaves and water* puts 2.5 times as much grass
+  in the game (or 1.5 times, or as much as before), lets sunlight shine through grass and leaves, and gives the water finer
+  waves and sharper reflections. ModLab makes it from the files of your own game, in one pak with a backup and a button that
+  brings the originals back.
+- **GTA DLSS** (experimental): DLAA for San Andreas - The Definitive Edition. DLSS on *Quality* normally renders 67% of the
+  screen; a ReShade add-on makes that 80% or 100% (DLAA). It starts with the size of the game, and F3 changes it while
+  playing. DLAA is heavy: 42 to 45 fps on an RTX 3080 Ti in 4K. The same page replaces `nvngx_dlss.dll` by a newer version that
+  you download from NVIDIA, after checking the signature, and puts the old one back. Only for game version 1.0.112.48699928;
+  Vice City and GTA III are not supported.
+- **GTA rain and thunder**: new sound for showers and thunderstorms in San Andreas - The Definitive Edition. Light and heavy
+  rain follow the weather of the game, in a car you hear it on the roof, and thunder cracks nearby or rolls in the distance.
+  The game's own rain and thunder are silent meanwhile. Shift+F6 switches between the two. With a volume, a backup, on/off
+  and one button to restore. All sounds are computed by ModLab, without recordings.
+- **No more crash sound when you walk into a car in San Andreas.** The game plays nearly the whole crash at every touch.
+  A small CLEO Redux script that comes with the new collision sounds stops that; crashes between cars stay the same.
 - **GTA film look** (experimental): contrast like a film, and colours and exposure that follow the hour of the day in GTA
   III, Vice City and San Andreas: warmer at sunrise and sunset. The night stays that of the game, unless you choose
   otherwise. A soft distance is included, off until you choose it. F4 and Shift+F4 switch them while playing, Ctrl+F4 saves
@@ -20,19 +57,45 @@ All notable changes to ModLab are listed here. Versions follow [Semantic Version
 - **GTA HD textures per vehicle.** *Vehicles* on the *HD textures* page lists every vehicle of the game. Choose one or
   more and ModLab upscales all their textures into your own picks. Wheels, lights, glass and dirt that many vehicles
   share are one entry. Textures that a pack already made are not made again, and vehicles replaced by a mod are skipped.
+- **GTA engine synth: new tyre sound.** San Andreas squeals with one short loop at one pitch, as loud as the engine. The
+  synth now installs a lower and fuller squeal for every car in the game. For the car you drive it also plays the tyres
+  itself: a bite when the rubber lets go, then a squeal with a growl under it that grows the longer you slide, and drops
+  as you slow down. It hears hard braking, slides and wheelspin. `tyres=` in `modlab-engine.ini` sets that
+  volume (0 to 200). Install the engine sounds again to get it.
 - **Backup and restore of ModLab's own data** with one command: settings, login, projects, banks and the database, also
   while ModLab runs. A restore checks every byte of the backup first and keeps what was there. Sound builds made after the backup
   stay in the lists. See the *Backups* page of the docs.
 
 ### Changed
+- **GTA weather: Classic Lighting goes off by itself** while our weather is on. Your setting in the game is kept and
+  applies again when you switch our weather off with F9. Put the weather in the game again to get this.
+- **GTA weather: a real sky by day.** The painted dome of the game makes way for the physical sky of the engine, with the air
+  of the earth and a sun that really sets. Sun, sky, clouds and distance now change colour together. The sun keeps
+  lighting the clouds until it is down, where the game put its own sun out earlier in the evening. At night the stars and
+  the moon of the game stay. The overlay has a switch and a slider for the brightness.
+- **GTA weather: better clouds.** Clouds at sunset are soft gold with blue-grey shade instead of bright orange, and
+  the dusk is no longer purple. A slider draws the clouds sharper, without blocky edges, which costs some frames per
+  second. After loading a game the sky has the colours of that hour at once.
+  Sliders set the size, height and ragged edges of the clouds. Shift+F9 saves a picture with and one without our weather.
+  Sky and clouds are tested in San Andreas; not yet in Vice City and GTA III.
 - **Vehicles are no longer part of the HD packs** San Andreas HD 3 part 3, Vice City HD 1, HD 2 and HD 3 part 1, and
   GTA III HD 1 to 3. Vehicle images you already made with these packs move to your own picks when you make that vehicle.
   San Andreas HD 1 and HD 2 stay as they are.
 - **Storage finds everything that takes space**: YouTube recordings, cut-out parts, caches that ModLab makes again by
   itself, and folders of jobs that are no longer in the list. What a build still uses stays marked as used. Telemetry
   recordings and full backups of the game now have a delete button.
+- **FH6 Audio: the list of preferred YouTube channels starts empty** on a new install. An existing install keeps its list.
 
 ### Fixed
+- **FH6 Weather: a failed install no longer costs the original file.** When writing stopped halfway, the half-written
+  `WeatherManager.ppr` could later be taken for the original (with *use current version as new basis*), so *Remove* put
+  Weergod's own file back instead of the game's. ModLab now records what it is about to write, puts the basis back right
+  away when a write fails, and never takes its own half-installed file for the original.
+- **Small page fixes on the GTA and FH6 pages** (web scan): the labels of the FH6 dashboard stay readable while no data
+  comes in; the GTA menu page asks the prerequisites status once instead of three to six times; the view distance
+  button has its text before the data is loaded; following an HD texture job survives a longer interruption; FH6
+  audio simulation and automatic audio no longer start another round after a job has ended; the file field of FH6
+  Quick start and the checkboxes of FH6 Weather have labels.
 - **FH6 map: the original stays the original.** After a map installed *in place*, switching to the normal way could make
   ModLab save its own map as the original. The game file is now put back first, and a map that ModLab wrote is never
   taken for the original. After a game update, installing in place asks whether the new version becomes the original,
@@ -60,6 +123,11 @@ All notable changes to ModLab are listed here. Versions follow [Semantic Version
   double click sends once; no connection gives a readable message. Pages fit on a phone of 360 pixels, the before/after
   line in the ReShade pages works by touch, and the cards on the start page work with the keyboard. Names from files are
   shown as plain text everywhere. The ReShade editor says so when a save is refused and always shows the newest preset.
+- **GTA mod menu: the camera follows the new car.** Spawning a vehicle and getting in while you were already in one left
+  the camera on the old car until you got out and in again. The new car also appears in front of where you are now, not
+  where you were when its model started loading.
+- **GTA mod menu: spawning a vehicle could crash the game.** The menu forced the model to load at once, which the engine
+  of the Definitive Edition does not always survive. It now waits until the game has loaded the vehicle, or nitro, itself.
 - **GTA HD textures showed the wrong AI model.** Each pack named RealESRGAN, whatever model the AI worker used. ModLab
   now keeps the model per image and shows that; for images made before this version the model is unknown.
 - **Database.** At rest everything is in `modlab.db`, so a copy of the data folder is complete. A damaged database gives a
@@ -73,6 +141,14 @@ All notable changes to ModLab are listed here. Versions follow [Semantic Version
 - **Older sound builds no longer disappear from the lists.** Saved mods, comparing, installing and the recordings used
   before showed only the last 100 to 200 jobs. Every build now stays in the list.
 - **A recording cleaned by the AI worker can be the source of a build again.** ModLab refused it.
+- **Reset of the login works again.** After `docker compose exec modlab python -m plugins.auth reset`, ModLab could not
+  read its own login files and nobody could sign in. A server where this happened repairs itself when it starts.
+- **Shared folder window**: the fields no longer overlap, a wrong password or share name is explained in plain
+  words, and a wrong password is also noticed while ModLab is still connected.
+- **Game PC scripts**: they first show what they change and ask whether to go on, say so when they are started from
+  inside the zip, and the uninstallers speak Dutch and English. An OpenSSH server that ModLab installed no longer keeps
+  running after *uninstall*.
+- The start page says to use mods offline only and to make a backup first.
 
 ## [1.25.0] - 2026-12-23
 

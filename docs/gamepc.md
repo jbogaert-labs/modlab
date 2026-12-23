@@ -33,7 +33,8 @@ There is **no free shell**: ModLab cannot run any other command on the game PC.
    the IP address ModLab reaches the game PC from (with Docker: the address of the host). Click **Save**. These can
    also go in `.env`: `MODLAB_GAMEPC_HOST`, `MODLAB_GAMEPC_USER`, `MODLAB_GAMEPC_PORT`, `MODLAB_GAMEPC_ALLOW_FROM`.
 2. Click **Install script (zip)** and copy the `modlab-gamepc` folder to the game PC.
-3. Double-click **`install-gamepc.bat`**. Windows asks for administrator rights. The script:
+3. Double-click **`install-gamepc.bat`**. Windows asks for administrator rights. The script first shows what it changes and
+   asks whether to go on. Then it:
    - uses the OpenSSH server if there is one, otherwise downloads the latest **Win32-OpenSSH MSI** from
      [github.com/PowerShell/Win32-OpenSSH](https://github.com/PowerShell/Win32-OpenSSH/releases) and installs only the
      server part. The MSI must have a valid Microsoft signature (and match the sha256 GitHub lists). No Windows
@@ -53,7 +54,9 @@ use keys for it too.
 ## Remove
 
 Double-click `uninstall-gamepc.bat`: it removes ModLab's key, the agent, the sshd block and the firewall rule.
-OpenSSH itself stays installed (`uninstall-gamepc.ps1 -StopSshd` also stops it; remove it under *Settings → Apps*).
+OpenSSH itself stays installed; remove it under *Settings → Apps*. If the install script installed it, it is stopped and
+no longer starts with Windows. If it was there before, it keeps running with your own settings
+(`uninstall-gamepc.ps1 -StopSshd` stops it too).
 
 ## AI worker on the game PC (optional)
 

@@ -24,14 +24,28 @@ COPY addons/gamepc/ /app/addons/gamepc/
 COPY vendor/gta-audio/ /app/vendor/gta-audio/
 COPY addons/gta-audio/cleo/ /app/addons/gta-audio/cleo/
 # Engine synth for San Andreas: DLL (built by addons/gta-engine/build.sh) and CLEO Redux script
+COPY addons/gta-effects/cleo/ /app/addons/gta-effects/cleo/
 COPY vendor/gta-engine/ /app/vendor/gta-engine/
 COPY addons/gta-engine/cleo/ /app/addons/gta-engine/cleo/
-# Weather for San Andreas: ReShade add-on (built by addons/gta-weather/build.sh) and CLEO Redux script
+# Weather for the GTA Trilogy: ReShade add-on (built by addons/gta-weather/build.sh) and CLEO Redux script
 COPY vendor/gta-weather/ /app/vendor/gta-weather/
 COPY addons/gta-weather/cleo/ /app/addons/gta-weather/cleo/
 # Light for San Andreas: ReShade add-on (built by addons/gta-light/build.sh) and CLEO Redux script
 COPY vendor/gta-light/ /app/vendor/gta-light/
 COPY addons/gta-light/cleo/ /app/addons/gta-light/cleo/
+# Wet roads for San Andreas: ReShade add-on (built by addons/gta-wet/build.sh) and CLEO Redux script
+COPY vendor/gta-wet/ /app/vendor/gta-wet/
+COPY addons/gta-wet/cleo/ /app/addons/gta-wet/cleo/
+# Nights for San Andreas: ReShade add-on (built by addons/gta-night/build.sh) and CLEO Redux script
+COPY vendor/gta-night/ /app/vendor/gta-night/
+COPY addons/gta-night/cleo/ /app/addons/gta-night/cleo/
+# DLSS render size for San Andreas: ReShade add-on (built by addons/gta-dlss/build.sh) and CLEO Redux script
+COPY vendor/gta-dlss/ /app/vendor/gta-dlss/
+COPY addons/gta-dlss/cleo/ /app/addons/gta-dlss/cleo/
+# Rain and thunder for San Andreas: DLL (built by addons/gta-ambience/build.sh), CLEO Redux script and sounds
+COPY vendor/gta-ambience/ /app/vendor/gta-ambience/
+COPY addons/gta-ambience/cleo/ /app/addons/gta-ambience/cleo/
+COPY assets/gta-ambience/ /app/assets/gta-ambience/
 # Film look for San Andreas: ReShade add-on (built by addons/gta-camera/build.sh) and CLEO Redux script
 COPY vendor/gta-camera/ /app/vendor/gta-camera/
 COPY addons/gta-camera/cleo/ /app/addons/gta-camera/cleo/
@@ -43,6 +57,10 @@ COPY ui/ /app/ui/
 COPY reshade/ /app/reshade/
 # satellite map pictures for GTA Map (plugins/gta_ownmap.py)
 COPY assets/gta-maps/ /app/assets/gta-maps/
+# new weapon, collision and explosion sounds for GTA Effect Sounds (plugins/gta_effects.py)
+COPY assets/gta-effects/ /app/assets/gta-effects/
+# fire and smoke pictures for GTA Explosions (plugins/gta_explosions.py)
+COPY assets/gta-explosions/ /app/assets/gta-explosions/
 # the code stays owned by root and read-only for the runtime user: a bug that writes a file cannot change the UI or
 # the Python code. The app only writes to /data, /tmp and its home folder.
 RUN useradd -m -u 10001 app && chmod -R a+rX,go-w /app

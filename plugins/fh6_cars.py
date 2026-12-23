@@ -322,7 +322,6 @@ def fs_error(e):
         return e
     name = type(e).__name__
     msg = str(e) or name
-    hint = ""
     low = (name + msg).lower()
     if any(k in low for k in ("failed to connect", "no route to host", "errno 113", "errno 111", "errno 110",
                               "network is unreachable", "host is down", "connection refused")):
@@ -332,12 +331,14 @@ def fs_error(e):
         return HTTPException(502, f"Game-pc niet bereikbaar via SMB{where}: staat de pc aan en is hij in het netwerk? "
                                   f"Controleer ook het IP-adres en de Windows-firewall (poort 445). [{name}: {msg[:160]}]")
     if "logon" in low or "authentication" in low or "access_denied" in low or "accessdenied" in low:
-        hint = " (controleer gebruikersnaam/wachtwoord en of de gebruiker leesrechten op de share heeft)"
+        hint = "Aanmelden op de game-pc lukt niet: controleer gebruikersnaam/wachtwoord en of de gebruiker leesrechten op de share heeft."
     elif "timed out" in low or "timeout" in low or "refused" in low or "unreachable" in low or "gaierror" in low:
-        hint = " (server onbereikbaar: controleer IP, poort 445 en de Windows-firewall)"
+        hint = "Game-pc onbereikbaar: controleer IP, poort 445 en de Windows-firewall."
     elif "bad_network_name" in low or "no such file" in low or "not_found" in low or "object_name" in low:
-        hint = " (share of map niet gevonden)"
-    return HTTPException(502, f"{name}: {msg[:300]}{hint}")
+        hint = "Share of map niet gevonden op de game-pc: controleer de naam van de share en het pad."
+    else:
+        return HTTPException(502, f"{name}: {msg[:300]}")
+    return HTTPException(502, f"{hint} [{name}: {msg[:160]}]")
 
 
 # ------------------------------------------------------------------ plugin
@@ -472,6 +473,9 @@ def register(app, C, carindex, fsmod):
         dircache.changed()  # test the real connection, not the memory
         try:
             fs = make_fs(cfg)
+            saved = load_cfg()
+            if isinstance(fs, SmbFS) and (fs.user, fs.password) != (saved.get("username") or None, saved.get("password") or None):
+                fs._drop_session()      # an open connection to this PC would accept any password
             names = [e.name for e in fs.listdir("")][:40]
             return {"ok": True, "desc": fs.desc, "entries": names, "is_game": is_game(fs)}
         except Exception as e:

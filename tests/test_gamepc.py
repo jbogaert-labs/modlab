@@ -114,6 +114,13 @@ check("installer zip: no private key", not any(b"PRIVATE KEY" in z.read(n) for n
 bat = z.read("modlab-gamepc/install-gamepc.bat")
 check("installer zip: .bat with CRLF", b"\r\n" in bat and b"\n" not in bat.replace(b"\r\n", b""))
 
+for lang, words in (("en", ("what it changes", "Do not share it")), ("nl", ("wat het verandert", "Deel de zip niet"))):
+    zl = zipfile.ZipFile(io.BytesIO(G.installer_zip(store, lang)))
+    check(f"installer zip: README explains itself ({lang})", all(w in zl.read("modlab-gamepc/README.txt").decode() for w in words))
+for n in ("install-gamepc", "uninstall-gamepc", "install-aiworker", "uninstall-aiworker"):
+    text = (ADDON / f"{n}.bat").read_text()
+    check(f"{n}.bat: started from inside the zip it says to unzip first", f'if exist "%~dp0{n}.ps1" goto run' in text and "pause" in text)
+
 # ------------------------------------------------------------------ 2. PowerShell scripts
 for f in sorted(ADDON.iterdir()):
     data = f.read_bytes()
@@ -129,6 +136,18 @@ if PWSH:
 else:
     print("SKIPPED parse check (no pwsh)")
 inst = (ADDON / "install-gamepc.ps1").read_text()
+uninst = (ADDON / "uninstall-gamepc.ps1").read_text()
+for n in ("install-gamepc", "install-aiworker"):
+    t = (ADDON / f"{n}.ps1").read_text()
+    ask = t.index("Continue? [Y/n]")
+    check(f"{n}: explains and asks before the first change", t.index("This script changes the following:") < ask
+          < min(t.index(w) for w in ("New-Item", "msiexec.exe", "Invoke-WebRequest", "netsh.exe advfirewall") if w in t))
+for n in ("uninstall-gamepc", "uninstall-aiworker"):
+    t = (ADDON / f"{n}.ps1").read_text()
+    check(f"{n}: Dutch and English, and an error stays on the screen", "trap {" in t and "'Klaar.' 'Done.'" in t)
+check("uninstaller: an OpenSSH server that ModLab installed does not stay on",
+      "openssh-installed.txt" in inst and "openssh-installed.txt" in uninst
+      and "if (-not $StopSshd -and (Test-Path -LiteralPath $OffFile))" in uninst)
 check("installer: MSI from PowerShell/Win32-OpenSSH, server only, signature checked",
       "PowerShell/Win32-OpenSSH/releases/latest" in inst and "ADDLOCAL=Server" in inst
       and "Get-AuthenticodeSignature" in inst and "O=Microsoft Corporation" in inst)

@@ -145,8 +145,16 @@ def broken():
     raise RuntimeError("private detail")
 
 
-modlab.app.add_api_route("/api/broken", broken)
-modlab.app.router.routes.insert(0, modlab.app.router.routes.pop())
+def character(text: str):
+    raise ValueError(text)
+
+
+for path, route in (("/api/broken", broken), ("/api/character", character)):
+    modlab.app.add_api_route(path, route)
+    modlab.app.router.routes.insert(0, modlab.app.router.routes.pop())
+for text, status in (("embedded null byte", 400), ("mkdir: embedded null character in path", 400), ("other", 500)):
+    r = TestClient(modlab.app, raise_server_exceptions=False).get("/api/character", params={"text": text})
+    check(f"error '{text}': {status}, in every Python version", r.status_code == status, r.status_code)
 r = TestClient(modlab.app, raise_server_exceptions=False).get("/api/broken")
 check("an unexpected error is readable in both languages", r.status_code == 500 and {"detail", "detail_en"} == set(r.json()), r.text)
 check("and does not show the details", "private" not in r.text, r.text)

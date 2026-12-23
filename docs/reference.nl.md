@@ -32,7 +32,8 @@ De pagina's zijn NL/EN (`ui/i18n.js`).
   met het model van de auto (standaard met "stock"), een voor-score op titel, kanaal en duur met badges (onboard,
   muziek, praten, aftermarket-uitlaat, Doppler), de kaart "Aanbevolen voor deze auto" (startlijst
   `plugins/fh6audio/recsearch_known.json` met beoordeelde video's, alleen metadata, plus de opnames uit eerdere builds) met
-  instelbare voorkeurskanalen, en na het downloaden een score per rol met het beste stuk als voorstel.
+  instelbare voorkeurskanalen (leeg bij een nieuwe installatie, een bestaande houdt haar lijst), en na het downloaden
+  een score per rol met het beste stuk als voorstel.
   Knop "rustig optrekken 1000–3500 rpm" (uitgelicht bij turbo's: volgas-opnames zijn daar vaak pas vanaf ~3700 rpm
   bruikbaar): zoekt ook "POV drive", score "Acc laag" na download, en zo'n stuk gaat met het vinkje "als extra stuk
   voor laag toerental" als extra Acc-stuk mee in de build (naast het volgas-stuk uit een andere opname).
@@ -288,7 +289,8 @@ De pagina's zijn NL/EN (`ui/i18n.js`).
      staat, wordt overgenomen.
   3. *In de game zetten*: toont welke auto's het motorgeluid van de game verliezen, maakt een back-up en schrijft de DLL,
      het script, de pakketten, de lijst met auto's en `980-ModLab-EngineSilence_P.pak`, dat één motorbank die geen voertuig
-     gebruikt stil maakt. Mislukt het schrijven halverwege, dan wordt alles teruggezet. *Uitzetten* hernoemt het script
+     gebruikt stil maakt en voor elke auto de twee geluiden van slippende banden op asfalt vervangt
+     (`GENRL/VEHICLE_GEN/S_024` en `S_025`), tenzij je die zelf al verving. *Uitzetten* en F10 laten die twee staan. Mislukt het schrijven halverwege, dan wordt alles teruggezet. *Uitzetten* hernoemt het script
      naar `.off`; *Alles terugzetten* haalt na een back-up alle bestanden weg en bewaart de geluiden in ModLab. Heeft CLEO
      Redux nodig (`GTA Menu` installeert het).
   API: `GET /api/gta/engine/sa`, `POST .../make`, `GET .../job`, `POST .../job/cancel`, `GET .../demo.wav?model=`,
@@ -306,34 +308,56 @@ De pagina's zijn NL/EN (`ui/i18n.js`).
     slaat de volgende start hem één keer over. Logbestand: `modlab-gta-engine.log`. Gas en rem komen uit de game,
     het toetsenbord (W, S en de pijltjes, op hun plaats, dus ook Z op AZERTY) en de triggers van de controller (XInput). Ziet geen daarvan gas terwijl de auto blijft versnellen,
     dan leidt de geluidsmotor het gas af uit de snelheid.
-  - `cleo/modlab-gta-engine.js`, het CLEO Redux-script: geeft elk beeld snelheid, model, gas, rem, schade, camera en "in
+  - `tyres.h`, ook gewone C++17: de banden van de auto waarin de speler rijdt, met of zonder eigen motorgeluid. De slip
+    volgt uit hoe hard de auto snelheid verliest (9 tot 18 m/s²) hoe snel hij zijwaarts beweegt en hoe hard hij
+    wegrijdt; het niveau volgt de slip, de toonhoogte de snelheid, en een lange slip wordt voller. De ondergrond is niet bekend, dus slippen op gras klinkt ook naar rubber. De opname
+    is `vendor/gta-engine/tyres.pcm`, 8 s uit [geluid 71739](https://freesound.org/people/audible-edge/sounds/71739/)
+    van Freesound (CC0), en zit in de DLL. `tyres=` in `modlab-engine.ini` regelt het volume (0 tot 200); opnieuw
+    installeren zet het terug op 100.
+  - `cleo/modlab-gta-engine.js`, het CLEO Redux-script: geeft elk beeld snelheid, zijwaartse snelheid, model, gas, rem, schade, camera en "in
     de lucht" door. Het zoekt ook de zes dichtstbijzijnde rijdende auto's met een
     pakket binnen 90 m; de DLL speelt die met afstand, dopplereffect en het volume `traffic` uit `modlab-engine.ini`. Het
     leest alleen. Opdrachten die de gameversie niet kent, slaat het over.
   `test/render.cpp` maakt van een rit (`.csv`) geluid op een pc zonder de game. `tests/test_gta_engine.py` test
-  pakketten, geluidsmotor en script met gemaakte opnames. In de repository staan geen opnames uit games of video's.
-- **GTA Weer** (`plugins/gta_weather.py`, `ui/gta-weather.html`, `addons/gta-weather`): vervangt het weer van San Andreas
-  door ons eigen weer. De pagina zet de ReShade-add-on `modlab_gta_weather.addon64` na een
+  pakketten, geluidsmotor en script met gemaakte opnames. In de repository staan geen opnames uit games of video's;
+  de enige opname is de CC0-opname van de banden.
+- **GTA Weer** (`plugins/gta_weather.py`, `ui/gta-weather.html`, `addons/gta-weather`): vervangt het weer van GTA III,
+  Vice City en San Andreas door ons eigen weer. De pagina zet de ReShade-add-on `modlab_gta_weather.addon64` na een
   back-up naast `dxgi.dll`, zet hem uit en aan (`.off` achter de naam) en haalt hem weg. Geen enkel bestand van de game
-  verandert. Nodig: ReShade, CLEO Redux (`GTA Menu` installeert het) en *Classic Lighting* uit bij de grafische
-  instellingen. De gewone ReShade slaat add-ons in de map over, dus het script
+  verandert. Nodig: ReShade en CLEO Redux (`GTA Menu` installeert het). De gewone ReShade slaat add-ons in de map over, dus het script
   `CLEO/modlab-gta-weather[mem][dll].js` laadt deze.
   - *Kleuren*: `tools/sky_table.py` berekent daglicht dat verstrooid wordt in een heldere, heiige, mistige, bewolkte of
     stoffige atmosfeer (lucht, deeltjes en ozon, met meervoudige verstrooiing) voor elk half uur, en schrijft
     `sky_table.h`. De add-on schrijft die kleuren over de kleuren die de game net berekend heeft voor lucht, mist, zon,
     wolken en omgevingslicht, met de helderheid die de game op dat moment heeft, bij zon iets lager. Het
     logboek `modlab-weather.log` geeft beide per uur van de game. Bij ander weer verloopt alles geleidelijk.
-  - *Volgorde*: op elk heel uur kiest de add-on het volgende weertype, per streek en uur van de dag. Weer dat een missie,
+  - *Classic Lighting* heeft een eigen groen hemellicht en oranje zon. De add-on zet het daarom uit zolang ons weer aan
+    staat, met de functie van het optiemenu. De instelling van de speler verandert niet en geldt weer na F9.
+  - *Lucht*: in de levels van de game zit de natuurkundige lucht van Unreal Engine, achter een koepel met twee geschilderde
+    kleuren. Overdag verbergt de add-on die koepel en krijgt de lucht de waarden van de aarde. Zon, lucht, wolken en verte
+    krijgen hun kleur dan samen, van de hoogte van de zon. De lamp van de game zakt nooit onder 30 graden. Daarom geeft de
+    add-on de lucht de echte hoogte van de zon: bij zonsopgang en zonsondergang verlicht een lage zon de lucht en de wolken,
+    en de schaduwen blijven die van de game. 's Nachts is de koepel terug, voor de sterren en de maan. *Echte
+    lucht* in het venster zet dit uit, *Helderheid van de lucht* regelt hoe licht ze is.
+  - *Wolken*: de game tekent echte 3D-wolken. De schuifjes *Grootte*, *Hoogte* en *Rafels van de wolken* veranderen hun
+    vorm (1 = zoals de game), in de laag en het materiaal van de wolken; een materiaal dat de add-on niet kent, blijft zoals
+    het is. Ze worden getekend op een kwart van de resolutie. Het schuifje *Scherpte van de wolken* zet de
+    engine-variabelen `r.VolumetricRenderTarget.Mode` en `r.VolumetricCloud.ViewRaySampleMaxCount` voor scherpere randen.
+    Dat kost wat beelden per seconde; 0 laat ze aan de game. De lamp van de zon verlicht ook de wolken. Daarom is ze bij
+    zonsondergang goud en niet diep oranje, en kleurt roze schemering de lucht niet meer paars.
+  - *Volgorde*: op elk heel uur kiest de add-on het volgende weertype, per streek en uur van de dag. Vice City
+    krijgt het klimaat en licht van Miami, GTA III dat van New York; GTA III heeft geen mist, omdat de game er zelf bewolking
+    van maakt. Weer dat een missie,
     een cheat of het F2-menu vasthoudt, blijft staan. Regen en bliksem zijn die van de game.
   - *ReShade*: `AdaptiveFog.fx` volgt de nevel en `PD80_01B_RT_Correct_Color.fx` haalt geen kleurzweem meer weg, alleen
     tijdens het spelen. Met het ReShade-venster open staan de waarden van de preset er weer, dus ze worden er nooit in
     bewaard.
-  - *In de game*: F9 zet het uit en aan, en een korte tekst op het scherm zegt welk weer je ziet; *Home > Add-ons > ModLab weather* heeft de schuifjes. Instellingen:
+  - *In de game*: F9 zet het uit en aan, Shift+F9 laat ReShade een foto met en een foto zonder ons weer bewaren vanaf dezelfde plek, en een korte tekst op het scherm zegt welk weer je ziet; *Home > Add-ons > ModLab weather* heeft de schuifjes. Instellingen:
     `modlab-weather.ini`, logboek: `modlab-weather.log`, allebei naast de add-on. Functies van de game worden gezocht op
     bytepatroon; ontbreekt er een of is hij niet uniek, dan doet de add-on niets en meldt dat.
   - *Na een crash*: stopt de game binnen een minuut na het laden, dan slaat de volgende start de add-on één keer over.
-  API: `GET /api/gta/weather/sa`, `POST .../install` (`dry_run`, `lang`), `.../toggle`, `.../restore`. Tests:
-  `python tests/test_gta_weather.py`, `python tests/test_ui_gta_weather.py`, `addons/gta-weather/test.sh [SanAndreas.exe]`.
+  API: `GET /api/gta/weather/{gta3|vc|sa}`, `POST .../install` (`dry_run`, `lang`), `.../toggle`, `.../restore`. Tests:
+  `python tests/test_gta_weather.py`, `python tests/test_ui_gta_weather.py`, `addons/gta-weather/test.sh [LibertyCity.exe ViceCity.exe SanAndreas.exe]`.
   Bytepatronen en de indeling van de kleuren komen uit [SkyGfxDE](https://github.com/RAZORRZR0/SkyGfxDE) (MIT).
 - **GTA Licht** (`plugins/gta_light.py`, `ui/gta-light.html`, `addons/gta-light`): zet licht aan dat Unreal Engine 4 heeft,
   maar dat San Andreas uit laat staan. De pagina zet de ReShade-add-on `modlab_gta_light.addon64` na een back-up in de game,
@@ -351,6 +375,71 @@ De pagina's zijn NL/EN (`ui/i18n.js`).
   API: `GET /api/gta/light/sa`, `POST .../install` (`dry_run`, `mode`, `lang`), `.../mode`, `.../toggle`, `.../restore`. Tests:
   `python tests/test_gta_light.py`, `python tests/test_ui_gta_light.py`, `addons/gta-light/test.sh [SanAndreas.exe]`.
   De methode voor de instellingen en de indeling van het tijdstip komen uit [SkyGfxDE](https://github.com/RAZORRZR0/SkyGfxDE) (MIT).
+- **GTA Reliëf en glans** (`plugins/gta_relief.py`, `plugins/gta_relief_maps.py`, `ui/gta-relief.html`): maakt normal maps
+  (`_N`) en ruwheid (groen van `_P`) voor wegen en gebouwen van San Andreas uit de kleurtextures (`_BC`), en voegt de
+  parameters `Normal` en `PackedTexture` toe aan materialen die ze niet hebben. Werkbestanden staan in `gta/relief` in de
+  datamap, het resultaat is `964-ModLab-Relief_P.pak` in `~mods`. API: `GET /api/gta/relief/sa`, `.../job`,
+  `.../preview.jpg` (`relief`, `shine`, `after`), `POST .../make` (`relief`, `shine`: 0 tot 2), `.../stop`, `.../install`
+  (`dry_run`), `.../toggle`, `.../restore`, `.../clear`. Tests: `python tests/test_gta_relief.py`,
+  `python tests/test_ui_gta_relief.py`.
+- **GTA Natte straten** (`plugins/gta_wet.py`, `ui/gta-wet.html`, `addons/gta-wet`): laat straten in San Andreas spiegelen als
+  het regent. De pagina zet de ReShade-add-on `modlab_gta_wet.addon64` na een back-up in de game, kiest de stand, zet hem uit
+  en aan en haalt hem weg. Nodig: ReShade en CLEO Redux, zoals bij het weer. Geen enkel bestand van de game verandert.
+  - De game heeft één decal over de hele kaart (`BP_WetRoads`) en toont die bij regen, alleen met *Visuals* op de derde of
+    vierde stand. De add-on haakt in op de functie die hem bijwerkt en verandert de ruwheid, het metaal, de specular en de
+    laagste dekking van het materiaal. Hoe nat de straten zijn en hoe snel ze drogen, blijft aan de game.
+  - *In de game*: F7 wisselt de stand, Shift+F7 bewaart van elke stand een screenshot vanaf dezelfde plek, en *Home > Add-ons >
+    ModLab wet roads* heeft een schuifje voor de sterkte. Instellingen: `modlab-wet.ini`, logboek: `modlab-wet.log`.
+  - De functie wordt gevonden op bytepatroon en het materiaal aan zijn getallen. Klopt er iets niet, dan verandert er niets. Na
+    een crash vlak na het laden slaat de volgende start de add-on één keer over.
+  API: `GET /api/gta/wet/sa`, `POST .../install` (`dry_run`, `mode`, `lang`), `.../mode`, `.../toggle`, `.../restore`. Tests:
+  `python tests/test_gta_wet.py`, `python tests/test_ui_gta_wet.py`, `addons/gta-wet/test.sh [SanAndreas.exe]`.
+- **GTA Nacht** (`plugins/gta_night.py`, `ui/gta-night.html`, `addons/gta-night`): een bredere gloed rond lampen, neon en
+  koplampen in San Andreas bij nacht, met lichtbundels als keuze. De pagina zet de ReShade-add-on `modlab_gta_night.addon64` na
+  een back-up in de game, kiest de stand, zet hem uit en aan en haalt hem weg. Nodig: ReShade en CLEO Redux, zoals bij het weer.
+  Geen enkel bestand van de game verandert.
+  - *Gloed*: de engine tekent haar gloed in zes maten; de brede wegen 's nachts zwaarder door. Dat werkt op alles wat fel is, dus
+    ook op vuur. *Bundels*: volumetrische mist, die de game uit laat staan. De zuinige versie rekent grover.
+  - Beide komen op tussen 19.30 en 21 uur en verdwijnen tussen 5.30 en 7 uur. Overdag, en in de stand van de game, zijn alle
+    getallen die van de game.
+  - *In de game*: F5 wisselt de stand, Shift+F5 bewaart van elke stand een screenshot vanaf dezelfde plek, en *Home > Add-ons >
+    ModLab night* heeft een schuifje voor de sterkte. Instellingen: `modlab-night.ini`; logboek met de fps per stand: `modlab-night.log`.
+  - Functies worden gevonden op bytepatroon. Klopt er iets niet, dan verandert er niets. Na een crash vlak na het laden slaat de
+    volgende start de add-on één keer over.
+  API: `GET /api/gta/night/sa`, `POST .../install` (`dry_run`, `mode`, `lang`), `.../mode`, `.../toggle`, `.../restore`. Tests:
+  `python tests/test_gta_night.py`, `python tests/test_ui_gta_night.py`, `addons/gta-night/test.sh [SanAndreas.exe]`.
+- **GTA DLSS** (`plugins/gta_dlss.py`, `ui/gta-dlss.html`, `addons/gta-dlss`): de rendergrootte van DLSS in San Andreas, en het
+  DLSS-bestand zelf. Alleen voor San Andreas 1.0.112.48699928, niet voor Vice City en GTA III.
+  - *Add-on*: de game vraagt elk beeld aan de ingebouwde DLSS-plugin welk deel van het scherm hij moet berekenen. Voor *Quality*
+    is dat 67% van de breedte en hoogte. De ReShade-add-on `modlab_gta_dlss.addon64` verandert dat ene getal in het geheugen in
+    80% of 100% (DLAA). Geen hooks, en geen enkel bestand van de game verandert. Nodig: ReShade en CLEO Redux, zoals bij het weer.
+  - *In het menu van de game* moet DLSS op *Quality* staan. In een andere stand, of met DLSS uit, doet de add-on niets.
+  - *Snelheid*: DLAA berekent 2,2 keer zoveel pixels als Quality, 80% berekent er 1,4 keer zoveel. Een nieuwe installatie begint
+    met Quality. F3 wisselt de stand tijdens het spelen en de laatste keuze staat in `modlab-dlss.ini`. Het logboek
+    `modlab-dlss.log` geeft per stand de fps en de belasting van de videokaart.
+  - *Veiligheid*: de add-on vergelijkt eerst de code van de game, en stopt als iets anders hetzelfde getal verandert. Na een
+    crash vlak na het laden slaat de volgende start hem één keer over.
+  - *`nvngx_dlss.dll`*: ModLab levert dit bestand niet mee en downloadt het niet, omdat de
+    [licentie van NVIDIA](https://github.com/NVIDIA/DLSS/blob/main/LICENSE.txt) niet toestaat het los te verspreiden. Download
+    het bij [NVIDIA](https://github.com/NVIDIA/DLSS/tree/main/lib/Windows_x86_64/rel) en kies het op de pagina. ModLab aanvaardt
+    alleen die naam, controleert de handtekening van NVIDIA (`plugins/authenticode.py`) en toont de versie en SHA-256 voor er
+    iets verandert. Bestanden van andere DLSS-onderdelen, zoals `nvngx_dlssnr.dll`, worden geweigerd. Elke vervanging maakt een
+    back-up en is terug te draaien, ook na meerdere vervangingen.
+  API: `GET /api/gta/dlss/sa`, `POST .../install` (`dry_run`, `mode`, `lang`), `.../mode`, `.../restore`, `.../dll` (formulier:
+  `file`, `dry_run`), `.../dll/restore`. Tests: `python tests/test_gta_dlss.py`, `python tests/test_ui_gta_dlss.py`,
+  `addons/gta-dlss/test.sh [SanAndreas.exe]`.
+- **GTA Regen en donder** (`plugins/gta_rain.py`, `ui/gta-rain.html`, `addons/gta-ambience`, `assets/gta-ambience`): nieuw geluid
+  voor regen en donder in San Andreas. De pagina zet na een back-up een DLL, een CLEO Redux-script en elf geluiden in de map `CLEO`,
+  regelt het volume, zet het geluid uit en aan en haalt alles weg. Nodig: CLEO Redux. Geen enkel bestand van de game verandert.
+  - De DLL leest de sterkte van de regen en het moment van de donder uit de game en speelt zijn eigen geluiden via Windows. In het
+    geheugen van de game zet hij het volume van twee geluiden stil, regen en donder; dat komt terug zodra de laag stopt of uitgaat.
+    De plaatsen worden gevonden op bytepatroon en de volumetabel aan zijn waarden: klopt er iets niet, dan blijft die ongemoeid.
+  - *In de game*: Shift+F6 schakelt regen en donder. Instellingen: `modlab-ambience.ini`, logboek: `modlab-gta-ambience.log`. Na een
+    crash vlak na het laden slaat de volgende start de laag één keer over.
+  - Dezelfde DLL kan omgevingsgeluid spelen (stad, zee, wind; F6). ModLab installeert dat niet; regels daarvoor die al in
+    `modlab-ambience/scene.txt` staan, blijven.
+  API: `GET /api/gta/rain/sa`, `POST .../install` (`dry_run`, `volume`), `.../volume`, `.../toggle`, `.../restore`. Tests:
+  `python tests/test_gta_rain.py`, `python tests/test_ui_gta_rain.py`, `python tests/test_gta_ambience.py`.
 - **GTA Filmkleur** (`plugins/gta_camera.py`, `ui/gta-camera.html`, `addons/gta-camera`): filmcontrast, kleuren en
   belichting per uur van de dag in GTA III, Vice City en San Andreas, en een zachte verte als je die kiest. De pagina zet de ReShade-add-on
   `modlab_gta_camera.addon64` na een back-up in de game, kiest de twee effecten, zet hem uit en aan en haalt hem weg. Nodig:
@@ -401,6 +490,20 @@ De pagina's zijn NL/EN (`ui/i18n.js`).
   Links en randen in de accentkleur worden per modus lichter of donkerder gemaakt tot het contrast 4,5:1 is.
   Schrijf kleuren in een pagina als `var(--token,#kleur)`: `#kleur` is de donkere modus en `plugins/appearance.py` bevat
   de lichte waarde van elk token. Tests: `python tests/test_appearance.py`, `python tests/test_ui_theme.py`.
+- **GTA Effectgeluiden** (`plugins/gta_effects.py`, `ui/gta-effects.html`, `assets/gta-effects`): kant-en-klare wapens,
+  botsingen, kogelinslagen en explosies voor de drie games. `assets/gta-effects/sounds.json` noemt per game en groep de
+  geluiden, en de CC0-opnames waaruit ze gemaakt zijn. Installeren bouwt de geluidsbestanden van de game zelf opnieuw op
+  met de nieuwe Ogg en schrijft ze na een back-up in `982-ModLab-Effects_P.pak` in `~mods`; de minigun krijgt ook nieuwe
+  cues, want daarin staan de lengtes van start en loop. GTA III en Vice City spelen één bestand per kant zonder lagen,
+  dus daar zijn het volledige mixen op de samplerate van het origineel. `volume` in `sounds.json` noemt geluiden die
+  harder spelen dan een bestand op vol niveau kan: bij de autobotsingen wordt `Volume` in de SoundWave verdubbeld (+6 dB). De pak van GTA Geluid (`990-`) laadt later, dus
+  je eigen vervangingen winnen. In San Andreas gaat met de botsingen een CLEO Redux-script mee (`addons/gta-effects/cleo`):
+  de game leest het startpunt van een botsingsgeluid, een percentage, als milliseconden, dus elke tik speelt bijna het
+  hele geluid. Het script zet in de botsingstabel het gewicht van het oppervlak 'persoon' van 20 op 2, alleen in de
+  bekende gameversie: tegen een auto stappen is stil, sprinten geeft een zachte tik en iemand aanrijden klinkt zachter.
+  API: `GET /api/gta/effects/{game}`, `GET .../sound.ogg?sound=`, `POST .../install`
+  (`groups` of `remove`, `dry_run` staat standaard aan). Tests: `python tests/test_gta_effects.py`,
+  `python tests/test_ui_gta_effects.py`.
 - **GTA V-automod: cookset** (`plugins/gta_cookkit.py`, `plugins/ue4asset.py`, `plugins/gta5/fbx.py`,
   `addons/unreal/`): maakt `ModLab-cook/<auto>/` naast de game: UE 4.26-project `Gameface`, `modlab/car.fbx` op het
   originele skelet (botnamen, hiërarchie en materiaalslots gelezen uit de gecookte `SKR_<auto>(_skel)`-bestanden),

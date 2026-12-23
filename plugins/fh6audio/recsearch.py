@@ -47,8 +47,10 @@ SR = 48000
 ROLES = ("Acc", "Dec", "Idle")
 KNOWN_FILE = Path(__file__).resolve().parent / "recsearch_known.json"
 
-DEFAULT_PREFS = {"channels": {"Acc": ["AutoTopNL", "Automann-TV"], "Idle": ["Automann-TV", "Speedhaus"],
-                              "Dec": ["Automann-TV", "Speedhaus"]}}
+DEFAULT_PREFS = {"channels": {r: [] for r in ROLES}}       # a new install has no preferred channels
+# what every install had up to 1.25: an install from then that never changed the list keeps these channels
+OLD_CHANNELS = {"Acc": ["AutoTopNL", "Automann-TV"], "Idle": ["Automann-TV", "Speedhaus"],
+                "Dec": ["Automann-TV", "Speedhaus"]}
 
 # R5-9: rustig optrekken. Volgas-opnames van turbomotoren zijn vaak pas vanaf ~3700 rpm bruikbaar (launch, turbo die
 # laat vol bijdraait); een rustige optrekker of een trek in een hoge versnelling vult het lage stuk aan.
@@ -891,6 +893,39 @@ def register(app, C):
         tmp.write_text(json.dumps(p, ensure_ascii=False, indent=1))
         tmp.replace(PREFS)
 
+    def used_before():
+        """Has this data folder been used: an account, a game source, a job, an upload or saved search settings?"""
+        try:
+            if json.loads((C.DATA / "auth" / "state.json").read_text()).get("users"):
+                return True
+        except FileNotFoundError:
+            pass
+        except (OSError, ValueError, AttributeError):
+            return True         # there is an account file, but it cannot be read
+        if PREFS.exists() or (C.DATA / "source.json").exists():
+            return True
+        if any(f.is_file() for f in C.UPLOAD.rglob("*")):
+            return True
+        with closing(C.db()) as con:
+            return con.execute("SELECT 1 FROM jobs LIMIT 1").fetchone() is not None
+
+    def first_channels():
+        """The channels of an install that has no saved list yet. Saved at the first start, so that a new install does not
+        count as an old one later."""
+        p = read_prefs_file()
+        if isinstance(p.get("channels"), dict):
+            return OLD_CHANNELS
+        old = used_before()
+        ch = OLD_CHANNELS if old else DEFAULT_PREFS["channels"]
+        if p or not PREFS.exists():         # a damaged file stays as it is
+            try:
+                write_prefs_file({**p, "channels": ch})
+            except OSError as e:
+                print(f"[fh6_recsearch] channel list not saved: {e}", flush=True)
+        return ch
+
+    start_channels = first_channels()
+
     def car_prefs(vehicle):
         """R6-1: eigen modelnaam en fabriekswaarde (pk) voor deze auto, bewaard per autocode."""
         code = str(vehicle or "").strip().lower()
@@ -930,7 +965,7 @@ def register(app, C):
 
     def get_prefs():
         p = read_prefs_file()
-        ch = {r: list(DEFAULT_PREFS["channels"][r]) for r in ROLES}
+        ch = {r: list(start_channels[r]) for r in ROLES}
         for r in ROLES:
             v = (p.get("channels") or {}).get(r)
             if isinstance(v, list):

@@ -49,12 +49,12 @@
   let dlg = null;
   function open() {
     if (!dlg) { dlg = document.createElement('dialog'); dlg.style.cssText = 'background:var(--inset,#1d1a26);color:var(--text,#eee);border:1px solid var(--edge,#332f40);border-radius:10px;max-width:640px;width:95%;padding:1.2rem'; document.body.appendChild(dlg) }
-    dlg.innerHTML = `<h3 style="margin-top:0">🖧 ${T('ss_title')}</h3><p style="color:var(--soft,#b9b3c6);font-size:.9rem">${T('ss_why')}</p>
+    dlg.innerHTML = `<style>#ssServer,#ssShare,#ssUser,#ssPass{width:100%;box-sizing:border-box}</style><h3 style="margin-top:0">🖧 ${T('ss_title')}</h3><p style="color:var(--soft,#b9b3c6);font-size:.9rem">${T('ss_why')}</p>
       <b>${T('ss_step1')}</b><p style="color:var(--soft,#b9b3c6);font-size:.85rem">${T('ss_help')}</p>
-      <div class="row"><label style="flex:2">${T('ss_server')}<input id="ssServer" style="width:100%" value="${esc(H.server)}" placeholder="GAME-PC"></label>
-      <label style="flex:1">${T('ss_share')}<input id="ssShare" style="width:100%" value="${esc(H.share)}" placeholder="Mods"></label></div>
-      <div class="row"><label style="flex:1">${T('ss_user')}<input id="ssUser" style="width:100%" value="${esc(H.username)}" autocomplete="off"></label>
-      <label style="flex:1">${T('ss_pass')}<input id="ssPass" type="password" style="width:100%" autocomplete="new-password" placeholder="${H.has_password ? esc(T('ss_keep')) : ''}"></label></div>
+      <div class="row"><label style="flex:2">${T('ss_server')}<input id="ssServer" value="${esc(H.server)}" placeholder="GAME-PC"></label>
+      <label style="flex:1">${T('ss_share')}<input id="ssShare" value="${esc(H.share)}" placeholder="Mods"></label></div>
+      <div class="row"><label style="flex:1">${T('ss_user')}<input id="ssUser" value="${esc(H.username)}" autocomplete="off"></label>
+      <label style="flex:1">${T('ss_pass')}<input id="ssPass" type="password" autocomplete="new-password" placeholder="${H.has_password ? esc(T('ss_keep')) : ''}"></label></div>
       <div class="row" style="margin-top:.8rem"><button class="pri" id="ssGo">${T('ss_connect')}</button><span id="ssMsg" style="color:var(--soft,#b9b3c6)"></span></div>
       <div id="ssFound"></div>
       <div class="row" style="margin-top:1rem;justify-content:flex-end"><button id="ssClose">${T('ss_close')}</button></div>`;
@@ -70,6 +70,7 @@
   async function connect() {
     const m = dlg.querySelector('#ssMsg');
     m.textContent = T('ss_busy');
+    dlg.querySelector('#ssFound').innerHTML = '';   // the games of an earlier search
     try {
       const body = {mode: 'smb', server: dlg.querySelector('#ssServer').value.trim(), share: dlg.querySelector('#ssShare').value.trim(), username: dlg.querySelector('#ssUser').value.trim()};
       const pw = dlg.querySelector('#ssPass').value; if (pw) body.password = pw;

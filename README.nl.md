@@ -76,7 +76,7 @@
 curl -fsSL https://docs.jbogaert.be/modlab/install.sh | bash
 ```
 
-Op een kale Debian: eerst `apt install curl`; als root laat je `sudo` weg.
+Installeer op een kale Debian eerst curl: `sudo apt install curl` (als root laat je `sudo` weg).
 Proxmox LXC: unprivileged, met nesting en keyctl aan.
 
 **Windows** (PowerShell, Docker Desktop):
@@ -126,6 +126,10 @@ Zet eerst je gamebestanden terug en haal daarna ModLab van de server: zie [Verwi
 [Back-ups](https://docs.jbogaert.be/modlab/backups.nl/) ·
 [Mod-catalogus](https://docs.jbogaert.be/modlab/catalog.nl/) ·
 [HD-textures](https://docs.jbogaert.be/modlab/hd-textures.nl/) ·
+[Reliëf en glans](docs/relief.nl.md) ·
+[Nieuwe ontploffingen](docs/explosions.nl.md) ·
+[Echte huid en kleding](docs/people.nl.md) ·
+[Gras, bladeren en water](docs/nature.nl.md) ·
 [Game-pc beheer](https://docs.jbogaert.be/modlab/gamepc.nl/) ·
 [Bijwerken](https://docs.jbogaert.be/modlab/updating.nl/) ·
 [Naslag](https://docs.jbogaert.be/modlab/reference.nl/)

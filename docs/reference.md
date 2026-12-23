@@ -46,7 +46,8 @@ resynthesis, granules, wav, MS-ADPCM, FMOD banks, Freesound) is in `audiocore/`,
   score from title, channel and length, with badges such as onboard, music, talking, aftermarket exhaust and Doppler.
   Tuned cars lose points: 20 for a stage 1-3 tune, a remap, E85 or more power in the title than the factory figure, and
   30 for another exhaust; *also aftermarket* turns that off. *Recommended for this car* shows reviewed videos and the
-  recordings of earlier builds. After the download each role gets a score and the best piece as a proposal; *Apply and
+  recordings of earlier builds. Preferred channels raise the first score; the list starts empty on a new install and you
+  fill it with *Edit* on that card. An install from before keeps its list. After the download each role gets a score and the best piece as a proposal; *Apply and
   cut* uses it at once. The button for gentle acceleration (1000-3500 rpm) helps with turbo cars, where full-throttle
   recordings often only start to be usable around 3700 rpm. Code: `recsearch.py`; tests: `tests/test_fh6_recsearch.py`,
   `tests/test_ui_recsearch.py`.
@@ -251,7 +252,8 @@ Code: `plugins/ai_*.py`, `ui/ai.html`; test: `tests/test_ai_assistant.py`.
      gears, volume and pops. Packs are kept in `data/gta/engine`; ones that are only in the game are taken over.
   3. *Put in the game*: shows which cars lose the engine sound of the game, then makes a backup and writes the DLL, the
      script, the packs, the list of cars and `980-ModLab-EngineSilence_P.pak`, which makes one engine bank that no vehicle
-     uses silent. If writing fails halfway, everything is put back. *Switch off* renames the script to `.off`; *Restore
+     uses silent and replaces the two skid sounds of tyres on asphalt (`GENRL/VEHICLE_GEN/S_024` and `S_025`) for every
+     car, unless you replaced those yourself. *Switch off* and F10 leave these two in place. If writing fails halfway, everything is put back. *Switch off* renames the script to `.off`; *Restore
      everything* removes all files after a backup and keeps the sounds in ModLab. Needs CLEO Redux (`GTA Menu` installs it).
   API: `GET /api/gta/engine/sa`, `POST .../make`, `GET .../job`, `POST .../job/cancel`, `GET .../demo.wav?model=`,
   `POST .../settings`, `.../remove`, `.../install` (`dry_run`), `.../toggle`, `.../restore`. Tests:
@@ -266,32 +268,52 @@ Code: `plugins/ai_*.py`, `ui/ai.html`; test: `tests/test_ai_assistant.py`.
     cars that appear from then on. If the game ends right after the DLL starts working, the next start skips it once.
     Log: `modlab-gta-engine.log`. Throttle and brake come from the game, the keyboard (W, S and the arrow keys, by place, so also Z on AZERTY) and the controller's triggers
     (XInput). When none of them shows throttle although the car keeps accelerating, the synth works it out from the speed.
-  - `cleo/modlab-gta-engine.js`, the CLEO Redux script: passes speed, model, throttle, brake, health, camera and
+  - `tyres.h`, also plain C++17: the tyres of the car the player drives, with or without a sound pack. Slip is worked out
+    from how hard the car loses speed (9 to 18 m/s²) how fast it moves sideways and how
+    hard it leaves from a standstill; level follows slip, pitch follows speed, and a long slide gets fuller. It cannot tell the surface, so a slide on grass sounds like rubber too. The recording is
+    `vendor/gta-engine/tyres.pcm`, 8 s made from [sound 71739](https://freesound.org/people/audible-edge/sounds/71739/)
+    on Freesound (CC0), and is built into the DLL. `tyres=` in `modlab-engine.ini` sets the volume (0 to 200);
+    installing again sets it back to 100.
+  - `cleo/modlab-gta-engine.js`, the CLEO Redux script: passes speed, speed sideways, model, throttle, brake, health, camera and
     "in the air" every frame. It also finds the six nearest driven
     cars with a sound pack within 90 m; the DLL plays those with distance, Doppler shift and the `traffic`
     volume of `modlab-engine.ini`. It only reads. Commands that the game version does not know are skipped.
   `test/render.cpp` renders a drive (`.csv`) to sound on a PC without the game. `tests/test_gta_engine.py` tests packs,
-  synth and script with generated recordings. The repository holds no recordings from games or videos.
-- **GTA weather** (`plugins/gta_weather.py`, `ui/gta-weather.html`, `addons/gta-weather`): replaces the weather of San
-  Andreas with our own. The page installs the ReShade add-on `modlab_gta_weather.addon64` next to
+  synth and script with generated recordings. The repository holds no recordings from games or videos;
+  the only recording is the CC0 one of the tyres.
+- **GTA weather** (`plugins/gta_weather.py`, `ui/gta-weather.html`, `addons/gta-weather`): replaces the weather of
+  GTA III, Vice City and San Andreas with our own. The page installs the ReShade add-on `modlab_gta_weather.addon64` next to
   `dxgi.dll` after a backup, switches it off and on (`.off` behind the name) and removes it. No file of the game changes.
-  Needs ReShade, CLEO Redux (`GTA Menu` installs it) and *Classic Lighting* off in the graphics options. The standard
-  version of ReShade skips add-ons in the folder, so the script `CLEO/modlab-gta-weather[mem][dll].js` loads this one.
+  Needs ReShade and CLEO Redux (`GTA Menu` installs it). The standard version of ReShade skips add-ons in the folder, so the script `CLEO/modlab-gta-weather[mem][dll].js` loads this one.
   - *Colours*: `tools/sky_table.py` calculates daylight scattered in a clear, hazy, foggy, cloudy or dusty atmosphere
     (air, particles and ozone, with multiple scattering) for every half hour, and writes `sky_table.h`. The add-on writes
     those colours over the ones the game has just worked out for the sky, fog, sun, clouds and ambient light, at the
     brightness that the game has at that moment, a little lower in sunny weather. The log `modlab-weather.log` has both,
     per hour of the game. Everything moves smoothly when the weather changes.
-  - *Order*: at every full hour the add-on chooses the next weather type, by region and hour of the day. Weather that a
+  - *Classic Lighting* has its own green sky light and orange sun, so the add-on switches it off while our weather is on,
+    with the function that the options menu uses. The setting of the player is not changed and applies again after F9.
+  - *Sky*: the levels of the game have the physical sky of Unreal Engine in them, behind a dome with two painted colours. By
+    day the add-on hides that dome and gives the sky the air of the earth, so that sun, sky, clouds and distance get their
+    colour together from the height of the sun. The lamp of the game never comes below 30 degrees, so the add-on tells
+    the sky the real height of the sun: a low sun lights sky and clouds at sunrise and sunset, and the shadows stay those of the game. At night the dome is back, for the stars and the moon. *Real sky* in the
+    overlay switches this off, *Brightness of the sky* sets how light it is.
+  - *Clouds*: the game draws real 3D clouds. The sliders *Size*, *Height* and *Ragged edges of the clouds* change their shape
+    (1 = as the game has them), in the layer and the material of the clouds; a material that the add-on does not know is
+    left alone. They are drawn at a quarter of the resolution. The slider *Sharpness of the clouds* sets the engine variables
+    `r.VolumetricRenderTarget.Mode` and `r.VolumetricCloud.ViewRaySampleMaxCount` for sharper edges, which costs some
+    frames per second; 0 leaves them to the game. The lamp of the sun also lights the clouds, so at sunset it is gold and
+    not deep orange, and pink dusk no longer turns the sky purple.
+  - *Order*: at every full hour the add-on chooses the next weather type, by region and hour of the day. Vice City has the
+    climate and light of Miami, GTA III those of New York; GTA III has no fog, because the game itself makes clouds of it. Weather that a
     mission, a cheat or the F2 menu holds is left alone. Rain and lightning are those of the game.
   - *ReShade*: `AdaptiveFog.fx` follows the haze and `PD80_01B_RT_Correct_Color.fx` stops removing colour casts, only
     while playing. With the ReShade window open the values of the preset return, so they are never saved in it.
-  - *In the game*: F9 switches it off and on, and a short text on the screen tells which weather you see; *Home > Add-ons > ModLab weather* has the sliders. Settings:
+  - *In the game*: F9 switches it off and on, Shift+F9 has ReShade save a picture with and one without it from the same spot, and a short text on the screen tells which weather you see; *Home > Add-ons > ModLab weather* has the sliders. Settings:
     `modlab-weather.ini`, log: `modlab-weather.log`, both next to the add-on. Functions of the game are found by byte
     pattern; when one is missing or not unique, the add-on does nothing and says so.
   - *After a crash*: when the game ends within a minute after loading, the next start goes without the add-on once.
-  API: `GET /api/gta/weather/sa`, `POST .../install` (`dry_run`, `lang`), `.../toggle`, `.../restore`. Tests:
-  `python tests/test_gta_weather.py`, `python tests/test_ui_gta_weather.py`, `addons/gta-weather/test.sh [SanAndreas.exe]`.
+  API: `GET /api/gta/weather/{gta3|vc|sa}`, `POST .../install` (`dry_run`, `lang`), `.../toggle`, `.../restore`. Tests:
+  `python tests/test_gta_weather.py`, `python tests/test_ui_gta_weather.py`, `addons/gta-weather/test.sh [LibertyCity.exe ViceCity.exe SanAndreas.exe]`.
   Byte patterns and the layout of the colours come from [SkyGfxDE](https://github.com/RAZORRZR0/SkyGfxDE) (MIT).
 - **GTA light** (`plugins/gta_light.py`, `ui/gta-light.html`, `addons/gta-light`): switches on light that Unreal Engine 4
   has but San Andreas leaves off. The page installs the ReShade add-on `modlab_gta_light.addon64` after a backup, chooses
@@ -308,6 +330,70 @@ Code: `plugins/ai_*.py`, `ui/ai.html`; test: `tests/test_ai_assistant.py`.
   API: `GET /api/gta/light/sa`, `POST .../install` (`dry_run`, `mode`, `lang`), `.../mode`, `.../toggle`, `.../restore`. Tests:
   `python tests/test_gta_light.py`, `python tests/test_ui_gta_light.py`, `addons/gta-light/test.sh [SanAndreas.exe]`.
   The method for the variables and the layout of the time of day come from [SkyGfxDE](https://github.com/RAZORRZR0/SkyGfxDE) (MIT).
+- **GTA relief and shine** (`plugins/gta_relief.py`, `plugins/gta_relief_maps.py`, `ui/gta-relief.html`): makes normal maps
+  (`_N`) and roughness (green of `_P`) for roads and buildings of San Andreas from the colour textures (`_BC`), and adds the
+  parameters `Normal` and `PackedTexture` to material instances without them. Work files are in `gta/relief` in the data
+  folder, the result is `964-ModLab-Relief_P.pak` in `~mods`. API: `GET /api/gta/relief/sa`, `.../job`,
+  `.../preview.jpg` (`relief`, `shine`, `after`), `POST .../make` (`relief`, `shine`: 0 to 2), `.../stop`, `.../install`
+  (`dry_run`), `.../toggle`, `.../restore`, `.../clear`. Tests: `python tests/test_gta_relief.py`,
+  `python tests/test_ui_gta_relief.py`.
+- **GTA wet roads** (`plugins/gta_wet.py`, `ui/gta-wet.html`, `addons/gta-wet`): makes streets in San Andreas reflect in the
+  rain. The page installs the ReShade add-on `modlab_gta_wet.addon64` after a backup, chooses the mode, switches it off and on
+  and removes it. Needs ReShade and CLEO Redux, like the weather. No file of the game changes.
+  - The game has one decal over the whole map (`BP_WetRoads`) and shows it while it rains, only with *Visuals* on the third or
+    fourth setting. The add-on hooks the function that updates it and changes the roughness, metallic, specular and lowest
+    opacity of its material. How wet the roads are, and how fast they dry, stays with the game.
+  - *In the game*: F7 changes the mode, Shift+F7 saves a screenshot of every mode from the same spot, and *Home > Add-ons >
+    ModLab wet roads* has a slider for the strength. Settings: `modlab-wet.ini`, log: `modlab-wet.log`.
+  - The function is found by byte pattern and the material by its numbers. When one is not as expected, nothing changes.
+    After a crash right after loading, the next start goes without the add-on once.
+  API: `GET /api/gta/wet/sa`, `POST .../install` (`dry_run`, `mode`, `lang`), `.../mode`, `.../toggle`, `.../restore`. Tests:
+  `python tests/test_gta_wet.py`, `python tests/test_ui_gta_wet.py`, `addons/gta-wet/test.sh [SanAndreas.exe]`.
+- **GTA night** (`plugins/gta_night.py`, `ui/gta-night.html`, `addons/gta-night`): a wider glow around lamps, neon and
+  headlights in San Andreas at night, and beams of light as a choice. The page installs the ReShade add-on
+  `modlab_gta_night.addon64` after a backup, chooses the mode, switches it off and on and removes it. Needs ReShade and CLEO
+  Redux, like the weather. No file of the game changes.
+  - *Glow*: the engine draws its bloom in six sizes; the wide ones weigh more at night. It works on everything bright, so also on
+    fire. *Beams*: volumetric fog, which the game leaves off. The lite version uses a coarser grid.
+  - Both fade in from 19:30 to 21:00 and out from 5:30 to 7:00. By day, and in the mode of the game, the numbers are those of the game.
+  - *In the game*: F5 changes the mode, Shift+F5 saves a screenshot of every mode from the same spot, and *Home > Add-ons >
+    ModLab night* has a slider for the strength. Settings: `modlab-night.ini`; log with the frame rate per mode: `modlab-night.log`.
+  - Functions are found by byte pattern. When one is not as expected, nothing changes. After a crash right after loading, the
+    next start goes without the add-on once.
+  API: `GET /api/gta/night/sa`, `POST .../install` (`dry_run`, `mode`, `lang`), `.../mode`, `.../toggle`, `.../restore`. Tests:
+  `python tests/test_gta_night.py`, `python tests/test_ui_gta_night.py`, `addons/gta-night/test.sh [SanAndreas.exe]`.
+- **GTA DLSS** (`plugins/gta_dlss.py`, `ui/gta-dlss.html`, `addons/gta-dlss`): the render size of DLSS in San Andreas, and the
+  file of DLSS itself. Only for San Andreas 1.0.112.48699928, not for Vice City and GTA III.
+  - *Add-on*: the game asks its built-in DLSS plugin in every frame how much of the screen to render. For *Quality* the answer is
+    67% of the width and height. The ReShade add-on `modlab_gta_dlss.addon64` changes that one number in memory to 80% or
+    100% (DLAA). No hooks, and no file of the game changes. It needs ReShade and CLEO Redux, like the weather.
+  - *In the menu of the game* DLSS must be on *Quality*. With another mode, or with DLSS off, the add-on does nothing.
+  - *Speed*: DLAA renders 2.2 times as many pixels as Quality, 80% renders 1.4 times as many. New installs start with Quality.
+    F3 changes the mode while playing, and the last choice is kept in `modlab-dlss.ini`. The log `modlab-dlss.log` has the
+  - *Safety*: the add-on compares the code of the game first, and stops when something else changes the same number. After
+    a crash right after loading, the next start goes without it once.
+  - *`nvngx_dlss.dll`*: ModLab does not include or download this file, because the
+    [licence of NVIDIA](https://github.com/NVIDIA/DLSS/blob/main/LICENSE.txt) does not allow handing it out separately.
+    Download it from [NVIDIA](https://github.com/NVIDIA/DLSS/tree/main/lib/Windows_x86_64/rel) and choose it on the page. ModLab
+    accepts only that name, checks the signature of NVIDIA (`plugins/authenticode.py`) and shows the version and SHA-256
+    before anything changes. Files of other DLSS parts, such as `nvngx_dlssnr.dll`, are refused. Every replacement makes a backup
+    and can be undone, also after several replacements.
+  API: `GET /api/gta/dlss/sa`, `POST .../install` (`dry_run`, `mode`, `lang`), `.../mode`, `.../restore`, `.../dll` (form: `file`,
+  `dry_run`), `.../dll/restore`. Tests: `python tests/test_gta_dlss.py`, `python tests/test_ui_gta_dlss.py`,
+  `addons/gta-dlss/test.sh [SanAndreas.exe]`.
+- **GTA rain and thunder** (`plugins/gta_rain.py`, `ui/gta-rain.html`, `addons/gta-ambience`, `assets/gta-ambience`): new sound for
+  rain and thunder in San Andreas. The page installs a DLL, a CLEO Redux script and eleven sounds in the `CLEO` folder after a
+  backup, sets the volume, switches the sound off and on and removes everything. Needs CLEO Redux. No file of the game changes.
+  - The DLL reads the strength of the rain and the moment of the thunder from the game and plays its own sounds through Windows.
+    In the memory of the game it turns down the volume of two sound events, rain and thunder; they come back when the layer stops
+    or is switched off. The places are found by byte pattern and the volume table by its values: when one is not as expected,
+    it is left alone.
+  - *In the game*: Shift+F6 switches rain and thunder. Settings: `modlab-ambience.ini`, log: `modlab-gta-ambience.log`. After a
+    crash right after loading, the next start goes without the layer once.
+  - The same DLL can play sounds of the surroundings (city, sea, wind; F6). ModLab does not install any; lines for them that are
+    already in `modlab-ambience/scene.txt` stay.
+  API: `GET /api/gta/rain/sa`, `POST .../install` (`dry_run`, `volume`), `.../volume`, `.../toggle`, `.../restore`. Tests:
+  `python tests/test_gta_rain.py`, `python tests/test_ui_gta_rain.py`, `python tests/test_gta_ambience.py`.
 - **GTA film look** (`plugins/gta_camera.py`, `ui/gta-camera.html`, `addons/gta-camera`): film contrast, colours and
   exposure per hour of the day in GTA III, Vice City and San Andreas, and an optional soft distance. The page installs the ReShade add-on
   `modlab_gta_camera.addon64` after a backup, chooses the two effects, switches it off and on and removes it. Needs ReShade
@@ -334,6 +420,18 @@ Code: `plugins/ai_*.py`, `ui/ai.html`; test: `tests/test_ai_assistant.py`.
   the original game and only show when the number of sounds matches. API: `GET /api/gta/soundpack/sa/inventory`,
   `GET .../bank?bank=`, `POST .../scan` (`group`, `fresh`), `POST .../scan/cancel`, `GET .../report.json|md`.
   Tests: `python tests/test_gta_soundpack.py`, `python tests/test_ui_gta_soundpack.py`.
+- **GTA effect sounds** (`plugins/gta_effects.py`, `ui/gta-effects.html`, `assets/gta-effects`): ready-made weapons,
+  collisions, bullet impacts and explosions for the three games. `assets/gta-effects/sounds.json` lists the sounds per
+  game and group, and the CC0 recordings they were made from. Installing rebuilds the game's own sound files with the new
+  Ogg and writes them to `982-ModLab-Effects_P.pak` in `~mods`, after a backup; the minigun also gets new cues, because
+  those hold the lengths of its start and loop. GTA III and Vice City play one file per side without layers, so their
+  sounds are complete mixes at the sample rate of the original. `volume` in `sounds.json` names sounds that play louder
+  than a file at full scale can: for the car crashes the `Volume` in the SoundWave is doubled (+6 dB). The pak of GTA Sound (`990-`) loads later, so your own
+  replacements win. In San Andreas the collisions come with a CLEO Redux script (`addons/gta-effects/cleo`): the game reads
+  the start position of a crash sound, a percentage, as milliseconds, so every touch plays nearly all of it. The script
+  lowers the weight of the surface "person" in the collision table from 20 to 2, only in the known game version: walking
+  into a car is silent, sprinting gives a soft tap, and hitting somebody with a car sounds softer. API: `GET /api/gta/effects/{game}`, `GET .../sound.ogg?sound=`, `POST .../install` (`groups` or
+  `remove`, `dry_run` on by default). Tests: `python tests/test_gta_effects.py`, `python tests/test_ui_gta_effects.py`.
 - **GTA V automod: cook kit** (`plugins/gta_cookkit.py`, `plugins/ue4asset.py`, `plugins/gta5/fbx.py`,
   `addons/unreal/`): builds `ModLab-cook/<car>/` next to the game: UE 4.26 project `Gameface`, `modlab/car.fbx` on the
   original skeleton (bone names, hierarchy and material slots read from the cooked `SKR_<car>(_skel)` files), textures,

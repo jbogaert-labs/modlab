@@ -1,4 +1,4 @@
-"""GTA Trilogy sub-plugin: ModLab weather in San Andreas DE (page ui/gta-weather.html).
+"""GTA Trilogy sub-plugin: ModLab weather in GTA III, Vice City and San Andreas DE (page ui/gta-weather.html).
 
 The add-on (addons/gta-weather, a ReShade add-on next to dxgi.dll) replaces the colours of the sky, the haze, the sun and the
 clouds and the order of the weather types while the game runs. No file of the game changes. This plugin puts the add-on in
@@ -32,12 +32,12 @@ OFF = ADDON_NAME + ".off"
 def register(app, C):
     lock = threading.Lock()
 
-    def place():
+    def place(game):
         a = getattr(C, "gta", None)
         if not a:
             raise HTTPException(503, "GTA Trilogy-plugin niet geladen")
         f = a.fs()
-        g = a.game("sa", f)
+        g = a.game(game, f)
         if not g.get("win64"):
             raise HTTPException(404, f"{g['name']}: map Gameface/Binaries/Win64 niet gevonden")
         return a, f, g
@@ -65,7 +65,7 @@ def register(app, C):
         return p[len(rt):].lstrip("/") if rt else p
 
     def last_run(f, g) -> str:
-        """What the add-on did in the last session, from its log: working, off, classic, skipped, missing (unknown game version)
+        """What the add-on did in the last session, from its log: working, off, skipped, missing (unknown game version)
         or '' when it was never loaded."""
         p = f.find(G.join(g["win64"], LOG_NAME))
         try:
@@ -73,13 +73,13 @@ def register(app, C):
         except OSError:                 # the game has it open
             lines = []
         said = next((x for x in reversed(lines) if x.startswith("ModLab weather: ")), "")
-        return next((k for k, w in (("skipped", "skipped once"), ("missing", "not active"), ("classic", "Classic Lighting"), ("off", "switched off"),
+        return next((k for k, w in (("skipped", "skipped once"), ("missing", "not active"), ("off", "switched off"),
                                     ("working", "working")) if w in said), "")
 
-    def install(dry_run: bool = True, dutch: bool = True) -> dict:
+    def install(game: str, dry_run: bool = True, dutch: bool = True) -> dict:
         if not ADDON.is_file() or not SCRIPT_SRC.is_file():
             raise HTTPException(500, "modlab_gta_weather.addon64 of het CLEO-script ontbreekt op de server (addons/gta-weather)")
-        a, f, g = place()
+        a, f, g = place(game)
         st = state(f, g)
         if not st["reshade"]:
             raise HTTPException(409, "ReShade ontbreekt in deze game: zet eerst ReShade in de game")
@@ -107,8 +107,8 @@ def register(app, C):
                 raise
         return dict(plan, dry_run=False, backup=man["id"])
 
-    def restore() -> dict:
-        a, f, g = place()
+    def restore(game: str) -> dict:
+        a, f, g = place(game)
         a.refuse_if_running(f, g)
         files = [p for n in (ADDON_NAME, OFF, INI_NAME, LOG_NAME, BUSY_NAME, SCRIPT_NAME) if (p := f.find(G.join(g["win64"], n)))]
         if not files:
@@ -119,20 +119,20 @@ def register(app, C):
                 f.remove(p)
         return {"removed": len(files), "backup": man["id"]}
 
-    @app.get("/api/gta/weather/sa")
-    def overview():
-        a, f, g = place()
+    @app.get("/api/gta/weather/{game}")
+    def overview(game: str):
+        a, f, g = place(game)
         return {"game": g["name"], **state(f, g), "running": a.running(f, g), "last_run": last_run(f, g)}
 
-    @app.post("/api/gta/weather/sa/install")
-    def install_ep(body: dict):
+    @app.post("/api/gta/weather/{game}/install")
+    def install_ep(game: str, body: dict):
         """Put the add-on in the game, after a backup. dry_run is the default. lang: language of the sliders in the game."""
-        return install(bool(body.get("dry_run", True)), body.get("lang") != "en")
+        return install(game, bool(body.get("dry_run", True)), body.get("lang") != "en")
 
-    @app.post("/api/gta/weather/sa/toggle")
-    def toggle(body: dict):
+    @app.post("/api/gta/weather/{game}/toggle")
+    def toggle(game: str, body: dict):
         """On and off: without the add-on the game uses its own weather."""
-        a, f, g = place()
+        a, f, g = place(game)
         st = state(f, g)
         if not st["installed"]:
             raise HTTPException(404, "het ModLab-weer staat niet in de game")
@@ -146,10 +146,10 @@ def register(app, C):
                 f.rename(f.find(G.join(g["win64"], old)), G.join(g["win64"], new))
         return {"installed": True, "enabled": want}
 
-    @app.post("/api/gta/weather/sa/restore")
-    def restore_ep():
+    @app.post("/api/gta/weather/{game}/restore")
+    def restore_ep(game: str):
         """Remove the add-on, its settings and its log from the game, after a backup."""
-        return restore()
+        return restore(game)
 
     C.gta_weather = type("GtaWeatherApi", (), {"install": staticmethod(install), "restore": staticmethod(restore),
                                                "overview": staticmethod(overview)})()
