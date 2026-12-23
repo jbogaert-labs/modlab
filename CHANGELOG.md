@@ -15,6 +15,13 @@ All notable changes to ModLab are listed here. Versions follow [Semantic Version
   San Andreas HD 1 and HD 2 stay as they are.
 
 ### Fixed
+- **FH6 map: the original stays the original.** After a map installed *in place*, switching to the normal way could make
+  ModLab save its own map as the original. The game file is now put back first, and a map that ModLab wrote is never
+  taken for the original. After a game update, installing in place asks whether the new version becomes the original,
+  and *Original* no longer puts the old version over it.
+- **zipmanifest: a line in a comment no longer counts.** When the line of a mod was commented out in
+  `zipmanifest.user.xml`, ModLab updated that line and reported success while the game did not load the mod. The mod now
+  gets its own line and comments stay as they are.
 - **A backup that cannot be read is no longer called gone.** When the connection dropped while removing a light, weather
   or pause menu mod, ModLab offered to forget the mod although the backup still existed. It now asks to try again.
 - **GTA HD textures showed the wrong AI model.** Each pack named RealESRGAN, whatever model the AI worker used. ModLab
