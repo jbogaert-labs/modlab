@@ -42,6 +42,11 @@ int main() {
     place_colour(SAN_ANDREAS, RAIN, HORIZON, 12, t, x.rgb); hue(x, r, g, b); CHECK(b == 1 && r > 0.6f && r < 0.9f, "rain is blue grey");
     place_colour(SAN_ANDREAS, EXTRASUNNY, AMBIENT, 11.5f, t, x.rgb); hue(x, r, g, b); CHECK(r > 0.6f, "shade is not blue paint");
     place_colour(SAN_ANDREAS, SUNNY, SUN, 22.5f, t, x.rgb); hue(x, r, g, b); CHECK(b == 1, "moonlight, no orange, at night");
+    place_colour(SAN_ANDREAS, SUNNY, SUN, 20, t, x.rgb); hue(x, r, g, b); CHECK(r == 1 && g > 0.45f && g < 0.7f && b > 0.2f && b < 0.5f, "clouds are gold at sunset, not orange paint");
+    place_colour(SAN_ANDREAS, SUNNY, ZENITH, 13, t, x.rgb); hue(x, r, g, b); CHECK(b == 1 && r < 0.45f, "deep blue by day");
+    for (Title title : {SAN_ANDREAS, VICE_CITY, GTA3}) for (int c : {EXTRASUNNY, SUNNY, CLOUDY, RAIN}) for (int f : {ZENITH, HORIZON, CLOUD}) for (int m = 0; m < 24 * 60; m += 2) {
+        place_colour(title, c, f, m / 60.0f, t, x.rgb); hue(x, r, g, b); CHECK(g > 0.93f * (r + b) / 2, "no purple sky or clouds");
+    }
     for (int c = 0; c < CLASSES; ++c) for (int f = 0; f < FIELDS; ++f) for (int m = 0; m < 24 * 60; m += 2) {
         place_colour(SAN_ANDREAS, c, f, m / 60.0f, t, x.rgb);
         CHECK(std::fabs(luma(x.rgb) - 1) < 0.02f, "our colours do not change the brightness");

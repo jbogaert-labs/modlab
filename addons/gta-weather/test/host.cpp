@@ -27,6 +27,19 @@ static void game_colours(uint8_t *t) {      // a green sky, as with Classic Ligh
 static int refreshed;
 static void game_set_classic(void *world, bool on) { if (classic_flag != on) { classic_flag = on; if (world == engine_obj) ++refreshed; } }
 static void *game_world(void *engine) { return engine; }
+// The console of the engine with the two variables for the clouds.
+struct FakeVariable { void **table; int32_t whole; float real; int set; };
+static FakeVariable detail_var, steps_var;
+static void *find_variable(void *, const char16_t *name, bool) { return std::u16string(name) == CLOUD_STEPS ? &steps_var : std::u16string(name) == CLOUD_DETAIL ? &detail_var : nullptr; }
+static void *as_int(void *v) { return &((FakeVariable *)v)->whole; }
+static void *as_float(void *v) { return &((FakeVariable *)v)->real; }
+static void set_variable(void *v, const char16_t *text, unsigned flags) {
+    auto *var = (FakeVariable *)v;
+    var->whole = 0;
+    for (; *text; ++text) var->whole = var->whole * 10 + (*text - u'0');
+    var->real = (float)var->whole;
+    var->set += flags == 0x08000000u;
+}
 static float game_fog = 0.02f;
 static uintptr_t game_fog_update(uint8_t *a, float) { uint8_t *c = *(uint8_t **)(a + FOG_COMPONENT); *(float *)(c + FOG_DENSITY) = game_fog; *(float *)(c + FOG_SECOND) = game_fog; return 0; }
 static void game_dirty(uint8_t *) { ++dirty; }
@@ -72,6 +85,11 @@ int main(int argc, char **argv) {
     static void *vtable[0x400 / 8];
     *(void ***)engine_obj = vtable;
     vtable[ENGINE_WORLD / 8] = (void *)game_world;
+    static void *console_table[32], *variable_table[32], **console_obj = console_table, *console_ptr = &console_obj;
+    console_table[0xB0 / 8] = (void *)find_variable;
+    variable_table[0x58 / 8] = (void *)as_int; variable_table[0x60 / 8] = (void *)as_float; variable_table[0x80 / 8] = (void *)set_variable;
+    detail_var = {variable_table, 0, 0, 0}; steps_var = {variable_table, 128, 128, 0};
+    g.console = &console_ptr;
     *(uint8_t **)(engine_obj + ENGINE_TOD) = tod;
     *(uint8_t **)(fog_actor + FOG_COMPONENT) = fog_comp;
     g.engine = &engine_ptr; g.classic = &classic_flag; g.minutes = &minute; g.hours = &hour;
@@ -142,6 +160,25 @@ int main(int argc, char **argv) {
     g_cfg.on = false;
     hook_tod_colours(tod); hook_fog_update(fog_actor, 0.016f);
     CHECK(up[1] == 0.6f && *(float *)(fog_comp + FOG_DENSITY) == game_fog, "off = as the game has it");
+    // sharper clouds
+    g_cfg.on = true; g_cfg.clouds = 1;
+    follow_cloud_quality(); follow_cloud_quality();
+    CHECK(detail_var.whole == 1 && steps_var.real == 192 && detail_var.set == 1 && steps_var.set == 1, "clouds sharper, set once");
+    steps_var.real = 40;
+    follow_cloud_quality();
+    CHECK(steps_var.real == 192, "stays after the game applies its own setting");
+    g_cfg.clouds = 2; follow_cloud_quality();
+    CHECK(steps_var.real == 256 && detail_var.whole == 1, "sharpest");
+    g_cfg.on = false; follow_cloud_quality(); follow_cloud_quality();
+    CHECK(detail_var.whole == 0 && steps_var.real == 40, "off = as the game has it");
+    // a jump in time shows the new hour at once
+    g_cfg.on = true; g_cfg.clouds = 1; type_old = type_new = 1; hour = 12; minute = 0;
+    for (int i = 0; i < 5; ++i) { g_ticks += 1000; hook_weather_update(0, 0, 0, 0); hook_tod_colours(tod); }
+    hour = 4; g_ticks += 16;
+    hook_weather_update(0, 0, 0, 0);
+    CHECK(!g_smooth.started, "no slow dusk after loading a game");
+    hook_tod_colours(tod);
+    g_cfg.on = false;
     // Classic Lighting: off while our weather is on, back to the setting of the player with the weather of the game
     refreshed = 0;
     hook_set_classic(engine_obj, true);

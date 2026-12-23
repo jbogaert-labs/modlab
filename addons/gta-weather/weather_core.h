@@ -76,6 +76,17 @@ inline bool overcast(int cls) { return cls == CLOUDY || cls == RAIN || cls == FO
 
 inline void mix(float *c, const float *to, float part) { for (int k = 0; k < 3; ++k) c[k] += (to[k] - c[k]) * part; }
 
+inline void set_luma(float *c, float to) {
+    const float l = luma(c);
+    if (l > 0) for (int k = 0; k < 3; ++k) c[k] *= to / l;
+}
+
+// Pink dusk under blue turns the whole sky of the game purple, and the clouds with it: green never far below red and blue.
+inline void no_purple(float *c) {
+    c[1] = std::max(c[1], 0.95f * (c[0] + c[2]) / 2);
+    set_luma(c, 1);
+}
+
 // The colour for a place in the game, luminance 1.
 inline void place_colour(Title title, int cls, int field, float hours, const Tuning &t, float *out) {
     static const float white[3] = {1, 1, 1}, moon[3] = {0.82f, 1.02f, 1.33f}, cool[3] = {0.94f, 1.01f, 1.08f};
@@ -89,9 +100,19 @@ inline void place_colour(Title title, int cls, int field, float hours, const Tun
         mix(out, sky_colour(EXTRASUNNY, field, hours, t).rgb, field == ZENITH ? part : part * 0.5f);
         if (field == HORIZON && overcast(cls)) mix(out, cool, 0.5f);      // no brown haze at sunrise and sunset
     }
+    if ((field == ZENITH || field == HORIZON) && !overcast(cls) && cls != SAND) {
+        // The game mixes white haze into its sky, so by day the colour goes in stronger than it should come out.
+        const float day = clampf(sky_colour(EXTRASUNNY, ZENITH, hours, t).level / 0.2f, 0, 1), more = (field == ZENITH ? 1.0f : 0.4f) * day;
+        for (int k = 0; k < 3; ++k) out[k] = std::max(out[k] + (out[k] - 1) * more, 0.05f);
+    }
+    if (field == ZENITH || field == HORIZON || field == CLOUD) no_purple(out);
     if (field == AMBIENT) mix(out, white, 0.6f);     // half of the light in the shade comes from the ground, not from the sky
     if (field == SUN) {      // the game keeps a lamp on after sunset, in orange: moonlight
         const float up = clampf(sky_colour(EXTRASUNNY, SUN, hours, t).level / 0.2f, 0, 1);
+        // This one lamp also lights the clouds. They hang high, where the last sun is gold and not yet the deep orange of the ground.
+        out[1] = std::max(out[1], 0.50f * out[0]);
+        out[2] = std::max(out[2], 0.24f * out[0]);
+        set_luma(out, 1);
         mix(out, moon, 1 - up);
         // It also colours the haze. Through a closed deck no warm light comes, or rain looks like a sandstorm.
         if (overcast(cls)) std::copy_n(cool, 3, out);

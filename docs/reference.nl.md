@@ -324,6 +324,10 @@ De pagina's zijn NL/EN (`ui/i18n.js`).
     logboek `modlab-weather.log` geeft beide per uur van de game. Bij ander weer verloopt alles geleidelijk.
   - *Classic Lighting* heeft een eigen groen hemellicht en oranje zon. De add-on zet het daarom uit zolang ons weer aan
     staat, met de functie van het optiemenu. De instelling van de speler verandert niet en geldt weer na F9.
+  - *Wolken*: de game tekent echte 3D-wolken, op een kwart van de resolutie. Het schuifje *Wolken* zet de
+    engine-variabelen `r.VolumetricRenderTarget.Mode` en `r.VolumetricCloud.ViewRaySampleMaxCount` voor scherpere randen.
+    Dat kost wat beelden per seconde; 0 laat ze aan de game. De lamp van de zon verlicht ook de wolken. Daarom is ze bij
+    zonsondergang goud en niet diep oranje, en kleurt roze schemering de lucht niet meer paars.
   - *Volgorde*: op elk heel uur kiest de add-on het volgende weertype, per streek en uur van de dag. Vice City
     krijgt het klimaat en licht van Miami, GTA III dat van New York; GTA III heeft geen mist, omdat de game er zelf bewolking
     van maakt. Weer dat een missie,

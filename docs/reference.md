@@ -283,6 +283,10 @@ Code: `plugins/ai_*.py`, `ui/ai.html`; test: `tests/test_ai_assistant.py`.
     per hour of the game. Everything moves smoothly when the weather changes.
   - *Classic Lighting* has its own green sky light and orange sun, so the add-on switches it off while our weather is on,
     with the function that the options menu uses. The setting of the player is not changed and applies again after F9.
+  - *Clouds*: the game draws real 3D clouds, at a quarter of the resolution. The slider *Clouds* sets the engine variables
+    `r.VolumetricRenderTarget.Mode` and `r.VolumetricCloud.ViewRaySampleMaxCount` for sharper edges, which costs some
+    frames per second; 0 leaves them to the game. The lamp of the sun also lights the clouds, so at sunset it is gold and
+    not deep orange, and pink dusk no longer turns the sky purple.
   - *Order*: at every full hour the add-on chooses the next weather type, by region and hour of the day. Vice City has the
     climate and light of Miami, GTA III those of New York; GTA III has no fog, because the game itself makes clouds of it. Weather that a
     mission, a cheat or the F2 menu holds is left alone. Rain and lightning are those of the game.
