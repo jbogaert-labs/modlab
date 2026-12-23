@@ -52,7 +52,7 @@ MAX_SIDE = 4096               # nieuwe textures worden hoogstens zo groot
 WAIT_POLL_S = 60              # AI-worker weg (game gestart, buiten zijn uren): zo vaak opnieuw proberen
 WAIT_MAX_S = 24 * 3600        # en hoogstens zo lang wachten, daarna stopt de taak
 OWN_PAK = "969-ModLab-HDTextures-Own_P.pak"   # pakket "eigen keuze": losse textures, één voor één opgeschaald
-HD_PAK_RE = re.compile(r"\d+-ModLab-HDTextures[^/]*_P\.pak", re.I)   # onze eigen HD-paks (geen "andere mod")
+HD_PAK_RE = re.compile(r"\d+-ModLab-(HDTextures|Relief)[^/]*_P\.pak", re.I)   # onze eigen texturepaks (geen "andere mod")
 CACHE_S = 120                 # index van de game en van ~mods zo lang bewaren (SMB lezen is traag)
 GAME_NAMES = {"sa": "San Andreas", "vc": "Vice City", "gta3": "GTA III"}
 

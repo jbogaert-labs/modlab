@@ -31,10 +31,21 @@ code{background:var(--sunken,#0d0b12);padding:1px 5px;border-radius:4px}
  <a class="card" href="/gta-audio.html"><h3>🔊 <span data-i18n="aT"></span><span class="new" data-i18n="new"></span></h3><p data-i18n="aD"></p></a>
  <a class="card" href="/gta-engine.html"><h3>🏁 <span data-i18n="eT"></span><span class="new" data-i18n="new"></span></h3><p data-i18n="eD"></p></a>
  <a class="card" href="/gta-weather.html"><h3>🌦️ <span data-i18n="wT"></span><span class="new" data-i18n="new"></span></h3><p data-i18n="wD"></p></a>
+ <a class="card" href="/gta-light.html"><h3>💡 <span data-i18n="liT"></span><span class="new" data-i18n="new"></span></h3><p data-i18n="liD"></p></a>
+ <a class="card" href="/gta-effects.html"><h3>💥 <span data-i18n="efT"></span><span class="new" data-i18n="new"></span></h3><p data-i18n="efD"></p></a>
+ <a class="card" href="/gta-wet.html"><h3>💧 <span data-i18n="nsT"></span><span class="new" data-i18n="new"></span></h3><p data-i18n="nsD"></p></a>
+ <a class="card" href="/gta-night.html"><h3>🌃 <span data-i18n="naT"></span><span class="new" data-i18n="new"></span></h3><p data-i18n="naD"></p></a>
+ <a class="card" href="/gta-dlss.html"><h3>🔍 <span data-i18n="dlT"></span><span class="new" data-i18n="new"></span></h3><p data-i18n="dlD"></p></a>
+ <a class="card" href="/gta-rain.html"><h3>⛈️ <span data-i18n="rdT"></span><span class="new" data-i18n="new"></span></h3><p data-i18n="rdD"></p></a>
+ <a class="card" href="/gta-camera.html"><h3>🎬 <span data-i18n="fiT"></span><span class="new" data-i18n="new"></span></h3><p data-i18n="fiD"></p></a>
  <a class="card" href="/gta-soundpack.html"><h3>🎚️ <span data-i18n="pT"></span><span class="new" data-i18n="new"></span></h3><p data-i18n="pD"></p></a>
  <a class="card" href="/gta-cars.html"><h3>🚗 <span data-i18n="cT"></span><span class="new" data-i18n="new"></span></h3><p data-i18n="cD"></p></a>
  <a class="card" href="/gta-map.html"><h3>🗺️ <span data-i18n="kT"></span><span class="new" data-i18n="new"></span></h3><p data-i18n="kD"></p></a>
  <a class="card" href="/gta-hdtex.html"><h3>🖼️ <span data-i18n="xT"></span><span class="new" data-i18n="new"></span></h3><p data-i18n="xD"></p></a>
+ <a class="card" href="/gta-relief.html"><h3>🧱 <span data-i18n="gT"></span><span class="new" data-i18n="new"></span></h3><p data-i18n="gD"></p></a>
+ <a class="card" href="/gta-explosions.html"><h3>💥 <span data-i18n="oT"></span><span class="new" data-i18n="new"></span></h3><p data-i18n="oD"></p></a>
+ <a class="card" href="/gta-people.html"><h3>🧍 <span data-i18n="iT"></span><span class="new" data-i18n="new"></span></h3><p data-i18n="iD"></p></a>
+ <a class="card" href="/gta-nature.html"><h3>🌴 <span data-i18n="nT"></span><span class="new" data-i18n="new"></span></h3><p data-i18n="nD"></p></a>
  <a class="card" href="/gta-automod.html"><h3>🏎️ <span data-i18n="vT"></span><span class="new" data-i18n="new"></span></h3><p data-i18n="vD"></p></a>
  <a class="card" href="/reshade.html"><h3>🎨 ReShade</h3><p data-i18n="rD"></p></a>
 </div>
@@ -62,8 +73,20 @@ code{background:var(--sunken,#0d0b12);padding:1px 5px;border-radius:4px}
 I18N.add({
  back:{nl:'← ModLab',en:'← ModLab'},new:{nl:'nieuw',en:'new'},
  sub:{nl:'GTA III, Vice City en San Andreas · The Definitive Edition (Unreal Engine 4)',en:'GTA III, Vice City and San Andreas · The Definitive Edition (Unreal Engine 4)'},
+ liT:{nl:'Licht',en:'Light'},
+ liD:{nl:'Diepere schaduwen, weerkaatst licht en schaduw waar dingen de grond raken in San Andreas, met een zuinige stand voor tragere pc\'s.',en:'Deeper shadows, bounced light and shadow where things touch the ground in San Andreas, with a light mode for slower PCs.'},
+ dlT:{nl:'DLSS en DLAA',en:'DLSS and DLAA'},
+ dlD:{nl:'Scherper beeld in San Andreas: DLSS op 80% of 100% van je scherm (DLAA), en een nieuwer DLSS-bestand van NVIDIA plaatsen of terugzetten.',en:'A sharper picture in San Andreas: DLSS at 80% or 100% of your screen (DLAA), and install or undo a newer DLSS file from NVIDIA.'},
+ fiT:{nl:'Filmkleur',en:'Film look'},
+ fiD:{nl:'Filmischer contrast en andere kleuren per uur van de dag in San Andreas, met een zachte verte als je dat wilt.',en:'Contrast like a film and other colours per hour of the day in San Andreas, with a soft distance if you like.'},
  wT:{nl:'Weer',en:'Weather'},
  wD:{nl:'Realistische lucht, zon en nevel in GTA III, Vice City en San Andreas, zonder groene of oranje schijn, met back-up, aan/uit en één herstelknop.',en:'Realistic sky, sun and haze in GTA III, Vice City and San Andreas, without a green or orange glow, with backup, on/off and one restore button.'},
+ nsT:{nl:'Natte straten',en:'Wet roads'},
+ nsD:{nl:'Straten in San Andreas die spiegelen als het regent, met back-up, aan/uit en één herstelknop.',en:'Streets in San Andreas that reflect in the rain, with backup, on/off and one restore button.'},
+ naT:{nl:'Nacht',en:'Night'},
+ naD:{nl:'Gloed rond lampen en neon in San Andreas, en als je wilt lichtbundels, met back-up, aan/uit en één herstelknop.',en:'A glow around lamps and neon in San Andreas, and beams of light if you like, with backup, on/off and one restore button.'},
+ rdT:{nl:'Regen en donder',en:'Rain and thunder'},
+ rdD:{nl:'Nieuw geluid voor regenbuien en onweer in San Andreas, met back-up, aan/uit en één herstelknop.',en:'New sound for showers and thunderstorms in San Andreas, with backup, on/off and one restore button.'},
  eT:{nl:'Geluidsmotor',en:'Engine synth'},
  eD:{nl:'Echt motorgeluid per auto in San Andreas: maak het uit YouTube of een eigen opname, luister hier en zet het in de game, met back-up, aan/uit en één herstelknop.',en:'Real engine sound per car in San Andreas: make it from YouTube or your own recording, listen here and put it in the game, with backup, on/off and one restore button.'},
  lT:{nl:'Autolijst',en:'Car list'},
@@ -76,6 +99,8 @@ I18N.add({
  tD:{nl:'Een trainer of ASI-modmenu dat je uploadt op de juiste plek zetten, met back-up, aan/uit en versiecontrole. Plus de cheatcodes per game.',en:'Put a trainer or ASI mod menu you upload in the right place, with backup, on/off and a version check. Plus the cheat codes per game.'},
  aT:{nl:'Geluid',en:'Sound'},
  aD:{nl:'Motorgeluid en effecten beluisteren en vervangen door eigen opnames: knippen, naadloze loop, volume gelijk aan het origineel, zelfde samplerate. Als pak-mod met back-up.',en:'Listen to engine sounds and effects and replace them with your own recordings: trim, seamless loop, volume matched to the original, same sample rate. As a pak mod with backup.'},
+ efT:{nl:'Nieuwe effectgeluiden',en:'New effect sounds'},
+ efD:{nl:'Vollere wapens, botsingen, kogelinslagen en explosies voor de drie games, in één klik, met back-up en alles terug te draaien.',en:'Fuller weapons, collisions, bullet impacts and explosions for the three games, in one click, with backup and fully reversible.'},
  pT:{nl:'Geluidspakket',en:'Sound pack'},
  pD:{nl:'Alle geluiden van San Andreas per groep: motoren, wapens, botsingen, voetstappen en meer. Zie per bank de lengte, samplerate en loops, en wat er al vervangen is. Leest alleen.',en:'All sounds of San Andreas by group: engines, weapons, collisions, footsteps and more. See the length, sample rate and loops per bank, and what is already replaced. Read only.'},
  cT:{nl:'Auto\'s vervangen',en:'Replace cars'},
@@ -84,6 +109,14 @@ I18N.add({
  kD:{nl:'De kaart en de radar een satellietlook geven met echte luchtfoto-textuur (zelfde module als de FH6-kaart), of je eigen kaartbeeld erin zetten. Werkt met een kaart-pak als drager. Als pak-mod met back-up en aan/uit.',en:'Give the map and the radar a satellite look with real aerial texture (same module as the FH6 map), or put in your own map image. Works with a map pak as the carrier. As a pak mod with backup and on/off.'},
  xT:{nl:'HD-textures',en:'HD textures'},
  xD:{nl:'Textures van de game 4 keer zo groot en scherper met AI. Recept in ModLab, beelden uit je eigen game of van een downloadlink. Als pak-mod met back-up en aan/uit.',en:'Game textures 4 times larger and sharper with AI. Recipe in ModLab, images from your own game or from a download link. As a pak mod with backup and on/off.'},
+ gT:{nl:'Reliëf en glans',en:'Relief and shine'},
+ gD:{nl:'Wegen, stoepen en muren van San Andreas die het licht echt vangen. ModLab maakt het uit de textures van je eigen game. Als pak-mod met back-up en aan/uit.',en:'Roads, pavements and walls of San Andreas that really catch the light. ModLab makes it from the textures of your own game. As a pak mod with backup and on/off.'},
+ oT:{nl:'Nieuwe ontploffingen',en:'New explosions'},
+ oD:{nl:'Vuur, rook en vonken van San Andreas die er echt uitzien. ModLab maakt ze uit de bestanden van je eigen game. Als pak-mod met back-up.',en:'Fire, smoke and sparks in San Andreas that look real. ModLab makes them from the files of your own game. As a pak mod with backup.'},
+ iT:{nl:'Echte huid en kleding',en:'Real skin and clothes'},
+ iD:{nl:'CJ en de voorbijgangers van San Andreas minder van plastic. ModLab maakt het uit de bestanden van je eigen game. Als pak-mod met back-up.',en:'CJ and the people of San Andreas look less like plastic. ModLab makes it from the files of your own game. As a pak mod with backup.'},
+ nT:{nl:'Gras, bladeren en water',en:'Grass, leaves and water'},
+ nD:{nl:'Dichter gras, bladeren met zonlicht erdoor en scherper water in San Andreas. ModLab maakt het uit de bestanden van je eigen game. Als pak-mod met back-up.',en:'Denser grass, leaves with sunlight through them and sharper water in San Andreas. ModLab makes it from the files of your own game. As a pak mod with backup.'},
  vT:{nl:'GTA V-automod',en:'GTA V automod'},
  vD:{nl:'Een add-on-auto van GTA V (dlc.rpf) uploaden: ModLab leest het archief zelf (zoals OpenIV), toont de auto\'s, zet naam, handling en motorgeluid op de auto die je vervangt en exporteert het model met texturen voor Blender/Unreal. Experimenteel.',en:'Upload a GTA V add-on car (dlc.rpf): ModLab reads the archive itself (like OpenIV), shows the cars, puts name, handling and engine sound on the car you replace and exports the model with textures for Blender/Unreal. Experimental.'},
  rD:{nl:'Presets bouwen en bewerken (ReShade staat al in de drie games als dxgi.dll)',en:'Build and edit presets (ReShade is already in all three games as dxgi.dll)'},

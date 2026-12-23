@@ -114,10 +114,12 @@ function render(j){$('jobBox').hidden=false;const L=I18N.lang==='en';
  const bm=(s1||s0||{}).by_mode;if(bm)h+=`<h3>${esc(t('bymode'))}</h3><table><tr><th></th><th>${esc(t('level'))}</th><th>${esc(t('tone'))}</th><th>${esc(t('orders'))}</th></tr>`+Object.entries(bm).map(([m,v])=>`<tr><td>${esc(m)}</td><td>${esc(v.level)}</td><td>${esc(v.tone)}</td><td>${esc(v.orders)}</td></tr>`).join('')+'</table>';
  if(j.rounds&&j.rounds.length)h+=`<details><summary>${esc(t('rounds_t'))}</summary><table>`+j.rounds.map(r=>`<tr><td>${esc(r.round)}</td><td>${esc(r.from_build)}${r.build?' → '+esc(r.build):''}</td><td>${esc(t('pred'))} ${esc(r.before)} → ${esc(r.predicted)}${r.measured!=null?' · '+esc(t('meas'))+' '+esc(r.measured):''}</td><td class="muted">${esc(JSON.stringify(r.adj))}${r.note?' · '+esc(I18N.err(r.note)):''}</td></tr>`).join('')+'</table></details>';
  $('result').innerHTML=h;$('stop').hidden=j.state!=='running';$('go').disabled=j.state==='running';$('st').textContent=j.state==='running'?t('running'):''}
-async function poll(){clearInterval(TIMER);const tick=async()=>{try{const j=await api('/api/audiosim/jobs/'+JOB);render(j);if(j.state!=='running'){clearInterval(TIMER);hist()}}catch(e){}};await tick();TIMER=setInterval(tick,3000)}
-async function hist(){try{const l=await api('/api/audiosim/jobs');$('hist').innerHTML=l.length?l.map(x=>`<div><a href="#" data-j="${esc(x.id)}">${esc(fmt(x.created))} · build ${esc(x.build_job)} ${esc(x.part)}</a> · ${esc(x.state)}${x.score_start!=null?' · '+esc(x.score_start)+(x.score_end!=null?' → '+esc(x.score_end):''):''}${x.error?' · <span class="bad">'+esc(tr(x.error))+'</span>':''}</div>`).join(''):esc(t('none'));
+// One request at a time and nothing after the end: a slow answer used to overlap the next tick and start a new round.
+async function poll(){clearTimeout(TIMER);const me=JOB;const tick=async()=>{if(me!==JOB)return;let j;try{j=await api('/api/audiosim/jobs/'+me)}catch(e){TIMER=setTimeout(tick,3000);return}
+ if(me!==JOB)return;render(j);if(j.state!=='running'){hist(true);return}TIMER=setTimeout(tick,3000)};await tick()}
+async function hist(ended){try{const l=await api('/api/audiosim/jobs');$('hist').innerHTML=l.length?l.map(x=>`<div><a href="#" data-j="${esc(x.id)}">${esc(fmt(x.created))} · build ${esc(x.build_job)} ${esc(x.part)}</a> · ${esc(x.state)}${x.score_start!=null?' · '+esc(x.score_start)+(x.score_end!=null?' → '+esc(x.score_end):''):''}${x.error?' · <span class="bad">'+esc(tr(x.error))+'</span>':''}</div>`).join(''):esc(t('none'));
  document.querySelectorAll('#hist [data-j]').forEach(a=>a.onclick=e=>{e.preventDefault();JOB=a.dataset.j;poll()});
- const run=l.find(x=>x.state==='running');if(run&&!JOB){JOB=run.id;poll()}}catch(e){}}
+ const run=l.find(x=>x.state==='running');if(run&&!JOB&&!ended){JOB=run.id;poll()}}catch(e){}}
 function trace(kind,red){const idle=Math.max(700,red*0.13),pts=[];let tt=0;const add=(dt,r,g)=>{tt+=dt;pts.push([+tt.toFixed(3),Math.round(r),g])};
  pts.push([0,idle,0]);add(1.5,idle,0);
  if(kind==='pull'){add(0.2,idle*1.3,1);add(5,red*0.97,1);add(0.4,red,1);add(0.15,red*0.97,0);add(4,idle*1.1,0);add(1.5,idle,0)}

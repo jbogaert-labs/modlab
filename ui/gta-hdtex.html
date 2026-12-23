@@ -26,7 +26,7 @@ td input,td select{width:100%;padding:3px 6px}.wrap{max-height:640px;overflow:au
 <div class="section"><div class="note" data-i18n-html="what"></div>
  <div class="row"><span data-ai-worker="gta"></span></div></div>
 <div class="section" id="dist"><h2 data-i18n="dT"></h2><div class="note" data-i18n-html="dWhat"></div>
- <div class="row"><button id="dAll" class="on" disabled></button><span id="dMsg" class="muted"></span></div>
+ <div class="row"><button id="dAll" class="on" disabled data-i18n="dAllOn"></button><span id="dMsg" class="muted"></span></div>
  <div id="dList"></div></div>
 <div id="packs"></div>
 <div class="section" id="veh"><h2 data-i18n="vT"></h2><div class="note" data-i18n="vWhat"></div>
@@ -116,7 +116,10 @@ async function previews(el,pid){const l=await api(`/api/gta/hdtex/${pid}/list`);
  el.querySelector('.grid').innerHTML=r.map(x=>`<figure><img loading="lazy" src="/api/gta/hdtex/${pid}/preview.png?max=256&path=${encodeURIComponent(x.path)}"><figcaption>${esc(x.path.split('/').pop())}</figcaption></figure>`).join('')}
 function job(j){if(!j||!j.kind){$('jobtxt').textContent=T('idle');return}const pct=j.total?Math.round(100*j.done/j.total):0;$('bar').style.width=pct+'%';
  let t=T('jobRun',{k:T('k_'+j.kind),d:j.done,t:j.total});if(j.errors)t+=' · '+T('jobErr',{e:j.errors});if(j.note)t+=' · '+I18N.err(j.note);if(j.waiting)t+=' ('+I18N.err(j.waiting.reason)+')';if(!j.running)t+=' · '+T('jobEnd');$('jobtxt').textContent=t;
- if(j.error)msg(j.error,'bad');if(j.running)setTimeout(async()=>{try{const n=await api('/api/gta/hdtex/job');job(n);if(!n.running){load();if(VEH)vLoad()}}catch(e){msg(e.message,'bad')}},1500)}
+ if(j.error)msg(j.error,'bad');if(j.running)follow(1500)}
+// Keep following through an interruption (server restart, Wi-Fi gone): try again with a growing wait instead of stopping.
+function follow(wait,tries=0){setTimeout(async()=>{try{const n=await api('/api/gta/hdtex/job');job(n);if(!n.running){load();if(VEH)vLoad()}}
+ catch(e){if(tries<40)follow(Math.min(30000,wait*2),tries+1);else msg(e.message,'bad')}},wait)}
 $('packs').addEventListener('click',async ev=>{const b=ev.target.closest('button[data-a]');if(!b)return;const box=b.closest('[data-p]'),pid=box.dataset.p,p=S.packs.find(x=>x.id===pid);const P='/api/gta/hdtex/'+pid;
  try{switch(b.dataset.a){
   case 'saveUrl':await post(P+'/config',{download_url:box.querySelector('[data-url]').value});msg(T('saved'),'ok');break;

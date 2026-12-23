@@ -126,6 +126,10 @@ Zet eerst je gamebestanden terug en haal daarna ModLab van de server: zie [Verwi
 [Back-ups](https://docs.jbogaert.be/modlab/backups.nl/) ·
 [Mod-catalogus](https://docs.jbogaert.be/modlab/catalog.nl/) ·
 [HD-textures](https://docs.jbogaert.be/modlab/hd-textures.nl/) ·
+[Reliëf en glans](docs/relief.nl.md) ·
+[Nieuwe ontploffingen](docs/explosions.nl.md) ·
+[Echte huid en kleding](docs/people.nl.md) ·
+[Gras, bladeren en water](docs/nature.nl.md) ·
 [Game-pc beheer](https://docs.jbogaert.be/modlab/gamepc.nl/) ·
 [Bijwerken](https://docs.jbogaert.be/modlab/updating.nl/) ·
 [Naslag](https://docs.jbogaert.be/modlab/reference.nl/)

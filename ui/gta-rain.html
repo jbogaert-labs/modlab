@@ -1,0 +1,92 @@
+<!doctype html>
+<html lang="nl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>ModLab · GTA Regen en donder</title>
+<script src="/i18n.js" data-phrases></script>
+<style>
+:root{color-scheme:dark;--bg:#111018;--panel:#1b1924;--panel2:#242130;--line:#393447;--ac:#ff7a3c;--muted:#a9a2b6;--ok:#78d16b;--warn:#ffc45e;--bad:#ff6b6b}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--text,#eee);font:14px/1.5 system-ui,Segoe UI,sans-serif}
+main{max-width:900px;margin:auto;padding:20px}a{color:var(--link,#ffad83)}
+h1{font-size:23px;margin:0}h2{font-size:17px;margin:0 0 8px}
+.top{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:14px}
+input[type=range]{accent-color:var(--ac);width:min(260px,60vw)}output{min-width:4ch}
+button{font:inherit;color:inherit;background:var(--panel2);border:1px solid var(--line);border-radius:7px;padding:6px 10px;cursor:pointer}button:hover{border-color:var(--ac-ink,var(--ac))}button.pri{background:var(--ac);border-color:var(--ac-ink,var(--ac));color:var(--on-ac,#1a1010);font-weight:700}button.mini{padding:2px 8px;font-size:12px}button:disabled{opacity:.5;cursor:default}
+.section{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:16px;margin:12px 0}
+.muted{color:var(--muted)}.ok{color:var(--ok)}.warn{color:var(--warn)}.bad{color:var(--bad)}.hidden{display:none!important}
+.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.note{border-left:3px solid var(--warn);padding:6px 10px;background:var(--note,#211e2b);border-radius:0 8px 8px 0;margin-top:10px}
+p{margin:0}li{margin:4px 0}ul{margin:0;padding-left:20px}
+@media(max-width:760px){main{padding:12px}}
+</style></head><body><main>
+<div class="top"><div><h1>⛈️ <span data-i18n="title"></span></h1><div class="muted" data-i18n="sub"></div></div>
+<div class="row"><span id="langsw"></span><a href="/gta.html" data-i18n="back"></a></div></div>
+
+<div class="section">
+ <p data-i18n="what"></p>
+ <div class="note" data-i18n="cost"></div>
+</div>
+
+<div class="section">
+ <h2 data-i18n="gameT"></h2>
+ <div id="state" role="status">…</div>
+ <div class="row" style="margin-top:10px"><label for="vol" data-i18n="volL"></label><input type="range" id="vol" min="25" max="200" step="5" value="100"><output id="volOut" for="vol">100%</output></div>
+ <div class="row" style="margin-top:10px"><button class="pri" id="btnInstall"></button><button id="btnToggle" class="hidden"></button><button id="btnRestore" class="hidden" data-i18n="restore"></button></div>
+ <div id="msg" role="status" style="margin-top:8px"></div>
+</div>
+
+<div class="section">
+ <h2 data-i18n="useT"></h2>
+ <ul><li data-i18n="use1"></li><li data-i18n="use2"></li><li data-i18n="use3"></li></ul>
+</div>
+</main>
+<script>
+I18N.add({
+ title:{nl:'Regen en donder San Andreas',en:'San Andreas rain and thunder'},back:{nl:'← GTA Trilogy',en:'← GTA Trilogy'},
+ sub:{nl:'Een regenbui en onweer die echt klinken',en:'A shower and a thunderstorm that sound real'},
+ what:{nl:'Je hoort lichte en zware regen naargelang de bui, regen op het dak als je in de auto zit, en donder die dichtbij knalt of in de verte rolt. De regen en donder van de game zelf zijn stil zolang die van ModLab spelen.',
+  en:'You hear light and heavy rain depending on the shower, rain on the roof when you are in a car, and thunder that cracks nearby or rolls in the distance. The game\'s own rain and thunder are silent while those of ModLab play.'},
+ cost:{nl:'De bestanden van de game veranderen niet. De geluiden zijn berekend, dus er zitten geen opnames van anderen in.',en:'The files of the game do not change. The sounds are computed, so they hold no recordings of others.'},
+ gameT:{nl:'In de game',en:'In the game'},volL:{nl:'Volume',en:'Volume'},
+ stNone:{nl:'Regen en donder van ModLab staan niet in de game.',en:'The ModLab rain and thunder are not in the game.'},stOn:{nl:'Regen en donder van ModLab staan aan in de game.',en:'The ModLab rain and thunder are on in the game.'},stOff:{nl:'Regen en donder van ModLab staan uit: je hoort die van de game.',en:'The ModLab rain and thunder are off: you hear those of the game.'},
+ stOld:{nl:'Er is een nieuwere versie. Zet die opnieuw in de game; je instellingen blijven staan.',en:'There is a newer version. Put it in the game again; your settings stay.'},
+ stRun:{nl:'San Andreas draait: sluit de game af voor je iets verandert.',en:'San Andreas is running: close the game before you change anything.'},
+ stCleo:{nl:'CLEO Redux ontbreekt in de game. Zet dat er eerst in via',en:'CLEO Redux is missing in the game. Install it first through'},
+ last_never:{nl:'Ze hebben nog niet gedraaid. Start de game en kijk hier daarna opnieuw.',en:'They have not run yet. Start the game and look here again afterwards.'},
+ last_working:{nl:'De laatste keer zijn ze in de game geladen.',en:'They were loaded in the game the last time.'},
+ last_skipped:{nl:'De laatste keer zijn ze overgeslagen, omdat de game daarvoor vlak na het starten stopte. Bij de volgende start doen ze weer mee.',en:'They were skipped the last time, because the game had ended right after a start. They take part again at the next start.'},
+ last_missing:{nl:'Ze werken niet met deze versie van de game. Je hoort dan de regen en donder van de game.',en:'They do not work with this version of the game. You then hear the rain and thunder of the game.'},
+ install:{nl:'In de game zetten',en:'Put in the game'},again:{nl:'Opnieuw in de game zetten',en:'Put in the game again'},off:{nl:'Uitzetten',en:'Switch off'},on:{nl:'Aanzetten',en:'Switch on'},restore:{nl:'Alles terugzetten',en:'Restore everything'},
+ busy:{nl:'Bezig…',en:'Working…'},
+ confirm:{nl:'ModLab maakt eerst een back-up en zet daarna regen en donder in San Andreas. Doorgaan?',en:'ModLab first makes a backup and then puts the rain and thunder in San Andreas. Continue?'},
+ done:{nl:'Klaar (back-up {b}). Start de game.',en:'Done (backup {b}). Start the game.'},
+ volSet:{nl:'Opgeslagen: het volume geldt vanaf de volgende start van de game.',en:'Saved: the volume applies from the next start of the game.'},
+ restoreQ:{nl:'De regen en donder van ModLab en hun instellingen uit de game halen? Andere omgevingsgeluiden van ModLab gaan mee weg.',en:'Remove the ModLab rain and thunder and their settings from the game? Other surrounding sounds of ModLab go too.'},
+ restored:{nl:'Teruggezet: je hoort weer de regen en donder van de game (back-up {b}).',en:'Restored: you hear the rain and thunder of the game again (backup {b}).'},
+ useT:{nl:'Tijdens het spelen',en:'While playing'},
+ use1:{nl:'Shift+F6 zet regen en donder van ModLab uit en weer aan, zodat je kunt vergelijken met de game.',en:'Shift+F6 switches the ModLab rain and thunder off and on again, so that you can compare with the game.'},
+ use2:{nl:'Zelf een bui maken: F2 (GTA Menu), Wereld, Weer.',en:'To make a shower yourself: F2 (GTA Menu), World, Weather.'},
+ use3:{nl:'In een auto en binnen klinkt de bui gedempt.',en:'In a car and indoors the shower sounds muffled.'},
+});
+const T=(k,v)=>I18N.t(k,v),$=id=>document.getElementById(id),BASE='/api/gta/rain/sa';
+async function api(u,o){const r=await fetch(u,o);const t=await r.text();let j;try{j=JSON.parse(t)}catch{j=t}if(!r.ok)throw new Error(I18N.err((j&&j.detail)||t||r.status));return j}
+const post=(p,b)=>api(BASE+p,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(b||{})});
+const say=(id,t,c)=>{$(id).className=c||'muted';$(id).textContent=t};
+let D=null,working=false;
+const volume=()=>+$('vol').value,showVolume=()=>{$('volOut').textContent=volume()+'%'};
+function render(){
+ $('btnInstall').textContent=T(D&&D.installed?'again':'install');$('btnToggle').textContent=T(D&&D.enabled?'off':'on');
+ for(const b of ['btnToggle','btnRestore'])$(b).classList.toggle('hidden',!D||!D.installed);
+ for(const b of ['btnInstall','btnToggle','btnRestore','vol'])$(b).disabled=working||!D||D.running;
+ if(!D)return;
+ if(!D.cleo)$('btnInstall').disabled=true;
+ const line=(c,k,x='')=>`<div class="${c}">${T(k)}${x}</div>`;$('state').className='';
+ $('state').innerHTML=line(D.enabled?'ok':'muted',!D.installed?'stNone':D.enabled?'stOn':'stOff')+(D.installed&&D.enabled?line(['working',''].includes(D.last_run)?'muted':'warn','last_'+(D.last_run||'never')):'')+
+  (D.installed&&!D.current?line('warn','stOld'):'')+(D.running?line('warn','stRun'):'')+(D.cleo?'':line('warn','stCleo',' <a href="/gta-menu.html">GTA Menu</a>.'))}
+async function load(){try{D=await api(BASE);if(D.installed){$('vol').value=D.volume;showVolume()}}catch(e){D=null;say('state',e.message,'bad')}render()}
+async function act(f){working=true;render();say('msg',T('busy'));try{const t=await f();await load();say('msg',t||'',t?'ok':'')}catch(e){say('msg',e.message,'bad')}finally{working=false;render()}}
+$('btnInstall').onclick=()=>act(async()=>confirm(T('confirm'))?T('done',{b:(await post('/install',{dry_run:false,volume:volume()})).backup}):'');
+$('vol').oninput=showVolume;
+$('vol').onchange=()=>{if(D&&D.installed)act(async()=>{await post('/volume',{volume:volume()});return T('volSet')})};
+$('btnToggle').onclick=()=>act(async()=>{await post('/toggle',{enabled:!D.enabled});return ''});
+$('btnRestore').onclick=()=>act(async()=>confirm(T('restoreQ'))?T('restored',{b:(await post('/restore')).backup}):'');
+$('langsw').innerHTML=I18N.switcher();I18N.apply();I18N.onchange(render);render();load();
+</script></body></html>

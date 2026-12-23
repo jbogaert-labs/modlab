@@ -64,5 +64,11 @@ wapens, botsingen, voetstappen en meer. Open een groep en klik op *Lezen* voor d
 stoppen en later verdergaan, en het resultaat als rapport downloaden. De pagina leest alleen, dus er verandert niets in
 de game. Geluiden vervangen doe je in **GTA Geluid**; stemmen en radio blijven origineel.
 
+De pagina **GTA Trilogy › Nieuwe effectgeluiden** vervangt wapens, botsingen, kogelinslagen en explosies door vollere
+geluiden, in San Andreas, Vice City en GTA III. Bij elke regel kun je het originele en het nieuwe geluid vergelijken.
+Vink de groepen aan die je wilt en klik op *In de game zetten*; *Originele geluiden terug* haalt ze er weer uit.
+Herladen, slaan en kogels op mensen blijven origineel. Heb je in GTA Geluid zelf een geluid vervangen, dan blijft jouw
+versie gelden.
+
 Voor ontwikkelaars: het spelonafhankelijke deel (toerental, hersynthese, granules, wav, MS-ADPCM, FMOD-banks) staat in
 `audiocore/`, zodat andere games het kunnen hergebruiken; FH6 Audio zelf is `plugins/fh6audio/` + `vendor/fh6synth/`.

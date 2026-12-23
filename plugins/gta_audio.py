@@ -94,6 +94,8 @@ def parse_wave(uexp: bytes):
     ch, sr, frames = ogg_info(ogg)
     dur = frames / sr if sr else 0.0
     hits = [k for k in range(0, i - 4) if abs(struct.unpack("<f", uexp[k:k + 4])[0] - dur) < 2e-4 and dur > 0]
+    if len(hits) > 1:               # another value, such as the volume, is the same number: TotalSamples follows the duration
+        hits = [k for k in hits if uexp[k + 29:k + 33] == struct.pack("<f", frames)]
     if len(hits) != 1:
         raise WaveError("duur-eigenschap niet eenduidig gevonden")
     return {"start": i, "size": n1, "channels": ch, "rate": sr, "frames": frames, "duration": dur,
@@ -153,6 +155,24 @@ def rebuild_wave(uasset: bytes, uexp: bytes, new_ogg: bytes, loop: bool = False)
     p.exports[0]["data"] = head + new_ogg + tail
     # the place of the Ogg data counts from the start of the .uasset, which grows with a new name
     p.exports[0]["data"] = head[:-8] + struct.pack("<q", len(p.write()[0]) + len(head)) + new_ogg + tail
+    return p.write()
+
+
+def set_volume(uasset: bytes, uexp: bytes, volume: float) -> tuple:
+    """(uasset, uexp) of a SoundWave that plays `volume` times as loud. For sounds that are already at full scale."""
+    p = ue4pkg.Package(uasset, uexp)
+    d = p.exports[0]["data"]
+    w = parse_wave(d + b"\xc1\x83\x2a\x9e")
+    at = {x[0]: x[4] for x in ue4de._tags(d, 0, w["start"], p.names)[0]}
+    if "Volume" in at:                      # GTA III: the car crashes have 1.5 already
+        d = bytearray(d)
+        struct.pack_into("<f", d, at["Volume"], struct.unpack_from("<f", d, at["Volume"])[0] * volume)
+        p.exports[0]["data"] = bytes(d)
+        return p.write()
+    head = struct.pack("<6i", *p.name("Volume"), *p.name("FloatProperty"), 4, 0) + b"\0" + struct.pack("<f", volume) + d[:w["start"]]
+    p.exports[0]["data"] = head + d[w["start"]:]
+    # the place of the Ogg data counts from the start of the .uasset, which grows with a new name
+    p.exports[0]["data"] = head[:-8] + struct.pack("<q", len(p.write()[0]) + len(head)) + d[w["start"]:]
     return p.write()
 
 
