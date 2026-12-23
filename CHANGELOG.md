@@ -11,6 +11,10 @@ All notable changes to ModLab are listed here. Versions follow [Semantic Version
   where cars, feet and plants touch the ground in San Andreas - The Definitive Edition. It switches on light that the
   engine has but the game leaves off; it is not hardware ray tracing. Three modes, of which *Lite* is for slower PCs. F8
   changes the mode while playing. Installed as a ReShade add-on, with a backup, on/off and one button to restore.
+- **New effect sounds for the GTA Trilogy.** *GTA Trilogy › New effect sounds* replaces the thin weapons, collisions,
+  bullet impacts and explosions of San Andreas (109 sounds), Vice City (77) and GTA III (69) with fuller ones. Listen to
+  the original and the new sound, choose the groups you want and install them in one click, with a backup and a button
+  that brings the original sounds back. All sounds were made from CC0 recordings; the page lists the sources.
 - **GTA view distance.** One button on the *HD textures* page makes San Andreas, Vice City and GTA III load the full
   version of the world three times as far, so that things in the distance are no longer coarse and blurry. It can be
   undone per game or everywhere. Tested in San Andreas; not yet in Vice City and GTA III.

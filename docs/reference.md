@@ -331,6 +331,15 @@ Code: `plugins/ai_*.py`, `ui/ai.html`; test: `tests/test_ai_assistant.py`.
   the original game and only show when the number of sounds matches. API: `GET /api/gta/soundpack/sa/inventory`,
   `GET .../bank?bank=`, `POST .../scan` (`group`, `fresh`), `POST .../scan/cancel`, `GET .../report.json|md`.
   Tests: `python tests/test_gta_soundpack.py`, `python tests/test_ui_gta_soundpack.py`.
+- **GTA effect sounds** (`plugins/gta_effects.py`, `ui/gta-effects.html`, `assets/gta-effects`): ready-made weapons,
+  collisions, bullet impacts and explosions for the three games. `assets/gta-effects/sounds.json` lists the sounds per
+  game and group, and the CC0 recordings they were made from. Installing rebuilds the game's own sound files with the new
+  Ogg and writes them to `982-ModLab-Effects_P.pak` in `~mods`, after a backup; the minigun also gets new cues, because
+  those hold the lengths of its start and loop. GTA III and Vice City play one file per side without layers, so their
+  sounds are complete mixes at the sample rate of the original. `volume` in `sounds.json` names sounds that play louder
+  than a file at full scale can: for the car crashes the `Volume` in the SoundWave is doubled (+6 dB). The pak of GTA Sound (`990-`) loads later, so your own
+  replacements win. API: `GET /api/gta/effects/{game}`, `GET .../sound.ogg?sound=`, `POST .../install` (`groups` or
+  `remove`, `dry_run` on by default). Tests: `python tests/test_gta_effects.py`, `python tests/test_ui_gta_effects.py`.
 - **GTA V automod: cook kit** (`plugins/gta_cookkit.py`, `plugins/ue4asset.py`, `plugins/gta5/fbx.py`,
   `addons/unreal/`): builds `ModLab-cook/<car>/` next to the game: UE 4.26 project `Gameface`, `modlab/car.fbx` on the
   original skeleton (bone names, hierarchy and material slots read from the cooked `SKR_<car>(_skel)` files), textures,

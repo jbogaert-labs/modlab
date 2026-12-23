@@ -337,6 +337,7 @@ window.jsArg = v => window.escHtml(JSON.stringify(String(v ?? '')).replace(/[\u2
   // tests/ui_pages.js opens every page without a source and fails when a request is missing in this list.
   const GAME_API = new RegExp('^/api/(' + ['addon/(modzip|backups)', 'backupall/list', 'branding/status', 'cars/refresh',
     'crashlog/status', 'fxsounds/list', 'fxvalues/list', 'gta/engine/[^/]+', 'gta/hdtex/[^/]+/mod', 'gta/light/[^/]+', 'gta/soundpack/[^/]+/inventory', 'gta/viewdistance', 'gta/weather/[^/]+',
+    'crashlog/status', 'fxsounds/list', 'fxvalues/list', 'gta/effects/[^/]+', 'gta/engine/[^/]+', 'gta/hdtex/[^/]+/mod', 'gta/soundpack/[^/]+/inventory', 'gta/viewdistance', 'gta/weather/[^/]+',
     'handling/surfaces', 'lights/(cars|backups)', 'livery/library', 'lucht/backups', 'map/info', 'mods/manifest-backups',
     'parts/wheels', 'quickstart/status', 'reshade/game/shots', 'settings/(file|backups)', 'sounds/state',
     'textures/(status|cars)', 'weergod/backups'].join('|') + ')$');
