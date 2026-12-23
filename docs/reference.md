@@ -306,6 +306,18 @@ Code: `plugins/ai_*.py`, `ui/ai.html`; test: `tests/test_ai_assistant.py`.
   API: `GET /api/gta/weather/{gta3|vc|sa}`, `POST .../install` (`dry_run`, `lang`), `.../toggle`, `.../restore`. Tests:
   `python tests/test_gta_weather.py`, `python tests/test_ui_gta_weather.py`, `addons/gta-weather/test.sh [LibertyCity.exe ViceCity.exe SanAndreas.exe]`.
   Byte patterns and the layout of the colours come from [SkyGfxDE](https://github.com/RAZORRZR0/SkyGfxDE) (MIT).
+- **GTA wet roads** (`plugins/gta_wet.py`, `ui/gta-wet.html`, `addons/gta-wet`): makes streets in San Andreas reflect in the
+  rain. The page installs the ReShade add-on `modlab_gta_wet.addon64` after a backup, chooses the mode, switches it off and on
+  and removes it. Needs ReShade and CLEO Redux, like the weather. No file of the game changes.
+  - The game has one decal over the whole map (`BP_WetRoads`) and shows it while it rains, only with *Visuals* on the third or
+    fourth setting. The add-on hooks the function that updates it and changes the roughness, metallic, specular and lowest
+    opacity of its material. How wet the roads are, and how fast they dry, stays with the game.
+  - *In the game*: F7 changes the mode, Shift+F7 saves a screenshot of every mode from the same spot, and *Home > Add-ons >
+    ModLab wet roads* has a slider for the strength. Settings: `modlab-wet.ini`, log: `modlab-wet.log`.
+  - The function is found by byte pattern and the material by its numbers. When one is not as expected, nothing changes.
+    After a crash right after loading, the next start goes without the add-on once.
+  API: `GET /api/gta/wet/sa`, `POST .../install` (`dry_run`, `mode`, `lang`), `.../mode`, `.../toggle`, `.../restore`. Tests:
+  `python tests/test_gta_wet.py`, `python tests/test_ui_gta_wet.py`, `addons/gta-wet/test.sh [SanAndreas.exe]`.
 - **GTA sound pack** (`plugins/gta_soundpack.py`, `ui/gta-soundpack.html`): inventory of all sounds of San Andreas,
   read only. Banks are grouped by their name from the original game. Sample rate, channels, length and loop come from
   the sound files: a background job, started per group, reads them once from the base pak and keeps them in
