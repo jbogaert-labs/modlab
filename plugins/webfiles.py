@@ -3,6 +3,7 @@
 UiFiles   the ui/ folder. Pages and scripts are checked on every visit (no-cache: a 304 when unchanged). In pages, the
           address of a script gets the version of the scripts (/i18n.js?v=...), and a script asked for with the
           current version may be kept for a year. So an update of ModLab is never mixed with old scripts.
+          A page that does not exist gets ui/404.html.
           Without a game PC set up, the tag of /i18n.js gets data-no-source: the page then shows one explanation and
           skips the questions that need the game PC (GAME_API in ui/i18n.js).
 GzipText  compresses text, JSON and scripts from 1 kB. Not: downloads, images, audio, parts of files (Range), live
@@ -16,6 +17,7 @@ from pathlib import Path
 from urllib.parse import parse_qs
 
 from starlette.datastructures import Headers, MutableHeaders
+from starlette.exceptions import HTTPException
 from starlette.responses import Response
 from starlette.staticfiles import StaticFiles
 
@@ -39,6 +41,20 @@ class UiFiles(StaticFiles):
             st = p.stat()
             h.update(f"{p.name}|{st.st_mtime_ns}|{st.st_size}\n".encode())
         return h.hexdigest()[:12]
+
+    async def get_response(self, path, scope):
+        """A page that does not exist gets ui/404.html. Scripts, pictures and API calls get a short JSON answer."""
+        browser = "text/html" in Headers(scope=scope).get("accept", "")
+        try:
+            r = await super().get_response(path, scope)
+        except HTTPException as e:
+            if e.status_code != 404:
+                raise
+            r = None
+        if r is None or r.status_code == 404:
+            if not browser or scope["path"].startswith("/api/"):
+                raise HTTPException(404)
+        return r
 
     def file_response(self, full_path, stat_result, scope, status_code=200):
         name = str(full_path)

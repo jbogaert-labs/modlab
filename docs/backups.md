@@ -39,7 +39,8 @@ docker compose up -d
 ```
 
 The backup is checked completely before anything changes. What was there moves to `data/before-restore-<time>`; delete
-that folder when everything works. A backup without `--full` leaves `uploads` and `jobs` as they are.
+that folder when everything works. A backup without `--full` leaves `uploads` and `jobs` as they are,
+and builds made after the backup stay in the lists.
 
 Copying the folder yourself also works: stop ModLab first and always copy or put back **the whole folder**. Never put back
 `modlab.db` alone: a newer `modlab.db-wal` next to an older `modlab.db` damages the database.

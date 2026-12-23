@@ -505,6 +505,7 @@ def register(app, C):
     C.gta_bankrec.analyse, C.gta_bankrec.opts = analyse, opts
     C.gta_bankrec.youtube_videos = lambda *a: youtube_videos(*a)
     C.gta_bankrec.youtube_fetch = lambda *a: youtube_fetch(*a)
+    C.gta_bankrec.generation = lambda j: generation(j)
 
     # ------------------------------------------------------------------ automatisch: van autonaam tot gevulde bank
     jobs = {}
@@ -551,6 +552,11 @@ def register(app, C):
             raise RecError(f"geen bruikbare video's gevonden voor '{j['name']}': geef een gangbare naam "
                            "(merk, model, motor), bv. 'Mercedes-Benz E350 W213'")
         return pick
+
+    def generation(j):
+        """The engine of the generation in the name the user gave (S55 for "BMW M4 F82"), or None."""
+        from plugins.fh6audio import autoaudio as AA
+        return AA.title_engine(j["name"], car_terms(j["name"], j["make"], j["wish"])[3])
 
     def youtube_fetch(r, step):
         """Download the sound of one video of youtube_videos: {'path', 'title'}, or None (reported) when that fails."""

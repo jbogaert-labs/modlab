@@ -277,10 +277,10 @@ De pagina's zijn NL/EN (`ui/i18n.js`).
   het geluid van andere auto's in het verkeer is alleen buiten de game getest. De pagina heeft drie stappen:
   1. *Geluid maken*: kies een auto van de game en geef de naam van de echte auto. ModLab zoekt op YouTube met dezelfde
      regels als *Bank uit opname*, of gebruikt een opname die je uploadt. Het haalt zes video's van 20 seconden of langer op, en hoogstens tien zolang
-     er een stuk of een tweede stukje stationair ontbreekt, knipt elk stuk optrekken, gas los en stationair daarin in motorcycli en meet die
+     er een stuk of genoeg stationair ontbreekt (eerst video's met stationair of een koude start in de titel), knipt elk stuk optrekken, gas los en stationair daarin in motorcycli en meet die
      (`plugins/gta_engine_pick.py`): hoe goed opeenvolgende cycli op elkaar lijken, sprongen in niveau, bereik, clipping en
      of het toerental bij de vuurlijn past. De rustigste en langste stukken winnen: één lange trek, een tweede trek uit een
-     andere opname als motorlaag, een stuk gas los en meerdere stukjes van hetzelfde stationair. Generaties met een andere
+     andere opname als motorlaag, een stuk gas los en meerdere stukjes van hetzelfde stationair, liefst van een warme motor en met genoeg cycli om geen herhaling te horen. Generaties met een andere
      motor worden niet gemengd als de titels ze onderscheiden. Het logboek noemt de gekozen stukken. Reken op enkele
      minuten. Is er geen stuk met gas los, dan komt er een doffe kopie van gas erop voor in de plaats.
   2. *Luisteren en bijstellen*: een voorbeeld van een korte rit in de browser, en per auto stationair en maximaal
@@ -539,9 +539,19 @@ CT of VM bij kan. Dat betekent ook dat elk toestel dat poort 8000 bereikt, ModLa
 ingebouwde login is dat geen probleem; met `MODLAB_AUTH=off` wel, dus proxymodus vraagt een gedeeld geheim:
 
 - `.env`: `MODLAB_AUTH=off` en `MODLAB_PROXY_SECRET=<lange willekeurige waarde>` (bv. `openssl rand -hex 32`);
-- NPM, tabblad Advanced van de proxy host: `proxy_set_header X-ModLab-Proxy-Secret "<dezelfde waarde>";`
+- NPM, tabblad Advanced van de proxy host: de header binnen `location /`, zoals hieronder. Buiten een `location` geeft
+  NPM hem niet door. Staat er in je Authentik-stuk al een `location /`, zet dan alleen de regel `proxy_set_header` daarin;
 - zonder de header antwoordt ModLab 403; zonder `MODLAB_PROXY_SECRET` antwoordt hij 503 met deze uitleg.
   `MODLAB_AUTH_INSECURE=1` zet de controle uit, alleen voor een poort waar niets anders dan de proxy bij kan.
+
+```nginx
+location / {
+  proxy_set_header X-ModLab-Proxy-Secret "<dezelfde waarde>";
+  include conf.d/include/proxy.conf;
+}
+```
+
+Een Access List van NPM geldt niet voor een `location /` die je zelf schrijft.
 
 Ook aanbevolen, in beide modi:
 
@@ -554,16 +564,20 @@ Ook aanbevolen, in beide modi:
 Proxy Host in NPM:
 
 - Forward Hostname/IP: het IP-adres van de CT of machine waar ModLab draait, poort `8000`, schema `http`;
-- SSL: Let's Encrypt-certificaat, Force SSL aan;
+- SSL: Let's Encrypt-certificaat, Force SSL en HSTS aan;
+- laat *Cache Assets* uit: ModLab zegt zelf wat de browser mag bewaren, en NPM zou ook afbeeldingen van achter de login
+  bewaren;
 - Authentik koppel je zoals bij je andere diensten (forward auth via de outpost, tabblad Advanced);
 - in datzelfde tabblad Advanced, voor lange bouw-jobs en het afspelen van audio:
 
 ```nginx
 proxy_read_timeout 3600s;
 proxy_buffering off;
+proxy_request_buffering off;
 ```
 
-Uploads tot 2 GB werken met de standaardinstelling van NPM (`client_max_body_size 2000m`). Zet poort 8000 niet
+Uploads tot 2 GB werken met de standaardinstelling van NPM (`client_max_body_size 2000m`); zet er voor grotere bestanden
+`client_max_body_size 4100m;` bij. Zet poort 8000 niet
 rechtstreeks open in je router: van buitenaf loopt alles via NPM en Authentik.
 
 ### Security-headers
@@ -583,7 +597,7 @@ de ModLab-host is). De pagina's van ModLab zelf, `curl`, scripts en de AI-worker
 de controle uit.
 
 **Uploadlimiet.** `/api/uploads` neemt bestanden tot `MODLAB_MAX_UPLOAD_MB` (standaard 4096 MB); grotere krijgen een 413
-en laten niets achter op schijf. Uploads en jobs samen blijven onder `MODLAB_MAX_STORAGE_GB` (standaard 200, 0 = geen
+en laten niets achter op schijf. Andere aanvragen mogen hoogstens 32 MB zijn. Uploads en jobs samen blijven onder `MODLAB_MAX_STORAGE_GB` (standaard 200, 0 = geen
 grens) en een upload laat `MODLAB_MIN_FREE_MB` (standaard 1024) vrij op de schijf; anders antwoordt ModLab 507 en wist
 het niets. De pagina Beheer verwijdert ongebruikte uploads, YouTube-opnames, knipsels, oude jobs en
 bestanden van de AI-worker; `MODLAB_CLEANUP_DAYS` doet dat elke dag voor
