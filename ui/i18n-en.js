@@ -4461,4 +4461,12 @@ I18N.phrases({
 "onverwacht groot instellingenbestand: {}": "unexpectedly large settings file: {}",
 "enabled moet true of false zijn": "enabled must be true or false",
 "onbekende game (kies gta#, vc of sa)": "unknown game (choose gta#, vc or sa)",
+"GTA Personages": "GTA People",
+"de personages van deze gameversie passen niet bij ModLab: {}": "the people of this version of the game do not fit ModLab: {}",
+"deze personages staan niet in de game": "these people are not in the game",
+"materialen van de personages niet gevonden": "materials of the people not found",
+"materiaal zonder ouder": "material without a parent",
+"geen materiaal": "no material",
+"onbekende indeling van {}": "unknown layout of {}",
+"onverwachte opslag van {}": "unexpected storage of {}",
 });

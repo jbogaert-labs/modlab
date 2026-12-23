@@ -18,6 +18,7 @@ automatic backups.
 | [Backups](backups.md) | [Back-ups](backups.nl.md) |
 | [Mod catalog](catalog.md) | [Mod-catalogus](catalog.nl.md) |
 | [HD textures](hd-textures.md) | [HD-textures](hd-textures.nl.md) |
+| [Real skin and clothes](people.md) | [Echte huid en kleding](people.nl.md) |
 | [Game PC control](gamepc.md) | [Game-pc beheer](gamepc.nl.md) |
 | [Updating](updating.md) | [Bijwerken](updating.nl.md) |
 | [Reference](reference.md) | [Naslag](reference.nl.md) |
