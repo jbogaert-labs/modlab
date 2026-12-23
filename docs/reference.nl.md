@@ -335,6 +335,20 @@ De pagina's zijn NL/EN (`ui/i18n.js`).
   API: `GET /api/gta/weather/sa`, `POST .../install` (`dry_run`, `lang`), `.../toggle`, `.../restore`. Tests:
   `python tests/test_gta_weather.py`, `python tests/test_ui_gta_weather.py`, `addons/gta-weather/test.sh [SanAndreas.exe]`.
   Bytepatronen en de indeling van de kleuren komen uit [SkyGfxDE](https://github.com/RAZORRZR0/SkyGfxDE) (MIT).
+- **GTA Nacht** (`plugins/gta_night.py`, `ui/gta-night.html`, `addons/gta-night`): een bredere gloed rond lampen, neon en
+  koplampen in San Andreas bij nacht, met lichtbundels als keuze. De pagina zet de ReShade-add-on `modlab_gta_night.addon64` na
+  een back-up in de game, kiest de stand, zet hem uit en aan en haalt hem weg. Nodig: ReShade en CLEO Redux, zoals bij het weer.
+  Geen enkel bestand van de game verandert.
+  - *Gloed*: de engine tekent haar gloed in zes maten; de brede wegen 's nachts zwaarder door. Dat werkt op alles wat fel is, dus
+    ook op vuur. *Bundels*: volumetrische mist, die de game uit laat staan. De zuinige versie rekent grover.
+  - Beide komen op tussen 19.30 en 21 uur en verdwijnen tussen 5.30 en 7 uur. Overdag, en in de stand van de game, zijn alle
+    getallen die van de game.
+  - *In de game*: F5 wisselt de stand, Shift+F5 bewaart van elke stand een screenshot vanaf dezelfde plek, en *Home > Add-ons >
+    ModLab night* heeft een schuifje voor de sterkte. Instellingen: `modlab-night.ini`; logboek met de fps per stand: `modlab-night.log`.
+  - Functies worden gevonden op bytepatroon. Klopt er iets niet, dan verandert er niets. Na een crash vlak na het laden slaat de
+    volgende start de add-on één keer over.
+  API: `GET /api/gta/night/sa`, `POST .../install` (`dry_run`, `mode`, `lang`), `.../mode`, `.../toggle`, `.../restore`. Tests:
+  `python tests/test_gta_night.py`, `python tests/test_ui_gta_night.py`, `addons/gta-night/test.sh [SanAndreas.exe]`.
 - **GTA Geluidspakket** (`plugins/gta_soundpack.py`, `ui/gta-soundpack.html`): inventaris van alle geluiden van San
   Andreas, alleen lezen. Banken staan per groep volgens hun naam in het originele spel. Samplerate, kanalen, lengte en
   loop komen uit de geluidsbestanden: een achtergrondtaak, te starten per groep, leest ze één keer uit de basis-pak en bewaart ze in

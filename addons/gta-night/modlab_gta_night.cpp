@@ -35,7 +35,7 @@ std::wstring g_dir;
 bool g_dutch = false;
 std::atomic<int> g_mode{GLOW};
 std::atomic<float> g_strength{1}, g_night{0};
-std::atomic<bool> g_working{false}, g_beams_on{false};
+std::atomic<bool> g_working{false};
 std::string g_problem;
 Found g;
 
@@ -119,7 +119,6 @@ void hook_update(uint8_t *tod, float dt) {
     if (g_beams.held && !was)
         log("beams on: density %.4f, thickness %.2f > %.2f, was on %d, forward %.2f, reach %.0f, grid %d x %d", Beams::at(fog, FOG_DENSITY), g_beams.thick, g_beams.ours,
             (int)g_beams.was_on, g_beams.forward, g_beams.reach, (int)*g.grid_pixels, (int)*g.grid_depth);
-    g_beams_on = g_beams.held;
     g_working = g_glow[0].held || g_glow[1].held || g_beams.held;
 }
 
@@ -200,20 +199,6 @@ void save() {
     WritePrivateProfileStringW(L"night", L"strength", std::to_wstring((int)(g_strength * 100)).c_str(), ini().c_str());
 }
 
-// The game never lights its fog, so the first time could end the game. A start goes with the glow only, until beams have been on
-// the screen for half a minute once.
-void prove_beams() {
-    static DWORD since = 0;
-    static bool done = false;
-    if (done) return;
-    if (!has_beams(g_mode) || !g_beams_on) { since = 0; return; }
-    if (!since) since = GetTickCount() | 1;
-    if (GetTickCount() - since < 30000) return;
-    done = true;
-    WritePrivateProfileStringW(L"night", L"beams_ok", L"1", ini().c_str());
-    log("beams have run for half a minute");
-}
-
 // Shift+F5: every mode gets 90 frames to settle (the lit air is collected over several frames), then ReShade saves the picture.
 int g_shot = -1, g_wait = 0, g_before = 0;
 void compare(reshade::api::effect_runtime *rt) {
@@ -249,7 +234,6 @@ void on_present(reshade::api::effect_runtime *rt) {
         }
     }
     compare(rt);
-    prove_beams();
     count_frame();
 }
 
@@ -296,7 +280,6 @@ BOOL APIENTRY DllMain(HMODULE module, DWORD reason, LPVOID) {
         if (!reshade::register_addon(module)) return FALSE;
         g_dutch = GetPrivateProfileIntW(L"night", L"dutch", 0, ini().c_str()) != 0;
         g_mode = GetPrivateProfileIntW(L"night", L"mode", GLOW, ini().c_str()) % MODES;
-        if (has_beams(g_mode) && !GetPrivateProfileIntW(L"night", L"beams_ok", 0, ini().c_str())) g_mode = GLOW;
         g_strength = std::clamp((int)GetPrivateProfileIntW(L"night", L"strength", 100, ini().c_str()), 0, 150) / 100.0f;
         std::string status = "ready";        // for the log, always in English: the page of ModLab reads it
         const char *missing = nullptr;
