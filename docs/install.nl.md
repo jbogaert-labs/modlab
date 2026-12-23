@@ -106,7 +106,7 @@ De gameshare instellen, toevoegen in ModLab en lokale AI op dezelfde pc: zie [Wi
 |---|---|
 | `/opt/modlab/compose.yaml` of `%USERPROFILE%\modlab\compose.yaml` | wordt bij elke run van de installer bijgewerkt |
 | `.env` | je instellingen en geheimen; één keer aangemaakt, nooit overschreven |
-| `data/` | alle ModLab-data; maak er samen met `.env` een back-up van |
+| `data/` | alle ModLab-data; maak er samen met `.env` [een back-up van](backups.nl.md#modlabs-eigen-data) |
 
 Draai **één ModLab per datamap**. Een tweede op dezelfde `data/` stopt met een melding in zijn log: twee zouden elkaars
 stand overschrijven en tegelijk naar de game-pc schrijven. Dus geen replica's, en start bij active/standby de tweede pas

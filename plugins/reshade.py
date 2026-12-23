@@ -9,6 +9,8 @@ from pathlib import Path
 
 from fastapi import File, HTTPException, Request, UploadFile
 
+from plugins.inputs import objects, table, text, texts
+
 ID = "reshade"
 NAME = "ReShade Presets"
 SCRIPT = ""
@@ -138,23 +140,28 @@ def _fmt(typ, v):
 def generate_ini(active: list, type_map: dict) -> str:
     techs = []
     for a in active:
-        techs += a.get("techniques") or []
+        if not text(a.get("file"), "file"):
+            raise HTTPException(400, "ongeldige waarde voor active: file ontbreekt")
+        techs += texts(a.get("techniques"), "techniques")
     lines = ["PreprocessorDefinitions=",
              "Techniques=" + ",".join(techs),
              "TechniqueSorting=" + ",".join(techs), ""]
     for a in active:
         lines.append(f"[{a['file']}]")
-        for k, v in (a.get("params") or {}).items():
+        for k, v in table(a.get("params"), "params").items():
             typ = type_map.get((a['file'], k), 'float')
             lines.append(f"{k}={_fmt(typ, v)}")
         lines.append("")
     return "\n".join(lines)
 
 
-def parse_ini(text: str) -> dict:
+def parse_ini(ini: str) -> dict:
     cp = configparser.ConfigParser(interpolation=None, strict=False)
     cp.optionxform = str
-    cp.read_string("[GLOBAL]\n" + text)
+    try:
+        cp.read_string("[GLOBAL]\n" + ini)
+    except configparser.Error:
+        raise HTTPException(400, "ongeldig ini-bestand") from None
     out = {"global": dict(cp["GLOBAL"]), "sections": {}}
     for sec in cp.sections():
         out["sections"][sec] = dict(cp[sec])
@@ -198,7 +205,7 @@ def register(app, C):
 
     def _resolve(rel: str, must_dir=False, kind=None):
         """kind: None = bestand (of map bij must_dir), 'any' = bestaand bestand of map, 'new' = mag nog niet bestaan."""
-        q = (base / (rel or "")).resolve()
+        q = (base / text(rel, "path")).resolve()
         try:
             q.relative_to(base)
         except ValueError:
@@ -227,11 +234,11 @@ def register(app, C):
     def generate(body: dict):
         known = {(e["file"], u["name"]): u["type"]
                  for e in scan(base / "shaders") for u in e["uniforms"]}
-        return {"ini": generate_ini(body.get("active", []), known)}
+        return {"ini": generate_ini(objects(body.get("active"), "active"), known)}
 
     @app.post("/api/reshade/parseini")
     def parse(body: dict):
-        return parse_ini(body.get("text", ""))
+        return parse_ini(text(body.get("text"), "text"))
 
     @app.get("/api/reshade/examples")
     def examples():

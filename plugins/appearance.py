@@ -152,7 +152,7 @@ class Store:
 
     def put(self, name, value, data=None):
         with closing(self.db()) as c, c:
-            c.execute("INSERT OR REPLACE INTO appearance VALUES(?,?,?,?)", (name, value, data, time.time_ns() // 1_000_000))
+            c.execute("INSERT OR REPLACE INTO appearance(name, value, data, updated) VALUES(?,?,?,?)", (name, value, data, time.time_ns() // 1_000_000))
 
     def drop(self, *names):
         with closing(self.db()) as c, c:

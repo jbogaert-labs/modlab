@@ -36,7 +36,7 @@ from plugins import gta_trilogy as T
 from plugins import gta_hdtex_vehicles as V
 from plugins import ue4pak
 from plugins import ue4tex as X
-from plugins.inputs import whole
+from plugins.inputs import text, whole
 
 ID = "gta_hdtex"
 NAME = "GTA HD-textures"
@@ -693,13 +693,13 @@ def register(app, C):
 
     # ------------------------------------------------------------------ één texture: zoeken, bekijken, opschalen
     def tex_path(path):
-        path = (path or "").strip().strip("/")
+        path = text(path, "path").strip().strip("/")
         if not PATH_RE.fullmatch(path) or ".." in path.split("/"):
             raise HTTPException(400, "ongeldig texturepad")
         return path
 
     def tex_game(game):
-        if game not in T.GAMES:
+        if text(game, "game") not in T.GAMES:
             raise HTTPException(400, "onbekende game")
         return game
 
