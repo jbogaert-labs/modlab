@@ -310,7 +310,10 @@ Code: `plugins/ai_*.py`, `ui/ai.html`; test: `tests/test_ai_assistant.py`.
   those hold the lengths of its start and loop. GTA III and Vice City play one file per side without layers, so their
   sounds are complete mixes at the sample rate of the original. `volume` in `sounds.json` names sounds that play louder
   than a file at full scale can: for the car crashes the `Volume` in the SoundWave is doubled (+6 dB). The pak of GTA Sound (`990-`) loads later, so your own
-  replacements win. API: `GET /api/gta/effects/{game}`, `GET .../sound.ogg?sound=`, `POST .../install` (`groups` or
+  replacements win. In San Andreas the collisions come with a CLEO Redux script (`addons/gta-effects/cleo`): the game reads
+  the start position of a crash sound, a percentage, as milliseconds, so every touch plays nearly all of it. The script
+  lowers the weight of the surface "person" in the collision table from 20 to 2, only in the known game version: walking
+  into a car is silent, sprinting gives a soft tap, and hitting somebody with a car sounds softer. API: `GET /api/gta/effects/{game}`, `GET .../sound.ogg?sound=`, `POST .../install` (`groups` or
   `remove`, `dry_run` on by default). Tests: `python tests/test_gta_effects.py`, `python tests/test_ui_gta_effects.py`.
 - **GTA V automod: cook kit** (`plugins/gta_cookkit.py`, `plugins/ue4asset.py`, `plugins/gta5/fbx.py`,
   `addons/unreal/`): builds `ModLab-cook/<car>/` next to the game: UE 4.26 project `Gameface`, `modlab/car.fbx` on the

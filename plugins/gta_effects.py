@@ -6,6 +6,9 @@ files with the new Ogg (gta_audio.rebuild_wave) and puts them in one pak of its 
 untouched: removing the pak brings the original sounds back.
 
 A sound that somebody replaces by hand in GTA Sound still wins: that pak (990-) loads after this one (982-).
+
+San Andreas DE plays nearly the whole crash sound at every touch, also when you walk into a car. With the collisions a
+small CLEO Redux script goes along that stops that (addons/gta-effects/cleo). Without a CLEO folder it is left out.
 """
 from __future__ import annotations
 
@@ -32,7 +35,10 @@ SCRIPT = ""
 OPS = []
 
 PAK_NAME = "982-ModLab-Effects_P.pak"
-ASSETS = Path(__file__).resolve().parent.parent / "assets" / "gta-effects"
+ROOT = Path(__file__).resolve().parent.parent
+ASSETS = ROOT / "assets" / "gta-effects"
+SCRIPT_SRC = ROOT / "addons" / "gta-effects" / "cleo" / "modlab-gta-bumps.js"
+SCRIPT_NAME = "modlab-gta-bumps[mem].js"        # [mem]: CLEO Redux lets the script use memory
 PART_RE = re.compile(r"(.+)_(Start|Loop)$")
 
 
@@ -84,6 +90,11 @@ def register(app, C):
             raise HTTPException(503, "GTA Trilogy-plugin niet geladen")
         return C.gta
 
+    def script_target(k, f, gm):
+        """Where the script against crash sounds on foot belongs, or None: other game, or no CLEO folder."""
+        cleo = f.find(G.join(gm["win64"], "CLEO")) if k == "sa" and gm.get("win64") else None
+        return G.join(cleo, SCRIPT_NAME) if cleo else None
+
     def load_status():
         try:
             d = json.loads(status.read_text())
@@ -116,11 +127,13 @@ def register(app, C):
         def go():
             a = api()
             f = a.fs()
-            mods = a.game(k, f)["mods"]
+            gm = a.game(k, f)
+            mods, script = gm["mods"], script_target(k, f, gm)
             on = bool(mods and f.find(G.join(mods, PAK_NAME)))
             groups = sorted({i["group"] for i in g["items"]})
             return {"game": T.GAMES[k]["name"], "games": list(sounds["games"]), "prefix": g["prefix"], "items": g["items"],
                     "sources": sounds["sources"], "installed": on, "pak": PAK_NAME,
+                    "on_foot": None if k != "sa" else "no_cleo" if not script else bool(f.find(script)),
                     "groups": (load_status().get(k) or groups) if on else []}
         return wrap(go)
 
@@ -149,7 +162,10 @@ def register(app, C):
             target = f.find(G.join(mods, PAK_NAME))
             if remove and not target:
                 raise HTTPException(404, "deze geluiden staan niet in de game")
-            plan = {"game": gm["name"], "count": len(pick), "pak": PAK_NAME, "remove": remove, "running": a.running(f, gm)}
+            script = script_target(k, f, gm)
+            quiet = not remove and (groups is None or "collisions" in groups)       # the script belongs to the collisions
+            plan = {"game": gm["name"], "count": len(pick), "pak": PAK_NAME, "remove": remove, "running": a.running(f, gm),
+                    "script": bool(script and quiet)}
             if body.get("dry_run", True):
                 return {"dry_run": True, **plan}
             a.refuse_if_running(f, gm)
@@ -161,7 +177,8 @@ def register(app, C):
                     blob = ue4pak.write_pak(build(ue4pak.Pak(h, f.size(gm["base_pak"])), g["prefix"], pick, g["volume"]))
             with lock:
                 a.refuse_if_running(f, gm)
-                man = a.backup([G.join(mods, PAK_NAME)[len(rt):].lstrip("/")], f"{gm['name']}: effect sounds")
+                changed = [G.join(mods, PAK_NAME)] + ([script] if script else [])
+                man = a.backup([p[len(rt):].lstrip("/") for p in changed], f"{gm['name']}: effect sounds")
                 if remove:
                     f.remove(target)
                 else:
@@ -170,6 +187,11 @@ def register(app, C):
                         out.write(blob)
                     if f.size(target) != len(blob):
                         raise HTTPException(502, f"controle mislukt na het schrijven (terugzetten: back-up {man['id']})")
+                if script and quiet:
+                    with G.open_write(f, script) as out:
+                        out.write(SCRIPT_SRC.read_bytes())
+                elif script and f.find(script):
+                    f.remove(script)
                 save_status(k, None if remove else groups)
             return {"dry_run": False, **plan, "backup": man["id"]}
         return wrap(go)

@@ -9,6 +9,8 @@ All notable changes to ModLab are listed here. Versions follow [Semantic Version
   bullet impacts and explosions of San Andreas (109 sounds), Vice City (77) and GTA III (69) with fuller ones. Listen to
   the original and the new sound, choose the groups you want and install them in one click, with a backup and a button
   that brings the original sounds back. All sounds were made from CC0 recordings; the page lists the sources.
+- **No more crash sound when you walk into a car in San Andreas.** The game plays nearly the whole crash at every touch.
+  A small CLEO Redux script that comes with the new collision sounds stops that; crashes between cars stay the same.
 - **GTA view distance.** One button on the *HD textures* page makes San Andreas, Vice City and GTA III load the full
   version of the world three times as far, so that things in the distance are no longer coarse and blurry. It can be
   undone per game or everywhere. Tested in San Andreas; not yet in Vice City and GTA III.

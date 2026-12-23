@@ -4,7 +4,10 @@
 
 Works on a local fake share with paks and sounds generated here: no game files."""
 import io
+import json
 import os
+import shutil
+import subprocess
 import sys
 import tempfile
 from pathlib import Path
@@ -40,6 +43,7 @@ def make_share(tmp):
         (d / T.WIN64).mkdir(parents=True)
         (d / T.WIN64 / T.GAMES[k]["exe"]).write_bytes(b"MZ")
         (d / T.MODS).mkdir(parents=True)
+        (d / T.WIN64 / "CLEO").mkdir()
         (d / T.BASE_PAK).write_bytes(ue4pak.write_pak(files))
     return share
 
@@ -107,6 +111,52 @@ def test_install(c, share):
     print("OK   install, one group, remove and restore in the three games")
 
 
+def test_script(c, share):
+    """The script against crash sounds on foot follows the collisions, only in San Andreas and only with CLEO Redux."""
+    for k in ("gta3", "vc"):
+        cleo = share / TRILOGY / T.GAMES[k]["dir"] / T.WIN64 / "CLEO"
+        assert c.post(f"/api/gta/effects/{k}/install", json={"dry_run": False}).json()["script"] is False
+        assert not list(cleo.iterdir()) and c.get(f"/api/gta/effects/{k}").json()["on_foot"] is None
+        c.post(f"/api/gta/effects/{k}/install", json={"remove": True, "dry_run": False})
+    url, cleo = "/api/gta/effects/sa", share / TRILOGY / T.GAMES["sa"]["dir"] / T.WIN64 / "CLEO"
+    script = cleo / E.SCRIPT_NAME
+    install = lambda **b: c.post(url + "/install", json={"dry_run": False, **b}).json()     # noqa: E731
+    assert c.get(url).json()["on_foot"] is False
+    assert install()["script"] and script.read_bytes() == E.SCRIPT_SRC.read_bytes() and c.get(url).json()["on_foot"] is True
+    assert install(groups=["weapons"])["script"] is False and not script.exists()
+    assert install(groups=["collisions"])["script"] and script.exists()
+    gone = install(remove=True)
+    assert gone["backup"] and not script.exists()
+    assert c.post("/api/gta/restore", json={"id": gone["backup"], "dry_run": False}).status_code == 200 and script.exists()
+    install(remove=True)
+    cleo.rmdir()
+    assert install()["script"] is False and not cleo.exists() and c.get(url).json()["on_foot"] == "no_cleo"
+    install(remove=True)
+    print("OK   the script for walking into a car comes and goes with the collisions")
+
+
+def test_script_logic():
+    """Runs the script on a small copy of the table: it writes one number, and nothing in an unknown game or table."""
+    if not shutil.which("node"):
+        print("SKIPPED: node not found")
+        return
+    js = """
+const src = require('fs').readFileSync(process.argv[1], 'utf8'), T = 0x42fdaa0, pe = 0x100;
+const run = (change) => {
+  const m = {0x3c: pe, [pe + 8]: 0x66fc70b2, [pe + 0x50]: 0x5ca4400}, w = [];
+  [[62, [-1, -1, 0, 20]], [63, [20, 28, 90, 100]]].forEach(([n, r]) => r.forEach((v, i) => { m[T + n * 16 + i * 4] = v; }));
+  Object.assign(m, change);
+  const Memory = {ReadI32: (a, vp, ib) => { if (!ib || !(a in m)) throw Error('read ' + a); return m[a]; },
+                  WriteI32: (a, v, vp, ib) => { if (!vp || !ib) throw Error('write'); m[a] = v; w.push([a, v]); }};
+  new Function('Memory', 'log', src)(Memory, () => {});
+  return w;
+};
+console.log(JSON.stringify([run({}), run({[pe + 8]: 1}), run({[T + 63 * 16]: 21}), run({[T + 62 * 16 + 12]: 2})]));"""
+    out = subprocess.run(["node", "-e", js, str(E.SCRIPT_SRC)], capture_output=True, text=True, check=True).stdout
+    assert json.loads(out) == [[[0x42fdaa0 + 62 * 16 + 12, 2]], [], [], []], out
+    print("OK   the script changes one number, only in the known game")
+
+
 def test_refused(c, share):
     """Nothing is written while the game runs, or when a sound of the game is not what the set expects."""
     mods = share / TRILOGY / T.GAMES["sa"]["dir"] / T.MODS
@@ -128,6 +178,7 @@ def test_refused(c, share):
 
 if __name__ == "__main__":
     test_set()
+    test_script_logic()
     with tempfile.TemporaryDirectory() as tmp:
         share = make_share(tmp)
         os.environ.update(MODLAB_DATA=str(Path(tmp) / "data"), MODLAB_GAME_REF=str(share), MODLAB_TELEMETRY_PORT="0",
@@ -136,4 +187,5 @@ if __name__ == "__main__":
         import app as modlab
         client = TestClient(modlab.app)
         test_install(client, share)
+        test_script(client, share)
         test_refused(client, share)
