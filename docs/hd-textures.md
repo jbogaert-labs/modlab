@@ -5,7 +5,7 @@ their own in `~mods`.
 
 ## How a pack works
 
-A pack is a **recipe**: the list of textures, the scale and the AI model. ModLab ships the recipe only, never images
+A pack is a **recipe**: the list of textures and the scale. ModLab ships the recipe only, never images
 from the game. The images come from one of three sources:
 
 | Source | What happens |
@@ -28,6 +28,18 @@ closed. *Turn off* renames the pak to `.off`; *Remove* deletes it (with a backup
 *San Andreas HD · part 1* covers the 1,640 smallest colour textures of San Andreas (256 px or less), upscaled four
 times. Masks, normal maps and signs with text are left out: an AI upscaler does not make distorted letters readable
 and can upset material lighting.
+
+## Vehicles
+
+Vehicles are not in the packs with larger textures (San Andreas HD 1 and HD 2 do hold small vehicle textures). Under
+*Vehicles*, pick a game and *Show vehicles*, tick the ones you want and press *Make chosen vehicles*. ModLab upscales
+their textures 4x (up to 512 px) or 2x (up to 1024 px) into the pack *your own picks*, which you install like any pack.
+Textures that a pack already made are not made again, and textures that another mod replaces are skipped. *Shared* holds
+the wheels, lights, glass and dirt that many vehicles use.
+
+## Which AI model was used
+
+The model is the one chosen for the worker on the *AI* page. ModLab keeps it per image and shows it next to the pack.
 
 ## Choosing the AI worker
 

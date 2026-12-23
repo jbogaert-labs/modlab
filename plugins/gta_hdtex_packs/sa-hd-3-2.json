@@ -11,7 +11,6 @@
 "en": "Repeating surfaces: walls, roofs, pavements, roads and ground. 1024 px colour textures, upscaled 2x with AI (the game shows at most 2048 px). About one night of work. Signs and text are left out."
 },
 "scale": 2,
-"model": "RealESRGAN_x4plus",
 "pak": "963-ModLab-HDTextures3-2_P.pak",
 "textures": [
 "Gameface/Content/SanAndreas/Textures/gta3/Tilables/T_Alumox64_BC",

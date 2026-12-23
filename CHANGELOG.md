@@ -4,7 +4,19 @@ All notable changes to ModLab are listed here. Versions follow [Semantic Version
 
 ## [Unreleased]
 
+### Added
+- **GTA HD textures per vehicle.** *Vehicles* on the *HD textures* page lists every vehicle of the game. Choose one or
+  more and ModLab upscales all their textures into your own picks. Wheels, lights, glass and dirt that many vehicles
+  share are one entry. Textures that a pack already made are not made again, and vehicles replaced by a mod are skipped.
+
+### Changed
+- **Vehicles are no longer part of the HD packs** San Andreas HD 3 part 3, Vice City HD 1, HD 2 and HD 3 part 1, and
+  GTA III HD 1 to 3. Vehicle images you already made with these packs move to your own picks when you make that vehicle.
+  San Andreas HD 1 and HD 2 stay as they are.
+
 ### Fixed
+- **GTA HD textures showed the wrong AI model.** Each pack named RealESRGAN, whatever model the AI worker used. ModLab
+  now keeps the model per image and shows that; for images made before this version the model is unknown.
 - **GTA engine synth: a better idle from YouTube.** ModLab could choose three seconds of a car that was just started: very
   even, but too fast, and short enough to hear it repeat. The number of engine cycles now counts, an idle that runs faster
   than that of the other videos loses points, and when only the idle is missing, videos about a cold start or idle are
