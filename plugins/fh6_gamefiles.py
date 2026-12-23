@@ -5,6 +5,7 @@ from __future__ import annotations
 import errno
 import hashlib
 import importlib.util
+import json
 import os
 import shutil
 import uuid
@@ -263,6 +264,29 @@ class FreshCopy:
                 raise HTTPException(502, f"controle mislukt: {rel} is {got.get(rel)} bytes na het schrijven, verwacht {n}")
 
 
+def backup_manifest(fs, root, bid):
+    """manifest.json van een back-up op de game-pc -> dict, of None als de back-up weg of kapot is. Lukt het lezen
+    niet terwijl de back-up er nog kan zijn (verbinding weg, bestand vergrendeld): 502, nooit 'weg'."""
+    path = join(root, bid, "manifest.json")
+    try:
+        raw = fs.read_bytes(path)
+    except Exception as e:
+        for folder, name in ((root, bid), (join(root, bid), "manifest.json")):
+            try:
+                there = any(x.name.lower() == name.lower() for x in fs.listdir(folder))
+            except Exception:
+                break
+            if not there:
+                return None
+        raise HTTPException(502, f"de back-up kon niet gelezen worden: {type(e).__name__}. Probeer het opnieuw zodra "
+                                 "de game-pc bereikbaar is") from e
+    try:
+        man = json.loads(raw.decode("utf-8"))
+    except ValueError:
+        return None
+    return man if isinstance(man, dict) else None
+
+
 def sha256_of(fs, rel, progress=None):
     h, n = hashlib.sha256(), 0
     with fs.open(rel) as f:
@@ -290,7 +314,7 @@ def free_space(fs, rel=""):
 
 # ---------------------------------------------------------------- zipmanifest.user.xml terugzetten (bug 1.15)
 MANIFEST_NAME = "zipmanifest.user.xml"
-_PATH_RE = __import__("re").compile(r'path="([^"]*)"')
+_COMMENT_MARK = __import__("re").compile("\0\\d+\0")
 
 
 @lru_cache(maxsize=1)
@@ -319,18 +343,20 @@ def manifest_restore_lines(cur_raw, bak_raw, relevant):
     stonden (regel terug, of weg als hij er toen niet was). Alle andere regels (mods die later geïnstalleerd zijn:
     kaart, andere auto's, velgen, ...) blijven staan. Nooit het hele bestand overschrijven.
     Geeft (nieuwe bytes, [(path, 'terug'|'weg'|'bijgewerkt')])."""
+    zm = zipmanifest()
     bak = {}
-    for line in bak_raw.decode("utf-8-sig", "replace").replace("\r\n", "\n").split("\n"):
-        m = _PATH_RE.search(line)
-        if m and relevant(m.group(1).lower()):
-            bak[m.group(1).lower()] = line
+    text, _ = zm.hide_comments(bak_raw.decode("utf-8-sig", "surrogateescape"))      # commentaar telt niet als regel
+    for line in text.replace("\r\n", "\n").split("\n"):
+        k = zm._path_of(line)
+        if k is not None and relevant(k):
+            bak[k] = _COMMENT_MARK.sub("", line)
     bom = cur_raw.startswith(b"\xef\xbb\xbf")
-    text = zipmanifest().opened(cur_raw.decode("utf-8-sig", "replace"))
+    text, show_comments = zm.hide_comments(cur_raw.decode("utf-8-sig", "surrogateescape"))
+    text = zm.opened(text)
     nl = "\r\n" if "\r\n" in text else "\n"
     out, seen, changes = [], set(), []
     for line in text.replace("\r\n", "\n").split("\n"):
-        m = _PATH_RE.search(line)
-        k = m.group(1).lower() if m else None
+        k = zm._path_of(line)
         if k is not None and relevant(k):
             if k in bak and k not in seen:
                 if line.strip() != bak[k].strip():
@@ -346,5 +372,5 @@ def manifest_restore_lines(cur_raw, bak_raw, relevant):
         end = max((i for i, l in enumerate(out) if "</ZipFiles>" in l), default=len(out))
         out[end:end] = [bak[k] for k in missing]
         changes += [(k, "terug") for k in missing]
-    new = nl.join(out).encode("utf-8")
+    new = show_comments(nl.join(out)).encode("utf-8", "surrogateescape")
     return (b"\xef\xbb\xbf" + new if bom else new), changes

@@ -153,6 +153,23 @@ def test_zipmanifest():
     two = ('<ZipFiles>\n  <Zip path="game:\\mediapc\\b.zip" /><Zip path="GAME:\\mediapc\\A.zip" />\n</ZipFiles>\n').encode()
     out = m.edit_bytes(two, (), [key])[0]
     check(b"b.zip" in out and b"A.zip" not in out, "zipmanifest: removing one of two entries on a line keeps the other", out)
+    from plugins import fh6_map, fh6_mods
+    old = '<Zip path="game:\\mediapc\\a.zip" priority="1" />'
+    for name, note in (("one line", f"<!-- {old} -->"), ("several lines", f"<!--\r\n  {old}\r\n  -->")):
+        raw = f"<ZipFiles>\r\n  {note}\r\n</ZipFiles>\r\n".encode()
+        out, added, changed = m.edit_bytes(raw, [(key, line)])
+        check(out == raw.replace(b"</ZipFiles>", line.encode() + b"\r\n</ZipFiles>") and (added, changed) == (1, 0),
+              f"zipmanifest: an entry in a comment ({name}) stays there, the mod gets its own line", out)
+        check(m.edit_bytes(out, (), [key])[0] == raw, f"zipmanifest: removing leaves the comment ({name}) alone")
+        check(not fh6_mods.parse_manifest(raw)[0] and fh6_map.manifest_paths(raw, {key}) == []
+              and list(fh6_mods.parse_manifest(out)[0]) == [key], f"zipmanifest: a comment ({name}) is not an active line")
+        check(G.manifest_restore_lines(out, raw, lambda k: k == key)[0] == raw
+              and G.manifest_restore_lines(raw, out, lambda k: k == key)[0] == out,
+              f"zipmanifest: restoring a backup leaves the comment ({name}) alone")
+    single = f"<ZipFiles>\n  <Zip path='{key}' />\n</ZipFiles>\n".encode()
+    check(m.edit_bytes(single, [(key, line)])[0].count(b"<Zip ") == 1, "zipmanifest: a path in single quotes is found")
+    ansi = b'<ZipFiles>\n  <Zip path="game:\\mediapc\\caf\xe9.zip" />\n</ZipFiles>\n'
+    check(b"caf\xe9.zip" in m.edit_bytes(ansi, [(key, line)])[0], "zipmanifest: bytes that are not UTF-8 stay as they are")
     check(raises(ValueError, m.edit_bytes, b"<ZipFiles>\n", [(key, line)]) is not None, "zipmanifest: broken file is refused")
 
 
@@ -273,6 +290,22 @@ def test_lights(c, game, backups):
     check(r.status_code == 502 and "put back" in r.json()["detail"]["en"], "lights mod: failed install says so", r.text)
     check(tree(game) == before, "lights mod: failed install leaves the game folder as it was")
     check(up("/api/lights/modzip/install").status_code == 200, "lights mod: works after that")
+    from plugins.fh6_cars import LocalFS
+    installed, real = tree(game), LocalFS.open
+
+    def lost(self, rel):
+        if rel.endswith("manifest.json"):
+            raise ConnectionResetError("connection lost")
+        return real(self, rel)
+    LocalFS.open = lost
+    try:
+        r = c.post("/api/lights/modzip/uninstall")
+        r2 = c.post("/api/lights/modzip/uninstall", json={"forget": True})
+    finally:
+        LocalFS.open = real
+    check(r.status_code == 502 and r2.status_code == 502 and tree(game) == installed
+          and c.get("/api/lights/modzip").json()["installed"],
+          "lights mod: a backup that cannot be read is not gone, and the mod is not forgotten", r.text + r2.text)
     for p in backups.rglob("manifest.json"):
         p.unlink()
     r = c.post("/api/lights/modzip/uninstall")

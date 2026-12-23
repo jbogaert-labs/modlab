@@ -795,7 +795,7 @@ def register(app, C):
             cfg["cloud"].update({"type": typ, "url": url,
                                  "model": str(c.get("model", cfg["cloud"]["model"]) or "")[:120]})
         if "window" in body:
-            w = body["window"] or {}
+            w = table(body["window"], "window")
             mode = w.get("mode", cfg["window"]["mode"])
             if mode not in ("always", "hours", "minutes", "never"):
                 raise HTTPException(400, "venster: always, hours, minutes of never")
@@ -817,7 +817,8 @@ def register(app, C):
                 cfg["window"]["paused"] = bool(w["paused"])
         if "free_vram" in body:
             cfg["free_vram"] = bool(body["free_vram"])
-        for name, p in (body.get("plugins") or {}).items():
+        for name, p in table(body.get("plugins"), "plugins").items():
+            p = table(p, name)
             if name not in A.PLUGINS:
                 raise HTTPException(400, f"onbekende plugin {name}")
             cur = cfg["plugins"][name]

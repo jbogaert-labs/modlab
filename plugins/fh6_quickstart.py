@@ -28,6 +28,7 @@ import time
 from fastapi import HTTPException
 
 from plugins import fh6_gamefiles as G
+from plugins.inputs import listed
 
 ID = "fh6_quickstart"
 NAME = "FH6 Snelstart"
@@ -220,7 +221,7 @@ def register(app, C):
     def undo(body: dict):
         """Alle door Snelstart vervangen video's terug naar het origineel (of naar wat er vóór ModLab stond)."""
         a = load(applied_file, {})
-        names = [str(n) for n in (body.get("names") or a.get("names") or [])]
+        names = [str(n) for n in (listed(body.get("names"), "names") or a.get("names") or [])]
         if not names:
             return {"dry_run": body.get("dry_run", True), "files": [], "log": ["niets te doen"]}
         dry = body.get("dry_run", True)

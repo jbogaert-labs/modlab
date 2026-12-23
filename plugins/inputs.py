@@ -4,6 +4,9 @@
     number(body.get("gain", 0), "gain")         -> float
     listed(body.get("games"), "games")          -> list ([] when absent)
     table(body.get("values"), "values")         -> dict ({} when absent)
+    text(body.get("name"), "name")              -> str ("" when absent)
+    texts(body.get("keys"), "keys")             -> list of str
+    objects(body.get("items"), "items")         -> list of dict
 """
 from __future__ import annotations
 
@@ -42,4 +45,23 @@ def table(v, name) -> dict:
         return {}
     if not isinstance(v, dict):
         raise HTTPException(400, f"ongeldige waarde voor {name}: object verwacht")
+    return v
+
+
+def text(v, name) -> str:
+    if v is None:
+        return ""
+    if not isinstance(v, str):
+        raise HTTPException(400, f"ongeldige waarde voor {name}: tekst verwacht")
+    return v
+
+
+def texts(v, name) -> list:
+    return [text(x, name) for x in listed(v, name)]
+
+
+def objects(v, name) -> list:
+    v = listed(v, name)
+    if not all(isinstance(x, dict) for x in v):
+        raise HTTPException(400, f"ongeldige waarde voor {name}: lijst van objecten verwacht")
     return v

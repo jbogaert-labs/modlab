@@ -36,6 +36,7 @@ from fastapi.responses import Response
 from plugins import datafiles
 from plugins import fh6_gamefiles as gf
 from plugins import i18n_server as T
+from plugins.inputs import text
 
 ID = "fh6_handling"
 NAME = "FH6 Handling"
@@ -1137,7 +1138,7 @@ def register(app, C):
     @app.post("/api/handling/pack/browse")
     def pack_browse(body: dict):
         f = share()
-        rel = clean_rel(body.get("path", ""))
+        rel = clean_rel(text(body.get("path"), "path"))
         try:
             ents = f.listdir(rel)
         except Exception as e:
