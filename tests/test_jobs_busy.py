@@ -1,10 +1,12 @@
 """Jobs while the database is in use by another program, and the same request twice: python tests/test_jobs_busy.py"""
 import asyncio
+import io
 import os
 import sqlite3
 import sys
 import tempfile
 import time
+import zipfile
 from contextlib import closing
 from pathlib import Path
 
@@ -27,6 +29,20 @@ def check(cond, msg, extra=""):
         fails.append(msg)
 
 
+def locked_zip():
+    """A zip whose only file is marked as encrypted."""
+    b = io.BytesIO()
+    with zipfile.ZipFile(b, "w") as z:
+        z.writestr("config.json", "{}")
+    raw = bytearray(b.getvalue())
+    for sign, at in ((b"PK\x03\x04", 6), (b"PK\x01\x02", 8)):
+        raw[raw.index(sign) + at] |= 1
+    return bytes(raw)
+
+
+LOCKED_ZIP = locked_zip()
+
+
 def stored(jid):
     with closing(C.db()) as c:
         return tuple(c.execute("SELECT status, exit_code FROM jobs WHERE id=?", (jid,)).fetchone())
@@ -35,6 +51,8 @@ def stored(jid):
 async def main():
     body = {"plugin": "fh6_audio", "op": "synth_test", "params": {"cyl": 4}}
     ran, go = [], asyncio.Event()
+
+    real_run = C.run_plugin
 
     async def run_plugin(jid, plugin, op, argv):        # stands in for the synth: the status is what matters
         await C.status(jid, "running")
@@ -73,6 +91,46 @@ async def main():
         check(stored(jid) == ("done", 0) and not C.unwritten, "the status is stored as soon as it can", stored(jid))
         r = await c.post("/api/jobs", json=body)
         check(r.status_code == 200 and r.json()["id"] != jid, "after the job is ready the same request starts a new one")
+
+    # the retry of "running" and the first write of "done" wait for the database together
+    slow, order = C.setstatus, []
+
+    def setstatus(jid, status, code=None):
+        time.sleep(.3 if status == "running" else 0)        # the older one gets its turn last
+        slow(jid, status, code)
+        order.append(status)
+    C.setstatus, race = setstatus, "a" * 12
+    C.newjob(race, "p", "o", [])
+    C.unwritten[race] = ("running", None)
+    retry = asyncio.create_task(C._write(race))
+    await asyncio.sleep(.1)
+    await C.status(race, "done", 0)
+    await retry
+    C.setstatus = slow
+    check(stored(race) == ("done", 0) and not C.unwritten and not C._writing, "an older status never replaces a newer one", (stored(race), order))
+
+    if Path("/dev/full").exists():
+        full = "b" * 12
+        C.new_folder(full)
+        (modlab.JOBS / full / "log.txt").symlink_to("/dev/full")
+        C.newjob(full, "p", "o", [])
+        await C.run_cli(full, "-c", ["import time; time.sleep(60)"], "/")
+        check(stored(full) == ("failed", -1), "a full disk: the job fails instead of staying on running", stored(full))
+
+    long = "c" * 12
+    C.new_folder(long)
+    C.newjob(long, "p", "o", [])
+    t = time.monotonic()
+    await C.run_cli(long, "-c", ["import time; print('x' * 300000, flush=True); time.sleep(30)"], "/")
+    check(stored(long) == ("failed", -1) and time.monotonic() - t < 20, "a tool that ModLab stops following is stopped", stored(long))
+
+    odd = "d" * 12
+    C.new_folder(odd)
+    C.newjob(odd, "p", "o", [])
+    z = DATA / "odd.zip"
+    z.write_bytes(LOCKED_ZIP)
+    await real_run(odd, None, {"pre": "unzip", "cli": "build"}, [str(z)])
+    check(stored(odd) == ("failed", -1), "a zip with a password: the job fails instead of staying in the queue", stored(odd))
 
 
 asyncio.run(main())

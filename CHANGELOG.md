@@ -40,8 +40,8 @@ All notable changes to ModLab are listed here. Versions follow [Semantic Version
 - **Database.** At rest everything is in `modlab.db`, so a copy of the data folder is complete. A damaged database gives a
   clear message at start and `/api/health` reports it. Before an update changes the tables, ModLab makes a copy.
 - **A second ModLab on the same data folder** stops before it touches any file.
-- **ModLab keeps answering while another program uses the database**, and a finished job no longer stays on *running*. The
-  same job sent twice, such as with a double click, runs once.
+- **ModLab keeps answering while another program uses the database**, and a finished job no longer stays on *running*,
+  also when the disk is full. A project zip that cannot be unpacked ends as failed. The same job sent twice, such as with a double click, runs once.
 - **AI tasks that wait go on after a restart.** A task whose AI server drops out tries again with a growing pause and
   stops after 8 attempts, a cancelled task never starts, and a long queue keeps every waiting task.
 - An account file that cannot be read is reported with what to do, and stays as it is.
