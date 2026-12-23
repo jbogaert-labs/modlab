@@ -55,6 +55,9 @@ GEARS = {4: [.33, .55, .84, 1.25], 5: [.28, .45, .64, .86, 1.25], 6: [.24, .37, 
 MAX_PACK = 64 << 20
 VIDEOS, MORE_VIDEOS = 6, 10          # measured for one car; the last ones only while something is missing
 SHORTEST = 20                        # seconds; a short video is often one clean pull or a cold start
+SPARE_VIDEOS = 6                     # further down the list, only for one with an idle in its title
+IDLE_TITLE = re.compile(r"\b(idle|idling|cold[ -]?start|start[ -]?up|warm[ -]?up)\b", re.I)
+WARM_IDLE = 900                      # rpm
 
 
 def mute_text(cars: dict) -> str:
@@ -77,16 +80,27 @@ def silent_files(sounds: list, read) -> dict:
     return out
 
 
-def settings_for(layers: list, top_speed: float, gears: int = 5, redline: float | None = None) -> dict:
-    """First settings of a new pack: engine speeds from the recording, gears from the top speed in the game."""
+def settings_for(layers: list, top_speed: float, gears: int = 5, redline: float | None = None, engine: str = "petrol") -> dict:
+    """First settings of a new pack: engine speeds from the recording, gears from the top speed in the game. A car often idles
+    fast in a video because it was just started: then the synth plays that idle up to 15% slower."""
     rpm = {load: np.concatenate([la["rpm"] for la in layers if la["load"] == load] or [np.zeros(0)]) for load in EP.LOADS}
     top = float(redline or np.percentile(rpm["accel"], 99))
     if not redline and len(rpm["decel"]):       # lifting off starts at the top: it often shows more of the range than the pull
         top = max(top, min(float(np.percentile(rpm["decel"], 98)), 1.2 * top))
     idle = float(np.median(rpm["idle"])) if len(rpm["idle"]) else min(900.0, float(rpm["accel"].min()))
+    if engine != "highrev" and idle > WARM_IDLE:
+        idle = max(float(WARM_IDLE), .85 * idle)
     idle = min(max(idle, 450.0), top / 3)
     return {"idle_rpm": round(idle), "redline": round(top), "launch_rpm": round(idle + .25 * (top - idle)), "top_speed": top_speed,
             "wheel_top": round(top_speed / .89, 2), "ratios": GEARS[gears], "idle_db": -9.0, "decel_db": -5.0}
+
+
+def next_video(videos: list, takes: dict) -> int:
+    """Which of the remaining videos (best first) to measure when something is still missing. When that is only the idle, one
+    with an idle in its title goes first."""
+    if all(takes.get(("exhaust", load)) for load in ("accel", "decel")):
+        return next((i for i, r in enumerate(videos) if IDLE_TITLE.search(r.get("title") or "")), 0)
+    return 0
 
 
 def register(app, C):
@@ -276,10 +290,12 @@ def register(app, C):
     def from_youtube(j, step) -> dict:
         """Measures the recordings of the best videos. More videos than VIDEOS only while something is missing."""
         from plugins import gta_bankrec as BR
-        records, takes = [], {}
-        for n, r in enumerate(C.gta_bankrec.youtube_videos(j, step, MORE_VIDEOS, SHORTEST)):
+        records, takes, wanted = [], {}, C.gta_bankrec.generation(j)
+        videos = list(C.gta_bankrec.youtube_videos(j, step, MORE_VIDEOS + SPARE_VIDEOS, SHORTEST))
+        for n in range(min(len(videos), MORE_VIDEOS)):
             if n >= VIDEOS and PK.complete(takes):
                 break
+            r = videos.pop(next_video(videos, takes) if n >= VIDEOS else 0)
             got = C.gta_bankrec.youtube_fetch(r, step)
             if not got:
                 continue
@@ -292,7 +308,7 @@ def register(app, C):
                 continue
             records.append({"id": r["id"], "title": title, "generation": r.get("generation"), "weight": r.get("total", 10) / 10,
                             "parts": PK.parts(x, j["cylinders"], j["engine"], j["rpm_max"])})
-            takes = PK.choose(records)
+            takes = PK.choose(records, wanted)
         if not records:
             raise BR.RecError("geen enkele video kon worden opgehaald en gemeten")
         if not takes:
@@ -329,7 +345,8 @@ def register(app, C):
                 src, used = BR.layers_from_regions(x, j["cylinders"], found, j["engine"])
                 step("geluid maken", "making the sound")
                 layers = EP.from_recording(src, bright)
-            blob = EP.write_pack(layers, settings_for(layers, j["top_speed"], j["gears"], j["rpm_max"]))
+            s = settings_for(layers, j["top_speed"], j["gears"], j["rpm_max"], j["engine"])
+            blob = EP.write_pack(EP.spread_idle(layers, s["idle_rpm"]), s)
             step("klaar", "done")
             save_pack(j["model"], blob, name=j["name"], source=j["source"], roles=used,
                       videos=j.get("used_videos", []))
@@ -429,6 +446,8 @@ def register(app, C):
             s["ratios"] = GEARS[int(body["gears"])]
         if body.get("top_speed") is not None:
             s["wheel_top"] = round(s["top_speed"] / .89, 2)
+        if body.get("idle_rpm") is not None:
+            layers = EP.spread_idle(layers, s["idle_rpm"])
         if body.get("idle_rpm") is not None or body.get("redline") is not None:
             s["launch_rpm"] = round(s["idle_rpm"] + .25 * (s["redline"] - s["idle_rpm"]))
         save_pack(m, EP.write_pack(layers, s))

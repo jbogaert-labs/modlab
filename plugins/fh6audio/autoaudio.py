@@ -624,9 +624,14 @@ def generation_conflict(title, ctx):
 
 
 def title_engine(title, ctx):
-    """Motorfamilie van de generatie die de titel noemt (S55 bij een BMW M4 F82), of None als er geen of meer in staan."""
+    """Motorfamilie van de generatie die de titel noemt (S55 bij een BMW M4 F82), of None als er geen of meer in staan.
+    Zonder code telt het bouwjaar: een M4 uit 2021 is een G82."""
     t = _fold(title)
-    named = {g[4] for ln in (ctx or {}).get("lines") or [] for g in ln.get("gens") or [] if g[1].search(t)}
+    gens = [g for ln in (ctx or {}).get("lines") or [] for g in ln.get("gens") or []]
+    named = {g[4] for g in gens if g[1].search(t)}
+    if not named:
+        years = {int(y) for y in re.findall(r"\b(?:19|20)\d\d\b", t)}
+        named = {g[4] for g in gens if len(years) == 1 and g[2] <= min(years) <= g[3]}
     return named.pop() if len(named) == 1 else None
 
 
