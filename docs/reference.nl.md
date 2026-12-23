@@ -373,6 +373,18 @@ De pagina's zijn NL/EN (`ui/i18n.js`).
   `.../preview.jpg` (`relief`, `shine`, `after`), `POST .../make` (`relief`, `shine`: 0 tot 2), `.../stop`, `.../install`
   (`dry_run`), `.../toggle`, `.../restore`, `.../clear`. Tests: `python tests/test_gta_relief.py`,
   `python tests/test_ui_gta_relief.py`.
+- **GTA Natte straten** (`plugins/gta_wet.py`, `ui/gta-wet.html`, `addons/gta-wet`): laat straten in San Andreas spiegelen als
+  het regent. De pagina zet de ReShade-add-on `modlab_gta_wet.addon64` na een back-up in de game, kiest de stand, zet hem uit
+  en aan en haalt hem weg. Nodig: ReShade en CLEO Redux, zoals bij het weer. Geen enkel bestand van de game verandert.
+  - De game heeft één decal over de hele kaart (`BP_WetRoads`) en toont die bij regen, alleen met *Visuals* op de derde of
+    vierde stand. De add-on haakt in op de functie die hem bijwerkt en verandert de ruwheid, het metaal, de specular en de
+    laagste dekking van het materiaal. Hoe nat de straten zijn en hoe snel ze drogen, blijft aan de game.
+  - *In de game*: F7 wisselt de stand, Shift+F7 bewaart van elke stand een screenshot vanaf dezelfde plek, en *Home > Add-ons >
+    ModLab wet roads* heeft een schuifje voor de sterkte. Instellingen: `modlab-wet.ini`, logboek: `modlab-wet.log`.
+  - De functie wordt gevonden op bytepatroon en het materiaal aan zijn getallen. Klopt er iets niet, dan verandert er niets. Na
+    een crash vlak na het laden slaat de volgende start de add-on één keer over.
+  API: `GET /api/gta/wet/sa`, `POST .../install` (`dry_run`, `mode`, `lang`), `.../mode`, `.../toggle`, `.../restore`. Tests:
+  `python tests/test_gta_wet.py`, `python tests/test_ui_gta_wet.py`, `addons/gta-wet/test.sh [SanAndreas.exe]`.
 - **GTA Geluidspakket** (`plugins/gta_soundpack.py`, `ui/gta-soundpack.html`): inventaris van alle geluiden van San
   Andreas, alleen lezen. Banken staan per groep volgens hun naam in het originele spel. Samplerate, kanalen, lengte en
   loop komen uit de geluidsbestanden: een achtergrondtaak, te starten per groep, leest ze één keer uit de basis-pak en bewaart ze in

@@ -339,6 +339,7 @@ window.jsArg = v => window.escHtml(JSON.stringify(String(v ?? '')).replace(/[\u2
     'crashlog/status', 'fxsounds/list', 'fxvalues/list', 'gta/engine/[^/]+', 'gta/hdtex/[^/]+/mod', 'gta/light/[^/]+', 'gta/soundpack/[^/]+/inventory', 'gta/viewdistance', 'gta/weather/[^/]+',
     'crashlog/status', 'fxsounds/list', 'fxvalues/list', 'gta/effects/[^/]+', 'gta/engine/[^/]+', 'gta/hdtex/[^/]+/mod', 'gta/soundpack/[^/]+/inventory', 'gta/viewdistance', 'gta/weather/[^/]+',
     'crashlog/status', 'fxsounds/list', 'fxvalues/list', 'gta/engine/[^/]+', 'gta/hdtex/[^/]+/mod', 'gta/relief/sa', 'gta/soundpack/[^/]+/inventory', 'gta/viewdistance', 'gta/weather/[^/]+',
+    'crashlog/status', 'fxsounds/list', 'fxvalues/list', 'gta/engine/[^/]+', 'gta/hdtex/[^/]+/mod', 'gta/soundpack/[^/]+/inventory', 'gta/viewdistance', 'gta/weather/[^/]+', 'gta/wet/[^/]+',
     'handling/surfaces', 'lights/(cars|backups)', 'livery/library', 'lucht/backups', 'map/info', 'mods/manifest-backups',
     'parts/wheels', 'quickstart/status', 'reshade/game/shots', 'settings/(file|backups)', 'sounds/state',
     'textures/(status|cars)', 'weergod/backups'].join('|') + ')$');
