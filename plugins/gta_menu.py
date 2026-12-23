@@ -46,7 +46,7 @@ DATA_NAME = "modlab-gta-menu.txt"
 BRIDGE = ROOT / "addons" / "gta-menu" / "cleo" / "modlab-menu.js"
 BRIDGE_DIR = "CLEO"
 BRIDGE_NAME = "modlab-menu[mem][dll].js"   # de tokens geven CLEO Redux toestemming voor geheugen en DLL
-VERSION = "1.3.2"
+VERSION = "1.4.0"
 KEYS = {"F1": 0x70, "F2": 0x71, "F3": 0x72, "F4": 0x73, "F5": 0x74, "F6": 0x75, "F7": 0x76, "F8": 0x77, "F9": 0x78,
         "F10": 0x79, "F11": 0x7A}
 # Spawn-cheats per game: code -> modelnaam. Een auto krijgt alleen een spawnknop als het model echt in de game staat.

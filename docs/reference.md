@@ -361,6 +361,16 @@ Code: `plugins/ai_*.py`, `ui/ai.html`; test: `tests/test_ai_assistant.py`.
     next start goes without the add-on once.
   API: `GET /api/gta/night/sa`, `POST .../install` (`dry_run`, `mode`, `lang`), `.../mode`, `.../toggle`, `.../restore`. Tests:
   `python tests/test_gta_night.py`, `python tests/test_ui_gta_night.py`, `addons/gta-night/test.sh [SanAndreas.exe]`.
+- **GTA speedometer** (`plugins/gta_dash.py`, `ui/gta-dash.html`, `addons/gta-dash`): a round dial with speed, engine speed and
+  gear in San Andreas. The page installs the ReShade add-on `modlab_gta_dash.addon64` after a backup, sets unit and size,
+  switches it off and on and removes it. Needs ReShade and CLEO Redux, like the weather. No file of the game changes.
+  - *Engine speed and gear*: from the engine synth when it plays the car (`modlab_engine_dash` in `modlab_gta_engine.dll`).
+    Otherwise the same drivetrain model works them out from the road speed, with one set of numbers each for cars, motorbikes and
+    trucks. Boats, aircraft, trains and bicycles only show the speed.
+  - *In the game*: *F2 > Speedometer* and *Home > Add-ons > ModLab speedometer*. The dial fades out on foot, in cutscenes and in
+    the pause menu. Settings: `modlab-dash.ini`; log: `modlab-dash.log`.
+  API: `GET /api/gta/dash/sa`, `POST .../install` (`dry_run`, `mph`, `size`, `lang`), `.../settings` (`mph`, `size` 60 to 160),
+  `.../toggle`, `.../restore`. Tests: `python tests/test_gta_dash.py`, `python tests/test_ui_gta_dash.py`, `addons/gta-dash/test.sh`.
 - **GTA DLSS** (`plugins/gta_dlss.py`, `ui/gta-dlss.html`, `addons/gta-dlss`): the render size of DLSS in San Andreas, and the
   file of DLSS itself. Only for San Andreas 1.0.112.48699928, not for Vice City and GTA III.
   - *Add-on*: the game asks its built-in DLSS plugin in every frame how much of the screen to render. For *Quality* the answer is

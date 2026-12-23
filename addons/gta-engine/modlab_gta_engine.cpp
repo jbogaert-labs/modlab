@@ -7,6 +7,8 @@
 //                                  slots 1 to 6 hold other cars and use key + 32 * slot
 //   modlab_engine_commit()         the frame is complete; returns 1 while the synth plays the player's car
 //   modlab_engine_has(model)       1 when the synth replaces the sound of this car, so the script can look for it nearby
+// and for the speedometer (addons/gta-dash):
+//   modlab_engine_dash(out, 3)     engine speed, redline and gear (-1: reverse) of the player's car; returns 1 while the synth plays it
 // Files next to the DLL: modlab-engine\<model>.mle (one pack per car, written by ModLab), modlab-engine.ini (volume and
 // keys) and modlab-gta-engine.log. Sound goes to the default Windows device in shared mode, so it is mixed with the
 // game. When no frame arrives for 0.2 s (pause menu, loading, script stopped) or the game is not in front, it fades out.
@@ -80,6 +82,7 @@ std::mutex g_lock;              // guards g_frame
 int g_frame[SLOTS][KEYS] = {};
 std::atomic<uint64_t> g_seen{0};
 std::atomic<int> g_playing{0};
+std::atomic<int> g_dash[3];          // for the speedometer: engine speed, redline and gear of the player's car
 std::atomic<bool> g_started{false};
 std::atomic<bool> g_open{false};     // the sound output works
 std::atomic<bool> g_broken{false};   // the synth failed: off until the next start
@@ -309,6 +312,10 @@ struct Car {
             in.volume = g_volume;
         }
         synth->render(in, part, n);
+        if (!slot) {
+            const mle::Drivetrain &d = synth->drive;
+            g_dash[0] = (int)d.rpm; g_dash[1] = (int)pack->cfg.redline; g_dash[2] = d.reverse ? -1 : d.gear;
+        }
         float step = 1.f / (mle::RATE * (slot ? .25f : .06f));
         for (int i = 0; i < n; ++i) {
             fade = live ? std::min(1.f, fade + step) : std::max(0.f, fade - step);
@@ -484,6 +491,13 @@ __declspec(dllexport) long long modlab_engine_set(int key, int value)
 }
 
 __declspec(dllexport) long long modlab_engine_has(int model) { return muted(model); }
+
+__declspec(dllexport) long long modlab_engine_dash(int *out, int n)
+{
+    if (!out || n != 3 || !g_playing || !g_dash[1]) return 0;
+    for (int i = 0; i < 3; ++i) out[i] = g_dash[i];
+    return 1;
+}
 
 __declspec(dllexport) long long modlab_engine_commit()
 {
