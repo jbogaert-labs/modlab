@@ -11,8 +11,8 @@ const game = {
   GET_WATER_HEIGHT_AT_COORDS: () => 0, GET_GROUND_Z_FOR_3D_COORD: (x) => (x > 40 ? -5 : 8), GET_CITY_FROM_COORDS: (x, y) => (y > 1 ? 1 : 0),
 };
 const native = (n, ...a) => { asked[n] = (asked[n] || 0) + 1; if (!game[n]) throw new Error("unknown command"); return game[n](...a); };
-function fresh() {
-  const ctx = { MODLAB_TEST: true, native, log: (s) => logs.push(s), console, Math };
+function fresh(HOST) {
+  const ctx = { MODLAB_TEST: true, ...(HOST ? { HOST } : {}), native, log: (s) => logs.push(s), console, Math };
   ctx.globalThis = ctx;
   vm.runInNewContext(src, ctx);
   return ctx.MODLAB_AMBIENCE;
@@ -48,4 +48,14 @@ const cpp = fs.readFileSync(path.join(__dirname, "../modlab_gta_ambience.cpp"), 
 const names = /enum Key \{([^}]*)\}/.exec(cpp)[1].split(",").map((s) => s.trim()).filter((s) => s !== "KEYS");
 assert.deepStrictEqual(names, Object.keys(KEY));
 assert(names.every((k, i) => KEY[k] === i));
-console.log("OK   script: place, hour, water and its side, city, indoors, missing commands");
+// GTA III and Vice City: no camera, but the hour and the car, and nothing is asked that does not exist there.
+const before = logs.length;
+for (const host of ["gta3_unreal", "vc_unreal"]) {
+  const at = commits, old = fresh(host);
+  Object.keys(values).forEach((k) => delete values[k]);
+  old.frame(dll);
+  assert(commits === at + 1 && values[KEY.HOUR] === 1450 && values[KEY.IN_CAR] === 1 && values[KEY.SPEED] === 1235 && !(KEY.X in values), host);
+}
+assert(logs.length === before);
+{ const at = commits; fresh("sa_unreal").frame(dll); assert(commits === at, "San Andreas needs its camera"); }
+console.log("OK   script: place, hour, water and its side, city, indoors, missing commands, other games");

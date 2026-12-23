@@ -306,7 +306,7 @@ Code: `plugins/ai_*.py`, `ui/ai.html`; test: `tests/test_ai_assistant.py`.
   API: `GET /api/gta/weather/{gta3|vc|sa}`, `POST .../install` (`dry_run`, `lang`), `.../toggle`, `.../restore`. Tests:
   `python tests/test_gta_weather.py`, `python tests/test_ui_gta_weather.py`, `addons/gta-weather/test.sh [LibertyCity.exe ViceCity.exe SanAndreas.exe]`.
   Byte patterns and the layout of the colours come from [SkyGfxDE](https://github.com/RAZORRZR0/SkyGfxDE) (MIT).
-- **GTA wet roads** (`plugins/gta_wet.py`, `ui/gta-wet.html`, `addons/gta-wet`): makes streets in San Andreas reflect in the
+- **GTA wet roads** (`plugins/gta_wet.py`, `ui/gta-wet.html`, `addons/gta-wet`): makes streets in GTA III, Vice City and San Andreas reflect in the
   rain. The page installs the ReShade add-on `modlab_gta_wet.addon64` after a backup, chooses the mode, switches it off and on
   and removes it. Needs ReShade and CLEO Redux, like the weather. No file of the game changes.
   - The game has one decal over the whole map (`BP_WetRoads`) and shows it while it rains, only with *Visuals* on the third or
@@ -316,20 +316,23 @@ Code: `plugins/ai_*.py`, `ui/ai.html`; test: `tests/test_ai_assistant.py`.
     ModLab wet roads* has a slider for the strength. Settings: `modlab-wet.ini`, log: `modlab-wet.log`.
   - The function is found by byte pattern and the material by its numbers. When one is not as expected, nothing changes.
     After a crash right after loading, the next start goes without the add-on once.
-  API: `GET /api/gta/wet/sa`, `POST .../install` (`dry_run`, `mode`, `lang`), `.../mode`, `.../toggle`, `.../restore`. Tests:
-  `python tests/test_gta_wet.py`, `python tests/test_ui_gta_wet.py`, `addons/gta-wet/test.sh [SanAndreas.exe]`.
+  API: `GET /api/gta/wet/{gta3|vc|sa}`, `POST .../install` (`dry_run`, `mode`, `lang`), `.../mode`, `.../toggle`, `.../restore`. Tests:
+  `python tests/test_gta_wet.py`, `python tests/test_ui_gta_wet.py`, `addons/gta-wet/test.sh [game .exe]`.
 - **GTA rain and thunder** (`plugins/gta_rain.py`, `ui/gta-rain.html`, `addons/gta-ambience`, `assets/gta-ambience`): new sound for
-  rain and thunder in San Andreas. The page installs a DLL, a CLEO Redux script and eleven sounds in the `CLEO` folder after a
+  rain and thunder in GTA III, Vice City and San Andreas. The page installs a DLL, a CLEO Redux script and eleven sounds in the `CLEO` folder after a
   backup, sets the volume, switches the sound off and on and removes everything. Needs CLEO Redux. No file of the game changes.
   - The DLL reads the strength of the rain and the moment of the thunder from the game and plays its own sounds through Windows.
     In the memory of the game it turns down the volume of two sound events, rain and thunder; they come back when the layer stops
     or is switched off. The places are found by byte pattern and the volume table by its values: when one is not as expected,
     it is left alone.
+  - GTA III and Vice City have no such table. There the thunder is taken out of the variable in which it waits for its time, and
+    the instruction that calculates the volume of the rain is replaced in memory (`sky_classic.h`). In tunnels, where these games
+    are dry, there is no rain either.
   - *In the game*: Shift+F6 switches rain and thunder. Settings: `modlab-ambience.ini`, log: `modlab-gta-ambience.log`. After a
     crash right after loading, the next start goes without the layer once.
-  - The same DLL can play sounds of the surroundings (city, sea, wind; F6). ModLab does not install any; lines for them that are
+  - The same DLL can play sounds of the surroundings in San Andreas (city, sea, wind; F6). ModLab does not install any; lines for them that are
     already in `modlab-ambience/scene.txt` stay.
-  API: `GET /api/gta/rain/sa`, `POST .../install` (`dry_run`, `volume`), `.../volume`, `.../toggle`, `.../restore`. Tests:
+  API: `GET /api/gta/rain/{gta3|vc|sa}`, `POST .../install` (`dry_run`, `volume`), `.../volume`, `.../toggle`, `.../restore`. Tests:
   `python tests/test_gta_rain.py`, `python tests/test_ui_gta_rain.py`, `python tests/test_gta_ambience.py`.
 - **GTA sound pack** (`plugins/gta_soundpack.py`, `ui/gta-soundpack.html`): inventory of all sounds of San Andreas,
   read only. Banks are grouped by their name from the original game. Sample rate, channels, length and loop come from

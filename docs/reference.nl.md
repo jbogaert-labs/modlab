@@ -350,7 +350,7 @@ De pagina's zijn NL/EN (`ui/i18n.js`).
   API: `GET /api/gta/weather/{gta3|vc|sa}`, `POST .../install` (`dry_run`, `lang`), `.../toggle`, `.../restore`. Tests:
   `python tests/test_gta_weather.py`, `python tests/test_ui_gta_weather.py`, `addons/gta-weather/test.sh [LibertyCity.exe ViceCity.exe SanAndreas.exe]`.
   Bytepatronen en de indeling van de kleuren komen uit [SkyGfxDE](https://github.com/RAZORRZR0/SkyGfxDE) (MIT).
-- **GTA Natte straten** (`plugins/gta_wet.py`, `ui/gta-wet.html`, `addons/gta-wet`): laat straten in San Andreas spiegelen als
+- **GTA Natte straten** (`plugins/gta_wet.py`, `ui/gta-wet.html`, `addons/gta-wet`): laat straten in GTA III, Vice City en San Andreas spiegelen als
   het regent. De pagina zet de ReShade-add-on `modlab_gta_wet.addon64` na een back-up in de game, kiest de stand, zet hem uit
   en aan en haalt hem weg. Nodig: ReShade en CLEO Redux, zoals bij het weer. Geen enkel bestand van de game verandert.
   - De game heeft één decal over de hele kaart (`BP_WetRoads`) en toont die bij regen, alleen met *Visuals* op de derde of
@@ -360,19 +360,22 @@ De pagina's zijn NL/EN (`ui/i18n.js`).
     ModLab wet roads* heeft een schuifje voor de sterkte. Instellingen: `modlab-wet.ini`, logboek: `modlab-wet.log`.
   - De functie wordt gevonden op bytepatroon en het materiaal aan zijn getallen. Klopt er iets niet, dan verandert er niets. Na
     een crash vlak na het laden slaat de volgende start de add-on één keer over.
-  API: `GET /api/gta/wet/sa`, `POST .../install` (`dry_run`, `mode`, `lang`), `.../mode`, `.../toggle`, `.../restore`. Tests:
-  `python tests/test_gta_wet.py`, `python tests/test_ui_gta_wet.py`, `addons/gta-wet/test.sh [SanAndreas.exe]`.
+  API: `GET /api/gta/wet/{gta3|vc|sa}`, `POST .../install` (`dry_run`, `mode`, `lang`), `.../mode`, `.../toggle`, `.../restore`. Tests:
+  `python tests/test_gta_wet.py`, `python tests/test_ui_gta_wet.py`, `addons/gta-wet/test.sh [exe van de game]`.
 - **GTA Regen en donder** (`plugins/gta_rain.py`, `ui/gta-rain.html`, `addons/gta-ambience`, `assets/gta-ambience`): nieuw geluid
-  voor regen en donder in San Andreas. De pagina zet na een back-up een DLL, een CLEO Redux-script en elf geluiden in de map `CLEO`,
+  voor regen en donder in GTA III, Vice City en San Andreas. De pagina zet na een back-up een DLL, een CLEO Redux-script en elf geluiden in de map `CLEO`,
   regelt het volume, zet het geluid uit en aan en haalt alles weg. Nodig: CLEO Redux. Geen enkel bestand van de game verandert.
   - De DLL leest de sterkte van de regen en het moment van de donder uit de game en speelt zijn eigen geluiden via Windows. In het
     geheugen van de game zet hij het volume van twee geluiden stil, regen en donder; dat komt terug zodra de laag stopt of uitgaat.
     De plaatsen worden gevonden op bytepatroon en de volumetabel aan zijn waarden: klopt er iets niet, dan blijft die ongemoeid.
+  - GTA III en Vice City hebben zo'n tabel niet. Daar haalt de DLL de donder uit de variabele waarin hij op zijn tijd wacht, en
+    vervangt hij in het geheugen de instructie die het volume van de regen berekent (`sky_classic.h`). In tunnels, waar het in deze
+    games droog is, is er ook geen regen te horen.
   - *In de game*: Shift+F6 schakelt regen en donder. Instellingen: `modlab-ambience.ini`, logboek: `modlab-gta-ambience.log`. Na een
     crash vlak na het laden slaat de volgende start de laag één keer over.
-  - Dezelfde DLL kan omgevingsgeluid spelen (stad, zee, wind; F6). ModLab installeert dat niet; regels daarvoor die al in
+  - Dezelfde DLL kan in San Andreas omgevingsgeluid spelen (stad, zee, wind; F6). ModLab installeert dat niet; regels daarvoor die al in
     `modlab-ambience/scene.txt` staan, blijven.
-  API: `GET /api/gta/rain/sa`, `POST .../install` (`dry_run`, `volume`), `.../volume`, `.../toggle`, `.../restore`. Tests:
+  API: `GET /api/gta/rain/{gta3|vc|sa}`, `POST .../install` (`dry_run`, `volume`), `.../volume`, `.../toggle`, `.../restore`. Tests:
   `python tests/test_gta_rain.py`, `python tests/test_ui_gta_rain.py`, `python tests/test_gta_ambience.py`.
 - **GTA Geluidspakket** (`plugins/gta_soundpack.py`, `ui/gta-soundpack.html`): inventaris van alle geluiden van San
   Andreas, alleen lezen. Banken staan per groep volgens hun naam in het originele spel. Samplerate, kanalen, lengte en
