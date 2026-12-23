@@ -112,7 +112,7 @@ def parse_manifest(raw: bytes):
     except ET.ParseError as e:
         xml_error = str(e)
     entries = {}
-    for m in ZIP_LINE_RE.finditer(text):
+    for m in ZIP_LINE_RE.finditer(G.zipmanifest().hide_comments(text)[0]):
         attrs = dict(ATTR_RE.findall(m.group(0)))
         p = attrs.get("path", "").lower()
         if p:

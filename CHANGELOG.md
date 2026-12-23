@@ -15,6 +15,9 @@ All notable changes to ModLab are listed here. Versions follow [Semantic Version
   San Andreas HD 1 and HD 2 stay as they are.
 
 ### Fixed
+- **zipmanifest: a line in a comment no longer counts.** When the line of a mod was commented out in
+  `zipmanifest.user.xml`, ModLab updated that line and reported success while the game did not load the mod. The mod now
+  gets its own line and comments stay as they are.
 - **GTA HD textures showed the wrong AI model.** Each pack named RealESRGAN, whatever model the AI worker used. ModLab
   now keeps the model per image and shows that; for images made before this version the model is unknown.
 

@@ -116,7 +116,7 @@ def manifest_add(raw: bytes, entries):
 def manifest_paths(raw: bytes, wanted):
     """Paden (zoals ze letterlijk in het manifest staan) van de regels waarvan het pad in `wanted` (kleine letters) zit."""
     out = []
-    for line in raw.decode("utf-8-sig", "replace").splitlines():
+    for line in G.zipmanifest().hide_comments(raw.decode("utf-8-sig", "replace"))[0].splitlines():
         m = re.search(r'path="([^"]+)"', line)
         if m and m.group(1).lower() in wanted and m.group(1) not in out:
             out.append(m.group(1))
