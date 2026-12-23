@@ -12,7 +12,7 @@ All notable changes to ModLab are listed here. Versions follow [Semantic Version
   more and ModLab upscales all their textures into your own picks. Wheels, lights, glass and dirt that many vehicles
   share are one entry. Textures that a pack already made are not made again, and vehicles replaced by a mod are skipped.
 - **Backup and restore of ModLab's own data** with one command: settings, login, projects, banks and the database, also
-  while ModLab runs. A restore checks the backup first and keeps what was there. Sound builds made after the backup
+  while ModLab runs. A restore checks every byte of the backup first and keeps what was there. Sound builds made after the backup
   stay in the lists. See the *Backups* page of the docs.
 
 ### Changed
@@ -28,6 +28,15 @@ All notable changes to ModLab are listed here. Versions follow [Semantic Version
   ModLab save its own map as the original. The game file is now put back first, and a map that ModLab wrote is never
   taken for the original. After a game update, installing in place asks whether the new version becomes the original,
   and *Original* no longer puts the old version over it.
+- **GTA engine synth: a better idle from YouTube.** ModLab could choose three seconds of a car that was just started: very
+  even, but too fast, and short enough to hear it repeat. The number of engine cycles now counts, an idle that runs faster
+  than that of the other videos loses points, and when only the idle is missing, videos about a cold start or idle are
+  measured first. Within one video the idle of the warm engine is preferred too. An idle that is still too fast plays up
+  to 15% slower. The synth now uses all cycles of an idle instead of only the slowest few: in a simulated idle of the same
+  car, 36% of the cycles came back almost the same within three seconds, down from 82%. Sounds you already made stay as they are.
+- **GTA engine synth: the right generation.** With *BMW M4 F82* as name, a video titled *2021 BMW M4* could still supply
+  the pull. A model year in the title now counts when there is no generation code, and the generation in the name you give
+  decides.
 - **zipmanifest: a line in a comment no longer counts.** When the line of a mod was commented out in
   `zipmanifest.user.xml`, ModLab updated that line and reported success while the game did not load the mod. The mod now
   gets its own line and comments stay as they are.
@@ -35,13 +44,20 @@ All notable changes to ModLab are listed here. Versions follow [Semantic Version
   or pause menu mod, ModLab offered to forget the mod although the backup still existed. It now asks to try again.
 - **Wrong input gives a readable answer.** Some 60 more API addresses answered a value of the wrong type with error 500
   and an entry in the crash log. They now answer 400 and say which value is wrong.
+- **Web server.** Requests that are far too large are refused right away, stopping ModLab no longer waits for a
+  download that is still running, and an unexpected error or a page that does not exist gives a readable answer in both
+  languages. The manual has a corrected example for Nginx Proxy Manager.
+- **Pages on a bad connection, a phone or a keyboard.** A dropped request is tried again, so following a job goes on; a
+  double click sends once; no connection gives a readable message. Pages fit on a phone of 360 pixels, the before/after
+  line in the ReShade pages works by touch, and the cards on the start page work with the keyboard. Names from files are
+  shown as plain text everywhere. The ReShade editor says so when a save is refused and always shows the newest preset.
 - **GTA HD textures showed the wrong AI model.** Each pack named RealESRGAN, whatever model the AI worker used. ModLab
   now keeps the model per image and shows that; for images made before this version the model is unknown.
 - **Database.** At rest everything is in `modlab.db`, so a copy of the data folder is complete. A damaged database gives a
   clear message at start and `/api/health` reports it. Before an update changes the tables, ModLab makes a copy.
 - **A second ModLab on the same data folder** stops before it touches any file.
-- **ModLab keeps answering while another program uses the database**, and a finished job no longer stays on *running*. The
-  same job sent twice, such as with a double click, runs once.
+- **ModLab keeps answering while another program uses the database**, and a finished job no longer stays on *running*,
+  also when the disk is full. A project zip that cannot be unpacked ends as failed. The same job sent twice, such as with a double click, runs once.
 - **AI tasks that wait go on after a restart.** A task whose AI server drops out tries again with a growing pause and
   stops after 8 attempts, a cancelled task never starts, and a long queue keeps every waiting task.
 - An account file that cannot be read is reported with what to do, and stays as it is.

@@ -13,6 +13,7 @@ A restore first unpacks and checks everything, then swaps it in. What was there 
 from __future__ import annotations
 
 import argparse
+import gzip
 import io
 import json
 import os
@@ -22,6 +23,8 @@ import sys
 import tarfile
 import tempfile
 import time
+import uuid
+import zlib
 from contextlib import closing
 from pathlib import Path
 
@@ -30,7 +33,6 @@ from plugins import database, instance
 FOLDER = "own-backups"
 MANIFEST = "modlab-backup.json"
 LARGE = ("uploads", "jobs")
-JOB_COLUMNS = "id, plugin, op, status, argv, exit_code, created"
 OLD = "before-restore-"
 WORK = ".restore-"
 READ_WHOLE = 16 << 20       # a state file up to this size is read at once, so it cannot change halfway
@@ -45,6 +47,12 @@ def _stay(name):
     return name in (FOLDER, database.COPIES, instance.FILE) or name.startswith((OLD, WORK, ".mediapc-"))
 
 
+def _unreadable(e):
+    """os.walk leaves out a folder it cannot read without a word: a backup must not. Only a folder removed meanwhile may go."""
+    if not isinstance(e, FileNotFoundError):
+        raise e
+
+
 def _files(data, full):
     for top in sorted(data.iterdir()):
         if _stay(top.name) or top.name.startswith(database.FILE) or (top.name in LARGE and not full):
@@ -53,7 +61,8 @@ def _files(data, full):
             continue
         if top.is_file():
             yield top
-        for root, dirs, files in os.walk(top):
+            continue
+        for root, dirs, files in os.walk(top, onerror=_unreadable):
             dirs.sort()
             yield Path(root)
             for n in sorted(files):
@@ -87,8 +96,14 @@ def create(data, full=False) -> Path:
         raise BackupError(f"no ModLab data in {data}")
     folder = data / FOLDER
     folder.mkdir(mode=0o700, exist_ok=True)
-    dest = folder / f"modlab-data-{time.strftime('%Y%m%d-%H%M%S')}{'-full' if full else ''}.tar.gz"
-    part, db = dest.with_suffix(".part"), folder / ".database.part"
+    for left in folder.glob(".*.part"):         # of a backup that was stopped halfway
+        try:
+            if time.time() - left.stat().st_mtime > 86400:
+                left.unlink()
+        except FileNotFoundError:               # of a backup that got ready just now
+            pass
+    tag = uuid.uuid4().hex[:8]                  # names of its own: two backups may be made at the same time
+    part, db = folder / f".{tag}.part", folder / f".{tag}.database.part"
     try:
         with closing(database.connect(data)) as c:
             database.copy_to(c, db)
@@ -109,8 +124,16 @@ def create(data, full=False) -> Path:
                     _add(tar, f, f.relative_to(data).as_posix())
             raw.flush()
             os.fsync(raw.fileno())
+        stamp, n = time.strftime("%Y%m%d-%H%M%S"), 1
+        while True:
+            dest = folder / f"modlab-data-{stamp}{'-full' if full else ''}{f'-{n}' if n > 1 else ''}.tar.gz"
+            try:
+                dest.touch(mode=0o600, exist_ok=False)
+                break
+            except FileExistsError:
+                n += 1
         part.replace(dest)
-    except OSError as e:
+    except (OSError, sqlite3.Error) as e:
         raise BackupError(f"no backup made: {e}") from e
     finally:
         part.unlink(missing_ok=True)
@@ -118,18 +141,26 @@ def create(data, full=False) -> Path:
     return dest
 
 
+def _filter(member, path):
+    """tarfile's own checks, but a folder that only ModLab may open stays that way."""
+    new = tarfile.data_filter(member, path)
+    return new.replace(mode=member.mode & 0o755 | 0o700, deep=False) if new.isdir() else new
+
+
 def _unpack(file, work):
     """Unpack into an empty folder and check it. Returns the manifest."""
     try:
-        with tarfile.open(file, "r:gz") as tar:
+        with gzip.open(file) as raw, tarfile.open(fileobj=raw, mode="r:") as tar:
             first = tar.next()
             if first is None or first.name != MANIFEST:
                 raise BackupError("this is not a backup made by ModLab")
             man = json.loads(tar.extractfile(first).read())
             if man.get("format") != 1:
                 raise BackupError("this backup was made by a newer ModLab")
-            tar.extractall(work, filter="data")     # refuses paths outside the folder, links to elsewhere and devices
-    except (tarfile.TarError, EOFError, OSError, ValueError) as e:
+            tar.extractall(work, filter=_filter)    # refuses paths outside the folder, links to elsewhere and devices
+            while raw.read(1 << 20):                # to the very end: only there is the checksum of the whole file
+                pass
+    except (tarfile.TarError, EOFError, OSError, ValueError, zlib.error) as e:
         raise BackupError(f"the backup cannot be read completely: {e}") from e
     (work / MANIFEST).unlink()
     if not (work / database.FILE).is_file():
@@ -152,14 +183,16 @@ def _keep_jobs(data, db):
             shutil.copy(f, tmp)
         try:
             with closing(database.connect(tmp)) as c:
-                rows = [tuple(r) for r in c.execute(f"SELECT {JOB_COLUMNS} FROM jobs")]
+                rows = [tuple(r) for r in c.execute(
+                    "SELECT id, plugin, op, status, argv, exit_code, created FROM jobs")]
         except sqlite3.DatabaseError as e:
             print(f"The current database cannot be read ({e}): jobs made after this backup are not in the list. Their "
                   "folders stay in data/jobs.", file=sys.stderr)
             return
     rows = [r for r in rows if (data / "jobs" / str(r[0])).is_dir()]
     with closing(sqlite3.connect(db)) as c, c:
-        c.executemany(f"INSERT OR REPLACE INTO jobs({JOB_COLUMNS}) VALUES(?,?,?,?,?,?,?)", rows)
+        c.executemany("INSERT OR REPLACE INTO jobs(id, plugin, op, status, argv, exit_code, created) "
+                      "VALUES(?,?,?,?,?,?,?)", rows)
 
 
 def restore(data, file, wait_s=2) -> Path:
