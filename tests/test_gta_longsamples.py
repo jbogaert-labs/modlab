@@ -84,11 +84,8 @@ assert d3[w3["start"]:w3["start"] + w3["size"]] == long and not A.is_looping(c3,
 assert struct.unpack_from("<q", d3, w3["start"] - 8)[0] == len(c3) + w3["start"]
 first = A.ue4de._tags(d3, 0, w3["start"], ue4pkg.Package(c3, d3).names)[0][0]
 assert first[:2] == ("Volume", "FloatProperty") and struct.unpack_from("<f", d3, first[4])[0] == 2.0
-try:
-    A.set_volume(c3, d3, 2.0)
-    raise SystemExit("FAIL a second volume must be refused")
-except A.WaveError:
-    pass
+c4, d4 = A.set_volume(c3, d3, 1.5)      # a volume that is there already is raised
+assert c4 == c3 and struct.unpack_from("<f", d4, first[4])[0] == 3.0 and A.parse_wave(d4) == w3
 bad = bytearray(b)
 bad[w["start"] - 8] ^= 1
 try:

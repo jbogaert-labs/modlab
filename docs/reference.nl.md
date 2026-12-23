@@ -374,7 +374,7 @@ De pagina's zijn NL/EN (`ui/i18n.js`).
   met de nieuwe Ogg en schrijft ze na een back-up in `982-ModLab-Effects_P.pak` in `~mods`; de minigun krijgt ook nieuwe
   cues, want daarin staan de lengtes van start en loop. GTA III en Vice City spelen één bestand per kant zonder lagen,
   dus daar zijn het volledige mixen op de samplerate van het origineel. `volume` in `sounds.json` noemt geluiden die
-  harder spelen dan een bestand op vol niveau kan: de autobotsingen krijgen in hun SoundWave een `Volume` van 2 (+6 dB). De pak van GTA Geluid (`990-`) laadt later, dus
+  harder spelen dan een bestand op vol niveau kan: bij de autobotsingen wordt `Volume` in de SoundWave verdubbeld (+6 dB). De pak van GTA Geluid (`990-`) laadt later, dus
   je eigen vervangingen winnen. API: `GET /api/gta/effects/{game}`, `GET .../sound.ogg?sound=`, `POST .../install`
   (`groups` of `remove`, `dry_run` staat standaard aan). Tests: `python tests/test_gta_effects.py`,
   `python tests/test_ui_gta_effects.py`.

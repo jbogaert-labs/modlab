@@ -309,7 +309,7 @@ Code: `plugins/ai_*.py`, `ui/ai.html`; test: `tests/test_ai_assistant.py`.
   Ogg and writes them to `982-ModLab-Effects_P.pak` in `~mods`, after a backup; the minigun also gets new cues, because
   those hold the lengths of its start and loop. GTA III and Vice City play one file per side without layers, so their
   sounds are complete mixes at the sample rate of the original. `volume` in `sounds.json` names sounds that play louder
-  than a file at full scale can: the car crashes get a `Volume` of 2 (+6 dB) in their SoundWave. The pak of GTA Sound (`990-`) loads later, so your own
+  than a file at full scale can: for the car crashes the `Volume` in the SoundWave is doubled (+6 dB). The pak of GTA Sound (`990-`) loads later, so your own
   replacements win. API: `GET /api/gta/effects/{game}`, `GET .../sound.ogg?sound=`, `POST .../install` (`groups` or
   `remove`, `dry_run` on by default). Tests: `python tests/test_gta_effects.py`, `python tests/test_ui_gta_effects.py`.
 - **GTA V automod: cook kit** (`plugins/gta_cookkit.py`, `plugins/ue4asset.py`, `plugins/gta5/fbx.py`,

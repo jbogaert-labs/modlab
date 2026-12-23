@@ -161,8 +161,12 @@ def set_volume(uasset: bytes, uexp: bytes, volume: float) -> tuple:
     p = ue4pkg.Package(uasset, uexp)
     d = p.exports[0]["data"]
     w = parse_wave(d + b"\xc1\x83\x2a\x9e")
-    if "Volume" in {x[0] for x in ue4de._tags(d, 0, w["start"], p.names)[0]}:
-        raise WaveError("onbekende opbouw (dit geluid heeft al een eigen volume)")
+    at = {x[0]: x[4] for x in ue4de._tags(d, 0, w["start"], p.names)[0]}
+    if "Volume" in at:                      # GTA III: the car crashes have 1.5 already
+        d = bytearray(d)
+        struct.pack_into("<f", d, at["Volume"], struct.unpack_from("<f", d, at["Volume"])[0] * volume)
+        p.exports[0]["data"] = bytes(d)
+        return p.write()
     head = struct.pack("<6i", *p.name("Volume"), *p.name("FloatProperty"), 4, 0) + b"\0" + struct.pack("<f", volume) + d[:w["start"]]
     p.exports[0]["data"] = head + d[w["start"]:]
     # the place of the Ogg data counts from the start of the .uasset, which grows with a new name
