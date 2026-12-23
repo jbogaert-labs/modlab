@@ -28,14 +28,16 @@ All notable changes to ModLab are listed here. Versions follow [Semantic Version
   or pause menu mod, ModLab offered to forget the mod although the backup still existed. It now asks to try again.
 - **Wrong input gives a readable answer.** Some 60 more API addresses answered a value of the wrong type with error 500
   and an entry in the crash log. They now answer 400 and say which value is wrong.
+- **GTA mod menu: the camera follows the new car.** Spawning a vehicle and getting in while you were already in one left
+  the camera on the old car until you got out and in again. The new car also appears in front of where you are now, not
+  where you were when its model started loading.
 - **GTA HD textures showed the wrong AI model.** Each pack named RealESRGAN, whatever model the AI worker used. ModLab
   now keeps the model per image and shows that; for images made before this version the model is unknown.
 - **Database.** At rest everything is in `modlab.db`, so a copy of the data folder is complete. A damaged database gives a
   clear message at start and `/api/health` reports it. Before an update changes the tables, ModLab makes a copy.
 - **A second ModLab on the same data folder** stops before it touches any file.
-- **GTA mod menu: the camera follows the new car.** Spawning a vehicle and getting in while you were already in one left
-  the camera on the old car until you got out and in again. The new car also appears in front of where you are now, not
-  where you were when its model started loading.
+- **ModLab keeps answering while another program uses the database**, and a finished job no longer stays on *running*. The
+  same job sent twice, such as with a double click, runs once.
 
 ## [1.25.0] - 2026-12-23
 

@@ -1704,7 +1704,7 @@ def register(app, C):
                         "levels": body.get("levels") or ["Stock", "Street", "Sport", "Race"]}
         datafiles.write_text(cfg / "config.json", json.dumps(c, indent=2))
         (C.JOBS / jid / "log.txt").write_text(f"automod build {name}\n")
-        C.newjob(jid, ID, "automod-build", [name])
+        await asyncio.to_thread(C.newjob, jid, ID, "automod-build", [name])
         asyncio.create_task(C.run_cli(jid, C.TOOL / SCRIPT,
                                       ["build", "config.json", "--wav-preview"], cfg,
                                       append=True, post=post_install))
