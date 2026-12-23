@@ -5,7 +5,7 @@
     python -m plugins.data_backup restore <file>      only while ModLab is stopped
 
 The backup is one .tar.gz in data/own-backups. Without --full it leaves out data/uploads and data/jobs, which can hold
-hundreds of GB; a restore then leaves those two folders as they are. The database is copied with SQLite's own backup, so
+hundreds of GB; a restore then leaves those two folders as they are, and keeps the jobs that are in them. The database is copied with SQLite's own backup, so
 the copy is complete at any moment. .env is not in it: it holds MODLAB_SECRET_KEY, needed to read stored passwords.
 
 A restore first unpacks and checks everything, then swaps it in. What was there moves to data/before-restore-<time>.
@@ -17,8 +17,10 @@ import io
 import json
 import os
 import shutil
+import sqlite3
 import sys
 import tarfile
+import tempfile
 import time
 from contextlib import closing
 from pathlib import Path
@@ -28,6 +30,7 @@ from plugins import database, instance
 FOLDER = "own-backups"
 MANIFEST = "modlab-backup.json"
 LARGE = ("uploads", "jobs")
+JOB_COLUMNS = "id, plugin, op, status, argv, exit_code, created"
 OLD = "before-restore-"
 WORK = ".restore-"
 READ_WHOLE = 16 << 20       # a state file up to this size is read at once, so it cannot change halfway
@@ -138,6 +141,27 @@ def _unpack(file, work):
     return man
 
 
+def _keep_jobs(data, db):
+    """data/jobs stays as it is, so the list of jobs must keep matching it: every job of the current database that still
+    has its folder goes into the restored one. Without its row a finished build is in no list, and cleaning up takes its
+    folder for one that never became a job."""
+    if not (data / database.FILE).is_file():
+        return
+    with tempfile.TemporaryDirectory(dir=data, prefix=WORK) as tmp:     # read a copy: opening it would change the files
+        for f in data.glob(database.FILE + "*"):
+            shutil.copy(f, tmp)
+        try:
+            with closing(database.connect(tmp)) as c:
+                rows = [tuple(r) for r in c.execute(f"SELECT {JOB_COLUMNS} FROM jobs")]
+        except sqlite3.DatabaseError as e:
+            print(f"The current database cannot be read ({e}): jobs made after this backup are not in the list. Their "
+                  "folders stay in data/jobs.", file=sys.stderr)
+            return
+    rows = [r for r in rows if (data / "jobs" / str(r[0])).is_dir()]
+    with closing(sqlite3.connect(db)) as c, c:
+        c.executemany(f"INSERT OR REPLACE INTO jobs({JOB_COLUMNS}) VALUES(?,?,?,?,?,?,?)", rows)
+
+
 def restore(data, file, wait_s=2) -> Path:
     """Put a backup back; returns the folder with what was there before."""
     data, file = Path(data), Path(file).resolve()
@@ -154,6 +178,11 @@ def restore(data, file, wait_s=2) -> Path:
     moved = []
     try:
         man = _unpack(file, work)
+        if not man.get("full"):
+            try:
+                _keep_jobs(data, work / database.FILE)
+            except (OSError, sqlite3.Error) as e:
+                raise BackupError(f"nothing was restored, the data is as it was: {e}") from e
         old.mkdir(mode=0o700)
         keep = () if man.get("full") else LARGE
         plan = [(p, old / p.name) for p in sorted(data.iterdir())
