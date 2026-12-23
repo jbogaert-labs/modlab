@@ -11,7 +11,6 @@
 "en": "The 512 px colour textures of San Andreas, upscaled 4x with AI. Signs and text are left out: AI does not make letters readable."
 },
 "scale": 4,
-"model": "RealESRGAN_x4plus",
 "pak": "961-ModLab-HDTextures2_P.pak",
 "textures": [
 "Gameface/Content/Common/Blueprints/MiscLights/Meshes/T_LongCeilingLight_Bulbs_BC",

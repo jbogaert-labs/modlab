@@ -5,7 +5,7 @@ eigen pak in `~mods`.
 
 ## Hoe een pakket werkt
 
-Een pakket is een **recept**: de lijst textures, de schaal en het AI-model. ModLab levert alleen het recept, nooit
+Een pakket is een **recept**: de lijst textures en de schaal. ModLab levert alleen het recept, nooit
 beelden van de game. De beelden komen uit één van drie bronnen:
 
 | Bron | Wat er gebeurt |
@@ -29,6 +29,18 @@ dicht zijn. *Uitzetten* hernoemt de pak naar `.off`; *Verwijderen* haalt hem weg
 *San Andreas HD · deel 1* bevat de 1.640 kleinste kleurtextures van San Andreas (256 px of kleiner), vier keer zo
 groot. Maskers, normal maps en borden met tekst zitten er niet in: een AI-upscaler maakt vervormde letters niet
 leesbaar en kan de belichting van materialen verstoren.
+
+## Voertuigen
+
+Voertuigen zitten niet in de pakketten met grotere textures (San Andreas HD 1 en HD 2 bevatten wel kleine
+voertuigtextures). Kies onder *Voertuigen* een game en *Voertuigen tonen*, vink aan welke je wil en druk op *Gekozen
+voertuigen maken*. ModLab schaalt hun textures 4x (tot 512 px) of 2x (tot 1024 px) op in het pakket *eigen keuze*, dat
+je installeert zoals elk pakket. Wat een pakket al maakte, wordt niet opnieuw gemaakt, en textures die een andere mod
+vervangt, worden overgeslagen. *Gedeeld* bevat de wielen, lichten, glas en vuil die veel voertuigen gebruiken.
+
+## Welk AI-model gebruikt is
+
+Het model is dat van de worker op de *AI*-pagina. ModLab bewaart het per beeld en toont het naast het pakket.
 
 ## De AI-worker kiezen
 

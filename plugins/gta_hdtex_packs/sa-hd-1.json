@@ -11,7 +11,6 @@
 "en": "The smallest colour textures (256 px or less) of San Andreas, upscaled 4x with AI. Signs and text are left out: AI does not make letters readable."
 },
 "scale": 4,
-"model": "RealESRGAN_x4plus",
 "pak": "960-ModLab-HDTextures_P.pak",
 "textures": [
 "Gameface/Content/Common/Blueprints/MiscLights/Meshes/T_CeilingSquare_BC",
