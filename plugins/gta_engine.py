@@ -290,7 +290,7 @@ def register(app, C):
     def from_youtube(j, step) -> dict:
         """Measures the recordings of the best videos. More videos than VIDEOS only while something is missing."""
         from plugins import gta_bankrec as BR
-        records, takes = [], {}
+        records, takes, wanted = [], {}, C.gta_bankrec.generation(j)
         videos = list(C.gta_bankrec.youtube_videos(j, step, MORE_VIDEOS + SPARE_VIDEOS, SHORTEST))
         for n in range(min(len(videos), MORE_VIDEOS)):
             if n >= VIDEOS and PK.complete(takes):
@@ -308,7 +308,7 @@ def register(app, C):
                 continue
             records.append({"id": r["id"], "title": title, "generation": r.get("generation"), "weight": r.get("total", 10) / 10,
                             "parts": PK.parts(x, j["cylinders"], j["engine"], j["rpm_max"])})
-            takes = PK.choose(records)
+            takes = PK.choose(records, wanted)
         if not records:
             raise BR.RecError("geen enkele video kon worden opgehaald en gemeten")
         if not takes:

@@ -142,9 +142,9 @@ def complete(takes: dict) -> bool:
     return all(takes.get(("exhaust", load)) for load in ("accel", "decel")) and len(idle) > 1 and sum(len(p["rpm"]) for p in idle) >= IDLE_CYCLES
 
 
-def choose(records: list) -> dict:
+def choose(records: list, wanted: str | None = None) -> dict:
     """{(part, load): [takes]} from [{'id', 'title', 'generation', 'weight', 'parts'}] (weight: 0..1, how well the title fits
-    the car). Empty when no recording has a usable pull."""
+    the car). wanted: the generation in the name of the car, when it has one. Empty when no recording has a usable pull."""
     def ranked(load, generation=None):
         rows = [{**p, "id": r["id"], "title": r.get("title", ""), "generation": r.get("generation"),
                  "score": p["score"] + .15 * (r.get("weight", 1) - 1)} for r in records for p in r["parts"][load]]
@@ -169,31 +169,33 @@ def choose(records: list) -> dict:
                     return [first, {**p, **{k: p[k][new] for k in ("pos", "len", "rpm")}}]
         return [first]
 
-    accel = ranked("accel")
+    accel = ranked("accel", wanted)
     if not accel:
         return {}
     first = wide(accel)[0]
     out = {("exhaust", "accel"): with_more(first, accel)}
-    accel = ranked("accel", first["generation"])
+    same_engine = wanted or first["generation"]
+    accel = ranked("accel", same_engine)
     second = [p for p in wide(accel) if p["id"] != first["id"] and p["hi"] > 1.7 * p["lo"] and p["fire"] == "firing"
               and p["score"] > first["score"] - .2]
     if second:
         out["engine", "accel"] = second[:1]
-    decel = ranked("decel", first["generation"])
+    decel = ranked("decel", same_engine)
     if decel:
         best = wide(decel)[0]
         out["exhaust", "decel"] = with_more(best, decel)
-    idle, idles = ranked("idle", first["generation"]), []
+    idle, idles = ranked("idle", same_engine), []
     for vid in {p["id"] for p in idle}:
-        same = [p for p in idle if p["id"] == vid]
-        same = [p for p in same if p["score"] > same[0]["score"] - .15
-                and abs(np.median(p["rpm"]) / np.median(same[0]["rpm"]) - 1) < .06][:IDLE_TAKES]
-        count = sum(len(p["rpm"]) for p in same)
-        idles.append((float(np.mean([p["score"] for p in same])) + .25 * min(count / 60, 1), vid, same))
+        rows = [p for p in idle if p["id"] == vid]
+        for a in rows:                       # one video can have the fast idle after a cold start and a slower one later on
+            same = [p for p in rows if a["score"] >= p["score"] > a["score"] - .15
+                    and abs(np.median(p["rpm"]) / np.median(a["rpm"]) - 1) < .06][:IDLE_TAKES]
+            count = sum(len(p["rpm"]) for p in same)
+            idles.append((float(np.mean([p["score"] for p in same])) + .25 * min(count / 60, 1), float(np.median(a["rpm"])), same))
     if idles:
         # Just after a cold start an engine idles very evenly, but too fast. Much weaker recordings do not count as slowest:
         # their engine speed may have been read wrong.
-        speed = {vid: float(np.median(same[0]["rpm"])) for _s, vid, same in idles}
-        warm = min(speed[vid] for s, vid, _same in idles if s > max(idles)[0] - .25)
-        out["exhaust", "idle"] = max(idles, key=lambda q: (q[0] - WARM * max(0.0, np.log(speed[q[1]] / warm)), q[1]))[2]
+        best = max(s for s, _rpm, _same in idles)
+        warm = min(rpm for s, rpm, _same in idles if s > best - .25)
+        out["exhaust", "idle"] = max(idles, key=lambda q: q[0] - WARM * max(0.0, np.log(q[1] / warm)))[2]
     return out

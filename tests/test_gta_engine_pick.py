@@ -65,6 +65,9 @@ def test_choose():
     # a very calm pull that stops halfway does not win from one that goes on to the top
     got = PK.choose([record("e", [part(0, 5, 1.2, 1300, 3000), part(8, 12, .8, 1500, 6800)])])
     assert got["exhaust", "accel"][0]["start"] == 8
+    # the generation in the name of the car wins from a slightly better pull of another one
+    new, old = record("new", [part(0, 5, .95, 1300, 6800)], generation="S58"), record("old", [part(0, 5, .85, 1300, 6800)], generation="S55")
+    assert [PK.choose([new, old], w)["exhaust", "accel"][0]["id"] for w in (None, "S55")] == ["new", "old"]
     print("OK   choosing: range, generation, several pieces of one idle")
 
 
@@ -80,6 +83,9 @@ def test_idle():
     assert not PK.complete(PK.choose([cold, warm]))                      # 30 cycles: keep looking
     longer = record("longer", idle=[part(5, 8, .8, 700, 710), part(9, 12, .8, 700, 710)])
     assert where(cold, warm, longer) == [("longer", 5), ("longer", 9)] and PK.complete(PK.choose([cold, warm, longer]))
+
+    both = record("both", idle=[part(5, 8, .95, 1100, 1140), part(9, 12, .85, 1100, 1140), part(50, 53, .9, 720, 730), part(60, 63, .85, 720, 730)], **pull)
+    assert where(both) == [("both", 50), ("both", 60)]                  # later in the same video the engine is warm
 
     videos = [{"title": t} for t in ("BMW M4 POV drive", "BMW M4 Cold Start and Idle", "BMW M4 idle")]
     assert GE.next_video(videos, PK.choose([cold])) == 1 and GE.next_video(videos, {}) == 0 and GE.next_video(videos[:1], PK.choose([cold])) == 0
@@ -131,6 +137,8 @@ def test_generation():
     ctx = AA.car_context(["bmw"], "BMW M4")
     assert AA.title_engine("BMW M4 F82 stock exhaust", ctx) == "S55" and AA.title_engine("BMW M4 G82 sound", ctx) == "S58"
     assert AA.title_engine("BMW M4 sound", ctx) is None and AA.title_engine("BMW M4 F82 vs G82", ctx) is None
+    assert AA.title_engine("2021 BMW M4 Competition drive", ctx) == "S58" and AA.title_engine("2015 BMW M4", ctx) == "S55"
+    assert AA.title_engine("BMW M4 2015 vs 2021", ctx) is None and AA.title_engine("2021: BMW M4 F82 review", ctx) == "S55"
     print("OK   generation in the title")
 
 

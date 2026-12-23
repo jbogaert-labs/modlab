@@ -8,7 +8,11 @@ All notable changes to ModLab are listed here. Versions follow [Semantic Version
 - **GTA engine synth: a better idle from YouTube.** ModLab could choose three seconds of a car that was just started: very
   even, but too fast, and short enough to hear it repeat. The number of engine cycles now counts, an idle that runs faster
   than that of the other videos loses points, and when only the idle is missing, videos about a cold start or idle are
-  measured first. An idle that is still too fast plays up to 15% slower. Sounds you already made stay as they are.
+  measured first. Within one video the idle of the warm engine is preferred too. An idle that is still too fast plays up
+  to 15% slower. Sounds you already made stay as they are.
+- **GTA engine synth: the right generation.** With *BMW M4 F82* as name, a video titled *2021 BMW M4* could still supply
+  the pull. A model year in the title now counts when there is no generation code, and the generation in the name you give
+  decides.
 
 ## [1.25.0] - 2026-12-23
 
