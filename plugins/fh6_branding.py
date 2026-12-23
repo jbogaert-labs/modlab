@@ -39,6 +39,7 @@ from plugins import fh6_gamefiles as G
 from plugins import fh6_textures_format as T
 from plugins import netsafe
 from plugins.fh6_livery_format import BundleError
+from plugins.inputs import listed, text, texts
 
 ID = "fh6_branding"
 NAME = "FH6 Logo's & laadschermen"
@@ -460,7 +461,7 @@ def register(app, C):
                 if len(v) > 300 or not re.fullmatch(r"[A-Za-z0-9_:.\-]+", v):
                     raise HTTPException(400, f"{name}: ongeldige tekens")
                 k[name] = v
-        for name in body.get("clear") or []:
+        for name in listed(body.get("clear"), "clear"):
             k.pop(str(name), None)
         secrets.save(k)
         return keys_status()
@@ -586,7 +587,7 @@ def register(app, C):
 
     # ------------------------------------------------------------------ splash
     def check_splash(key):
-        if key not in SPLASH:
+        if text(key, "key") not in SPLASH:
             raise HTTPException(400, "splash: splash of window")
         return SPLASH[key]
 
@@ -651,7 +652,7 @@ def register(app, C):
 
     @app.post("/api/branding/splash/install")
     def splash_install(body: dict):
-        keys = [k for k in (body.get("keys") or list(SPLASH)) if k in SPLASH]
+        keys = [k for k in (texts(body.get("keys"), "keys") or list(SPLASH)) if k in SPLASH]
         entries = []
         for k in keys:
             s = SPLASH[k]
@@ -667,12 +668,12 @@ def register(app, C):
 
     @app.post("/api/branding/splash/uninstall")
     def splash_uninstall(body: dict):
-        keys = [k for k in (body.get("keys") or list(SPLASH)) if k in SPLASH]
+        keys = [k for k in (texts(body.get("keys"), "keys") or list(SPLASH)) if k in SPLASH]
         return remove_loose([SPLASH[k]["rel"] for k in keys], "branding: splash terugzetten", body.get("dry_run", True))
 
     # ------------------------------------------------------------------ UI-texturen (via FH6 Textures)
     def check_zip(src):
-        src = (src or "").replace("\\", "/").strip("/")
+        src = text(src, "src").replace("\\", "/").strip("/")
         if not UI_ZIP_RE.fullmatch(src) or ".." in src.split("/"):
             raise HTTPException(400, "bron moet een .zip onder media/UI/Textures zijn")
         return src
@@ -866,7 +867,7 @@ def register(app, C):
     def video_stage(body: dict):
         """upload = eigen .bk2 (Bink 2), of from_game = naam van een andere video uit de game. names = één of
         meer video's die deze vervanging krijgen (bv. alle laadschermen dezelfde)."""
-        names = [check_video(n) for n in (body.get("names") or [body.get("name")]) if n]
+        names = [check_video(n) for n in (listed(body.get("names"), "names") or [body.get("name")]) if n]
         if not names:
             raise HTTPException(400, "kies welke video('s) je wilt vervangen")
         if body.get("upload"):
@@ -910,7 +911,7 @@ def register(app, C):
 
     @app.post("/api/branding/video/unstage")
     def video_unstage(body: dict):
-        names = [check_video(n) for n in (body.get("names") or [body.get("name")]) if n]
+        names = [check_video(n) for n in (listed(body.get("names"), "names") or [body.get("name")]) if n]
         with state_lock:
             m = vmeta()
             for n in names:
@@ -925,7 +926,7 @@ def register(app, C):
     @app.post("/api/branding/video/install")
     def video_install(body: dict):
         m = vmeta()
-        names = [check_video(n) for n in (body.get("names") or list(m))]
+        names = [check_video(n) for n in (listed(body.get("names"), "names") or list(m))]
         f = fs()
         entries = []
         for n in names:
@@ -960,7 +961,7 @@ def register(app, C):
     @app.post("/api/branding/video/uninstall")
     def video_uninstall(body: dict):
         inst = installed()
-        names = [check_video(n) for n in (body.get("names") or
+        names = [check_video(n) for n in (listed(body.get("names"), "names") or
                                           sorted({x["key"] for x in inst.values() if x.get("kind") == "video"}))]
         return remove_loose([t for n in names for t in vtargets(n)], "branding: video's terugzetten",
                             body.get("dry_run", True))

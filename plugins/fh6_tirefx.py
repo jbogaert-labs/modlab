@@ -26,6 +26,8 @@ import re
 
 from fastapi import HTTPException
 
+from plugins.inputs import table
+
 ID = "fh6_tirefx"
 NAME = "FH6 Bandenrook & spray"
 OPS = []
@@ -384,7 +386,7 @@ def register(app, C):
         if not isinstance(tint, dict) or any(t not in TYPES or not isinstance(v, (list, tuple)) or len(v) != 2
                                              for t, v in tint.items()):
             raise HTTPException(400, "tint: {soort: [#kleur, mate]}")
-        manual = body.get("manual") or {}
+        manual = {k: table(v, k) for k, v in table(body.get("manual"), "manual").items()}
         dry = body.get("dry_run", True)
         out, total = {}, 0
         for k, fid in FILES.items():

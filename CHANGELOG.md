@@ -15,6 +15,8 @@ All notable changes to ModLab are listed here. Versions follow [Semantic Version
   San Andreas HD 1 and HD 2 stay as they are.
 
 ### Fixed
+- **Wrong input gives a readable answer.** Some 60 more API addresses answered a value of the wrong type with error 500
+  and an entry in the crash log. They now answer 400 and say which value is wrong.
 - **GTA HD textures showed the wrong AI model.** Each pack named RealESRGAN, whatever model the AI worker used. ModLab
   now keeps the model per image and shows that; for images made before this version the model is unknown.
 
