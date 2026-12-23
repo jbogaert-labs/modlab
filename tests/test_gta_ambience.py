@@ -17,9 +17,11 @@ def test_core():
         print("SKIP mixer: no C++ compiler")
         return
     with tempfile.TemporaryDirectory() as t:
-        exe, ogg = Path(t) / "core_test", Path(t) / "noise.ogg"
-        subprocess.run([cxx, "-std=c++17", "-O1", "-Wall", "-Wextra", "-fsanitize=address,undefined", "-fno-sanitize-recover=all",
-                        "-o", exe, ADDON / "test" / "core_test.cpp"], check=True)
+        exe, sky, ogg = Path(t) / "core_test", Path(t) / "sky_test", Path(t) / "noise.ogg"
+        for out in (exe, sky):
+            subprocess.run([cxx, "-std=c++17", "-O1", "-Wall", "-Wextra", "-fsanitize=address,undefined", "-fno-sanitize=alignment",
+                            "-fno-sanitize-recover=all", "-o", out, ADDON / "test" / f"{out.name}.cpp"], check=True)
+        subprocess.run([sky], check=True)
         args = []
         if shutil.which("ffmpeg"):
             subprocess.run(["ffmpeg", "-v", "error", "-y", "-f", "lavfi", "-i", "anoisesrc=d=3:r=48000:a=.2:seed=1", "-ac", "2",

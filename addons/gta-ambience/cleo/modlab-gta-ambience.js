@@ -1,8 +1,8 @@
 // ModLab surroundings (San Andreas DE): tells modlab_gta_ambience.dll every frame where the camera is, how late it is and
-// where the water lies. ModLab installs this script as CLEO/modlab-gta-ambience[mem][dll].js with the DLL next to it; the [mem]
+// where the water lies. The DLL reads the rain and the lightning itself. ModLab installs this script as CLEO/modlab-gta-ambience[mem][dll].js with the DLL next to it; the [mem]
 // and [dll] tokens give CLEO Redux permission to load the DLL. The script only reads. Commands: Sanny Builder library, sa_unreal.
-const VERSION = 1;
-const KEY = { X: 0, Y: 1, Z: 2, HOUR: 3, CITY: 4, WATER: 5, WATER_DISTANCE: 6, WATER_PAN: 7, RAIN: 8, SPEED: 9, INDOORS: 10, IN_CAR: 11 };
+const VERSION = 2;
+const KEY = { X: 0, Y: 1, Z: 2, HOUR: 3, CITY: 4, WATER: 5, WATER_DISTANCE: 6, WATER_PAN: 7, SPEED: 8, INDOORS: 9, IN_CAR: 10 };
 const RINGS = [15, 50, 120], ROUND = 8;     // metres around the camera; points per ring. One point per frame
 
 function load() {
@@ -13,7 +13,7 @@ function load() {
     if (!lib) continue;
     const get = (lib.getProcedure || lib.GetProcedure).bind(lib);
     const fn = (n) => Memory.Fn.X64I32(get(n));
-    return { hello: fn("modlab_ambience_hello"), set: fn("modlab_ambience_set"), commit: fn("modlab_ambience_commit"), strike: fn("modlab_ambience_strike") };
+    return { hello: fn("modlab_ambience_hello"), set: fn("modlab_ambience_set"), commit: fn("modlab_ambience_commit") };
   }
   return null;
 }

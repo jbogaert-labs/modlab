@@ -4,13 +4,13 @@
 // Loaded by the CLEO Redux script CLEO/modlab-gta-ambience[mem][dll].js, which reports where the camera is once per frame:
 //   modlab_ambience_hello(version)   starts the audio thread; returns 1, 0 when skipped, or < 0
 //   modlab_ambience_set(key, value)  one value of the coming frame (enum Key; whole numbers only)
-//   modlab_ambience_strike(value)    lightning struck, 0..1000 (1000 is very near)
 //   modlab_ambience_commit()         the frame is complete; returns 1 while the sound plays
 // Files next to the DLL: modlab-ambience\\scene.txt and its Ogg files, modlab-ambience.ini (volume and key) and
 // modlab-gta-ambience.log. Sound goes to the default Windows device in shared mode, so it is mixed with the game. When no frame
 // arrives for 0.2 s (pause menu, loading, script stopped) or the game is not in front, it fades out. F7 switches it off and on.
 // If the game ends within seconds after this DLL starts working (modlab-gta-ambience.busy is left behind), the next start skips
-// it once, so the game can always start. No file and no memory of the game is changed.
+// it once, so the game can always start. The rain and the lightning are read from the game's memory (sky.h); nothing of the
+// game is changed, neither files nor memory, so its own rain and thunder keep playing.
 // Build: ./build.sh   Test: python tests/test_gta_ambience.py
 #include <windows.h>
 #include <audioclient.h>
@@ -20,10 +20,11 @@
 #include <cstdio>
 #include <mutex>
 #include "ogg.h"
+#include "sky.h"
 
 namespace {
-constexpr int VERSION = 1;
-enum Key { X, Y, Z, HOUR, CITY, WATER, WATER_DISTANCE, WATER_PAN, RAIN, SPEED, INDOORS, IN_CAR, KEYS };   // same as in the script
+constexpr int VERSION = 2;
+enum Key { X, Y, Z, HOUR, CITY, WATER, WATER_DISTANCE, WATER_PAN, SPEED, INDOORS, IN_CAR, KEYS };   // same as in the script
 
 const CLSID CLSID_Enumerator = {0xbcde0395, 0xe52f, 0x467c, {0x8e, 0x3d, 0xc4, 0x57, 0x92, 0x91, 0x69, 0x2e}};
 const IID IID_Enumerator = {0xa95664d2, 0x9614, 0x4f35, {0xa7, 0x46, 0xde, 0x8d, 0xb6, 0x36, 0x17, 0xe6}};
@@ -60,13 +61,14 @@ void note(const char *fmt, ...)
 }
 
 int g_next[KEYS] = {};
-std::mutex g_lock;                  // guards g_frame and g_strike
+std::mutex g_lock;                  // guards g_frame, g_strike and g_rain
 int g_frame[KEYS] = {};
-float g_strike = -1;
+float g_strike = -1, g_rain = 0;
 std::atomic<uint64_t> g_seen{0};
 std::atomic<bool> g_started{false}, g_open{false}, g_broken{false}, g_ready{false}, g_off{false};
 std::atomic<float> g_level[amb::SIGNALS], g_loud{0};      // for the log: signals now, loudest sample since the last line
 std::unique_ptr<amb::Mixer> g_mixer;        // made by the audio thread, before g_ready
+sky::Sky g_sky;                     // used from the script's thread only
 float g_volume = 1, g_car = 1;
 int g_toggle = VK_F7;
 
@@ -146,12 +148,12 @@ bool load()
 void render(float *out, int n)
 {
     int f[KEYS];
-    float strike;
-    { std::lock_guard<std::mutex> g(g_lock); std::memcpy(f, g_frame, sizeof f); strike = g_strike; g_strike = -1; }
+    float strike, rain;
+    { std::lock_guard<std::mutex> g(g_lock); std::memcpy(f, g_frame, sizeof f); strike = g_strike; g_strike = -1; rain = g_rain; }
     amb::Input in;
     in.x = f[X] / 100.f; in.y = f[Y] / 100.f; in.z = f[Z] / 100.f; in.hour = f[HOUR] / 100.f;
     in.city = f[CITY] / 1000.f; in.water = f[WATER] / 1000.f; in.water_distance = f[WATER_DISTANCE] / 10.f;
-    in.water_pan = f[WATER_PAN] / 1000.f; in.rain = f[RAIN] / 1000.f; in.speed = f[SPEED] / 100.f;
+    in.water_pan = f[WATER_PAN] / 1000.f; in.rain = rain; in.speed = f[SPEED] / 100.f;
     in.indoors = f[INDOORS] != 0; in.in_car = f[IN_CAR] != 0;
     bool live = GetTickCount64() - g_seen.load() < 200 && in_front() && !g_off;
     if (strike >= 0 && live) g_mixer->strike(strike);
@@ -269,6 +271,7 @@ __declspec(dllexport) long long modlab_ambience_hello(int version)
     busy(true);
     read_ini();
     note("ModLab surroundings %d, volume %.0f%%", VERSION, g_volume * 100);
+    note("rain and lightning of the game: %s", g_sky.find((const uint8_t *)GetModuleHandleW(nullptr)) ? "found" : "not found, there is no rain or thunder from ModLab");
     HMODULE self;           // the audio thread runs in this DLL: keep it loaded, also when scripts are reloaded
     GetModuleHandleExW(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_PIN, (LPCWSTR)&audio_thread, &self);
     HANDLE t = CreateThread(nullptr, 0, audio_thread, nullptr, 0, nullptr);
@@ -284,16 +287,11 @@ __declspec(dllexport) long long modlab_ambience_set(int key, int value)
     return 0;
 }
 
-__declspec(dllexport) long long modlab_ambience_strike(int value)
-{
-    std::lock_guard<std::mutex> g(g_lock);
-    g_strike = std::max(0, std::min(1000, value)) / 1000.f;
-    return 0;
-}
-
 __declspec(dllexport) long long modlab_ambience_commit()
 {
-    { std::lock_guard<std::mutex> g(g_lock); std::memcpy(g_frame, g_next, sizeof g_frame); }
+    float rain = g_sky.rain(), strike = g_sky.thunder();
+    if (strike >= 0) note("thunder, strength %.2f", strike);
+    { std::lock_guard<std::mutex> g(g_lock); std::memcpy(g_frame, g_next, sizeof g_frame); g_rain = rain; if (strike >= 0) g_strike = strike; }
     ULONGLONG now = GetTickCount64();
     g_seen = now;
     static ULONGLONG calm = 0;          // when the busy file can go: ten seconds after the sounds are in memory

@@ -42,6 +42,7 @@ assert(logs.length === 2 && values[KEY.WATER] === 0 && values[KEY.CITY] === 0, l
 const n = commits;
 game.GET_ACTIVE_CAMERA_COORDINATES = () => null; frame(dll);
 assert(commits === n, "no frame without a camera");
+assert(/VERSION = 2,? ?/.test(src) && fs.readFileSync(path.join(__dirname, "../modlab_gta_ambience.cpp"), "utf8").includes("VERSION = 2"));
 // The keys are the same in the DLL.
 const cpp = fs.readFileSync(path.join(__dirname, "../modlab_gta_ambience.cpp"), "utf8");
 const names = /enum Key \{([^}]*)\}/.exec(cpp)[1].split(",").map((s) => s.trim()).filter((s) => s !== "KEYS");

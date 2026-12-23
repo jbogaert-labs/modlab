@@ -63,10 +63,10 @@ int main(int argc, char **argv)
     puts("OK   signals per place and hour");
 
     std::vector<Layer> l; std::string e;
-    CHECK(parse_scene("# comment\nloop sea -20 sea.ogg\r\nshot city_night -12 30 90 a.ogg b.ogg # x\nhit -3 0.4 t.ogg\n", l, e) && l.size() == 3);
+    CHECK(parse_scene("# comment\nloop sea -20 sea.ogg\r\nshot city_night -12 30 90 a.ogg b.ogg # x\nhit -3 0.4 1 t.ogg\n", l, e) && l.size() == 3);
     CHECK(l[0].kind == Layer::LOOP && l[0].signal == SEA && l[1].files.size() == 2 && l[1].max == 90 && l[2].kind == Layer::HIT);
     for (const char *t : {"", "loop sea -20", "loop sea x a.ogg", "loop moon -20 a.ogg", "loop sea -20 ..\\a.ogg", "loop sea -20 c:a.ogg", "loop sea 40 a.ogg", "loop sea -20 a.ogg b.ogg",
-                          "shot sea -20 0 5 a.ogg", "shot sea -20 9 5 a.ogg", "hit -3 99 a.ogg", "play sea -20 a.ogg"}) { l.clear(); CHECK(!parse_scene(t, l, e)); }
+                          "shot sea -20 0 5 a.ogg", "shot sea -20 9 5 a.ogg", "hit -3 0 9 a.ogg", "hit -3 .5 .2 a.ogg", "play sea -20 a.ogg"}) { l.clear(); CHECK(!parse_scene(t, l, e)); }
     puts("OK   scene.txt, wrong lines refused");
 
     Input town = at(2490, -1670, 13, 1), dry = at(100, 1900, 13);
@@ -93,14 +93,19 @@ int main(int argc, char **argv)
     int count = 0; size_t was = 0;
     for (int i = 0; i < 6000; ++i) { shot.render(town, true, one.data(), 480); if (shot.playing() > was) ++count; was = shot.playing(); }
     CHECK(count >= 14 && count <= 32);           // about one every 3 s in a minute
-    Mixer hit(scene("hit 0 0.1 a.ogg"));
+    Mixer hit(scene("hit 0 0 .5 far.ogg\nhit 0 .5001 1 near.ogg"));
     play(hit, town, 1); hit.strike(1);
-    std::vector<float> sec(960); float loudest = 0; int first = -1;
-    for (int i = 0; i < 100; ++i) { hit.render(town, true, sec.data(), 480); float r = rms(sec); if (r > .01f && first < 0) first = i; loudest = std::max(loudest, r); }
-    CHECK(first >= 9 && first <= 12 && loudest > .1f && hit.playing() == 0);
+    CHECK(play(hit, town, .2f) > .1f && hit.playing() == 1);
+    play(hit, town, 1); CHECK(hit.playing() == 0);
+    hit.strike(.2f); CHECK(hit.playing() == 1);
     for (int i = 0; i < 100; ++i) hit.strike(1);
     CHECK(hit.playing() <= 12); play(hit, town, 1);     // stays below the limit
-    puts("OK   sea from its side, distant sounds, thunder after lightning, limit");
+    town.rain = .2f; signals(town, s); CHECK(s[RAIN] > .4f && s[RAIN_HEAVY] == 0 && s[RAIN_ROOF] == 0);
+    town.rain = 1; signals(town, s); CHECK(s[RAIN] == 1 && s[RAIN_HEAVY] == 1);
+    Mixer roof(scene("loop rain_roof 0 a.ogg"));
+    CHECK(play(roof, town, 5) < 1e-6f);
+    car.rain = 1; CHECK(play(roof, car, 25) > open * .9f);   // full sound in the car
+    puts("OK   sea from its side, distant sounds, thunder far and near, rain, rain on the roof, limit");
 
     if (argc > 1) {
         std::ifstream f(argv[1], std::ios::binary);

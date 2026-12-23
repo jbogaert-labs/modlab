@@ -4,7 +4,7 @@
 // The sounds are Ogg Vorbis files listed in scene.txt, one per line (# starts a comment):
 //   loop <signal> <gain dB> <file>                     plays all the time, as loud as its signal
 //   shot <signal> <gain dB> <min s> <max s> <file>...  one of the files now and then, left or right; more often with a strong signal
-//   hit  <gain dB> <delay s> <file>...                 one of the files after strike(), later and duller the weaker it is
+//   hit  <gain dB> <from> <to> <file>...               one of the files when strike() reports a strength from..to (0 far, 1 very near)
 // Signals run from 0 to 1 and follow each other smoothly: see enum Signal and signals().
 #pragma once
 #include <algorithm>
@@ -23,9 +23,9 @@ inline float clamp01(float v) { return v < 0 ? 0.f : v > 1 ? 1.f : v; }       //
 inline float ramp(float v, float a, float b) { float u = clamp01((v - a) / (b - a)); return u * u * (3 - 2 * u); }
 inline float gain_db(float db) { return std::pow(10.f, db / 20.f); }
 
-enum Signal { CITY_DAY, CITY_NIGHT, SEA, DESERT_DAY, DESERT_NIGHT, COUNTRY_DAY, COUNTRY_NIGHT, DAWN, WIND, RAIN, SIGNALS };
+enum Signal { CITY_DAY, CITY_NIGHT, SEA, DESERT_DAY, DESERT_NIGHT, COUNTRY_DAY, COUNTRY_NIGHT, DAWN, WIND, RAIN, RAIN_HEAVY, RAIN_ROOF, SIGNALS };
 constexpr const char *NAMES[SIGNALS] = {"city_day", "city_night", "sea", "desert_day", "desert_night", "country_day", "country_night",
-                                        "dawn", "wind", "rain"};
+                                        "dawn", "wind", "rain", "rain_heavy", "rain_roof"};
 
 struct Input {
     float x = 0, y = 0, z = 0;          // camera, metres
@@ -74,7 +74,9 @@ inline void signals(Input in, float (&s)[SIGNALS])
     s[COUNTRY_NIGHT] = country * night * low * calm * shore;
     s[DAWN] = ramp(in.hour, 4.5f, 5.8f) * (1 - ramp(in.hour, 7.5f, 9.5f)) * low * calm * (1 - .6f * dry) * (1 - .4f * city);
     s[WIND] = std::max({dry * .8f, high, country * .3f, sea * .4f, city * .12f});
-    s[RAIN] = rain;
+    s[RAIN] = ramp(rain, .02f, .4f);
+    s[RAIN_HEAVY] = ramp(rain, .4f, .95f);
+    s[RAIN_ROOF] = in.in_car && !in.indoors ? ramp(rain, .05f, .7f) : 0;   // heard inside the car, so not muffled by it
 }
 
 struct Sound {
@@ -88,7 +90,7 @@ using SoundPtr = std::shared_ptr<const Sound>;
 struct Layer {
     enum Kind { LOOP, SHOT, HIT } kind = LOOP;
     int signal = 0;
-    float gain = 1, min = 0, max = 0;           // seconds between two shots; for HIT the delay is in min
+    float gain = 1, min = 0, max = 0;           // seconds between two shots; for HIT the strengths it is for
     std::vector<std::string> files;
     std::vector<SoundPtr> sounds;               // those that could be read
 };
@@ -114,7 +116,7 @@ inline bool parse_scene(const std::string &text, std::vector<Layer> &out, std::s
             if (l.kind == Layer::SHOT) ok = ok && in >> l.min >> l.max && l.min >= .5f && l.max >= l.min && l.max <= 3600;
         } else {
             l.kind = Layer::HIT;
-            ok = kind == "hit" && in >> db >> l.min && l.min >= 0 && l.min <= 30;
+            ok = kind == "hit" && in >> db >> l.min >> l.max && l.min >= 0 && l.max >= l.min && l.max <= 1;
         }
         ok = ok && db >= -80 && db <= 12;
         l.gain = gain_db(db);
@@ -163,12 +165,12 @@ struct Mixer {
         muffle.set(20000);
     }
 
-    // Lightning struck: strength 0..1, 1 is very near.
+    // Thunder is heard now; strength 0..1, 1 is very near. Layers whose range holds it join in.
     void strike(float strength)
     {
         strength = clamp01(strength);
         for (size_t i = 0; i < layers.size(); ++i)
-            if (layers[i].kind == Layer::HIT) start(layers[i], state[i], .35f + .65f * strength, layers[i].min + (1 - strength) * 5, 900 + 15000 * strength * strength);
+            if (layers[i].kind == Layer::HIT && strength >= layers[i].min && strength <= layers[i].max) start(layers[i], state[i], .6f + .4f * strength);
     }
 
     // Writes n stereo frames; live = false lets everything fade out.
@@ -187,9 +189,11 @@ struct Mixer {
         ease(pan, std::isfinite(in.water_pan) ? std::max(-1.f, std::min(1.f, in.water_pan)) : 0, dt, .8f);
         if (master < 1e-5f && !live) { before = 0; return; }
         muffle.set(cutoff);
+        cabin.assign((size_t)n * 2, 0);
+        ease(open, live ? volume : 0, dt, .25f);
         for (size_t i = 0; i < layers.size(); ++i) {
             if (layers[i].sounds.empty()) continue;
-            if (layers[i].kind == Layer::LOOP) loop(layers[i], state[i], out, n);
+            if (layers[i].kind == Layer::LOOP) loop(layers[i], state[i], layers[i].signal == RAIN_ROOF ? cabin.data() : out, n);
             else if (layers[i].kind == Layer::SHOT && live && !in.indoors) shots(layers[i], state[i], dt);
         }
         for (auto &v : voices) play(v, out, n);
@@ -197,7 +201,7 @@ struct Mixer {
         for (int i = 0; i < n; ++i) {
             float g = before + (master - before) * (i + 1) / n;
             for (int c = 0; c < 2; ++c) {
-                float y = muffle.run(out[i * 2 + c], c) * g;
+                float y = muffle.run(out[i * 2 + c], c) * g + cabin[i * 2 + c] * open;
                 out[i * 2 + c] = std::fabs(y) < .5f ? y : std::copysign(.5f + .4f * std::tanh((std::fabs(y) - .5f) / .4f), y);    // never above .9
             }
         }
@@ -208,9 +212,11 @@ struct Mixer {
 
 private:
     struct State { int pos = 0, last = -1; float now = 0, wait = 0; };
-    struct Voice { SoundPtr sound; double pos = 0; float step = 1, left = 1, right = 1, delay = 0, a = 1, z[2] = {}; };
+    struct Voice { SoundPtr sound; double pos = 0; float step = 1, left = 1, right = 1; };
     std::vector<State> state;
     std::vector<Voice> voices;
+    std::vector<float> cabin;           // sound inside the car
+    float open = 0;                     // its level
     float sig[SIGNALS] = {}, master = 0, before = 0, cutoff = 20000, pan = 0;
     bool first = true;
     Muffle muffle;
@@ -241,9 +247,9 @@ private:
         s.wait -= dt * v;
         if (s.wait > 0) return;
         s.wait = l.min + random() * (l.max - l.min);
-        start(l, s, v * (.5f + .5f * random()), 0, 0);
+        start(l, s, v * (.5f + .5f * random()));
     }
-    void start(const Layer &l, State &s, float level, float delay, float hz)
+    void start(const Layer &l, State &s, float level)
     {
         if (l.sounds.empty() || voices.size() >= 12) return;
         int k = (int)(random() * l.sounds.size()) % (int)l.sounds.size();
@@ -254,22 +260,18 @@ private:
         v.step = .95f + .1f * random();
         float p = (random() * 2 - 1) * .8f, a = (p + 1) * PI / 4, g = level * l.gain * 1.4142f;
         v.left = g * std::cos(a); v.right = g * std::sin(a);
-        v.delay = delay * RATE;
-        v.a = hz > 0 ? 1 - std::exp(-2 * PI * hz / RATE) : 1;
         voices.push_back(std::move(v));
     }
     static void play(Voice &v, float *out, int n)
     {
         const Sound &w = *v.sound;
         for (int i = 0, end = w.frames() - 1; i < n; ++i) {
-            if (v.delay > 0) { v.delay -= 1; continue; }
             int k = (int)v.pos;
             if (k >= end) break;
             float f = (float)(v.pos - k);
             for (int c = 0; c < 2; ++c) {
                 float x = w.at(k, c) + (w.at(k + 1, c) - w.at(k, c)) * f;
-                v.z[c] += v.a * (x - v.z[c]);
-                out[i * 2 + c] += v.z[c] * (c ? v.right : v.left);
+                out[i * 2 + c] += x * (c ? v.right : v.left);
             }
             v.pos += v.step;
         }
