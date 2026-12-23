@@ -69,6 +69,9 @@ PROJECT_MAX_FILES = 5000
 # mappen en bestanden in de datamap met geheimen (login, SSH-sleutel game-pc, AI-sleutels, SMB-wachtwoord,
 # GitHub-gegevens van de mod-catalogus): nooit invoer voor een tool of een kopie naar een job
 SECRET_DIRS = {"auth", "gamepc", "ai", "update", "secrets", database.COPIES, data_backup.FOLDER}
+# de enige uitzondering in "ai": opnames die de AI-worker opschoonde (ai_assistant.clean_target), rechtstreeks in die map
+CLEAN_DIR = ("ai", "audio-clean")
+CLEAN_NAME = re.compile(r".*_ai_[0-9a-f]{20}\.wav")
 SECRET_FILES = {"source.json", "modlab.db", "modlab.db-wal", "modlab.db-shm"}
 # omgeving voor externe tools: alleen wat ze nodig hebben, nooit de geheimen van ModLab (MODLAB_SECRET_KEY, tokens)
 TOOL_ENV_KEEP = ("PATH", "HOME", "LANG", "LC_ALL", "LC_CTYPE", "TZ", "TMPDIR", "PYTHONPATH", "PYTHONUNBUFFERED",
@@ -82,7 +85,7 @@ def tool_env():
 
 def secret_path(q: Path) -> bool:
     """True als q (al opgelost met resolve(), zoals in safe_path) in de datamap een bestand of map met geheimen is
-    (zie SECRET_DIRS / SECRET_FILES). Rekent alleen met de padnaam; raakt het bestandssysteem niet aan."""
+    (zie SECRET_DIRS / SECRET_FILES / CLEAN_DIR). Rekent alleen met de padnaam; raakt het bestandssysteem niet aan."""
     try:
         rel = q.relative_to(DATA.resolve())
     except ValueError:
@@ -91,7 +94,9 @@ def secret_path(q: Path) -> bool:
     if not parts:
         return False
     name = parts[-1].lower()
-    return (parts[0] in SECRET_DIRS or parts[0].startswith((data_backup.OLD, data_backup.WORK)) or (len(parts) == 1 and name in SECRET_FILES)
+    cleaned = parts[:-1] == CLEAN_DIR and CLEAN_NAME.fullmatch(parts[-1])
+    return ((parts[0] in SECRET_DIRS and not cleaned) or parts[0].startswith((data_backup.OLD, data_backup.WORK))
+            or (len(parts) == 1 and name in SECRET_FILES)
             or (parts[0] == "catalog" and name == "settings.json")
             or name.endswith((".key", ".pem")) or name.startswith("id_ed25519") or name.startswith("id_rsa"))
 
