@@ -5,9 +5,10 @@ All notable changes to ModLab are listed here. Versions follow [Semantic Version
 ## [Unreleased]
 
 ### Added
-- **New explosions for GTA San Andreas DE.** *GTA Trilogy › New explosions* gives vehicle, small and large explosions a
+- **New explosions for the GTA Trilogy.** *GTA Trilogy › New explosions* gives vehicle, small and large explosions a
   fireball that really moves, sharp smoke that breaks up into shreds, a flash, a shock wave, more sparks and more debris.
   ModLab makes them from the files of your own game, in one pak with a backup and a button that brings the originals back.
+  For San Andreas, Vice City and GTA III. Tested in San Andreas; not yet in Vice City and GTA III.
 - **GTA view distance.** One button on the *HD textures* page makes San Andreas, Vice City and GTA III load the full
   version of the world three times as far, so that things in the distance are no longer coarse and blurry. It can be
   undone per game or everywhere. Tested in San Andreas; not yet in Vice City and GTA III.

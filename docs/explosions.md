@@ -1,11 +1,11 @@
-# New explosions (GTA San Andreas DE)
+# New explosions (GTA Trilogy DE)
 
 An explosion in the Definitive Edition is one flat picture of fire with a few still puffs of smoke. *GTA Trilogy → New
 explosions* replaces it with fire and smoke that really move. No AI worker is needed.
 
 ## Use
 
-1. Close the game and press *Put in the game*. ModLab reads the explosions of your own game, builds the new ones and makes a
+1. Choose the game, close it and press *Put in the game*. ModLab reads the explosions of your own game, builds the new ones and makes a
    backup first. This takes about a minute.
 2. Start the game. Everything is in one pak of its own, `983-ModLab-Explosions_P.pak` in `~mods`.
 
@@ -26,4 +26,5 @@ explosions* replaces it with fire and smoke that really move. No AI worker is ne
 - The pak is about 110 MB and its textures stay in video memory, because an explosion comes without warning.
 - When an update of the game changes the explosions, ModLab says that they no longer fit and writes nothing. Install again
   after an update.
-- It is for San Andreas only.
+- The three games have the same files for explosions, so all three get the same new ones. Tested in San Andreas; not yet in
+  Vice City and GTA III.
