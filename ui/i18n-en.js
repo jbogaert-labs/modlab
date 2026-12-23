@@ -4458,4 +4458,7 @@ I18N.phrases({
 "Er is nog geen achtergrond geüpload": "No background has been uploaded yet",
 "Het bestand is groter dan {} MB": "The file is larger than {} MB",
 "Alleen PNG, JPEG of WebP": "Only PNG, JPEG or WebP",
+"onverwacht groot instellingenbestand: {}": "unexpectedly large settings file: {}",
+"enabled moet true of false zijn": "enabled must be true or false",
+"onbekende game (kies gta#, vc of sa)": "unknown game (choose gta#, vc or sa)",
 });
