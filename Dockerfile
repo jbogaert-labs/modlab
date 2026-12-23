@@ -46,6 +46,9 @@ COPY addons/gta-dlss/cleo/ /app/addons/gta-dlss/cleo/
 COPY vendor/gta-ambience/ /app/vendor/gta-ambience/
 COPY addons/gta-ambience/cleo/ /app/addons/gta-ambience/cleo/
 COPY assets/gta-ambience/ /app/assets/gta-ambience/
+# Film look for San Andreas: ReShade add-on (built by addons/gta-camera/build.sh) and CLEO Redux script
+COPY vendor/gta-camera/ /app/vendor/gta-camera/
+COPY addons/gta-camera/cleo/ /app/addons/gta-camera/cleo/
 # the AI worker the game PC installer hands out (Game PC control > AI worker)
 COPY upscaler/app.py upscaler/audio_clean.py /app/upscaler/
 COPY plugins/ /app/plugins/

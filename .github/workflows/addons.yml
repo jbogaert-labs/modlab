@@ -1,6 +1,8 @@
 # Builds and tests the add-ons (FH6 menu, GTA menu, GTA audio, GTA engine) on pull requests and merges that touch
 # addons/, or by hand (Actions > Add-ons > Run workflow). The results are the artifacts 'modlab-fh6-menu', 'modlab-gta-menu' and
 # 'modlab-gta-audio', 'modlab-gta-engine' and 'modlab-gta-weather' of the run; put them in vendor/ so ModLab can install them:
+# 'modlab-gta-audio', 'modlab-gta-engine', 'modlab-gta-weather',
+# 'modlab-gta-light' and 'modlab-gta-camera' of the run; put them in vendor/ so ModLab can install them:
 #   gh run download --repo jbogaert-labs/modlab -n modlab-fh6-menu -D vendor/fh6-menu
 #   gh run download --repo jbogaert-labs/modlab -n modlab-gta-menu -D vendor/gta-menu
 #   gh run download --repo jbogaert-labs/modlab -n modlab-gta-audio -D vendor/gta-audio
@@ -10,6 +12,7 @@
 #   gh run download --repo jbogaert-labs/modlab -n modlab-gta-wet -D vendor/gta-wet
 #   gh run download --repo jbogaert-labs/modlab -n modlab-gta-night -D vendor/gta-night
 #   gh run download --repo jbogaert-labs/modlab -n modlab-gta-dlss -D vendor/gta-dlss
+#   gh run download --repo jbogaert-labs/modlab -n modlab-gta-camera -D vendor/gta-camera
 # then update vendor/SHA256SUMS (cd vendor && sha256sum */*.addon64 */*.dll > SHA256SUMS); the job summary
 # shows the checksum of each build, and tests/test_vendor_sums.py fails when a binary and the list differ.
 name: Add-ons
@@ -271,3 +274,12 @@ jobs:
           name: modlab-gta-ambience
           path: addons/gta-ambience/modlab_gta_ambience.dll
           if-no-files-found: error
+  gta-camera:
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends g++-mingw-w64-x86-64 clang
+      - name: The look and holding the settings
+        run: addons/gta-camera/test.sh
+        run: addons/gta-camera/build.sh
+          sum=$(sha256sum addons/gta-camera/modlab_gta_camera.addon64 | cut -d' ' -f1)
+          echo "gta-camera/modlab_gta_camera.addon64: $sum" | tee -a "$GITHUB_STEP_SUMMARY"
+          name: modlab-gta-camera
+          path: addons/gta-camera/modlab_gta_camera.addon64
