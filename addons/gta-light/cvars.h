@@ -33,27 +33,6 @@ inline int32_t **find_cvar(const Image &x, const char *name, bool is_float) {
     return nullptr;
 }
 
-// A variable registered by reference: lea r8, variable; mov [rsp+20h], 0; lea rdx, name; call [rax+38h]. One plain value.
-inline int32_t *find_ref(const Image &x, const char *name) {
-    uint16_t wide[64] = {};
-    const size_t n = strlen(name);
-    if (n > 62) return nullptr;
-    for (size_t i = 0; i < n; ++i) wide[i + 1] = (uint8_t)name[i];
-    const size_t len = (n + 2) * 2;
-    const uint8_t *str = nullptr;
-    for (size_t o = 0; o + len <= x.size && !str; o += 2)
-        if (x.base[o + 2] == (uint8_t)name[0] && !memcmp(x.base + o, wide, len)) str = x.base + o + 2;
-    if (!str) return nullptr;
-    const auto target = [](const uint8_t *insn) { int32_t r; memcpy(&r, insn + 3, 4); return insn + 7 + r; };
-    for (const uint8_t *c = x.text + 15, *end = x.text + x.text_size - 0x40; c < end; ++c) {
-        c = (const uint8_t *)memchr(c, 0x48, end - c);
-        if (!c) break;
-        if (c[1] != 0x8D || c[2] != 0x15 || target(c) != str) continue;
-        if (c[-15] == 0x4C && c[-14] == 0x8D && c[-13] == 0x05) return (int32_t *)target(c - 15);
-    }
-    return nullptr;
-}
-
 // One variable: hold() while the look is on, release() gives the game its own value back. When the game changes the value itself
 // (the graphics options), that becomes the value to go back to.
 struct CVar {
@@ -103,21 +82,9 @@ inline void apply(int mode) {
     }
 }
 
-// Street lamps (cm): how far away a lamp still lights the street, and how far away it still casts shadows. The game reads them
-// for every lamp that it streams in. A larger value of the game itself stays.
-struct Lamps { const char *name; int32_t want[MODES]; int32_t *at; int32_t theirs, ours; bool held; };
-inline Lamps g_lamps[2] = {{"gta.streetlightdistance", {KEEP, 12000, 15000}}, {"gta.streetlight.shadowdistance", {KEEP, 2500, 5000}}};
-inline void apply_lamps(int mode) {
-    for (Lamps &l : g_lamps) {
-        if (!l.at) continue;
-        const int32_t now = __atomic_load_n(l.at, __ATOMIC_RELAXED);
-        if (!l.held || now != l.ours) l.theirs = now;
-        const int32_t v = l.want[mode] == KEEP || l.want[mode] < l.theirs ? l.theirs : l.want[mode];
-        if (now != v) __atomic_store_n(l.at, v, __ATOMIC_RELAXED);
-        l.ours = v;
-        l.held = true;
-    }
-}
+// Contact shadows: a short ray (cm) from every point on the screen towards the sun, which darkens the place where things touch the
+// ground. The shadow maps are too coarse for that. 0 = the value of the game.
+inline const float CONTACT[MODES] = {0, 50, 50};
 
 // The strength of the sun and of the sky light. The sky light fills shadows evenly from all sides, which hides the light that
 // SSGI bounces around: less of it gives deeper shadows with colour in them, and costs nothing.

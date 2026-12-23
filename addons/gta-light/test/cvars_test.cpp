@@ -44,14 +44,6 @@ static void test_modes() {
 }
 
 static void test_light() {
-    static int32_t draw = 4, shadow = 30000;
-    g_lamps[0].at = &draw; g_lamps[1].at = &shadow;
-    apply_lamps(LIGHT);
-    CHECK(draw == 12000 && shadow == 30000, "lamps light further, and what is further already stays");
-    apply_lamps(FULL);
-    CHECK(draw == 15000, "full lamps");
-    apply_lamps(GAME);
-    CHECK(draw == 4 && shadow == 30000, "lamps back");
     CHECK(day_of(12) == 1 && day_of(0) == 0 && day_of(23) == 0 && day_of(6.5f) == 0.5f, "day");
     CHECK(contrast_of(GAME, 1, 12).sun == 1 && contrast_of(GAME, 1, 12).sky == 1 && contrast_of(FULL, 0, 12).sky == 1, "off is the game");
     CHECK(contrast_of(FULL, 1.5f, 12).sky > 0 && contrast_of(LIGHT, 1, 0).sun == 1, "never negative, the moon stays");
@@ -76,11 +68,6 @@ static void test_exe(const char *path) {
         int32_t **h = find_cvar(x, c.name, c.is_float);
         CHECK(h, c.name);
         if (h) printf("%-20s %llx\n", c.name, (unsigned long long)((uint8_t *)h - im.data()));
-    }
-    for (const Lamps &l : g_lamps) {
-        const int32_t *h = find_ref(x, l.name);
-        CHECK(h, l.name);
-        if (h) printf("%-20s %llx\n", l.name, (unsigned long long)((uint8_t *)h - im.data()));
     }
 }
 

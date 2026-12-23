@@ -3,9 +3,9 @@
 // corners) and, in the full mode, reflections on more surfaces (SSR). It is traced on the screen, not hardware ray tracing: the
 // game was built without the shaders for that (r.RayTracing=False).
 //
-// It also makes the sun a little stronger and the sky light, which fills every shadow evenly, weaker, and lets street lamps light
-// the street and cast shadows from further away.
-// It writes console variables of the engine and two numbers of the game's time of day: no hooks, no files of the game. Off = the
+// It also makes the sun a little stronger and the sky light, which fills every shadow evenly, weaker, and gives
+// sun and moon contact shadows, which darken the place where things touch the ground.
+// It writes console variables of the engine and a few numbers of the game's time of day and its sun and moon: no hooks, no files of the game. Off = the
 // values of the game.
 // Keys: F8 = game > light > full. F11 = a screenshot of all three from the same spot, saved by ReShade.
 // modlab-light.log has the frame rate and the load of the graphics card per mode.
@@ -81,6 +81,53 @@ const uint8_t *g_hours = nullptr, *g_minutes = nullptr;
 template <class T> bool peek(const void *at, T &v) { SIZE_T n = 0; return at && ReadProcessMemory(GetCurrentProcess(), at, &v, sizeof v, &n) && n == sizeof v; }
 void poke(void *at, float v) { WriteProcessMemory(GetCurrentProcess(), at, &v, sizeof v, nullptr); }
 
+// The sun and the moon: actor > light component > its copy for the renderer (proxy). Writing both works at once and stays when the
+// engine makes a new copy. Offsets found in the game: the properties by name, the proxy where the engine makes it.
+constexpr size_t TOD_LIGHTS[2] = {0x27A8, 0x27B0}, ACTOR_LIGHT = 0x220, LIGHT_CONTACT = 0x258, LIGHT_FLAGS = 0x25C, LIGHT_PROXY = 0x2B8,
+                 PROXY_LIGHT = 0x18, PROXY_CONTACT = 0xF0, PROXY_FLAGS = 0x148;
+constexpr uint8_t IN_CM = 1;    // bit 0 of both flags: the length is in cm, not a part of the screen
+
+struct Contact {
+    uint8_t *light = nullptr;
+    float theirs = 0;
+    bool theirs_cm = false, held = false;
+
+    static void write(uint8_t *at, size_t length_at, size_t flags_at, float length, bool cm) {
+        float l;
+        uint8_t f;
+        if (!peek(at + length_at, l) || !peek(at + flags_at, f)) return;
+        const uint8_t flags = cm ? f | IN_CM : f & ~IN_CM;
+        if (l != length) poke(at + length_at, length);
+        if (f != flags) WriteProcessMemory(GetCurrentProcess(), at + flags_at, &flags, 1, nullptr);
+    }
+    void frame(uint8_t *actor, float cm, const char *name) {
+        uint8_t *now = nullptr, *proxy = nullptr, *owner = nullptr;
+        float length = 0;
+        uint8_t flags = 0;
+        if (!peek(actor + ACTOR_LIGHT, now) || !peek(now + LIGHT_CONTACT, length) || !peek(now + LIGHT_FLAGS, flags)) return;
+        if (!(length >= 0 && length < 1000)) return;        // not what we think it is
+        if (now != light) {
+            light = now;
+            held = false;
+            log("%s: contact shadows of the game %.3f", name, length);
+        }
+        if (cm > 0 && !held) {
+            const bool ours = length == cm && (flags & IN_CM);      // still there from before
+            theirs = ours ? 0 : length;
+            theirs_cm = !ours && (flags & IN_CM);
+            held = true;
+        }
+        if (!held) return;
+        const float want = cm > 0 ? cm : theirs;
+        const bool want_cm = cm > 0 || theirs_cm;
+        write(light, LIGHT_CONTACT, LIGHT_FLAGS, want, want_cm);
+        if (peek(light + LIGHT_PROXY, proxy) && proxy && peek(proxy + PROXY_LIGHT, owner) && owner == light)
+            write(proxy, PROXY_CONTACT, PROXY_FLAGS, want, want_cm);
+        if (cm <= 0) held = false;
+    }
+} g_contact[2];
+bool g_contact_known = false;       // the game has the lights laid out as above
+
 void light_frame(int mode) {
     static uint8_t *known = nullptr;
     static Scaled sun, sky;
@@ -95,12 +142,16 @@ void light_frame(int mode) {
         if (known && peek(known + TOD_SKY, v) && v == sky.ours) poke(known + TOD_SKY, sky.theirs);
         sun = sky = Scaled();
         known = tod;
-        log("sun %.3f, sky light %.3f, lamps %d and %d cm", a, b, g_lamps[0].theirs, g_lamps[1].theirs);
+        log("sun %.3f, sky light %.3f", a, b);
     }
     const Contrast c = contrast_of(mode, g_strength, *g_hours + *g_minutes / 60.0f);
     const float na = sun.next(a, c.sun), nb = sky.next(b, c.sky);
     if (na != a) poke(tod + TOD_SUN, na);
     if (nb != b) poke(tod + TOD_SKY, nb);
+    for (int i = 0; g_contact_known && i < 2; ++i) {
+        uint8_t *actor = nullptr;
+        if (peek(tod + TOD_LIGHTS[i], actor) && actor) g_contact[i].frame(actor, CONTACT[mode], i ? "moon" : "sun");
+    }
 }
 
 const uint8_t *find_unique(const Image &x, const char *pattern) {
@@ -130,6 +181,10 @@ bool find_light(const Image &x) {
     g_engine = (uint8_t *const *)target(e);
     g_minutes = target(m);
     g_hours = target(h);
+    // the constructor of the proxy copies both numbers, and the scene keeps the proxy in the light
+    g_contact_known = find_unique(x, "8B 82 58 02 00 00 89 83 F0 00 00 00") && find_unique(x, "32 82 5C 02 00 00 8B D6 24 01 32 83 48 01 00 00") &&
+                      find_unique(x, "FF 90 B0 05 00 00 48 8B F0 48 85 C0 0F 84 ?? ?? ?? ?? 48 89 83 B8 02 00 00");
+    if (!g_contact_known) log("no contact shadows: this version of the game has its lights in another way");
     return true;
 }
 
@@ -229,7 +284,6 @@ void on_present(reshade::api::effect_runtime *rt) {
     }
     compare(rt);
     apply(g_mode);
-    apply_lamps(g_mode);
     light_frame(g_mode);
     count_frame();
 }
@@ -265,8 +319,6 @@ const char *find_all() {
     if (!x.text) return ".text";
     for (CVar &c : g_cvars)
         if (!(c.holder = find_cvar(x, c.name, c.is_float))) return c.name;
-    for (Lamps &l : g_lamps)
-        if (!(l.at = find_ref(x, l.name))) return l.name;
     return find_light(x) ? nullptr : "time of day";
 }
 
