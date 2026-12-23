@@ -24,6 +24,9 @@ All notable changes to ModLab are listed here. Versions follow [Semantic Version
   recordings and full backups of the game now have a delete button.
 
 ### Fixed
+- **Web server.** Requests that are far too large are refused right away, stopping ModLab no longer waits for a
+  download that is still running, and an unexpected error or a page that does not exist gives a readable answer in both
+  languages. The manual has a corrected example for Nginx Proxy Manager.
 - **FH6 map: the original stays the original.** After a map installed *in place*, switching to the normal way could make
   ModLab save its own map as the original. The game file is now put back first, and a map that ModLab wrote is never
   taken for the original. After a game update, installing in place asks whether the new version becomes the original,
