@@ -1,4 +1,4 @@
-"""GTA Trilogy sub-plugin: relief and shine for the roads and walls of San Andreas (page ui/gta-relief.html).
+"""GTA Trilogy sub-plugin: relief and shine for the roads and walls of the three games (page ui/gta-relief.html).
 
 Many surfaces of the game have no normal map, or one that is almost flat, so light slides over them. ModLab reads the colour
 textures of the streets and buildings from the game's own paks, makes a normal map (_N) and a roughness map (_P) for each
@@ -10,7 +10,7 @@ PackedTexture in the material instance). The rules that choose the textures are 
            goes on where it was. Another strength makes the maps again.
   install  build the pak, make a backup, copy the pak to ~mods. Refused while the game runs.
 
-Colour textures are never changed, so this works next to the HD packs. Signs, windows, doors, plants, water, vehicles and
+Each game has its own work files, pak and settings (GAMES); one job runs at a time. Colour textures are never changed, so this works next to the HD packs. Signs, windows, doors, plants, water, vehicles and
 people are left out.
 """
 from __future__ import annotations
@@ -43,7 +43,6 @@ NAME = "GTA Reliëf en glans"
 SCRIPT = ""
 OPS = []
 
-GAME = "sa"
 PAK = "964-ModLab-Relief_P.pak"
 OLD_PAKS = ("964-ModLab-Relief-Test_P.pak",)      # an earlier trial with the same textures; installing takes it away
 RECIPE = 1                                        # another number makes every map again
@@ -51,16 +50,13 @@ MAX_FILE = 256 << 20
 MAX_SIDE = 2048                                   # the game shows textures of the world at 2048 at most
 SAVE_EVERY = 20
 NEED_PER_TEXTURE = 5 << 20                        # server disk per texture still to make: work files and pak
-DONOR = "/Game/SanAndreas/Textures/gta3/Tilables/T_brickred2_"      # example for the layout of a new _N or _P
 PARAM = {"N": "Normal", "P": "PackedTexture"}
-TILES = "/Game/SanAndreas/Textures/gta3/Tilables/T_"
-PREVIEW = ((TILES + "craproad6_LAe", 5.0), (TILES + "newall10_seamless", 3.0))       # road and wall, metres per repeat
 
 SKIP = re.compile(r"grass|lawn|sign|win(?!e)|window|door|dr\d*$|husdr|decal|fence|railing|vent|knob|mailbox|light|glass|water"
                   r"|poster|graf|logo|menu|neon|bill|flag|curtain|leaf|leaves|tree|bush|plant|palm|hedge|_CT$|Colou?rCheck"
                   r"|keyboard|white|^black|wire|rope|net\d*$|mesh", re.I)
 FOLDER = re.compile(r"/Textures/(gta3|gta_int)/(Tilables|Tileables|Buildings|Misc|StoreFront)/|/Environment/"
-                    r"|/Textures/(Tilables|Buildings)/")
+                    r"|/Textures/(Tilables|Buildings)/|/(ViceCity|GTA3)/Textures/(Tileables|Misc)/")
 NAMES = [(k, re.compile(r)) for k, r in (
     ("concrete", r"^woodwarewall1$"),
     ("marking", r"crossing|stopline|parking\d|markings"),
@@ -72,10 +68,30 @@ NAMES = [(k, re.compile(r)) for k, r in (
     ("wood", r"wood|shingle|roof|plank|board|tile"),
     ("metal", r"metal|alum|corr|steel|iron|rust|sheet"),
     ("ground", r"dirt|mud|gravel|sand|rock|cliff|des_|desert"))]
+# Vice City and GTA III name some surfaces in another way; tried after NAMES
+MORE_NAMES = [(k, re.compile(r)) for k, r in (
+    ("pavement", r"slab|patio|walkway|^path_|gr(ou)?nd\d"),
+    ("road", r"runway|helipad"),
+    ("brick", r"brck|rubble"),
+    ("wood", r"jettyfloor|timber|^deck\d"),
+    ("metal", r"corigat|clad(ding)?$|copperox|bumpplat|diamond"))]
+MORE_SKIP = re.compile(r"^(CJ|n|gun|cl|lw|mob|prop)_|record|concert|gunboard|cardb|carton|surfboard|LOD|locker|bedsheet|dirtyframe"
+                       r"|stonetwn|blood|^tarmac_128H$", re.I)      # tarmac_128H is a picture of water
 OTHER_PARENT = re.compile("Window|Masked|Glass|Emissive|Vehicle|Foliage|Grass|Character|Decal|Particle|Water|Radar|UI|MapProxy"
                           "|Impostor|2sided")
-MATERIAL = re.compile(r"gameface/content/(sanandreas|common)/.*/mi_[^/]*\.uasset")
 OTHER_FOLDER = re.compile(r"/(characters|vehicles|weapons|cutscene|ui|radar|foliage|int|interiors)/")
+
+SA, VC, III = ("/Game/SanAndreas/Textures/gta3/Tilables/T_", "/Game/ViceCity/Textures/Tilables/T_",
+               "/Game/GTA3/Textures/Tileables/T_")
+# materials: folder of the game's own materials; preview: road and wall, metres per repeat; work: folder in the data folder;
+# donor: example for the layout of a new _N or _P (without one, a texture of the game that has both)
+GAMES = {
+    "sa": {"materials": "sanandreas", "work": "relief", "donor": SA + "brickred2",
+           "preview": ((SA + "craproad6_LAe", 5.0), (SA + "newall10_seamless", 3.0))},
+    "vc": {"materials": "vicecity", "work": "relief_vc", "donor": None,
+           "preview": ((VC + "new_road", 5.0), (VC + "newall10_seamless128", 3.0))},
+    "gta3": {"materials": "gta3", "work": "relief_gta3", "donor": None,
+             "preview": ((III + "Road_1line256HV", 5.0), (III + "newall10_seamless128", 3.0))}}
 
 
 class ReliefError(Exception):
@@ -89,9 +105,11 @@ BAD_FILE = (ReliefError, X.TexError, ue4pak.PakError, ue4pkg.PackageError, O.Own
 def kind_of(path: str):
     """What a colour texture shows (a key of gta_relief_maps.KINDS), by its name; None = leave it alone."""
     name = path.rsplit("/", 1)[-1].removeprefix("T_").removesuffix("_BC")
-    if name.lower() != "woodwarewall1" and SKIP.search(name) or not FOLDER.search(path):
+    other = path.startswith(("/Game/ViceCity/", "/Game/GTA3/"))
+    if not FOLDER.search(path) or name.lower() != "woodwarewall1" and SKIP.search(name) or other and MORE_SKIP.search(name):
         return None
-    return next((k for k, r in NAMES if r.search(name.lower())), "facade" if "/Buildings/" in path else None)
+    return next((k for k, r in (*NAMES, *(MORE_NAMES if other else ())) if r.search(name.lower())),
+                "facade" if "/Buildings/" in path and not re.search("/Buildings/(Doors|Windows)/", path) else None)
 
 
 # ---------------------------------------------------------------------------------------------- packages
@@ -180,6 +198,22 @@ def new_texture(donor: dict, donor_path: str, path: str, img):
     info = X.parse(ux, len(donor["ubulk"]) if donor["ubulk"] else None)
     info["uasset_size"] = len(ua)
     return X.rebuild(ua, ux, info, img, donor["ubulk"])
+
+
+def donors(paks, names) -> dict:
+    """{"N": (files, path), "P": ...}: the first of these textures (paths without _BC) with a usable map of that kind."""
+    out = {}
+    for s, formats in (("N", {"PF_BC5"}), ("P", {"PF_DXT1", "PF_BC7"})):
+        for name in names:
+            path = f"{name}_{s}"
+            fl = paks.files(path)
+            try:
+                if fl and info_of(fl)["format"] in formats and path in ue4pkg.Package(fl["uasset"], fl["uexp"]).names:
+                    out[s] = fl, path
+                    break
+            except BAD_FILE:
+                continue
+    return out
 
 
 def info_of(fl: dict):
@@ -304,9 +338,15 @@ def material_plan(paks: Paks, path: str):
 
 # ---------------------------------------------------------------------------------------------- app
 def register(app, C):
-    root = C.DATA / "gta" / "relief"
-    lock = threading.Lock()
-    job = {"running": False}
+    job, lock = {"running": False}, threading.Lock()        # shared: one game at a time
+    for key in GAMES:
+        register_game(app, C, key, job, lock)
+
+
+def register_game(app, C, game_key, job, lock):
+    cfg, api = GAMES[game_key], f"/api/gta/relief/{game_key}"
+    root = C.DATA / "gta" / cfg["work"]
+    material = re.compile(rf"gameface/content/({cfg['materials']}|common)/.*/mi_[^/]*\.uasset")
     memory = {}         # "made": index of what is ready; "sources": the game's textures for the preview
 
     def trilogy():
@@ -358,7 +398,7 @@ def register(app, C):
             if job["running"]:
                 raise HTTPException(409, "er loopt al een taak voor reliëf en glans")
             job.clear()
-            job.update(running=True, kind=kind, step=kind, done=0, total=0, errors=0, error=None, stopped=False,
+            job.update(running=True, game=game_key, kind=kind, step=kind, done=0, total=0, errors=0, error=None, stopped=False,
                        started=time.time())
 
         def run():
@@ -385,7 +425,7 @@ def register(app, C):
         if have.get("recipe") == RECIPE and have.get("paks") == paks.signature:
             return have
         job["step"] = "plan"
-        todo = sorted((k for k in paks.entries if MATERIAL.fullmatch(k) and not OTHER_FOLDER.search(k)),
+        todo = sorted((k for k in paks.entries if material.fullmatch(k) and not OTHER_FOLDER.search(k)),
                       key=lambda k: paks.entries[k][1].offset)
         job["total"], colours, materials = len(todo), {}, {}
         for k in todo:
@@ -417,7 +457,7 @@ def register(app, C):
             if q:
                 files = X.rebuild(q["uasset"], q["uexp"], info_of(q), img, q["ubulk"])
             elif PARAM[s] in wanted:
-                files = new_texture(donor[s], DONOR + s, path, img)
+                files = new_texture(*donor[s], path, img)
             else:
                 continue            # no material would use it
             for ext, data in zip(("uasset", "uexp", "ubulk"), files):
@@ -432,7 +472,7 @@ def register(app, C):
     def make_run(how):
         a = trilogy()
         f = a.fs()
-        with base_paks(f, a.game(GAME, f)) as paks:
+        with base_paks(f, a.game(game_key, f)) as paks:
             pl = plan(paks)
             if not pl:
                 return
@@ -447,8 +487,8 @@ def register(app, C):
             if todo and free < need:
                 raise HTTPException(507, f"te weinig schijfruimte op de server: {free / 1e9:.1f} GB vrij, {need / 1e9:.1f} GB nodig")
             (root / "work").mkdir(exist_ok=True)
-            donor = {s: paks.files(DONOR + s) for s in PARAM}
-            if not all(donor.values()):
+            donor = donors(paks, [cfg["donor"]] if cfg["donor"] else [t[:-3] for t in sorted(pl["textures"])])
+            if len(donor) < len(PARAM):
                 raise HTTPException(409, "deze versie van de game kent ModLab nog niet")
             wanted = collections.defaultdict(set)
             for _which, bc, add in pl["materials"].values():
@@ -521,7 +561,7 @@ def register(app, C):
     def install_run():
         a = trilogy()
         f = a.fs()
-        g = a.game(GAME, f)
+        g = a.game(game_key, f)
         a.refuse_if_running(f, g)
         tmp = root / "build.pak"
         try:
@@ -561,13 +601,13 @@ def register(app, C):
             raise fs_error(e)
 
     # ------------------------------------------------------------------ API
-    @app.get("/api/gta/relief/sa")
+    @app.get(api)
     def status():
         """What is made, with which settings, and what is in the game."""
         def go():
             a = trilogy()
             f = a.fs()
-            g = a.game(GAME, f)
+            g = a.game(game_key, f)
             return {**work(), **mod_state(f, g), "running": bool(a.running(f, g))}
         return checked(go)
 
@@ -579,11 +619,11 @@ def register(app, C):
                 "materials": len(pl.get("materials", {})), "relief": mark[1], "shine": mark[2],
                 "in_game": st.get("installed"), "job": dict(job)}
 
-    @app.get("/api/gta/relief/sa/job")
+    @app.get(api + "/job")
     def job_status():
         return dict(job)
 
-    @app.get("/api/gta/relief/sa/preview.jpg")
+    @app.get(api + "/preview.jpg")
     def preview(relief: float = 1, shine: float = 1, after: bool = True):
         """A street with a road and a wall of the game in low sun, as it is now or with these settings."""
         how = settings({"relief": relief, "shine": shine})
@@ -592,9 +632,9 @@ def register(app, C):
             if "sources" not in memory:
                 a = trilogy()
                 f = a.fs()
-                with base_paks(f, a.game(GAME, f)) as paks:
+                with base_paks(f, a.game(game_key, f)) as paks:
                     found = []
-                    for path, metres in PREVIEW:
+                    for path, metres in cfg["preview"]:
                         x = {s: paks.files(f"{path}_{s}") for s in ("BC", "N", "P")}
                         if not x["BC"]:
                             raise HTTPException(404, "texture niet gevonden in de game")
@@ -612,25 +652,25 @@ def register(app, C):
         except BAD_FILE as e:
             raise HTTPException(422, f"texture niet leesbaar: {e}")
 
-    @app.post("/api/gta/relief/sa/make")
+    @app.post(api + "/make")
     def make(body: dict):
         """relief and shine: 0 to 2, 1 = as designed. Goes on with what is ready for these settings."""
         how = settings(body)
         return start("make", lambda: make_run(how))
 
-    @app.post("/api/gta/relief/sa/stop")
+    @app.post(api + "/stop")
     def stop():
-        if job["running"] and job.get("kind") == "make":
+        if job["running"] and job["kind"] == "make" and job["game"] == game_key:
             job["stopped"] = True
         return dict(job)
 
-    @app.post("/api/gta/relief/sa/install")
+    @app.post(api + "/install")
     def install(body: dict):
         """dry_run (default true) = only the plan."""
         def go():
             a = trilogy()
             f = a.fs()
-            g = a.game(GAME, f)
+            g = a.game(game_key, f)
             out = {"dry_run": bool(body.get("dry_run", True)), "pak": PAK, **work(), **mod_state(f, g)}
             if out["dry_run"]:
                 return out
@@ -644,7 +684,7 @@ def register(app, C):
         if job["running"]:
             raise HTTPException(409, "er loopt al een taak voor reliëf en glans")
 
-    @app.post("/api/gta/relief/sa/toggle")
+    @app.post(api + "/toggle")
     def toggle(body: dict):
         want = body.get("enabled")
         if not isinstance(want, bool):
@@ -654,7 +694,7 @@ def register(app, C):
             idle()
             a = trilogy()
             f = a.fs()
-            g = a.game(GAME, f)
+            g = a.game(game_key, f)
             with lock:
                 ms = mod_state(f, g)
                 if not ms["installed"]:
@@ -665,14 +705,14 @@ def register(app, C):
             return mod_state(f, g)
         return checked(go)
 
-    @app.post("/api/gta/relief/sa/restore")
+    @app.post(api + "/restore")
     def restore():
         """Take the pak out of the game, after a backup. What was made stays on the server."""
         def go():
             idle()
             a = trilogy()
             f = a.fs()
-            g = a.game(GAME, f)
+            g = a.game(game_key, f)
             with lock:
                 ms = mod_state(f, g)
                 names = [*ms["old"], *([ms["file"]] if ms["file"] else [])]
@@ -688,7 +728,7 @@ def register(app, C):
             return {"removed": names, "backup": bid}
         return checked(go)
 
-    @app.post("/api/gta/relief/sa/clear")
+    @app.post(api + "/clear")
     def clear():
         """Delete the work files on the server. The game keeps its pak."""
         idle()

@@ -331,9 +331,9 @@ Code: `plugins/ai_*.py`, `ui/ai.html`; test: `tests/test_ai_assistant.py`.
   `python tests/test_gta_light.py`, `python tests/test_ui_gta_light.py`, `addons/gta-light/test.sh [SanAndreas.exe]`.
   The method for the variables and the layout of the time of day come from [SkyGfxDE](https://github.com/RAZORRZR0/SkyGfxDE) (MIT).
 - **GTA relief and shine** (`plugins/gta_relief.py`, `plugins/gta_relief_maps.py`, `ui/gta-relief.html`): makes normal maps
-  (`_N`) and roughness (green of `_P`) for roads and buildings of San Andreas from the colour textures (`_BC`), and adds the
-  parameters `Normal` and `PackedTexture` to material instances without them. Work files are in `gta/relief` in the data
-  folder, the result is `964-ModLab-Relief_P.pak` in `~mods`. API: `GET /api/gta/relief/sa`, `.../job`,
+  (`_N`) and roughness (green of `_P`) for roads and buildings of the three games from the colour textures (`_BC`), and adds the
+  parameters `Normal` and `PackedTexture` to material instances without them. Work files are in `gta/relief`,
+  `gta/relief_vc` and `gta/relief_gta3` in the data folder, the result is `964-ModLab-Relief_P.pak` in `~mods`. API: `GET /api/gta/relief/<game>` (`sa`, `vc`, `gta3`), `.../job`,
   `.../preview.jpg` (`relief`, `shine`, `after`), `POST .../make` (`relief`, `shine`: 0 to 2), `.../stop`, `.../install`
   (`dry_run`), `.../toggle`, `.../restore`, `.../clear`. Tests: `python tests/test_gta_relief.py`,
   `python tests/test_ui_gta_relief.py`.

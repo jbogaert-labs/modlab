@@ -53,6 +53,12 @@ const check = (name, ok, extra = '') => { console.log((ok ? 'OK   ' : 'FAIL ') +
   await p.click('#btnToggle');
   await shows(p, '#state', 'staat aan');
 
+  await p.click('#games [data-game="vc"]');
+  await shows(p, '#state', 'staat niet in de game');
+  check('another game: its own status', p.url().endsWith('?game=vc') && await p.isEnabled('#btnMake') && await p.isHidden('#btnToggle') && await p.isHidden('#pair'));
+  await p.click('#games [data-game="sa"]');
+  await shows(p, '#state', 'staat aan');
+
   const m = await open({ width: 390, height: 844 }, 'en');
   await m.goto(BASE + '/gta-relief.html');
   await shows(m, '#state', 'is on in the game');
