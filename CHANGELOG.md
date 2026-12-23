@@ -4,6 +4,11 @@ All notable changes to ModLab are listed here. Versions follow [Semantic Version
 
 ## [Unreleased]
 
+### Fixed
+- **GTA mod menu: changing CJ's muscle and fat could crash San Andreas.** Building his body makes the game finish everything
+  that is still loading at once, which the engine does not always survive. The menu now waits until nothing has been
+  loading for half a second. His body changes a moment later than before.
+
 ## [1.26.0] - 2026-12-23
 
 ### Added
