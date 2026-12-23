@@ -1,4 +1,4 @@
-// Tests night_core.h without a game. With a SanAndreas.exe as argument: also find everything in that file (read only).
+// Tests night_core.h without a game. With LibertyCity.exe, ViceCity.exe or SanAndreas.exe as arguments: also find everything in those files (read only).
 #include <algorithm>
 #include <cstdio>
 #include <fstream>
@@ -136,7 +136,7 @@ int main(int argc, char **argv) {
     test_one_volume();
     test_beams();
     test_grid();
-    if (argc > 1) test_exe(argv[1]);
+    for (int i = 1; i < argc; ++i) { printf("%s\n", argv[i]); test_exe(argv[i]); }
     printf(bad ? "%d failed\n" : "all good\n", bad);
     return bad != 0;
 }

@@ -1,4 +1,4 @@
-"""GTA Trilogy sub-plugin: ModLab night in San Andreas DE (page ui/gta-night.html).
+"""GTA Trilogy sub-plugin: ModLab night in GTA III, Vice City and San Andreas DE (page ui/gta-night.html).
 
 The add-on (addons/gta-night, a ReShade add-on next to dxgi.dll) gives lamps and neon a wider glow at night and can light the
 air, so that headlights and street lamps draw a beam in fog. No file of the game changes. This plugin puts the add-on in the
@@ -33,12 +33,12 @@ MODES = {"game": 0, "glow": 1, "lite": 2, "beams": 3}       # the numbers of add
 def register(app, C):
     lock = threading.Lock()
 
-    def place():
+    def place(game):
         a = getattr(C, "gta", None)
         if not a:
             raise HTTPException(503, "GTA Trilogy-plugin niet geladen")
         f = a.fs()
-        g = a.game("sa", f)
+        g = a.game(game, f)
         if not g.get("win64"):
             raise HTTPException(404, f"{g['name']}: map Gameface/Binaries/Win64 niet gevonden")
         return a, f, g
@@ -98,19 +98,19 @@ def register(app, C):
             raise HTTPException(400, "onbekende stand")
         return mode
 
-    @app.get("/api/gta/night/sa")
-    def overview():
-        a, f, g = place()
+    @app.get("/api/gta/night/{game}")
+    def overview(game: str):
+        a, f, g = place(game)
         return {"game": g["name"], **state(f, g), "running": a.running(f, g), "last_run": last_run(f, g)}
 
-    @app.post("/api/gta/night/sa/install")
-    def install(body: dict):
+    @app.post("/api/gta/night/{game}/install")
+    def install(game: str, body: dict):
         """Put the add-on in the game, after a backup. dry_run is the default. mode: glow, lite or beams; without it an update keeps
         the mode that was chosen. lang: language of the messages in the game."""
         mode = wanted(body)
         if not ADDON.is_file() or not SCRIPT_SRC.is_file():
             raise HTTPException(500, "modlab_gta_night.addon64 of het CLEO-script ontbreekt op de server (addons/gta-night)")
-        a, f, g = place()
+        a, f, g = place(game)
         st = state(f, g)
         if not st["reshade"]:
             raise HTTPException(409, "ReShade ontbreekt in deze game: zet eerst ReShade in de game")
@@ -135,11 +135,11 @@ def register(app, C):
                 raise
         return dict(plan, dry_run=False, backup=man["id"])
 
-    @app.post("/api/gta/night/sa/mode")
-    def choose(body: dict):
+    @app.post("/api/gta/night/{game}/mode")
+    def choose(game: str, body: dict):
         """What the nights look like when the game starts. F5 changes it while playing."""
         mode = wanted(body, "")
-        a, f, g = place()
+        a, f, g = place(game)
         if not state(f, g)["installed"]:
             raise HTTPException(404, "de ModLab-nacht staat niet in de game")
         a.refuse_if_running(f, g)
@@ -147,10 +147,10 @@ def register(app, C):
             write(f, g, INI_NAME, with_mode(read(f, g, INI_NAME), mode))
         return {"mode": mode}
 
-    @app.post("/api/gta/night/sa/toggle")
-    def toggle(body: dict):
+    @app.post("/api/gta/night/{game}/toggle")
+    def toggle(game: str, body: dict):
         """On and off: without the add-on the game has its own nights."""
-        a, f, g = place()
+        a, f, g = place(game)
         st = state(f, g)
         if not st["installed"]:
             raise HTTPException(404, "de ModLab-nacht staat niet in de game")
@@ -164,10 +164,10 @@ def register(app, C):
                 f.rename(f.find(G.join(g["win64"], old)), G.join(g["win64"], new))
         return {"installed": True, "enabled": want}
 
-    @app.post("/api/gta/night/sa/restore")
-    def restore():
+    @app.post("/api/gta/night/{game}/restore")
+    def restore(game: str):
         """Remove the add-on, its settings and its log from the game, after a backup."""
-        a, f, g = place()
+        a, f, g = place(game)
         a.refuse_if_running(f, g)
         files = [p for n in (ADDON_NAME, OFF, INI_NAME, LOG_NAME, BUSY_NAME, SCRIPT_NAME) if (p := f.find(G.join(g["win64"], n)))]
         if not files:
