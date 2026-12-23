@@ -5,6 +5,10 @@ All notable changes to ModLab are listed here. Versions follow [Semantic Version
 ## [Unreleased]
 
 ### Added
+- **Grass, leaves and water for GTA San Andreas DE.** *GTA Trilogy › Grass, leaves and water* puts 2.5 times as much grass
+  in the game (or 1.5 times, or as much as before), lets sunlight shine through grass and leaves, and gives the water finer
+  waves and sharper reflections. ModLab makes it from the files of your own game, in one pak with a backup and a button that
+  brings the originals back.
 - **GTA view distance.** One button on the *HD textures* page makes San Andreas, Vice City and GTA III load the full
   version of the world three times as far, so that things in the distance are no longer coarse and blurry. It can be
   undone per game or everywhere. Tested in San Andreas; not yet in Vice City and GTA III.
