@@ -107,6 +107,10 @@ void hook_update(uint8_t *tod, float dt) {
         if (const Glow &w = g_glow[i]; w.held && !was_held[i])
             log("glow: volume %d, weights %.3f %.3f %.3f %.3f %.3f %.3f, set by the game: %d", i, w.theirs[0][0], w.theirs[1][0], w.theirs[2][0], w.theirs[3][0],
                 w.theirs[4][0], w.theirs[5][0], (int)w.flags[0]);
+        else if (!w.held && was_held[i] && w.volume) {
+            const auto now = [&](int n) { return *(const float *)(w.volume + TINTS + n * TINT_SIZE); };
+            log("glow back: volume %d, weights %.3f %.3f %.3f %.3f %.3f %.3f", i, now(0), now(1), now(2), now(3), now(4), now(5));
+        }
     const bool on = has_beams(mode) && night > 0 && strength > 0;
     g_grid.frame(on && mode == LITE);
     uint8_t *fog = fog_of(tod);

@@ -60,6 +60,12 @@ static void test_one_volume() {
         glow_frame(g, v, v, 0);
         CHECK(std::equal(was.begin(), was.end(), v), "and all of it goes back, every round");
     }
+    for (float hour = 0; hour < 72; hour += 0.1f) {         // three days, with another mode every seven minutes of the game
+        const int mode = (int)(hour * 10) % MODES;
+        glow_frame(g, v, v, mode == GAME ? 0 : night_of(std::fmod(hour, 24.0f)));
+        if (mode == GAME || night_of(std::fmod(hour, 24.0f)) <= 0) CHECK(std::equal(was.begin(), was.end(), v), "by day and in the mode of the game: exactly the game");
+    }
+    glow_frame(g, v, v, 0);
     glow_frame(g, v, w, 1);
     CHECK(wide(v) == 0.066f * 2 && wide(w) == 0.066f * 2, "two volumes: both");
     glow_frame(g, v, w, 0);
