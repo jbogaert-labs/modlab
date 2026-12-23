@@ -36,6 +36,7 @@ DOWNLOADS = ("youtube", "freesound_previews")      # what a download that stoppe
 JOB_ID = re.compile(r"[0-9a-f]{12}")
 CACHES = {"ai/images": re.compile(r"([0-9a-f]{12})-(?:in|out)\.png"), "ai/audio-clean": re.compile(r".*_ai_([0-9a-f]{20})\.wav")}
 CACHE_REF = re.compile(rb"_ai_([0-9a-f]{20})\.wav")
+RESULT = "cfg/out/mediapc"                         # what a finished build leaves for the game
 JOB_REF = re.compile(rb"(?<![0-9a-f])[0-9a-f]{12}(?![0-9a-f])")
 
 
@@ -162,8 +163,9 @@ class Storage:
             rows = [(r["id"], r["status"]) for r in c.execute("SELECT id, status FROM jobs WHERE created < ?", (before,))]
             known = {r["id"] for r in c.execute("SELECT id FROM jobs")}
         if "failed" in kinds:
+            # a folder with a finished sound in it is never a leftover, also when the database does not know it
             out["failed"] = [d for d in sorted(self.jobs.iterdir()) if JOB_ID.fullmatch(d.name) and d.name not in known
-                             and d.name not in refs and old(d)]
+                             and d.name not in refs and not (d / RESULT).exists() and old(d)]
             out["failed"] += [self.jobs / jid for jid, status in rows
                               if JOB_ID.fullmatch(jid) and status in (*FAILED, "done") and not (self.jobs / jid).exists()]
         for jid, status in rows:
@@ -205,22 +207,61 @@ class Storage:
             time.sleep(23 * 3600)
 
 
+SMALL_BODY, LARGE_BODY = 64 << 10, 32 << 20
+
+
 class UploadGuard:
-    """Checks the size of an upload before its body is read: the server would otherwise first store all of it in a
-    temporary file. Sits inside the login, so only signed-in users get this far."""
+    """Checks the size of a request before its body is kept: the server would otherwise first store all of it, in a
+    temporary file (uploads) or in memory (everything else). Sits inside the login, so it knows who is signed in: the
+    login itself and visitors who are not signed in only need small requests."""
 
     def __init__(self, app, storage: Storage, max_upload: int):
         self.app, self.storage, self.max_upload = app, storage, max_upload
 
     async def __call__(self, scope, receive, send):
-        if scope["type"] == "http" and scope["method"] in ("POST", "PUT", "PATCH"):
-            h = dict(scope["headers"])
-            if h.get(b"content-type", b"").lower().startswith(b"multipart/"):
-                code, msg = await asyncio.to_thread(self.check, scope["path"], h.get(b"content-length", b""))
-                if msg:
-                    from fastapi.responses import JSONResponse
-                    return await JSONResponse({"detail": msg}, status_code=code)(scope, receive, send)
-        return await self.app(scope, receive, send)
+        if scope["type"] != "http" or scope["method"] in ("GET", "HEAD", "OPTIONS"):
+            return await self.app(scope, receive, send)
+        h = dict(scope["headers"])
+        length, state = h.get(b"content-length", b""), scope.get("state") or {}
+        known = (state.get("user") or state.get("proxy_ok")) and not scope["path"].startswith("/api/auth/")
+        if known and h.get(b"content-type", b"").lower().startswith(b"multipart/"):
+            code, msg = await asyncio.to_thread(self.check, scope["path"], length)
+            if msg:
+                from fastapi.responses import JSONResponse
+                return await JSONResponse({"detail": msg}, status_code=code)(scope, receive, send)
+            return await self.app(scope, receive, send)
+        limit = LARGE_BODY if known else SMALL_BODY
+        if length.isdigit() and int(length) > limit:
+            return await self.too_large(limit)(scope, receive, send)
+        size, over, started = 0, False, False
+
+        async def counted():
+            """Also without a Content-Length: stop reading as soon as it is too much."""
+            nonlocal size, over
+            msg = await receive()
+            size += len(msg.get("body") or b"")
+            if size > limit:
+                from fastapi import HTTPException
+                over = True
+                raise HTTPException(413)
+            return msg
+
+        async def answer(msg):
+            nonlocal started
+            if over and not started:
+                return            # replaced by the readable answer below
+            started = True
+            await send(msg)
+        await self.app(scope, counted, answer)
+        if over and not started:
+            await self.too_large(limit)(scope, receive, send)
+
+    @staticmethod
+    def too_large(limit):
+        from fastapi.responses import JSONResponse
+        size = f"{limit >> 20} MB" if limit >> 20 else f"{limit >> 10} kB"
+        return JSONResponse({"detail": f"De aanvraag is te groot (maximaal {size})",
+                             "detail_en": f"The request is too large ({size} at most)"}, status_code=413)
 
     def check(self, path, length):
         if not length.isdigit():

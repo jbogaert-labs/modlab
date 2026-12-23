@@ -63,9 +63,9 @@ let B=null,R=[],cur=null,sk=null,sd=1,open={};const $=i=>document.getElementById
 const say=t=>$('msg').textContent=t;
 // bank, group and file names come from uploaded zips/folders: always escaped before they go into HTML
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-let CMPG=[];
+let CMPG=[],stamp=Date.now();   // stamp: new after every load, so a fixed file is never the old one
 const src=r=>($('usepatch').checked&&r.has_patch)?'patch':'orig';
-const aud=(r,s)=>`/api/banks/${B.id}/audio?src=${s||src(r)}&name=${encodeURIComponent(r.name)}&t=${Date.now()}`;
+const aud=(r,s)=>`/api/banks/${B.id}/audio?src=${s||src(r)}&name=${encodeURIComponent(r.name)}&t=${stamp}`;
 function tab(n){for(const k of[1,2]){$('p'+k).classList.toggle('hide',k!==n);$('t'+k).classList.toggle('on',k===n)}if(n===2)drawCompare()}
 async function banks(){const l=await (await fetch('/api/banks')).json();
  $('bank').innerHTML=l.map(b=>`<option value="${esc(b.id)}">${esc(b.name)} (${b.wavs} wav${b.patches?', '+b.patches+' patch':''})</option>`).join('');
@@ -83,8 +83,8 @@ async function newBank(t){if(t==='zip'){$('zipfile').click();return}
  try{const j=await jfetch('/api/banks',{method:'POST',headers:{'Content-Type':'application/json'},
   body:JSON.stringify({source:{type:'dir',path:p}})});await banks();$('bank').value=j.id;say('');load()}catch(err){say('✗ '+err.message)}}
 async function load(){const id=$('bank').value;if(!id)return;
- B=await (await fetch(`/api/banks/${id}/review?cyl=${+$('cyl').value}`)).json();
- R=B.rows;$('cyl').value=B.cyl;
+ try{B=await jfetch(`/api/banks/${id}/review?cyl=${+$('cyl').value}`)}catch(err){return say('✗ '+err.message)}
+ R=B.rows;WAVES.clear();stamp=Date.now();$('cyl').value=B.cyl;
  say(`${B.name} — ${R.length} bestanden, bron: ${(B.meta_sources||[]).join(', ')}`);draw();drawCompare()}
 function srt(k){sd=(sk===k)?-sd:1;sk=k;R.sort((a,b)=>{const x=a[k],y=b[k];if(x==null)return 1;if(y==null)return -1;
  return (typeof x==='number'?x-y:String(x).localeCompare(String(y)))*sd});draw()}
@@ -116,16 +116,23 @@ function draw(){let h='',last=null;
  $('tb').innerHTML=h;R.forEach((r,i)=>{if(r.playable)wave(i)})}
 function replNote(){say('eigen audio vervangen: gebruik Auto-mod of de CLI; patches zijn hier alleen DSP-fixes')}
 function tog(i){open[i]=!open[i];draw()}
-async function wave(i){const r=R[i];try{
- const ac=new (window.AudioContext||window.webkitAudioContext)();const c=$('c'+i);if(!c){ac.close();return}
+/* waveforms: every file is read once per load, four at a time, and only its 170 peaks are kept */
+const WAVES=new Map(),waiting=[];let busy=0,AC=null;
+function peaks(u){
+ if(!WAVES.has(u))WAVES.set(u,new Promise((ok,no)=>waiting.push(async()=>{
+  try{const b=await (await fetch(u)).arrayBuffer();
+   AC=AC||new (window.OfflineAudioContext||window.webkitOfflineAudioContext)(1,1,48000);
+   const d=(await AC.decodeAudioData(b)).getChannelData(0),st=Math.max(1,Math.floor(d.length/170)),p=[];
+   for(let x=0;x<170;x++){let m=0;for(let k=x*st;k<(x+1)*st&&k<d.length;k++)m=Math.max(m,Math.abs(d[k]));p.push(m)}
+   ok(p)}catch(e){no(e)}})));
+ next();return WAVES.get(u)}
+function next(){while(busy<4&&waiting.length){busy++;waiting.shift()().finally(()=>{busy--;next()})}}
+async function wave(i){const r=R[i],c=$('c'+i);if(!c)return;try{
  const g=c.getContext('2d');
- const one=async(u,col,off)=>{const b=await (await fetch(u)).arrayBuffer();
-  const a=await ac.decodeAudioData(b.slice(0));const d=a.getChannelData(0);
-  const st=Math.max(1,Math.floor(d.length/170));g.fillStyle=col;
-  for(let x=0;x<170;x++){let m=0;for(let k=x*st;k<(x+1)*st&&k<d.length;k++)m=Math.max(m,Math.abs(d[k]));
-   const hh=Math.max(1,m*16);g.fillRect(x,off+8-hh/2,1,hh)}};
+ const one=async(u,col,off)=>{const p=await peaks(u);g.fillStyle=col;
+  p.forEach((m,x)=>{const hh=Math.max(1,m*16);g.fillRect(x,off+8-hh/2,1,hh)})};
  await one(aud(r,'orig'),'#ff7a3c',r.has_patch?0:9);
- if(r.has_patch)await one(aud(r,'patch'),'#6cc24a',18);ac.close()}catch(e){}}
+ if(r.has_patch)await one(aud(r,'patch'),'#6cc24a',18)}catch(e){}}
 function stopAll(){if(cur){cur.pause();cur=null}}
 function play(i){stopAll();cur=new Audio(aud(R[i]));cur.loop=$('loop').checked;cur.play().catch(()=>{})}
 async function ab(i){stopAll();for(const s of['orig','patch']){
@@ -138,10 +145,10 @@ async function fx(i,ops){const r=R[i];
   body:JSON.stringify({name:r.name,src:r.has_patch?'patch':'orig',ops})});
  const j=await res.json();if(!res.ok){say('✗ '+(j.detail||'fout'));return}
  say(`✓ ${j.name} · loop-klik van ${j.before.loop_click} naar ${j.after.loop_click}`+(j.info&&j.info.repaired_ms?` | declick ${j.info.repaired_ms} ms`:''));load()}
-async function del(i){await fetch(`/api/banks/${B.id}/patch?name=${encodeURIComponent(R[i].name)}`,{method:'DELETE'});load()}
-async function batch(mode){const res=await fetch(`/api/banks/${B.id}/fixbatch`,{method:'POST',
+async function del(i){try{await jfetch(`/api/banks/${B.id}/patch?name=${encodeURIComponent(R[i].name)}`,{method:'DELETE'});load()}catch(err){say('✗ '+err.message)}}
+async function batch(mode){try{const j=await jfetch(`/api/banks/${B.id}/fixbatch`,{method:'POST',
  headers:{'Content-Type':'application/json'},body:JSON.stringify({threshold:+$('thr').value,mode})});
- const j=await res.json();say(`✓ ${j.fixed.length} gefixt, ${j.skipped} overgeslagen`);load()}
+ say(`✓ ${j.fixed.length} gefixt, ${j.skipped} overgeslagen`);load()}catch(err){say('✗ '+err.message)}}
 function drawCompare(){if(!B)return;const thr=+$('devthr').value;const groups={};
  R.forEach(r=>{if(r.kind==='loop'&&r.rpm)(groups[r.group]=groups[r.group]||[]).push(r)});
  let h='';CMPG=Object.keys(groups);CMPG.forEach((g,gi)=>{const rs=groups[g].sort((a,b)=>a.rpm-b.rpm);

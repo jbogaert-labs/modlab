@@ -69,6 +69,9 @@ PROJECT_MAX_FILES = 5000
 # mappen en bestanden in de datamap met geheimen (login, SSH-sleutel game-pc, AI-sleutels, SMB-wachtwoord,
 # GitHub-gegevens van de mod-catalogus): nooit invoer voor een tool of een kopie naar een job
 SECRET_DIRS = {"auth", "gamepc", "ai", "update", "secrets", database.COPIES, data_backup.FOLDER}
+# de enige uitzondering in "ai": opnames die de AI-worker opschoonde (ai_assistant.clean_target), rechtstreeks in die map
+CLEAN_DIR = ("ai", "audio-clean")
+CLEAN_NAME = re.compile(r".*_ai_[0-9a-f]{20}\.wav")
 SECRET_FILES = {"source.json", "modlab.db", "modlab.db-wal", "modlab.db-shm"}
 # omgeving voor externe tools: alleen wat ze nodig hebben, nooit de geheimen van ModLab (MODLAB_SECRET_KEY, tokens)
 TOOL_ENV_KEEP = ("PATH", "HOME", "LANG", "LC_ALL", "LC_CTYPE", "TZ", "TMPDIR", "PYTHONPATH", "PYTHONUNBUFFERED",
@@ -82,7 +85,7 @@ def tool_env():
 
 def secret_path(q: Path) -> bool:
     """True als q (al opgelost met resolve(), zoals in safe_path) in de datamap een bestand of map met geheimen is
-    (zie SECRET_DIRS / SECRET_FILES). Rekent alleen met de padnaam; raakt het bestandssysteem niet aan."""
+    (zie SECRET_DIRS / SECRET_FILES / CLEAN_DIR). Rekent alleen met de padnaam; raakt het bestandssysteem niet aan."""
     try:
         rel = q.relative_to(DATA.resolve())
     except ValueError:
@@ -91,7 +94,9 @@ def secret_path(q: Path) -> bool:
     if not parts:
         return False
     name = parts[-1].lower()
-    return (parts[0] in SECRET_DIRS or parts[0].startswith((data_backup.OLD, data_backup.WORK)) or (len(parts) == 1 and name in SECRET_FILES)
+    cleaned = parts[:-1] == CLEAN_DIR and CLEAN_NAME.fullmatch(parts[-1])
+    return ((parts[0] in SECRET_DIRS and not cleaned) or parts[0].startswith((data_backup.OLD, data_backup.WORK))
+            or (len(parts) == 1 and name in SECRET_FILES)
             or (parts[0] == "catalog" and name == "settings.json")
             or name.endswith((".key", ".pem")) or name.startswith("id_ed25519") or name.startswith("id_rsa"))
 
@@ -104,6 +109,7 @@ class Ctx:
     DATA, JOBS, UPLOAD, TOOL, GAME_REF = DATA, JOBS, UPLOAD, TOOL, GAME_REF
     SEM = asyncio.Semaphore(2)
     unwritten, _writer = {}, None       # job -> (status, exit code) that the database did not take yet
+    _writing = set()                    # jobs whose status is being written now
     plugins = []
 
     def db(self, timeout=10):
@@ -156,14 +162,21 @@ class Ctx:
             self._writer = asyncio.create_task(self._write_later())
 
     async def _write(self, jid):
-        new = self.unwritten.get(jid)
+        """One write per job at a time: two that wait for the database together could store the older status last.
+        Whoever is writing also writes what changed in the meantime."""
+        if jid in self._writing:
+            return
+        self._writing.add(jid)
         try:
-            await asyncio.to_thread(self.setstatus, jid, *new)
+            while jid in self.unwritten:
+                new = self.unwritten[jid]
+                await asyncio.to_thread(self.setstatus, jid, *new)
+                if self.unwritten.get(jid) == new:
+                    del self.unwritten[jid]
         except sqlite3.Error as e:
             print(f"[modlab] status of job {jid} not stored yet: {e}", flush=True)
-            return
-        if self.unwritten.get(jid) == new:      # not changed again in the meantime
-            del self.unwritten[jid]
+        finally:
+            self._writing.discard(jid)
 
     async def _write_later(self):
         while self.unwritten:
@@ -204,16 +217,16 @@ class Ctx:
 
     def stream(self, f: Path, request: Request, mime="application/octet-stream"):
         size = f.stat().st_size
-        rng = request.headers.get("range", "")
-        if rng.startswith("bytes="):
-            a, _, b = rng[6:].split(",")[0].strip().partition("-")
+        rng = re.match(r"bytes=\s*(?=\d|-\d)(\d*)-(\d*)\s*(?:,|$)", request.headers.get("range", ""))   # invalid = no range
+        if rng:
+            a, b = rng.groups()
             if not a and b.isdigit():           # 'bytes=-500' = de laatste 500 bytes (RFC 9110), niet de eerste
                 start, end = max(size - int(b), 0), size - 1
             else:
                 start = int(a) if a.isdigit() else 0
                 end = min(int(b) if b.isdigit() else size - 1, size - 1)
             if start > end or size == 0:
-                raise HTTPException(416, "range")
+                raise HTTPException(416, "range", headers={"Content-Range": f"bytes */{size}"})
             n = end - start + 1
 
             def it():
@@ -236,7 +249,7 @@ class Ctx:
         """Draai een CLI-commando als subprocess; log naar jobs/<id>/log.txt."""
         async with self.SEM:
             await self.status(jid, "running")
-            code = 0
+            code, p = 0, None
             try:
                 mode = "a" if append else "w"
                 with (JOBS / jid / "log.txt").open(mode) as f:
@@ -252,11 +265,31 @@ class Ctx:
                     await asyncio.to_thread(post, JOBS / jid / "cfg")   # zip maken: niet op de event loop
                 await self.status(jid, "done" if code == 0 else "failed", code)
             except Exception as e:
-                with (JOBS / jid / "log.txt").open("a") as f:
-                    f.write(f"\n[modlab] {type(e).__name__}: {e}\n")
-                await self.status(jid, "failed", -1)
+                if p and p.returncode is None:      # nobody reads its output any more
+                    p.kill()
+                    try:        # read what is left: wait() alone never returns while the pipe is full
+                        await asyncio.wait_for(p.communicate(), 10)
+                    except TimeoutError:        # a process that the tool started still holds the pipe
+                        pass
+                await self.broke(jid, e)
+
+    async def broke(self, jid, e):
+        """A job that ends with an error of ModLab itself, such as a full disk: failed, also when the log cannot say why."""
+        why = f"[modlab] {type(e).__name__}: {e}"
+        try:
+            with (JOBS / jid / "log.txt").open("a") as f:
+                f.write(f"\n{why}\n")
+        except OSError:
+            print(f"{why} (job {jid})", flush=True)
+        await self.status(jid, "failed", -1)
 
     async def run_plugin(self, jid, plugin, op, argv):
+        try:
+            await self._run_plugin(jid, plugin, op, argv)
+        except Exception as e:
+            await self.broke(jid, e)
+
+    async def _run_plugin(self, jid, plugin, op, argv):
         d = JOBS / jid
         cwd, args = TOOL, [op["cli"], *argv]
         post = None
@@ -345,9 +378,12 @@ class SecurityHeaders:
 
         async def send_h(msg):
             if msg["type"] == "http.response.start":
-                have = {k.lower() for k, _ in msg.get("headers", [])}
+                have = {k.lower(): v for k, v in msg.get("headers", [])}
                 msg["headers"] = list(msg.get("headers", [])) + [(k, v) for k, v in SECURITY_HEADERS.items()
                                                                  if k not in have]
+                # answers with data are never kept by the browser or a proxy in between
+                if b"cache-control" not in have and have.get(b"content-type", b"").startswith(b"application/json"):
+                    msg["headers"].append((b"cache-control", b"private, no-store"))
             await send(msg)
 
         await self.app(scope, receive, send_h)
@@ -465,6 +501,18 @@ async def database_busy(request: Request, exc: sqlite3.OperationalError):
         return JSONResponse({"detail": "De database is even bezet. Probeer het zo opnieuw.",
                              "detail_en": "The database is busy for a moment. Try again shortly."}, status_code=503)
     raise exc
+
+
+@app.exception_handler(Exception)
+async def server_error(request: Request, exc: Exception):
+    """Every other error: a readable answer. The crash log and the server log keep the details. This answer is made
+    outside all middlewares, so it gets the security headers here."""
+    r = JSONResponse({"detail": "Er ging iets mis op de server. Het log van ModLab zegt wat.",
+                      "detail_en": "Something went wrong on the server. ModLab's log says what."}, status_code=500)
+    if os.environ.get("MODLAB_SECURITY_HEADERS", "1") != "0":
+        r.raw_headers.extend(SECURITY_HEADERS.items())
+    r.headers["cache-control"] = "no-store"
+    return r
 
 
 def mark_orphaned_jobs():
