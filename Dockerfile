@@ -49,4 +49,4 @@ ENV MODLAB_VERSION=${MODLAB_VERSION}
 # container health: the web server accepts connections (no HTTP call, so it also works with the login on)
 HEALTHCHECK --interval=30s --timeout=5s --start-period=30s --retries=3 \
   CMD ["python","-c","import socket; socket.create_connection(('127.0.0.1', 8000), 3).close()"]
-CMD ["uvicorn","app:app","--host","0.0.0.0","--port","8000"]
+CMD ["uvicorn","app:app","--host","0.0.0.0","--port","8000","--no-server-header","--timeout-graceful-shutdown","5"]

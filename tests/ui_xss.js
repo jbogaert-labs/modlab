@@ -42,6 +42,25 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
   check('review: no <img> injected', await page.evaluate(() => !document.querySelector('#tb img, #cmp img, #bank img')));
   check('review: no injected script ran', (await hits()) === 0, String(await hits()));
 
+  // ---- ReShade editor: "check preset" shows names from the pasted text
+  await page.goto(BASE + '/reshade.html'); await sleep(800);
+  await page.evaluate(() => { document.getElementById('ini').value = 'Techniques=<svg/onload=__xss()>@A.fx,<svg/onload=__xss()>@A.fx\n'; return lintINI(); }); await sleep(400);
+  const lint = await page.evaluate(() => document.getElementById('lintout').innerText);
+  check('reshade: technique names shown as text', lint.includes('<svg/onload'), lint);
+  check('reshade: checking a preset runs no injected script', (await hits()) === 0, String(await hits()));
+
+  // ---- engine sound workbench: details and compare
+  const wb = { id: 'aaaaaaaaaaaa', name: PAYLOAD, cyl: 8, samples: 1, acc: 1, dec: 0, created: 1 };
+  const one = { ...wb, sample_count: 1, acc_rpms: [1000], dec_rpms: [], rpm_min: 1000, rpm_max: 1000, unplayable: [], samples: [{ group: PAYLOAD, name: PAYLOAD, rpm: 1000 }] };
+  await page.route('**/api/workbench/banks', r => r.fulfill({ json: [wb] }));
+  await page.route('**/api/workbench/banks/' + wb.id, r => r.fulfill({ json: { ...wb, rows: [{ group: PAYLOAD, name: PAYLOAD, rpm: 1000, metrics: { error: PAYLOAD } }] } }));
+  await page.route('**/api/workbench/compare', r => r.fulfill({ json: { banks: [one, one] } }));
+  await page.goto(BASE + '/engine-workbench.html'); await sleep(800);
+  await page.evaluate(async id => { await showBank(id); await compareBanks(); }, wb.id); await sleep(400);
+  const shown = await page.evaluate(() => [document.getElementById('bankDetail').innerText, document.getElementById('compareResult').innerText]);
+  check('workbench: names shown as text', shown.every(t => t.includes(PAYLOAD)), JSON.stringify(shown).slice(0, 300));
+  check('workbench: no injected script ran', (await hits()) === 0, String(await hits()));
+
   await browser.close();
   console.log(fails.length ? `\n${fails.length} FOUT(EN)` : '\nALLE UI-TESTS GESLAAGD');
   process.exit(fails.length ? 1 : 0);
