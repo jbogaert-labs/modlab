@@ -101,15 +101,28 @@ function makeGame(host) {
   function deleteCar(v) {
     try { native("DELETE_CAR", v); } catch (e) { /* al weg */ }
   }
+  // De speler in auto v zetten. Rechtstreeks van de ene auto in de andere laat de camera op de oude auto staan: de game
+  // kiest pas een nieuw doel als de speler even te voet is. Daarom eerst uitstappen en een paar beelden wachten.
+  function enterCar(c, v) {
+    const old = car(c);
+    if (old) {
+      if (host !== 1) native("SET_CAR_FORWARD_SPEED", old, 0);   // anders rijdt hij in op de nieuwe auto
+      const p = native("GET_CHAR_COORDINATES", c);
+      native("WARP_CHAR_FROM_CAR_TO_COORD", c, p.x, p.y, p.z + 3);
+      wait(100);
+    }
+    native("WARP_CHAR_INTO_CAR", c, v);
+    if (old) native("RESTORE_CAMERA_JUMPCUT");   // meteen achter de nieuwe auto
+  }
   run[CMD.SPAWN] = (a) => {
-    const c = char();
+    if (!loadModel(a[0])) return ERR.MODEL;
+    const c = char();         // plek pas na het laden: dat kan even duren en intussen rijdt de speler door
     const p = native("GET_CHAR_COORDINATES", c);
     const h = native("GET_CHAR_HEADING", c);
     const r = (h * Math.PI) / 180;
-    if (!loadModel(a[0])) return ERR.MODEL;
     const v = native("CREATE_CAR", a[0], p.x - Math.sin(r) * 6, p.y + Math.cos(r) * 6, p.z + 1);
     native("SET_CAR_HEADING", v, h);
-    if (a[1]) native("WARP_CHAR_INTO_CAR", c, v);
+    if (a[1]) enterCar(c, v);
     native("MARK_MODEL_AS_NO_LONGER_NEEDED", a[0]);
     spawned.push(v);
     const mine = car(c);

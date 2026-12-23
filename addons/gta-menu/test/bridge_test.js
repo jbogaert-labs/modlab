@@ -90,6 +90,23 @@ for (const game of ["gta3", "vc", "sa"]) {
   g.execute(C.SPAWN, [400, 0, 0, 0]);
   check(!t.calls.some((c) => c[0] === "WARP_CHAR_INTO_CAR"), game + ": zonder instappen geen warp");
 
+  // al in een auto: eerst eruit en wachten, dan pas in de nieuwe; anders blijft de camera op de oude auto staan
+  check(!names.includes("WARP_CHAR_FROM_CAR_TO_COORD"), game + ": te voet spawnen: niet eerst uitstappen");
+  t.state.inCar = true;
+  t.calls.length = 0;
+  t.ctx.wait = (ms) => t.calls.push(["wait", ms]);
+  check(g.execute(C.SPAWN, [400, 1, 0, 0]) === E.OK, game + ": spawnen vanuit een auto lukt");
+  const order = t.calls.map((c) => c[0]);
+  const out = order.indexOf("WARP_CHAR_FROM_CAR_TO_COORD"), into = order.indexOf("WARP_CHAR_INTO_CAR");
+  check(out >= 0 && order[out + 1] === "wait" && t.calls[out + 1][1] >= 50 && into > out + 1 && t.calls[into][2] === 44 &&
+        order.indexOf("RESTORE_CAMERA_JUMPCUT") > into,
+        game + ": vanuit een auto: uitstappen, wachten, instappen, camera herstellen");
+  t.calls.length = 0;
+  g.execute(C.SPAWN, [400, 0, 0, 0]);
+  check(!t.calls.some((c) => c[0].startsWith("WARP_CHAR")), game + ": in een auto zonder instappen: blijven zitten");
+  t.state.inCar = false;
+  t.ctx.wait = () => {};
+
   const t2 = fresh(game, { loads: 1000 });
   check(t2.M.makeGame(hosts[game]).execute(C.SPAWN, [400, 0, 0, 0]) === E.MODEL &&
         !t2.calls.some((c) => c[0] === "CREATE_CAR"), game + ": model laadt niet -> geen auto, foutcode MODEL");

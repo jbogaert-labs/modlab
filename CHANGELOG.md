@@ -4,6 +4,11 @@ All notable changes to ModLab are listed here. Versions follow [Semantic Version
 
 ## [Unreleased]
 
+### Fixed
+- **GTA mod menu: the camera follows the new car.** Spawning a vehicle and getting in while you were already in one left
+  the camera on the old car until you got out and in again. The new car also appears in front of where you are now, not
+  where you were when its model started loading.
+
 ## [1.25.0] - 2026-12-23
 
 ### Added
