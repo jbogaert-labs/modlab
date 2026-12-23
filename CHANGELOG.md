@@ -47,6 +47,7 @@ All notable changes to ModLab are listed here. Versions follow [Semantic Version
 - An account file that cannot be read is reported with what to do, and stays as it is.
 - **Older sound builds no longer disappear from the lists.** Saved mods, comparing, installing and the recordings used
   before showed only the last 100 to 200 jobs. Every build now stays in the list.
+- **A recording cleaned by the AI worker can be the source of a build again.** ModLab refused it.
 
 ## [1.25.0] - 2026-12-23
 

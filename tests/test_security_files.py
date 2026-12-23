@@ -135,6 +135,60 @@ check("safe_path still accepts uploads", modlab.C.safe_path(str(DATA / "uploads"
 r = c.post("/api/automod/build", json={"name": "X", "cylinders": 8, "car_xml": str(DATA / "auth" / "state.json")})
 check("automod build cannot copy the login state into a job", r.status_code == 400, r.status_code)
 
+# recordings that the AI worker cleaned (ai/audio-clean) are the only thing in data/ai that may be the source of a build
+AI, CLEAN = DATA / "ai", DATA / "ai" / "audio-clean"
+GOOD = "rec_ai_" + "0a" * 10 + ".wav"
+(CLEAN / "sub").mkdir(parents=True, exist_ok=True)
+(AI / "images").mkdir(exist_ok=True)
+(CLEAN / GOOD).write_bytes(b"RIFFcleaned")
+check("safe_path accepts a cleaned recording", modlab.C.safe_path(str(CLEAN / GOOD)) == str((CLEAN / GOOD).resolve()))
+
+
+def refused(path, **kw):
+    try:
+        modlab.C.safe_path(str(path), **kw)
+        return False
+    except Exception as e:  # noqa: BLE001
+        return getattr(e, "status_code", 0) == 400
+
+
+for rel in ("config.json", "queue.json", "secret.key", GOOD, f"images/{GOOD}", f"audio/{GOOD}", f"audio-clean2/{GOOD}",
+            f"audio-clean/sub/{GOOD}", "audio-clean/other.wav", "audio-clean/config.json", "audio-clean/secret.key",
+            "audio-clean/rec_ai_" + "0a" * 10 + ".part"):
+    f = AI / rel
+    f.parent.mkdir(parents=True, exist_ok=True)
+    if not f.exists():
+        f.write_text("x")
+    check(f"safe_path refuses ai/{rel}", refused(f))
+check("safe_path refuses the folder with cleaned recordings itself", refused(CLEAN, must_be_dir=True))
+for rel in ("../secret.key", "../config.json", f"../{GOOD}", f"sub/../../{GOOD}", "../../auth/state.json",
+            "../../../outside/secret.txt"):
+    f = CLEAN / rel
+    check(f"dots: audio-clean/{rel} exists and is refused", os.path.exists(f) and refused(f))
+check("dots that end at a cleaned recording are fine", not refused(CLEAN / "sub" / ".." / GOOD))
+for n, target in enumerate((AI / "secret.key", AI / GOOD, DATA / "auth" / "state.json", SECRET)):
+    link = CLEAN / f"link_ai_{n:020x}.wav"
+    link.symlink_to(target)
+    check(f"link: a cleaned name that points to {target.name} in {target.parent.name} is refused", refused(link))
+(CLEAN / "out").symlink_to(AI, target_is_directory=True)
+check("link: a folder link out of audio-clean is refused", refused(CLEAN / "out" / GOOD))
+
+
+def build_from(path):
+    src = {"path": str(path)}
+    return c.post("/api/automod/build", json={"name": "G_V8NM_BMW_S54_Race_1", "cyl": 8,
+                                              "sources": {"Acc": dict(src), "Dec": dict(src)}})
+
+
+r = build_from(CLEAN / GOOD)
+jid = r.json().get("id") if r.status_code == 200 else ""
+check("a build takes a cleaned recording as its source", jid
+      and (modlab.C.JOBS / jid / "cfg" / "acc_sweep.wav").read_bytes() == b"RIFFcleaned", (r.status_code, r.text[:200]))
+for f in (AI / "secret.key", CLEAN / "../secret.key", CLEAN / f"link_ai_{0:020x}.wav"):
+    r = build_from(f)
+    check(f"a build refuses {f.name} ({'dots' if '..' in str(f) else 'link' if f.is_symlink() else 'direct'})",
+          r.status_code == 400, r.status_code)
+
 # ------------------------------------------------------------------ 4. secrets at rest + SMB password bound to its server
 r = c.post("/api/source", json={"mode": "smb", "server": "gamepc.lan", "share": "games", "username": "modlab",
                                 "password": "SmbPass-123"})
