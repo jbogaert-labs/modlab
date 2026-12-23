@@ -224,10 +224,17 @@ BOOL APIENTRY DllMain(HMODULE module, DWORD reason, LPVOID) {
         g_dutch = GetPrivateProfileIntW(L"wet", L"dutch", 0, ini().c_str()) != 0;
         g_mode = GetPrivateProfileIntW(L"wet", L"mode", WET, ini().c_str()) % MODES;
         g_strength = std::clamp((int)GetPrivateProfileIntW(L"wet", L"strength", 100, ini().c_str()), 0, 150) / 100.0f;
-        if (crashed_last_time()) g_problem = tr("overgeslagen, omdat de game de vorige keer vlak na het starten stopte. Volgende start doet het weer mee",
-                                                "skipped once, because the game ended right after the last start");
-        else if (const char *missing = install()) g_problem = std::string("missing ") + missing;
-        log("ModLab wet roads: %s", g_problem.empty() ? "ready" : g_problem.c_str());
+        std::string status = "ready";        // for the log, always in English: the page of ModLab reads it
+        const char *missing = nullptr;
+        if (crashed_last_time()) {
+            status = "skipped once, because the game ended right after the last start";
+            g_problem = tr("overgeslagen, omdat de game de vorige keer vlak na het starten stopte. Volgende start doet het weer mee",
+                           "skipped once, because the game ended right after the last start");
+        } else if ((missing = install())) {
+            status = std::string("not active, missing: ") + missing;
+            g_problem = std::string(tr("past niet bij deze versie van de game: ", "does not fit this version of the game: ")) + missing;
+        }
+        log("ModLab wet roads: %s", status.c_str());
         reshade::register_event<reshade::addon_event::reshade_present>(on_present);
         reshade::register_event<reshade::addon_event::reshade_overlay>(on_overlay);
         reshade::register_overlay(nullptr, draw);

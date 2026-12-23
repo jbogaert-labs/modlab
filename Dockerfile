@@ -29,6 +29,9 @@ COPY addons/gta-engine/cleo/ /app/addons/gta-engine/cleo/
 # Weather for San Andreas: ReShade add-on (built by addons/gta-weather/build.sh) and CLEO Redux script
 COPY vendor/gta-weather/ /app/vendor/gta-weather/
 COPY addons/gta-weather/cleo/ /app/addons/gta-weather/cleo/
+# Wet roads for San Andreas: ReShade add-on (built by addons/gta-wet/build.sh) and CLEO Redux script
+COPY vendor/gta-wet/ /app/vendor/gta-wet/
+COPY addons/gta-wet/cleo/ /app/addons/gta-wet/cleo/
 # the AI worker the game PC installer hands out (Game PC control > AI worker)
 COPY upscaler/app.py upscaler/audio_clean.py /app/upscaler/
 COPY plugins/ /app/plugins/
