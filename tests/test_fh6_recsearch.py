@@ -12,6 +12,7 @@
 - R8-2 geheugen (kwaliteitscontrole in blokken, float32), geheugenbudget voor zware analyses, curve op de achtergrond"""
 import json
 import os
+import subprocess
 import sys
 import tempfile
 import time
@@ -130,7 +131,7 @@ check("youtube-id uit link", RS.yt_id("https://www.youtube.com/watch?v=O89GPMfQz
 # ---------------------------------------------------------------- voor-score
 kid = {v["id"]: v for v in known["videos"]}
 P = lambda title, ch="", dur=200, role="", model="", vid="x", aft=False: RS.prescore(  # noqa: E731
-    {"id": vid, "title": title, "channel": ch, "dur": dur}, role, model, RS.DEFAULT_PREFS, kid, aft)
+    {"id": vid, "title": title, "channel": ch, "dur": dur}, role, model, {"channels": RS.OLD_CHANNELS}, kid, aft)
 good = P("BMW M3 G80 Competition - SOUND ACCELERATION & TOP SPEED", "AutoTopNL", 216, "Acc", "BMW M3 G80", "O89GPMfQzRw")
 check("voor-score: bekende goede Acc-video van voorkeurskanaal hoog", good["score"] >= 85, good)
 check("voor-score: badges voorkeurskanaal + eerder beoordeeld", {"channel", "known"} <= {b["key"] for b in good["badges"]}, good["badges"])
@@ -181,7 +182,7 @@ check("R6-2: vermogen uit de titel (HP, PS, 1.000 PS, kW, whp)", [RS.title_hp(t)
 check("R6-2: boven de fabriekswaarde pas vanaf +10 %", RS.over_factory("983 HP", 503) == 983 and RS.over_factory("510 PS", 503) is None
       and RS.over_factory("550 hp", 503) is None and RS.over_factory("560 hp", 503) == 560 and RS.over_factory("983 HP", None) is None)
 T = lambda title, ch="AutoTopNL", role="Acc", hp=503, aft=False: RS.prescore(  # noqa: E731
-    {"id": "t", "title": title, "channel": ch, "dur": 200}, role, "Mercedes-AMG C63 S Coupe", RS.DEFAULT_PREFS, {}, aft, "", hp)
+    {"id": "t", "title": title, "channel": ch, "dur": 200}, role, "Mercedes-AMG C63 S Coupe", {"channels": RS.OLD_CHANNELS}, {}, aft, "", hp)
 stock_t, hp_t = T("Mercedes-AMG C63 S Coupe BRUTAL Acceleration!"), T("Mercedes-AMG C63 S Coupe 983 HP BRUTAL Acceleration!")
 check("R6-2: '983 HP' bij 503 pk fabriek: badge 'getuned?' en 20 lager (ook als de rest al 100 haalt)",
       stock_t["score"] == 100 and hp_t["score"] == 80 and "tuned" in {b["key"] for b in hp_t["badges"]}
@@ -249,8 +250,46 @@ lowt = cfg["terms"]["Acc"][4]
 check("config: R5-9 knop 'rustig optrekken 1000–3500 rpm' (focus laag, ook POV drive, turbo, NL/EN)",
       lowt.get("focus") == "low" and lowt.get("label") == "rustig optrekken 1000–3500 rpm" and lowt.get("label_en")
       and lowt.get("also") == ["{model} POV drive"] and lowt.get("turbo") and "{model}" in lowt["q"] and cfg.get("low_band") == [1000, 3500], lowt)
-check("config: standaard voorkeurskanalen", cfg["prefs"]["channels"]["Acc"] == ["AutoTopNL", "Automann-TV"]
-      and cfg["prefs"]["channels"]["Dec"] == ["Automann-TV", "Speedhaus"])
+check("config: een nieuwe installatie heeft geen voorkeurskanalen", cfg["prefs"]["channels"] == {"Acc": [], "Dec": [], "Idle": []},
+      cfg["prefs"])
+
+
+def start_channels(name, prepare):
+    """Channels that ModLab shows after a start (twice) on a data folder that prepare(folder) filled."""
+    d = TMP / name
+    d.mkdir()
+    prepare(d)
+    code = ("import json, app; from fastapi.testclient import TestClient; "
+            "print('CH ' + json.dumps(TestClient(app.app).get('/api/recsearch/config').json()['prefs']['channels']))")
+    out = []
+    for _ in range(2):
+        r = subprocess.run([sys.executable, "-c", code], cwd=ROOT, capture_output=True, text=True, timeout=180,
+                           env={**os.environ, "MODLAB_DATA": str(d), "MODLAB_AUTH": "off", "MODLAB_AUTH_INSECURE": "1"})
+        out += [json.loads(x[3:]) for x in r.stdout.splitlines() if x.startswith("CH ")] or [r.stderr[-300:]]
+        (d / "source.json").write_text("{}")    # used after the first start: the choice of the first start stays
+    return out
+
+
+def saved(d, data):
+    (d / "audio-workbench").mkdir()
+    (d / "audio-workbench" / "recsearch.json").write_text(json.dumps(data))
+
+
+def account(d):
+    (d / "auth").mkdir()
+    (d / "auth" / "state.json").write_text('{"users": {"x": {}}, "sessions": {}}')
+
+
+none, old = {"Acc": [], "Dec": [], "Idle": []}, RS.OLD_CHANNELS
+own = {"Acc": ["Mijn Kanaal"], "Idle": [], "Dec": []}
+for name, prepare, want in (("new", lambda d: None, none), ("account", account, old),
+                            ("source", lambda d: (d / "source.json").write_text("{}"), old),
+                            ("cars", lambda d: saved(d, {"cars": {"x": {"hp": 5}}}), old),
+                            ("own", lambda d: saved(d, {"channels": own}), own)):
+    got = start_channels(name, prepare)
+    check(f"voorkeurskanalen na de start: {name}", got == [want, want], got)
+check("voorkeurskanalen: eigen namen per auto blijven bewaard",
+      json.loads((TMP / "cars" / "audio-workbench" / "recsearch.json").read_text())["cars"] == {"x": {"hp": 5}})
 r = client.post("/api/recsearch/prefs", json={"channels": {"Acc": "AutoTopNL, Mijn Kanaal", "Idle": ["Speedhaus"], "Dec": []}})
 check("voorkeurskanalen bewaren (ook als komma-tekst)", r.status_code == 200 and r.json()["channels"]["Acc"] == ["AutoTopNL", "Mijn Kanaal"]
       and client.get("/api/recsearch/config").json()["prefs"]["channels"]["Idle"] == ["Speedhaus"], r.text[:200])

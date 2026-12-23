@@ -177,6 +177,13 @@ e = fs_error(ValueError("Failed to connect to '192.0.2.10:445': [Errno 113] No r
 check("N7 game-pc onbereikbaar: leesbare melding", e.status_code == 502 and e.detail.startswith(
     "Game-pc niet bereikbaar via SMB (192.0.2.10:445)") and "firewall" in e.detail, e.detail)
 
+for raw, first in (("LogonFailure: The attempted logon is invalid", "Aanmelden op de game-pc lukt niet"),
+                   ("[NtStatus 0xc0000225] No such file or directory: 'x'", "Share of map niet gevonden"),
+                   ("timed out", "Game-pc onbereikbaar")):
+    e = fs_error(ValueError(raw))
+    check(f"SMB: eerst de uitleg, dan de technische melding ({first})", e.detail.startswith(first)
+          and e.detail.endswith(f"[ValueError: {raw}]"), e.detail)
+
 # ---------------------------------------------------------------- N10: niet installeren/terugzetten als de game draait
 ref = DATA / "ref"
 (ref / "media" / "Audio").mkdir(parents=True)

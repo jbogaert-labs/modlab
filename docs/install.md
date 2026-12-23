@@ -14,7 +14,7 @@
 curl -fsSL https://docs.jbogaert.be/modlab/install.sh | bash
 ```
 
-On a minimal Debian: `apt install curl` first; as root, leave out `sudo`.
+On a minimal Debian, install curl first: `sudo apt install curl` (as root, leave out `sudo`).
 Proxmox LXC: unprivileged, with nesting and keyctl enabled.
 
 **Windows** (PowerShell, as your normal user):

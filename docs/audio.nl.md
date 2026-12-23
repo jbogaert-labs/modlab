@@ -29,7 +29,8 @@ per auto. Een mod waarvan de opname te vroeg stopt, moet je opnieuw bouwen. Een 
 Kies *Nieuwe mod* en daarna een auto, of open er een uit de lijst. Elke auto heeft dezelfde vijf stappen, één tegelijk:
 
 1. **Opname**: haal het basisgeluid uit de game en laat ModLab zoeken, plak een YouTube-link, zoek op Freesound of
-   upload een eigen opname. *Opname zoeken* geeft de resultaten een score.
+   upload een eigen opname. *Opname zoeken* geeft de resultaten een score. Opnames van je voorkeurskanalen scoren
+   hoger; die lijst begint leeg, voeg YouTube-kanalen toe met *Aanpassen* onder *Aanbevolen voor deze auto*.
 2. **Knippen**: ModLab herkent de toerentalcurve en knipt Idle-, Acc- (gas) en Dec-stukken (gas los).
 3. **Bouwen**: kies bij welke upgrades je het geluid hoort en bouw. Zeldzame opties staan achter *Meer instellingen*.
 4. **Luisteren**: wissel tijdens het afspelen tussen twee builds. Hier vergelijk je ook met het origineel en herbouw je

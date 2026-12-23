@@ -52,6 +52,8 @@ from pathlib import Path
 from fastapi import Request
 from fastapi.responses import JSONResponse
 
+from plugins import datafiles
+
 COOKIE = "modlab_session"
 MIN_PASSWORD = 12
 STEP = 30
@@ -675,6 +677,7 @@ def main(argv):
         print(main.__doc__)
         return 2
     data = Path(os.environ.get("MODLAB_DATA", "/data"))
+    datafiles.drop_root(data)
     store = Store(data)
     with store.lock:
         if store.damaged():

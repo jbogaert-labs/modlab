@@ -46,7 +46,8 @@ resynthesis, granules, wav, MS-ADPCM, FMOD banks, Freesound) is in `audiocore/`,
   score from title, channel and length, with badges such as onboard, music, talking, aftermarket exhaust and Doppler.
   Tuned cars lose points: 20 for a stage 1-3 tune, a remap, E85 or more power in the title than the factory figure, and
   30 for another exhaust; *also aftermarket* turns that off. *Recommended for this car* shows reviewed videos and the
-  recordings of earlier builds. After the download each role gets a score and the best piece as a proposal; *Apply and
+  recordings of earlier builds. Preferred channels raise the first score; the list starts empty on a new install and you
+  fill it with *Edit* on that card. An install from before keeps its list. After the download each role gets a score and the best piece as a proposal; *Apply and
   cut* uses it at once. The button for gentle acceleration (1000-3500 rpm) helps with turbo cars, where full-throttle
   recordings often only start to be usable around 3700 rpm. Code: `recsearch.py`; tests: `tests/test_fh6_recsearch.py`,
   `tests/test_ui_recsearch.py`.

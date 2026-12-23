@@ -554,7 +554,7 @@ window.jsArg = v => window.escHtml(JSON.stringify(String(v ?? '')).replace(/[\u2
       v.textContent = ver === undefined ? '' : ver ? 'v ' + ver : (I.lang === 'en' ? 'version unknown' : 'versie onbekend');
       v.title = I.lang === 'en' ? 'ModLab version (commit)' : 'ModLab-versie (commit)';
     };
-    fetch('/api/version').then(r => r.json()).then(j => { I._ver = j.version || null; showVer(); }).catch(() => {});
+    fetch('/api/version').then(r => r.ok ? r.json() : Promise.reject()).then(j => { I._ver = j.version || null; showVer(); }).catch(() => {});
     I.onchange(showVer);
     // built-in login: 'Sign out' next to the language switch (not shown with MODLAB_AUTH=off)
     fetch('/api/auth/status').then(r => r.json()).then(j => {

@@ -32,6 +32,7 @@ small{color:var(--faint,#8d869c)}
 <div style="display:flex;justify-content:space-between;align-items:center;gap:1rem;flex-wrap:wrap">
 <h1 data-i18n="title"></h1><span id="langsw"></span></div>
 <div class="panel" id="srcPanel"></div>
+<div class="panel" id="safety" style="border-color:var(--warn-ink,#ffc04d)"><b>⚠️ <span data-i18n="safeT"></span></b> <span data-i18n="safeD"></span></div>
 <div class="plugin-grid">
  <div class="plugin-card big" onclick="location.href='/fh6.html'">
   <h3>🏁 Forza Horizon 6 modding tool</h3>
@@ -106,10 +107,11 @@ I18N.add({
  gtaDesc:{nl:'GTA III, Vice City en San Andreas (Definitive Edition): handling en topsnelheid, trainers en modmenu\'s, met back-up',en:'GTA III, Vice City and San Andreas (Definitive Edition): handling and top speed, trainers and mod menus, with backup'},
  reshadeDesc:{nl:'Preset builder, INI-editor, bestanden, live preview, in-game testen (diepte, bloom, beweging)',en:'Preset builder, INI editor, file explorer, live preview, in-game testing (depth, bloom, motion)'},
  aiT:{nl:'AI-assistent',en:'AI assistant'},
+ safeT:{nl:'Gebruik mods alleen offline.',en:'Use mods offline only.'},safeD:{nl:'Online kunnen mods tot een ban leiden, bijvoorbeeld door de anti-cheat van Forza Horizon 6. ModLab schrijft in je gamebestanden: maak eerst een back-up van je mods en saves.',en:'Online, mods can get you banned, for example by the anti-cheat of Forza Horizon 6. ModLab writes to your game files: make a backup of your mods and saves first.'},
  catT:{nl:'Mod-catalogus',en:'Mod catalog'},catDesc:{nl:'Eigen mods publiceren op GitHub (met screenshots en sha256), terugvinden, installeren en verwijderen met back-up. Plus een bundel voor een AI-chat',en:'Publish your own mods on GitHub (with screenshots and sha256), find them again, install and remove them with a backup. Plus a bundle for an AI chat'},
  gamepcT:{nl:'Game-pc beheer',en:'Game PC control'},
  gamepcDesc:{nl:'De Windows game-pc beheren over OpenSSH: status, processen, game geforceerd sluiten, herstarten, logs en crashdumps',en:'Manage the Windows game PC over OpenSSH: status, processes, force-close the game, restart, logs and crash dumps'},
- aiDesc:{nl:'ReShade-look uit een beschrijving, opnames en mix voor motorgeluid, texturen opschalen. Draait op de AI-server (Ollama of cloud), met wachtrij en GPU-venster',en:'ReShade look from a description, recordings and mix for engine sound, texture upscaling. Runs on the AI server (Ollama or cloud), with queue and GPU window'},
+ aiDesc:{nl:'ReShade-look uit een beschrijving, opnames en mix voor motorgeluid, texturen opschalen. Optioneel: met Ollama op een eigen pc of server, of een cloud-API met je eigen sleutel',en:'ReShade look from a description, recordings and mix for engine sound, texture upscaling. Optional: with Ollama on a PC or server of your own, or a cloud API with your own key'},
  admin:{nl:'Beheer',en:'Admin'},aboutT:{nl:'Over & updates',en:'About & updates'},verLbl:{nl:'Versie:',en:'Version:'},releases:{nl:'Wat is er nieuw',en:'What\'s new'},howUpdate:{nl:'Hoe bijwerken',en:'How to update'},
  updHint:{nl:'Bijwerken, changelog en crashlog: open Beheer. Je .env en je data blijven altijd staan.',en:'Updating, changelog and crash log: open Admin. Your .env and your data always stay in place.'},
  openAdmin:{nl:'⚙️ Beheer: updates en crashlog',en:'⚙️ Admin: updates and crash log'},updNew:{nl:'Nieuwe versie: {v}',en:'New version: {v}'},

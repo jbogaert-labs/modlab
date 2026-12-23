@@ -102,6 +102,24 @@ Say 'ModLab game-pc beheer: OpenSSH instellen' 'ModLab game PC control: setting 
 Write-Host ("  " + (T 'gebruiker:      ' 'user:           ') + $User + $(if ($UserIsAdmin) { T ' (beheerder)' ' (administrator)' } else { '' }))
 Write-Host ("  " + (T 'ModLab-server:  ' 'ModLab server:  ') + $AllowFrom)
 Write-Host ''
+Say 'Hiermee kan ModLab de status van deze pc tonen, processen en een vastgelopen game sluiten, Windows herstarten en logs en crashdumps lezen.' `
+    'This lets ModLab show the status of this PC, close processes and a frozen game, restart Windows, and read logs and crash dumps.'
+Say 'Dit script verandert het volgende:' 'This script changes the following:'
+Say '  - OpenSSH-server (van Microsoft): wordt gedownload en geinstalleerd als hij er nog niet is, en start met Windows mee.' `
+    '  - OpenSSH server (by Microsoft): downloaded and installed if it is not there yet, and started with Windows.'
+Say '  - SSH laat daarna alleen deze gebruiker toe, alleen vanaf de ModLab-server en alleen met een sleutel. Inloggen met een wachtwoord over SSH gaat uit.' `
+    '  - SSH then only lets this user in, only from the ModLab server and only with a key. Password logins over SSH are turned off.'
+Say '  - Windows Firewall: een regel voor de ModLab-server; de algemene OpenSSH-regel gaat uit.' `
+    '  - Windows Firewall: one rule for the ModLab server; the general OpenSSH rule is turned off.'
+Say '  - Een klein script in C:\ProgramData\ModLab\gamepc dat alleen de acties hierboven kent. De gamemap verandert niet.' `
+    '  - A small script in C:\ProgramData\ModLab\gamepc that only knows the actions above. The game folder does not change.'
+Say 'Weer weghalen: dubbelklik uninstall-gamepc.bat in deze map.' 'To remove it: double-click uninstall-gamepc.bat in this folder.'
+Write-Host ''
+if (-not $NoPause) {
+    $answer = Read-Host (T 'Doorgaan? [J/n]' 'Continue? [Y/n]')
+    if ($answer -and $answer -notmatch '^(y|yes|j|ja)$') { Stop-Install 'er is niets veranderd.' 'nothing was changed.' }
+    Write-Host ''
+}
 
 # ------------------------------------------------------------------ 1. OpenSSH server
 function Find-Sshd {
@@ -116,6 +134,7 @@ function Find-Sshd {
     }
     return $null
 }
+$OwnSshd = Join-Path $env:ProgramData 'ModLab\gamepc\openssh-installed.txt'
 $Sshd = Find-Sshd
 if ($Sshd) {
     Say "OpenSSH-server is er al: $Sshd" "OpenSSH server already present: $Sshd" 'Green'
@@ -153,6 +172,9 @@ if ($Sshd) {
         -ArgumentList @('/i', "`"$Msi`"", 'ADDLOCAL=Server', '/qn', '/norestart')
     if ($p.ExitCode -ne 0 -and $p.ExitCode -ne 3010) { Stop-Install "msiexec gaf foutcode $($p.ExitCode)." "msiexec returned error $($p.ExitCode)." }
     $Sshd = Find-Sshd
+    # uninstall-gamepc.ps1 turns the server off again when it was not there before
+    New-Item -ItemType Directory -Force -Path (Split-Path -Parent $OwnSshd) | Out-Null
+    [IO.File]::WriteAllText($OwnSshd, 'OpenSSH was installed by install-gamepc.ps1', (New-Object Text.ASCIIEncoding))
     if (-not $Sshd) { Stop-Install 'sshd.exe niet gevonden na de installatie.' 'sshd.exe not found after installing.' }
     Say "Geinstalleerd: $Sshd" "Installed: $Sshd" 'Green'
 }
