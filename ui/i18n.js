@@ -336,7 +336,7 @@ window.jsArg = v => window.escHtml(JSON.stringify(String(v ?? '')).replace(/[\u2
   // the game PC when it opens is answered here, so there is one explanation (noSourceBar) and no failing requests.
   // tests/ui_pages.js opens every page without a source and fails when a request is missing in this list.
   const GAME_API = new RegExp('^/api/(' + ['addon/(modzip|backups)', 'backupall/list', 'branding/status', 'cars/refresh',
-    'crashlog/status', 'fxsounds/list', 'fxvalues/list', 'gta/engine/[^/]+', 'gta/hdtex/[^/]+/mod', 'gta/soundpack/[^/]+/inventory', 'gta/viewdistance', 'gta/weather/[^/]+', 'gta/wet/[^/]+',
+    'crashlog/status', 'fxsounds/list', 'fxvalues/list', 'gta/engine/[^/]+', 'gta/hdtex/[^/]+/mod', 'gta/soundpack/[^/]+/inventory', 'gta/viewdistance', 'gta/rain/[^/]+', 'gta/weather/[^/]+', 'gta/wet/[^/]+',
     'handling/surfaces', 'lights/(cars|backups)', 'livery/library', 'lucht/backups', 'map/info', 'mods/manifest-backups',
     'parts/wheels', 'quickstart/status', 'reshade/game/shots', 'settings/(file|backups)', 'sounds/state',
     'textures/(status|cars)', 'weergod/backups'].join('|') + ')$');
