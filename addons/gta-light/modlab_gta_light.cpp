@@ -7,7 +7,8 @@
 // sun and moon contact shadows, which darken the place where things touch the ground.
 // It writes console variables of the engine and a few numbers of the game's time of day and its sun and moon: no hooks, no files of the game. Off = the
 // values of the game.
-// Keys: F8 = game > light > full. F11 = a screenshot of all three from the same spot, saved by ReShade.
+// Keys: F8 = game > light > normal > full. The light mode has only the shadows and the sun, for slower computers. F11 = a screenshot
+// of all four from the same spot, saved by ReShade.
 // modlab-light.log has the frame rate and the load of the graphics card per mode.
 #include <windows.h>
 #define ImTextureID ImU64
@@ -40,7 +41,7 @@ float g_strength = 1;       // of the deeper shadows and stronger sun, 0 to 1.5
 std::string g_problem;
 
 const char *tr(const char *nl, const char *en) { return g_dutch ? nl : en; }
-const char *mode_name(int m) { return m == GAME ? tr("van de GAME", "from the GAME") : m == LIGHT ? "MODLAB" : tr("MODLAB VOL", "MODLAB FULL"); }
+const char *mode_name(int m) { return m == GAME ? tr("van de GAME", "from the GAME") : m == LIGHT ? "MODLAB" : m == LITE ? tr("MODLAB ZUINIG", "MODLAB LITE") : tr("MODLAB VOL", "MODLAB FULL"); }
 
 void log(const char *fmt, ...) {
     static FILE *f = _wfopen((g_dir + L"modlab-light.log").c_str(), L"w");
@@ -253,7 +254,7 @@ int g_shot = -1, g_wait = 0, g_before = 0;
 void compare(reshade::api::effect_runtime *rt) {
     if (g_shot < 0) return;
     if (g_wait-- > 0) return;
-    static const char *const names[MODES] = {" light-0-game", " light-1-modlab", " light-2-full"};
+    static const char *const names[MODES] = {" light-0-game", " light-1-modlab", " light-2-full", " light-3-lite"};
     rt->save_screenshot(names[g_shot]);
     if (++g_shot < MODES) { set_mode(g_shot); g_wait = 90; return; }
     g_shot = -1;
@@ -272,7 +273,7 @@ void on_present(reshade::api::effect_runtime *rt) {
     }
     if (GetTickCount() - first > 60000) running_well();
     if (g_shot < 0 && rt->is_key_pressed(VK_F8)) {
-        set_mode((g_mode + 1) % MODES);
+        set_mode(NEXT[g_mode]);
         save_mode();
         g_notice = GetTickCount();
     } else if (g_shot < 0 && rt->is_key_pressed(VK_F11)) {
@@ -300,8 +301,8 @@ void on_overlay(reshade::api::effect_runtime *) {
 
 void draw(reshade::api::effect_runtime *) {
     if (!g_problem.empty()) { ImGui::TextWrapped("%s: %s", tr("Doet niets", "Does nothing"), g_problem.c_str()); return; }
-    for (int m = 0; m < MODES; ++m) {
-        if (m) ImGui::SameLine();
+    for (int m : {GAME, LITE, LIGHT, FULL}) {
+        if (m != GAME) ImGui::SameLine();
         if (ImGui::RadioButton(mode_name(m), g_mode == m) && g_shot < 0) { set_mode(m); save_mode(); }
     }
     if (ImGui::SliderFloat(tr("Schaduwen en zon", "Shadows and sun"), &g_strength, 0, 1.5f, "%.2f")) g_strength = std::clamp(g_strength, 0.0f, 1.5f);
@@ -334,10 +335,10 @@ BOOL APIENTRY DllMain(HMODULE module, DWORD reason, LPVOID) {
         g_dutch = GetPrivateProfileIntW(L"light", L"dutch", 0, ini().c_str()) != 0;
         g_mode = GetPrivateProfileIntW(L"light", L"mode", LIGHT, ini().c_str()) % MODES;
         g_strength = std::clamp((int)GetPrivateProfileIntW(L"light", L"strength", 100, ini().c_str()), 0, 150) / 100.0f;
-        if (crashed_last_time()) g_problem = tr("overgeslagen, omdat de game de vorige keer vlak na het starten stopte. Volgende start doet het weer mee",
+        if (crashed_last_time()) log("ModLab light: skipped once, because the game ended right after the last start"), g_problem = tr("overgeslagen, omdat de game de vorige keer vlak na het starten stopte. Volgende start doet het weer mee",
                                                 "skipped once, because the game ended right after the last start");
-        else if (const char *missing = find_all()) g_problem = std::string("missing ") + missing;
-        log("ModLab light: %s", g_problem.empty() ? "ready" : g_problem.c_str());
+        else if (const char *missing = find_all()) log("ModLab light: not active, missing: %s", missing), g_problem = std::string("missing ") + missing;
+        if (g_problem.empty()) log("ModLab light: ready");
         reshade::register_event<reshade::addon_event::reshade_present>(on_present);
         reshade::register_event<reshade::addon_event::reshade_overlay>(on_overlay);
         reshade::register_overlay(nullptr, draw);

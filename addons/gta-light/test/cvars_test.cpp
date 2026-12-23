@@ -35,6 +35,11 @@ static void test_modes() {
     CHECK(game[SSGI][1] == 1 && game[SSGI_QUALITY][1] == 4 && game[SSR_QUALITY][0] == 4 && game[SSR_ROUGH][1] == bits(0.8f), "full");
     apply(LIGHT);
     CHECK(game[SSGI][1] == 1 && game[SSGI_HALF][1] == 1 && game[SSR_QUALITY][1] == 3 && game[SSR_ROUGH][0] == bits(-1), "light gives reflections back");
+    apply(LITE);
+    CHECK(game[SSGI][1] == 0 && game[SSR_QUALITY][1] == 3 && CONTACT[LITE] > 0 && CONTRAST[LITE].sky < 1, "lite costs no indirect light");
+    int m = GAME;
+    for (int i = 0; i < MODES; ++i) m = NEXT[m];
+    CHECK(m == GAME && NEXT[GAME] == LITE, "F8 goes past every mode");
     apply(FULL);
     game[SSR_QUALITY][0] = game[SSR_QUALITY][1] = 1;        // the player changes the graphics options
     apply(FULL);

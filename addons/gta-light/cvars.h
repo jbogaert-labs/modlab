@@ -68,11 +68,13 @@ enum { SSGI, SSGI_QUALITY, SSGI_HALF, SSR_QUALITY, SSR_ROUGH, CSM_SIZE, CVARS };
 inline CVar g_cvars[CVARS] = {{"r.SSGI.Enable", false}, {"r.SSGI.Quality", false}, {"r.SSGI.HalfRes", false},
                               {"r.SSR.Quality", false}, {"r.SSR.MaxRoughness", true}, {"r.Shadow.MaxCSMResolution", false}};
 
-enum Mode { GAME, LIGHT, FULL, MODES };
+enum Mode { GAME, LIGHT, FULL, LITE, MODES };       // the numbers are in modlab-light.ini
+inline const int NEXT[MODES] = {LITE, FULL, GAME, LIGHT};      // F8: from the lightest to the heaviest
 constexpr int32_t KEEP = INT32_MIN;     // this mode leaves the variable alone
 inline const int32_t VALUES[MODES][CVARS] = {{KEEP, KEEP, KEEP, KEEP, KEEP, KEEP},
                                              {1, 2, 1, KEEP, KEEP, KEEP},
-                                             {1, 4, 0, 4, bits(0.8f), 4096}};
+                                             {1, 4, 0, 4, bits(0.8f), 4096},
+                                             {KEEP, KEEP, KEEP, KEEP, KEEP, KEEP}};
 
 inline void apply(int mode) {
     for (int i = 0; i < CVARS; ++i) {
@@ -84,12 +86,12 @@ inline void apply(int mode) {
 
 // Contact shadows: a short ray (cm) from every point on the screen towards the sun, which darkens the place where things touch the
 // ground. The shadow maps are too coarse for that. 0 = the value of the game.
-inline const float CONTACT[MODES] = {0, 50, 50};
+inline const float CONTACT[MODES] = {0, 50, 50, 50};
 
 // The strength of the sun and of the sky light. The sky light fills shadows evenly from all sides, which hides the light that
 // SSGI bounces around: less of it gives deeper shadows with colour in them, and costs nothing.
 struct Contrast { float sun, sky; };
-inline const Contrast CONTRAST[MODES] = {{1, 1}, {1.25f, 0.55f}, {1.35f, 0.40f}};
+inline const Contrast CONTRAST[MODES] = {{1, 1}, {1.25f, 0.55f}, {1.35f, 0.40f}, {1.25f, 0.55f}};
 
 // 0 at night, 1 by day. At night the "sun" is the moon, and the shadows are dark already.
 inline float day_of(float hours) {
