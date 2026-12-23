@@ -5,6 +5,9 @@ All notable changes to ModLab are listed here. Versions follow [Semantic Version
 ## [Unreleased]
 
 ### Added
+- **GTA view distance.** One button on the *HD textures* page makes San Andreas, Vice City and GTA III load the full
+  version of the world three times as far, so that things in the distance are no longer coarse and blurry. It can be
+  undone per game or everywhere. Tested in San Andreas; not yet in Vice City and GTA III.
 - **GTA HD textures per vehicle.** *Vehicles* on the *HD textures* page lists every vehicle of the game. Choose one or
   more and ModLab upscales all their textures into your own picks. Wheels, lights, glass and dirt that many vehicles
   share are one entry. Textures that a pack already made are not made again, and vehicles replaced by a mod are skipped.
