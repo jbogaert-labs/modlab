@@ -155,7 +155,9 @@ for r in routes:
     t.start()
     t.join(60)
     check(f"GET {r.path} answers within a minute", bool(done)) if not done else None
-    answered += bool(done and done[0] < 400)
+    # past the input check: anything but 400/422. A GTA page without a GTA game answers 404/409/503, which is right
+    # here; every new GTA status route used to lower the share of answers below 400 (the test game is FH6).
+    answered += bool(done and done[0] not in (400, 422))
 time.sleep(1)
 now_route[0] = None
 check(f"most of the {len(routes)} GET routes get past their input check ({answered})", answered > len(routes) / 2)
