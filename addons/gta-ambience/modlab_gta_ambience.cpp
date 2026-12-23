@@ -7,7 +7,7 @@
 //   modlab_ambience_commit()         the frame is complete; returns 1 while the sound plays
 // Files next to the DLL: modlab-ambience\\scene.txt and its Ogg files, modlab-ambience.ini (volume and key) and
 // modlab-gta-ambience.log. Sound goes to the default Windows device in shared mode, so it is mixed with the game. When no frame
-// arrives for 0.2 s (pause menu, loading, script stopped) or the game is not in front, it fades out. F7 switches it off and on.
+// arrives for 0.2 s (pause menu, loading, script stopped) or the game is not in front, it fades out. F6 switches it off and on.
 // If the game ends within seconds after this DLL starts working (modlab-gta-ambience.busy is left behind), the next start skips
 // it once, so the game can always start. The rain and the lightning are read from the game's memory (sky.h); nothing of the
 // game is changed, neither files nor memory, so its own rain and thunder keep playing.
@@ -70,7 +70,7 @@ std::atomic<float> g_level[amb::SIGNALS], g_loud{0};      // for the log: signal
 std::unique_ptr<amb::Mixer> g_mixer;        // made by the audio thread, before g_ready
 sky::Sky g_sky;                     // used from the script's thread only
 float g_volume = 1, g_car = 1;
-int g_toggle = VK_F7;
+int g_toggle = VK_F6;
 
 void read_ini()
 {
@@ -78,7 +78,7 @@ void read_ini()
     auto num = [&](const wchar_t *k, int d) { return (int)GetPrivateProfileIntW(L"ambience", k, d, f.c_str()); };
     g_volume = (float)std::max(0, std::min(200, num(L"volume", 100))) / 100.f;
     g_car = (float)std::max(0, std::min(200, num(L"in_car", 100))) / 100.f;
-    g_toggle = num(L"key_toggle", VK_F7) & 255;
+    g_toggle = num(L"key_toggle", VK_F6) & 255;
 }
 
 bool in_front()
