@@ -104,7 +104,7 @@ Set up the game share, add it in ModLab and run local AI on the same PC: see [Wi
 |---|---|
 | `/opt/modlab/compose.yaml` or `%USERPROFILE%\modlab\compose.yaml` | updated by every run of the installer |
 | `.env` | your settings and secrets; created once, never overwritten |
-| `data/` | all ModLab data; back it up together with `.env` |
+| `data/` | all ModLab data; [back it up](backups.md#modlabs-own-data) together with `.env` |
 
 Run **one ModLab per data folder**. A second one on the same `data/` stops with a message in its log: two would
 overwrite each other's state and write to the game PC at the same time. So no replicas, and with active/standby start the

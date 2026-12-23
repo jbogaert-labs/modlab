@@ -8,6 +8,8 @@ All notable changes to ModLab are listed here. Versions follow [Semantic Version
 - **GTA HD textures per vehicle.** *Vehicles* on the *HD textures* page lists every vehicle of the game. Choose one or
   more and ModLab upscales all their textures into your own picks. Wheels, lights, glass and dirt that many vehicles
   share are one entry. Textures that a pack already made are not made again, and vehicles replaced by a mod are skipped.
+- **Backup and restore of ModLab's own data** with one command: settings, login, projects, banks and the database, also
+  while ModLab runs. A restore checks the backup first and keeps what was there. See the *Backups* page of the docs.
 
 ### Changed
 - **Vehicles are no longer part of the HD packs** San Andreas HD 3 part 3, Vice City HD 1, HD 2 and HD 3 part 1, and
@@ -17,6 +19,9 @@ All notable changes to ModLab are listed here. Versions follow [Semantic Version
 ### Fixed
 - **GTA HD textures showed the wrong AI model.** Each pack named RealESRGAN, whatever model the AI worker used. ModLab
   now keeps the model per image and shows that; for images made before this version the model is unknown.
+- **Database.** At rest everything is in `modlab.db`, so a copy of the data folder is complete. A damaged database gives a
+  clear message at start and `/api/health` reports it. Before an update changes the tables, ModLab makes a copy.
+- **A second ModLab on the same data folder** stops before it touches any file.
 
 ## [1.25.0] - 2026-12-23
 

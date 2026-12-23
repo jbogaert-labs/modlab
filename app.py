@@ -30,10 +30,14 @@ TOOL = Path(os.environ.get("MODLAB_TOOL", str(_TOOL_DEFAULT)))
 JOBS, UPLOAD = DATA / "jobs", DATA / "uploads"
 for p in (DATA, JOBS, UPLOAD):
     p.mkdir(parents=True, exist_ok=True)
-for p in DATA.glob(".mediapc-*.zip"):   # download that was cut off by a restart
-    p.unlink(missing_ok=True)
 
 sys.path.insert(0, str(HERE))
+from plugins import data_backup, database, instance  # noqa: E402
+# one instance per data folder: before anything else touches the files or the jobs of the previous run
+instance.claim(DATA)
+for p in DATA.glob(".mediapc-*.zip"):   # download that was cut off by a restart
+    p.unlink(missing_ok=True)
+database.prepare(DATA)
 from plugins import reshade, fh6_handling, fh6_backup, fh6_owncopy, reshade_ingame, reshade_packs  # noqa: E402
 from plugins import fh6_mycopies  # noqa: E402
 from plugins import fh6_handling_overview, fh6_tuning, fh6_livery, fh6_settings, fh6_textures, fh6_addon, fh6_parts  # noqa: E402
@@ -52,7 +56,6 @@ from plugins import dircache, webfiles  # noqa: E402
 from plugins import auth  # noqa: E402  ingebouwde login met MFA
 from plugins import appearance  # noqa: E402  huisstijl: accentkleur, achtergrond, logo
 from plugins import storage  # noqa: E402  grens en opruimen voor uploads en jobs
-from plugins import instance  # noqa: E402  één instantie per datamap
 
 SAFE = re.compile(r"[^A-Za-z0-9._-]")
 # Controleronde 20-12: bovengrens voor /api/uploads (opnames, video's, game-zips); standaard 4 GB
@@ -62,7 +65,7 @@ PROJECT_MAX_BYTES = int(float(os.environ.get("MODLAB_PROJECT_MAX_MB", "4096")) *
 PROJECT_MAX_FILES = 5000
 # mappen en bestanden in de datamap met geheimen (login, SSH-sleutel game-pc, AI-sleutels, SMB-wachtwoord,
 # GitHub-gegevens van de mod-catalogus): nooit invoer voor een tool of een kopie naar een job
-SECRET_DIRS = {"auth", "gamepc", "ai", "update", "secrets"}
+SECRET_DIRS = {"auth", "gamepc", "ai", "update", "secrets", database.COPIES, data_backup.FOLDER}
 SECRET_FILES = {"source.json", "modlab.db", "modlab.db-wal", "modlab.db-shm"}
 # omgeving voor externe tools: alleen wat ze nodig hebben, nooit de geheimen van ModLab (MODLAB_SECRET_KEY, tokens)
 TOOL_ENV_KEEP = ("PATH", "HOME", "LANG", "LC_ALL", "LC_CTYPE", "TZ", "TMPDIR", "PYTHONPATH", "PYTHONUNBUFFERED",
@@ -85,7 +88,7 @@ def secret_path(q: Path) -> bool:
     if not parts:
         return False
     name = parts[-1].lower()
-    return (parts[0] in SECRET_DIRS or (len(parts) == 1 and name in SECRET_FILES)
+    return (parts[0] in SECRET_DIRS or parts[0].startswith((data_backup.OLD, data_backup.WORK)) or (len(parts) == 1 and name in SECRET_FILES)
             or (parts[0] == "catalog" and name == "settings.json")
             or name.endswith((".key", ".pem")) or name.startswith("id_ed25519") or name.startswith("id_rsa"))
 
@@ -97,15 +100,12 @@ class Ctx:
     plugins = []
 
     def db(self):
-        c = sqlite3.connect(DATA / "modlab.db", timeout=30)
-        c.row_factory = sqlite3.Row
-        c.execute("PRAGMA journal_mode=WAL")
-        return c
+        return database.connect(DATA)
 
     def newjob(self, jid, pid, oid, argv):
         self.storage.require()
         with closing(self.db()) as c, c:
-            c.execute("INSERT INTO jobs VALUES(?,?,?,?,?,?,?)",
+            c.execute("INSERT INTO jobs(id, plugin, op, status, argv, exit_code, created) VALUES(?,?,?,?,?,?,?)",
                       (jid, pid, oid, "queued", json.dumps(argv), None, time.time()))
 
     def setstatus(self, jid, status, code=None):
@@ -381,11 +381,6 @@ async def name_too_long(request: Request, exc: OSError):
                              "detail_en": "Invalid request: name or path is too long"}, status_code=400)
     raise exc
 
-with C.db() as c:
-    c.execute("""CREATE TABLE IF NOT EXISTS jobs(
-        id TEXT PRIMARY KEY, plugin TEXT, op TEXT, status TEXT, argv TEXT,
-        exit_code INTEGER, created REAL)""")
-
 
 def mark_orphaned_jobs():
     """Jobs die bij het starten nog op 'queued' of 'running' staan, draaien niet meer (de taak zat in het geheugen van
@@ -402,8 +397,6 @@ def mark_orphaned_jobs():
     return rows
 
 
-# één instantie per datamap: pas daarna mogen jobs van "de vorige keer" als onderbroken gelden (zie plugins/instance.py)
-_INSTANCE = instance.claim(DATA)
 mark_orphaned_jobs()
 
 
@@ -414,6 +407,11 @@ def favicon():
 
 @app.get("/api/health")
 def health():
+    try:
+        with closing(C.db()) as c:
+            c.execute("SELECT id FROM jobs LIMIT 1").fetchone()
+    except sqlite3.Error as e:
+        return JSONResponse({"ok": False, "database": str(e)[:200]}, status_code=503)
     return {"ok": True, "tool": str(TOOL), "game_ref": GAME_REF or None,
             "plugins": [p.ID for p in C.plugins]}
 
