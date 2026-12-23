@@ -4,6 +4,8 @@ All notable changes to ModLab are listed here. Versions follow [Semantic Version
 
 ## [Unreleased]
 
+## [1.25.0] - 2026-12-23
+
 ### Added
 - **GTA weather** (experimental): our own weather for GTA III, Vice City and San Andreas - The Definitive Edition. The
   colours of the sky, sun, clouds and haze come from a calculation of real daylight, without the green and orange glow of
