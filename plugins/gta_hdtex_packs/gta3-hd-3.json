@@ -1,17 +1,16 @@
 {
 "id": "gta3-hd-3",
 "game": "gta3",
-"version": 1,
+"version": 2,
 "name": {
 "nl": "GTA III HD 3: textures van 1024 px x2",
 "en": "GTA III HD 3: 1024 px textures x2"
 },
 "description": {
-"nl": "De kleurtextures van 1024 px van GTA III, 2 keer zo groot met AI (de game toont hoogstens 2048 px). Minder dan \u00e9\u00e9n nacht werk. Borden en tekst zitten er niet in: AI maakt letters niet leesbaar.",
-"en": "The 1024 px colour textures of GTA III, upscaled 2x with AI (the game shows at most 2048 px). Less than one night of work. Signs and text are left out: AI does not make letters readable."
+"nl": "De kleurtextures van 1024 px van GTA III, 2 keer zo groot met AI (de game toont hoogstens 2048 px). Minder dan één nacht werk. Borden en tekst zitten er niet in: AI maakt letters niet leesbaar. Voertuigen zitten er niet in: die maak je per voertuig onder Voertuigen.",
+"en": "The 1024 px colour textures of GTA III, upscaled 2x with AI (the game shows at most 2048 px). Less than one night of work. Signs and text are left out: AI does not make letters readable. Vehicles are left out: make those one by one under Vehicles."
 },
 "scale": 2,
-"model": "RealESRGAN_x4plus",
 "pak": "962-ModLab-HDTextures3_P.pak",
 "textures": [
 "Gameface/Content/Common/Blueprints/MiscLights/Meshes/T_steel_lighter128_BC",
@@ -289,8 +288,6 @@
 "Gameface/Content/GTA3/Textures/UI/T_Background_Wasted_BC",
 "Gameface/Content/GTA3/Textures/UI/T_mm_controls_BC",
 "Gameface/Content/GTA3/Textures/UI/T_radar_main_BC",
-"Gameface/Content/GTA3/Textures/Vehicles/T_vehiclegeneric256_BC",
-"Gameface/Content/GTA3/Textures/Vehicles/T_vehiclegrunge256_BC",
 "Gameface/Content/GTA3/Textures/Weapons/T_molo_all_BC",
 "Gameface/Content/GTA3/Textures/Weapons/T_rock_all_BC",
 "Gameface/Content/SanAndreas/Environment/Clutter/Meshes/Textures/T_Grass_Tidy_BC",
@@ -313,9 +310,6 @@
 "Gameface/Content/SanAndreas/Textures/gta3/Misc/T_Gen_Box_BC",
 "Gameface/Content/SanAndreas/Textures/gta3/Tilables/T_Alumox64_BC",
 "Gameface/Content/SanAndreas/Textures/gta3/Tilables/T_Metal4_256_BC",
-"Gameface/Content/SanAndreas/Textures/gta3/Vehicles/T_rhino92texpage256_BC",
-"Gameface/Content/SanAndreas/Textures/gta3/Vehicles/T_vehiclegeneric256_BC",
-"Gameface/Content/SanAndreas/Textures/gta3/Vehicles/T_vehiclegrunge256_BC",
 "Gameface/Content/SanAndreas/Textures/gta_int/Misc/T_GB_pizzabox01_BC",
 "Gameface/Content/SanAndreas/Textures/mobile/T_ButtonsKeyboard_BC",
 "Gameface/Content/SanAndreas/Textures/mobile/T_ButtonsPS4_BC",
@@ -331,7 +325,6 @@
 "Gameface/Content/SanAndreas/Textures/txd/T_Debris_Cardboard_4x4_BC_VGD_BC",
 "Gameface/Content/SanAndreas/Textures/txd/T_FirDebris_4x4_BC",
 "Gameface/Content/SanAndreas/Textures/txd/T_GlassPieces_BC",
-"Gameface/Content/SanAndreas/Textures/txd/T_vehicletyres128_BC",
 "Gameface/Content/ViceCity/Textures/Buildings/T_electricbox256_BC",
 "Gameface/Content/ViceCity/Textures/Buildings/T_smallvilla256128_BC",
 "Gameface/Content/ViceCity/Textures/Buildings/T_villafront256_BC",
@@ -347,8 +340,6 @@
 "Gameface/Content/ViceCity/Textures/Tilables/T_pinkroad_BC",
 "Gameface/Content/ViceCity/Textures/Tilables/T_pinkwall256_nbhotel01_BC",
 "Gameface/Content/ViceCity/Textures/Tilables/T_pinkwalltop256_BC",
-"Gameface/Content/ViceCity/Textures/Vehicle/T_cabbiebody8bit128b_BC",
-"Gameface/Content/ViceCity/Textures/Vehicle/T_vehicletyres128_BC",
 "Gameface/Content/_PropImportTask/_Abattoir/_CompletedAssets/T_OS_V_MeatBox1_BC",
 "Gameface/Content/_PropImportTask/_Abattoir/_CompletedAssets/T_Prop_Bin_03_Tint_BC",
 "Gameface/Content/_PropImportTask/_Abattoir/_CompletedAssets/T_gz_V_CF_Trolley_BC",
