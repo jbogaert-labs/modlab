@@ -350,6 +350,22 @@ De pagina's zijn NL/EN (`ui/i18n.js`).
   API: `GET /api/gta/weather/{gta3|vc|sa}`, `POST .../install` (`dry_run`, `lang`), `.../toggle`, `.../restore`. Tests:
   `python tests/test_gta_weather.py`, `python tests/test_ui_gta_weather.py`, `addons/gta-weather/test.sh [LibertyCity.exe ViceCity.exe SanAndreas.exe]`.
   Bytepatronen en de indeling van de kleuren komen uit [SkyGfxDE](https://github.com/RAZORRZR0/SkyGfxDE) (MIT).
+- **GTA Licht** (`plugins/gta_light.py`, `ui/gta-light.html`, `addons/gta-light`): zet licht aan dat Unreal Engine 4 heeft,
+  maar dat San Andreas uit laat staan. De pagina zet de ReShade-add-on `modlab_gta_light.addon64` na een back-up in de game,
+  kiest de stand, zet hem uit en aan en haalt hem weg. Nodig: ReShade en CLEO Redux, zoals bij het weer. Geen hooks, en
+  geen enkel bestand van de game verandert. Hardware-raytracing kan niet: de game is gebouwd met `r.RayTracing=False`.
+  - *Zuinig*: overdag de zon 25% feller en het hemellicht, dat elke schaduw gelijkmatig vult, 45% zwakker, plus
+    contactschaduwen van 50 cm voor zon en maan. *Normaal* voegt weerkaatst licht toe uit wat op het scherm staat
+    (`r.SSGI.*`, halve resolutie). *Vol* doet dat op volle resolutie, met meer spiegelingen (`r.SSR.*`) en grotere
+    schaduwkaarten voor de zon.
+  - *In de game*: F8 wisselt de stand, F11 bewaart van elke stand een screenshot vanaf dezelfde plek, en *Home > Add-ons >
+    ModLab light* heeft een schuifje voor de schaduwen en de zon. Instellingen: `modlab-light.ini`. Het logboek
+    `modlab-light.log` geeft per stand de fps en de belasting van de videokaart.
+  - De instellingen van de engine worden gevonden via de code die ze registreert, de rest op bytepatroon. Ontbreekt er een,
+    dan doet de add-on niets en meldt dat. Na een crash vlak na het laden slaat de volgende start hem één keer over.
+  API: `GET /api/gta/light/sa`, `POST .../install` (`dry_run`, `mode`, `lang`), `.../mode`, `.../toggle`, `.../restore`. Tests:
+  `python tests/test_gta_light.py`, `python tests/test_ui_gta_light.py`, `addons/gta-light/test.sh [SanAndreas.exe]`.
+  De methode voor de instellingen en de indeling van het tijdstip komen uit [SkyGfxDE](https://github.com/RAZORRZR0/SkyGfxDE) (MIT).
 - **GTA Geluidspakket** (`plugins/gta_soundpack.py`, `ui/gta-soundpack.html`): inventaris van alle geluiden van San
   Andreas, alleen lezen. Banken staan per groep volgens hun naam in het originele spel. Samplerate, kanalen, lengte en
   loop komen uit de geluidsbestanden: een achtergrondtaak, te starten per groep, leest ze één keer uit de basis-pak en bewaart ze in

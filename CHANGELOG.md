@@ -7,6 +7,10 @@ All notable changes to ModLab are listed here. Versions follow [Semantic Version
 ### Added
 - **GTA weather for GTA III and Vice City** (experimental), next to San Andreas. Vice City has the climate and light of
   Miami, GTA III those of New York. Choose the game on the *GTA weather* page; each game has its own backup and restore.
+- **GTA light** (experimental): deeper shadows, a stronger sun, sunlight that bounces off walls and streets, and shadow
+  where cars, feet and plants touch the ground in San Andreas - The Definitive Edition. It switches on light that the
+  engine has but the game leaves off; it is not hardware ray tracing. Three modes, of which *Lite* is for slower PCs. F8
+  changes the mode while playing. Installed as a ReShade add-on, with a backup, on/off and one button to restore.
 - **GTA view distance.** One button on the *HD textures* page makes San Andreas, Vice City and GTA III load the full
   version of the world three times as far, so that things in the distance are no longer coarse and blurry. It can be
   undone per game or everywhere. Tested in San Andreas; not yet in Vice City and GTA III.
