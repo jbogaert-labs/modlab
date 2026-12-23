@@ -20,6 +20,7 @@ sys.path[:0] = [str(ROOT), str(ROOT / "tests")]
 import test_gta as TG  # noqa: E402
 from plugins import gta_audio as A  # noqa: E402
 from plugins import gta_engine as E  # noqa: E402
+from plugins import gta_engine_old as OLD  # noqa: E402
 from plugins import gta_engine_pack as EP  # noqa: E402
 from plugins import ue4pak  # noqa: E402
 from test_gta_bankrec import engine_recording, wav_bytes  # noqa: E402
@@ -27,6 +28,9 @@ from test_gta_longsamples import make_wave, ogg  # noqa: E402
 
 SFX = "Gameface/Content/SanAndreas/Audio/SFX/GENRL/"
 SA = "GTA San Andreas - The Definitive Edition"
+VC = "GTA Vice City - The Definitive Edition"
+
+SKID = OLD.SKID["vc"]
 
 
 def make_share(tmp):
@@ -41,6 +45,10 @@ def make_share(tmp):
     for i in (24, 25):
         files[f"{SFX}VEHICLE_GEN/S_0{i}.uasset"], files[f"{SFX}VEHICLE_GEN/S_0{i}.uexp"] = make_wave(ogg(1.0, 11025), True)
     base.write_bytes(TG.zlib_pak_v3(files))
+    ua, u = make_wave(ogg(1.2, 12000), True)
+    ide = b"cars\n175, admiral, admiral, car, SENTINEL, VICE, normal, 10, 7, 0, 164, 0.62\n160, predator, predator, boat, PREDATOR, V, ignore, 10, 0, 0\nend\n"
+    (tri / VC / "Gameface/Content/Paks/pakchunk0-WindowsNoEditor.pak").write_bytes(TG.zlib_pak_v3({
+        SKID[:-5] + ".uasset": ua, SKID: u, "Gameface/Content/OriginalData/ViceCity/data/default.ide": ide}))
     return share, tri / SA
 
 
@@ -51,6 +59,40 @@ def wait(c):
             return j
         time.sleep(.1)
     raise AssertionError("job does not end")
+
+
+def vice_city(c, tmp, game):
+    """The sound of a car of San Andreas in Vice City: nothing of it ends up in San Andreas."""
+    url = "/api/gta/engine/vc"
+    post = lambda path, **b: c.post(url + path, json=b)     # noqa: E731
+    before = {p: p.read_bytes() for p in game.rglob("*") if p.is_file()}
+    ov = c.get(url).json()
+    assert ov["game"] == "GTA Vice City" and ov["cars"] == [] and [m["model"] for m in ov["models"]] == [175], ov       # no boat
+    assert {"game": "sa", "game_name": "GTA San Andreas", "model": 445, "label": "Admiral", "sound": "Test car"} in ov["library"], ov["library"]
+    assert post("/copy", model=160, from_game="sa", from_model=445).status_code == 404
+    assert post("/copy", model=175, from_game="sa", from_model=446).status_code == 404
+    assert post("/copy", model=175, from_game="sa", from_model="../445").status_code == 404
+    assert post("/copy", model=175, from_game="fh6", from_model=445).status_code == 400
+    assert post("/copy", model=175, from_game="sa", from_model=445).json() == {"model": 175}
+    assert post("/copy", model=175, from_game="vc", from_model=175).status_code == 400
+    a, b = (EP.read_pack((tmp / "data/gta/engine" / p).read_bytes()) for p in ("445.mle", "vc/175.mle"))
+    assert len(a[0]) == len(b[0]) and b[1]["top_speed"] == 45 and a[1]["ratios"] == b[1]["ratios"]
+    r = post("/install", dry_run=False)
+    assert r.status_code == 200 and r.json()["cars"] == [175], r.text
+    cleo = game / "Gameface/Binaries/Win64/CLEO"
+    assert "175 284 19 272 7" in (cleo / E.LIST_NAME).read_text().splitlines() and (cleo / E.PACKS / "175.mle").is_file()
+    p = ue4pak.Pak(io.BytesIO((game / "Gameface/Content/Paks/~mods" / E.OLD_PAK_NAME).read_bytes()))
+    assert sorted(n.lower() for n in p.entries) == sorted((SKID.lower(), SKID.lower()[:-5] + ".uasset"))
+    snd = A.parse_wave(p.read(next(n for n in p.entries if n.lower().endswith(".uexp"))))
+    assert abs(snd["duration"] - 4) < .01
+    ov = c.get(url).json()
+    assert ov["cars"][0]["in_game"] and ov["cars"][0]["sound"] == "Test car" and not ov["pending"], ov
+    assert c.post(url + "/restore").json()["removed"] == 6
+    assert {p: p.read_bytes() for p in game.rglob("*") if p.is_file()} == before
+    post("/remove", model=175)
+    for k, rows in (("gta3", 51), ("vc", 82)):
+        assert len(OLD.models(k)) == rows and OLD.SILENT[k] not in OLD.models(k).values()
+    print("OK   Vice City: a sound of San Andreas for another car, its silent engine, tyres, and everything removed again")
 
 
 def test_image_has_files():
@@ -144,6 +186,7 @@ def test_app():
         assert .65 < 50 / (s["wheel_top"] * s["ratios"][-1]) < .8 and .97 * s["wheel_top"] * s["ratios"][-2] < 50, s
     print("OK   preview and settings")
 
+    vice_city(c, tmp, share.parent / "share/Games/GTA - The Trilogy - DE" / VC)
     plan = post("/install").json()
     assert plan["dry_run"] and plan["cars"] == [411, 445] and not plan["cleo"] and not cleo.exists(), plan
     r = post("/install", dry_run=False)

@@ -274,15 +274,16 @@ De pagina's zijn NL/EN (`ui/i18n.js`).
   heeft. Het exe-bestand verandert nooit. Tabelgegevens (uit gta-reversed, indeling gecontroleerd op de Definitive
   Edition) staan in `plugins/gta_audio_sa_banks.json`. Experimenteel.
 - **GTA Geluidsmotor** (`plugins/gta_engine.py`, `ui/gta-engine.html`, `addons/gta-engine`, `plugins/gta_engine_pack.py`):
-  vervangt het motorgeluid van een auto in San Andreas zelf, niet de samples ervan. In de game geprobeerd met twee auto's;
-  het geluid van andere auto's in het verkeer is alleen buiten de game getest. De pagina heeft drie stappen:
+  vervangt het motorgeluid van een auto zelf, niet de samples ervan, in San Andreas, Vice City en GTA III. In de game
+  geprobeerd in San Andreas; Vice City en GTA III zijn alleen buiten de game getest. De pagina heeft drie stappen:
   1. *Geluid maken*: kies een auto van de game en geef de naam van de echte auto. ModLab zoekt op YouTube met dezelfde
      regels als *Bank uit opname*, of gebruikt een opname die je uploadt. Het haalt zes video's van 20 seconden of langer op, en hoogstens tien zolang
      er een stuk of genoeg stationair ontbreekt (eerst video's met stationair of een koude start in de titel), knipt elk stuk optrekken, gas los en stationair daarin in motorcycli en meet die
      (`plugins/gta_engine_pick.py`): hoe goed opeenvolgende cycli op elkaar lijken, sprongen in niveau, bereik, clipping en
      of het toerental bij de vuurlijn past. De rustigste en langste stukken winnen: één lange trek, een tweede trek uit een
      andere opname als motorlaag, een stuk gas los en meerdere stukjes van hetzelfde stationair, liefst van een warme motor en met genoeg cycli om geen herhaling te horen. Generaties met een andere
-     motor worden niet gemengd als de titels ze onderscheiden. Het logboek noemt de gekozen stukken. Reken op enkele
+     motor worden niet gemengd als de titels ze onderscheiden. Het logboek noemt de gekozen stukken. *Een geluid dat je al hebt*
+     kopieert het geluid van een andere auto, ook uit een andere game, met de topsnelheid van de nieuwe auto. Reken op enkele
      minuten. Is er geen stuk met gas los, dan komt er een doffe kopie van gas erop voor in de plaats.
   2. *Luisteren en bijstellen*: een voorbeeld van een korte rit in de browser, en per auto stationair en maximaal
      toerental, topsnelheid, versnellingen, volume en plofjes. Pakketten staan in `data/gta/engine`; wat alleen in de game
@@ -291,9 +292,10 @@ De pagina's zijn NL/EN (`ui/i18n.js`).
      het script, de pakketten, de lijst met auto's en `980-ModLab-EngineSilence_P.pak`, dat één motorbank die geen voertuig
      gebruikt stil maakt en voor elke auto de twee geluiden van slippende banden op asfalt vervangt
      (`GENRL/VEHICLE_GEN/S_024` en `S_025`), tenzij je die zelf al verving. *Uitzetten* en F10 laten die twee staan. Mislukt het schrijven halverwege, dan wordt alles teruggezet. *Uitzetten* hernoemt het script
-     naar `.off`; *Alles terugzetten* haalt na een back-up alle bestanden weg en bewaart de geluiden in ModLab. Heeft CLEO
+     naar `.off`; *Alles terugzetten* haalt na een back-up alle bestanden weg en bewaart de geluiden in ModLab. In Vice City en GTA III
+     heet de pak `981-ModLab-Tyres_P.pak` en bevat hij alleen de banden (`Sfx/Skid`). Heeft CLEO
      Redux nodig (`GTA Menu` installeert het).
-  API: `GET /api/gta/engine/sa`, `POST .../make`, `GET .../job`, `POST .../job/cancel`, `GET .../demo.wav?model=`,
+  API (`sa`, `vc` of `gta3`): `GET /api/gta/engine/sa`, `POST .../make`, `.../copy` (`model`, `from_game`, `from_model`), `GET .../job`, `POST .../job/cancel`, `GET .../demo.wav?model=`,
   `POST .../settings`, `.../remove`, `.../install` (`dry_run`), `.../toggle`, `.../restore`. Tests:
   `python tests/test_gta_engine_page.py`, `python tests/test_ui_gta_engine.py`. Onderdelen van de add-on:
   - `engine_core.h`, gewone C++17 zonder aanroepen naar Windows of de game. Leest een pakket (`.mle`: instellingen van
@@ -305,7 +307,9 @@ De pagina's zijn NL/EN (`ui/i18n.js`).
     Zolang de geluidsuitvoer werkt, wijst hij de auto's in `modlab-engine-mute.txt` naar een stille motorbank, in
     dezelfde tabel in het geheugen als *GTA Eigen geluid per auto*. Werkt de uitvoer niet of drukt de speler op F10, dan
     komen de oude banken terug voor auto's die daarna verschijnen. Stopt de game vlak na het starten van de DLL, dan
-    slaat de volgende start hem één keer over. Logbestand: `modlab-gta-engine.log`. Gas en rem komen uit de game,
+    slaat de volgende start hem één keer over. `old_table.h` doet hetzelfde voor GTA III en Vice City. Die games
+    hebben zelf een stille motor die geen voertuig gebruikt (`plugins/gta_engine_old.py`) en lezen de tabel voortdurend. Een
+    model is dus alleen stil zolang de geluidsmotor een auto van dat model speelt. Logbestand: `modlab-gta-engine.log`. Gas en rem komen uit de game,
     het toetsenbord (W, S en de pijltjes, op hun plaats, dus ook Z op AZERTY) en de triggers van de controller (XInput). Ziet geen daarvan gas terwijl de auto blijft versnellen,
     dan leidt de geluidsmotor het gas af uit de snelheid.
   - `tyres.h`, ook gewone C++17: de banden van de auto waarin de speler rijdt, met of zonder eigen motorgeluid. De slip
@@ -316,8 +320,10 @@ De pagina's zijn NL/EN (`ui/i18n.js`).
     installeren zet het terug op 100.
   - `cleo/modlab-gta-engine.js`, het CLEO Redux-script: geeft elk beeld snelheid, zijwaartse snelheid, model, gas, rem, schade, camera en "in
     de lucht" door. Het zoekt ook de zes dichtstbijzijnde rijdende auto's met een
-    pakket binnen 90 m; de DLL speelt die met afstand, dopplereffect en het volume `traffic` uit `modlab-engine.ini`. Het
-    leest alleen. Opdrachten die de gameversie niet kent, slaat het over.
+    pakket binnen 90 m; de DLL speelt die met afstand, dopplereffect en het volume `traffic` uit `modlab-engine.ini`. GTA III en
+    Vice City kennen minder opdrachten: de slip volgt uit de weg die de auto aflegde, links en rechts van andere auto's uit de richting
+    van je eigen auto, en in GTA III speelt alleen de auto van de speler, want de enige opdracht die daar andere auto's vindt, haalt ze
+    ook uit het verkeer. Het leest alleen. Opdrachten die de gameversie niet kent, slaat het over.
   `test/render.cpp` maakt van een rit (`.csv`) geluid op een pc zonder de game. `tests/test_gta_engine.py` test
   pakketten, geluidsmotor en script met gemaakte opnames. In de repository staan geen opnames uit games of video's;
   de enige opname is de CC0-opname van de banden.

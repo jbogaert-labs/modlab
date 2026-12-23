@@ -239,23 +239,25 @@ Code: `plugins/ai_*.py`, `ui/ai.html`; test: `tests/test_ai_assistant.py`.
   when the table still holds the expected original banks. The executable is never changed. Table data (from
   gta-reversed, layout checked on the Definitive Edition) is in `plugins/gta_audio_sa_banks.json`. Experimental.
 - **GTA engine synth** (`plugins/gta_engine.py`, `ui/gta-engine.html`, `addons/gta-engine`, `plugins/gta_engine_pack.py`):
-  replaces the engine sound of a car in San Andreas instead of its samples. Tried in the game with two cars; the sound of
-  other cars in traffic has only been tested outside the game. The page has three steps:
+  replaces the engine sound of a car instead of its samples, in San Andreas, Vice City and GTA III. Tried in San Andreas;
+  Vice City and GTA III have only been tested outside the game. The page has three steps:
   1. *Make a sound*: choose a car of the game and give the name of the real car. ModLab searches YouTube with the same
      rules as *Bank from recording*, or uses a recording you upload. It fetches six videos of 20 seconds or more, and up to ten while a part or
      enough idle is missing (videos with an idle or cold start in the title first), cuts every pull, lift-off and idle in them into engine cycles and measures those (`plugins/gta_engine_pick.py`):
      how alike neighbouring cycles are, level jumps, range, clipping, and whether the engine speed fits the firing line. The
      calmest and longest parts win: one long pull, a second pull from another recording as engine layer, a lift-off, and
      several pieces of one idle, preferably of a warm engine and with enough cycles not to hear them repeat. Generations with another engine are not mixed when the titles tell them apart. The log
-     names the parts it chose. Expect a few minutes. Without an off-throttle part, a dull copy of the on-throttle part stands in for it.
+     names the parts it chose. *A sound you already have* copies the sound of another car, also of another game, and gives it the top speed of the new car.
+     Expect a few minutes. Without an off-throttle part, a dull copy of the on-throttle part stands in for it.
   2. *Listen and adjust*: a preview of a short drive in the browser, and per car idle and highest engine speed, top speed,
      gears, volume and pops. Packs are kept in `data/gta/engine`; ones that are only in the game are taken over.
   3. *Put in the game*: shows which cars lose the engine sound of the game, then makes a backup and writes the DLL, the
      script, the packs, the list of cars and `980-ModLab-EngineSilence_P.pak`, which makes one engine bank that no vehicle
      uses silent and replaces the two skid sounds of tyres on asphalt (`GENRL/VEHICLE_GEN/S_024` and `S_025`) for every
      car, unless you replaced those yourself. *Switch off* and F10 leave these two in place. If writing fails halfway, everything is put back. *Switch off* renames the script to `.off`; *Restore
-     everything* removes all files after a backup and keeps the sounds in ModLab. Needs CLEO Redux (`GTA Menu` installs it).
-  API: `GET /api/gta/engine/sa`, `POST .../make`, `GET .../job`, `POST .../job/cancel`, `GET .../demo.wav?model=`,
+     everything* removes all files after a backup and keeps the sounds in ModLab. In Vice City and GTA III the pak is
+     `981-ModLab-Tyres_P.pak` and holds only the tyres (`Sfx/Skid`). Needs CLEO Redux (`GTA Menu` installs it).
+  API (`sa`, `vc` or `gta3`): `GET /api/gta/engine/sa`, `POST .../make`, `.../copy` (`model`, `from_game`, `from_model`), `GET .../job`, `POST .../job/cancel`, `GET .../demo.wav?model=`,
   `POST .../settings`, `.../remove`, `.../install` (`dry_run`), `.../toggle`, `.../restore`. Tests:
   `python tests/test_gta_engine_page.py`, `python tests/test_ui_gta_engine.py`. Parts of the add-on:
   - `engine_core.h`, plain C++17 without Windows or game calls. It reads a pack (`.mle`: settings of the engine and
@@ -266,6 +268,8 @@ Code: `plugins/ai_*.py`, `ui/ai.html`; test: `tests/test_ai_assistant.py`.
     While its sound output works, it points the cars in `modlab-engine-mute.txt` at a silent engine bank, in the same
     table in memory as *GTA own sound per car*. When the output fails or the player presses F10, the old banks return for
     cars that appear from then on. If the game ends right after the DLL starts working, the next start skips it once.
+    `old_table.h` does the same for GTA III and Vice City. Those games have a silent engine of their own that no vehicle uses
+    (`plugins/gta_engine_old.py`), and read the table all the time. So a model is only silent while the synth plays a car of that model.
     Log: `modlab-gta-engine.log`. Throttle and brake come from the game, the keyboard (W, S and the arrow keys, by place, so also Z on AZERTY) and the controller's triggers
     (XInput). When none of them shows throttle although the car keeps accelerating, the synth works it out from the speed.
   - `tyres.h`, also plain C++17: the tyres of the car the player drives, with or without a sound pack. Slip is worked out
@@ -277,7 +281,9 @@ Code: `plugins/ai_*.py`, `ui/ai.html`; test: `tests/test_ai_assistant.py`.
   - `cleo/modlab-gta-engine.js`, the CLEO Redux script: passes speed, speed sideways, model, throttle, brake, health, camera and
     "in the air" every frame. It also finds the six nearest driven
     cars with a sound pack within 90 m; the DLL plays those with distance, Doppler shift and the `traffic`
-    volume of `modlab-engine.ini`. It only reads. Commands that the game version does not know are skipped.
+    volume of `modlab-engine.ini`. GTA III and Vice City have fewer commands: the slide comes from the way the car went, left and
+    right of other cars from where the player's car points, and in GTA III only the player's car is played, because the only command that
+    finds other cars there also takes them out of the traffic. It only reads. Commands that the game version does not know are skipped.
   `test/render.cpp` renders a drive (`.csv`) to sound on a PC without the game. `tests/test_gta_engine.py` tests packs,
   synth and script with generated recordings. The repository holds no recordings from games or videos;
   the only recording is the CC0 one of the tyres.

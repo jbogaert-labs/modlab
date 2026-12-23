@@ -61,6 +61,9 @@ All notable changes to ModLab are listed here. Versions follow [Semantic Version
   itself: a bite when the rubber lets go, then a squeal with a growl under it that grows the longer you slide, and drops
   as you slow down. It hears hard braking, slides and wheelspin. `tyres=` in `modlab-engine.ini` sets that
   volume (0 to 200). Install the engine sounds again to get it.
+- **GTA engine synth in Vice City and GTA III.** The page now lets you choose the game, and a sound you already have can be
+  copied to a car of any of the three games. The new tyre sound is there too. In GTA III only the car you drive has its new
+  sound. Tested outside the games; not yet in Vice City and GTA III themselves.
 - **Backup and restore of ModLab's own data** with one command: settings, login, projects, banks and the database, also
   while ModLab runs. A restore checks every byte of the backup first and keeps what was there. Sound builds made after the backup
   stay in the lists. See the *Backups* page of the docs.

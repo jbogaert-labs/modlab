@@ -1,4 +1,4 @@
-"""GTA Trilogy sub-plugin: the ModLab engine synth in San Andreas DE (page ui/gta-engine.html).
+"""GTA Trilogy sub-plugin: the ModLab engine synth in the three games (page ui/gta-engine.html).
 
 A car with a sound pack no longer uses the engine sound of the game: addons/gta-engine plays recordings of a real car, one
 engine cycle at a time, for the player's car and for the same cars in traffic. This plugin
@@ -11,6 +11,8 @@ engine cycle at a time, for the player's car and for the same cars in traffic. T
 The game has no 'no sound' for an engine, so the cars are pointed at an engine bank that no vehicle uses and that a small
 pak of our own fills with silence. That happens in memory, by the DLL, only while its sound output works; no file of the
 game changes. Packs that are in the game but not in ModLab (put there by hand) are taken over.
+GTA III and Vice City already have a silent engine (plugins.gta_engine_old); there the pak only holds the tyres. A sound that
+was made for one car can be copied to a car of any of the games.
 """
 from __future__ import annotations
 
@@ -30,11 +32,11 @@ from fastapi import HTTPException, Response
 from plugins import fh6_gamefiles as G
 from plugins import gta_audio as A
 from plugins import gta_audioslots as S
+from plugins import gta_engine_old as OLD
 from plugins import gta_engine_pack as EP
 from plugins import gta_engine_pick as PK
-from plugins import gta_names
+from plugins import gta_names, ue4pak
 from plugins import gta_trilogy as T
-from plugins import ue4pak
 
 ID = "gta_engine"
 NAME = "GTA Geluidsmotor"
@@ -47,10 +49,11 @@ TYRES = ROOT / "vendor" / "gta-engine" / "tyres.pcm"       # 16-bit mono, 12 kHz
 SCRIPT_SRC = ROOT / "addons" / "gta-engine" / "cleo" / "modlab-gta-engine.js"
 DLL_NAME, SCRIPT_NAME = "modlab_gta_engine.dll", "modlab-gta-engine[mem][dll].js"
 LIST_NAME, INI_NAME, PACKS = "modlab-engine-mute.txt", "modlab-engine.ini", "modlab-engine"
-PAK_NAME = "980-ModLab-EngineSilence_P.pak"
+PAK_NAME, OLD_PAK_NAME = "980-ModLab-EngineSilence_P.pak", "981-ModLab-Tyres_P.pak"      # San Andreas; the two older games
 TYRE_SOUNDS = ("S_024", "S_025")     # of GENRL/VEHICLE_GEN: the skid on asphalt, for every car of the game
 TYRE_PITCH = 1.4                     # the game always plays them this much faster
 TYRE_DB = -6.0                       # compared with the original
+OLD_PITCH, OLD_DB = 1.1, 4.0         # the same for GTA III and Vice City; there the sound may be louder by this much
 LIMITS = {"idle_rpm": (400, 2000), "redline": (2500, 15000), "top_speed": (15, 130), "volume_db": (-12, 12), "pops": (0, 1.5)}
 # Top speed per gear, as a part of wheel_top. The last gear is a long one, as in a real car: at top speed the engine turns at
 # some 70 to 75% of its highest speed. Close to the top a recording has only a few cycles, and those would repeat for as long
@@ -104,14 +107,15 @@ def tyre_loop(nr: int, ref: np.ndarray, ref_rate: int, rate: int = 22050, second
     return (x * min(1.0, .98 / max(float(np.abs(x).max()), 1e-9))).astype(np.float32)
 
 
-def tyre_files(sounds: list, read) -> dict:
+def tyre_files(sounds: list, read, pitch: float = TYRE_PITCH, louder: float = 0.0) -> dict:
     """{path: bytes} with our tyre loops instead of the skid sounds of the game; read(path, ext) returns the original."""
     out = {}
     for nr, path in enumerate(sounds):
         ua, u = read(path, ".uasset"), read(path, ".uexp")
         w = A.parse_wave(u)
         ref = A.decode(u[w["start"]:w["start"] + w["size"]], w["rate"], w["channels"])
-        x, rate = tyre_loop(nr % 2, ref, w["rate"]), 22050
+        x, rate = tyre_loop(nr % 2, ref, w["rate"], pitch=pitch) * 10 ** (louder / 20), 22050
+        x = x * min(1.0, .98 / max(float(np.abs(x).max()), 1e-9))
         ogg, _q = A.encode_fit(np.repeat(x, w["channels"], 1), rate, 1 << 20)
         out[path[:-5] + ".uasset"], out[path] = A.rebuild_wave(ua, u, ogg)
     return out
@@ -141,11 +145,34 @@ def next_video(videos: list, takes: dict) -> int:
 
 
 def register(app, C):
-    root = C.DATA / "gta" / "engine"
+    jobs, starting = {}, threading.Lock()
+    for key in ("sa", "vc", "gta3"):
+        register_game(app, C, key, jobs, starting)
+    path = C.DATA / "gta" / "engine" / "settings.json"
+
+    def silent_slot():
+        try:
+            return json.loads(path.read_text()).get("slot")
+        except (OSError, ValueError):
+            return None
+    C.gta_engine = type("GtaEngineApi", (), {"silent_slot": staticmethod(silent_slot)})()
+
+
+def root_of(C, key: str) -> Path:
+    """Where the sounds of a game are kept."""
+    base = C.DATA / "gta" / "engine"
+    return base if key == "sa" else base / key
+
+
+def register_game(app, C, key: str, jobs: dict, starting):
+    """The endpoints of one game. jobs: {game: job}, shared, because only one sound is made at a time."""
+    sa, url = key == "sa", f"/api/gta/engine/{key}"
+    root = root_of(C, key)
     root.mkdir(parents=True, exist_ok=True)
     lock = threading.Lock()
-    data = S.load_data()
-    job = {}
+    data = S.load_data() if sa else {"models": OLD.models(key)}
+    pak_name = PAK_NAME if sa else OLD_PAK_NAME
+    job = jobs.setdefault(key, {})
     demos = {}
 
     def api():
@@ -168,9 +195,9 @@ def register(app, C):
         try:
             m = int(v)
         except (TypeError, ValueError):
-            raise HTTPException(400, "model moet een model-ID zijn (400-631)") from None
+            raise HTTPException(400, f"model moet een model-ID zijn ({min(data['models'])}-{max(data['models'])})") from None
         if m not in data["models"]:
-            raise HTTPException(404, f"model {m} heeft geen motorgeluid in San Andreas")
+            raise HTTPException(404, f"model {m} heeft geen motorgeluid in {T.GAMES[key]['name']}")
         return m
 
     def pack_of(m: int) -> bytes:
@@ -191,7 +218,7 @@ def register(app, C):
     def place():
         a = api()
         f = a.fs()
-        g = a.game("sa", f)
+        g = a.game(key, f)
         if not g.get("win64"):
             raise HTTPException(404, f"{g['name']}: map Gameface/Binaries/Win64 niet gevonden")
         return a, f, g, f.find(G.join(g["win64"], S.CLEO_DIR)) or G.join(g["win64"], S.CLEO_DIR)
@@ -204,11 +231,11 @@ def register(app, C):
     def in_game(f, g, cleo) -> dict:
         names = {e.name.lower(): e.name for e in f.listdir(cleo)} if f.find(cleo) else {}
         folder = f.find(G.join(cleo, PACKS))
-        packs = {int(e.name[:-4]): e.name for e in f.listdir(folder) if re.fullmatch(r"\d{3}\.mle", e.name.lower())} if folder else {}
+        packs = {int(e.name[:-4]): e.name for e in f.listdir(folder) if re.fullmatch(r"\d{2,3}\.mle", e.name.lower())} if folder else {}
         on, off = SCRIPT_NAME.lower() in names, (SCRIPT_NAME + ".off").lower() in names
         return {"installed": on or off, "enabled": on, "packs": packs, "dll": DLL_NAME.lower() in names,
                 "list": LIST_NAME.lower() in names, "ini": INI_NAME.lower() in names, "slots": S.LIST_NAME.lower() in names,
-                "pak": bool(g.get("mods") and f.find(G.join(g["mods"], PAK_NAME)))}
+                "pak": bool(g.get("mods") and f.find(G.join(g["mods"], pak_name)))}
 
     def take_over(f, cleo, st):
         """Packs that were put into the game by hand become packs of ModLab, so that installing keeps them. Not the ones that
@@ -269,17 +296,31 @@ def register(app, C):
             write(cache, ue4pak.write_pak(files))
         return cache.read_bytes()
 
+    def old_tyres() -> bytes | None:
+        """The pak for GTA III and Vice City: the tyres. None when the user replaced that sound, or it cannot be read."""
+        aud, p = getattr(C, "gta_audio", None), OLD.SKID[key]
+        if not aud or p in aud.replaced(key):
+            return None
+        cache = root / "tyres2.pak"
+        if not cache.is_file():
+            try:
+                files = tyre_files([p], lambda q, ext: aud.original_uexp(key, q, ext), OLD_PITCH, OLD_DB)
+            except (A.WaveError, HTTPException):        # another build of the game: it keeps its own tyres
+                return None
+            write(cache, ue4pak.write_pak(files))
+        return cache.read_bytes()
+
     def names(f, g) -> dict:
         menu = getattr(C, "gta_menu", None)
         try:
-            return {int(i): n for i, n, *_ in menu.ide_info(f, g, "sa").get("cars", [])}
+            return {int(i): n for i, n, *_ in menu.ide_info(f, g, key).get("cars", [])}
         except Exception:   # noqa: BLE001 - the names are only for the page
             return {}
 
     def handling_speed(m, name) -> float:
         """Top speed in m/s as the game's handling data gives it. Measured cars reach 90 to 102% of that."""
         try:
-            car = C.gta_handling.car_values("sa", name)
+            car = C.gta_handling.car_values(key, name)
             return round(min(max(float(car["maxvel"]) * .95 / 3.6, 20.0), 100.0), 1)
         except Exception:   # noqa: BLE001 - only a first guess, the user can change it
             return 45.0
@@ -308,7 +349,7 @@ def register(app, C):
                 continue
             meta = load_json(root / f"{m}.json", {})
             accel = np.concatenate([la["rpm"] for la in layers if la["load"] == "accel"])
-            cars.append({"model": m, "name": nm.get(m, ""), "label": gta_names.name("sa", nm[m]) if nm.get(m) else str(m),
+            cars.append({"model": m, "name": nm.get(m, ""), "label": gta_names.name(key, nm[m]) if nm.get(m) else str(m),
                          "sound": meta.get("name", ""), "source": meta.get("source", ""), "videos": meta.get("videos", []),
                          "at": meta.get("at"), "in_game": bool(st["installed"]) and m in st["packs"] and meta.get("installed") == digest(m),
                          "rpm": [round(float(accel.min())), round(float(accel.max()))], "gears": len(s["ratios"]),
@@ -319,9 +360,26 @@ def register(app, C):
         old = bool(script) and read(f, script, 1 << 20) != SCRIPT_SRC.read_bytes()
         put = load_json(root / "settings.json", {}).get("installed_volumes", {"volume": 100, "traffic": 70})
         pending = bool(st["installed"] and (old or extra or put != volumes() or any(not c["in_game"] for c in cars)))
-        every = [{"model": m, "name": nm.get(m, ""), "label": gta_names.name("sa", nm[m]) if nm.get(m) else str(m)} for m in sorted(data["models"])]
+        every = [{"model": m, "name": nm.get(m, ""), "label": gta_names.name(key, nm[m]) if nm.get(m) else str(m)} for m in sorted(data["models"]) if sa or not nm or m in nm]
         return {"game": g["name"], "cars": cars, "models": sorted(every, key=lambda c: c["label"].lower()), "mod": {k: st[k] for k in ("installed", "enabled")},
-                "pending": pending, "job": job.get("state") == "running", "running": a.running(f, g), "cleo": cleo_ready(f, g), **volumes()}
+                "pending": pending, "job": job.get("state") == "running", "running": a.running(f, g), "cleo": cleo_ready(f, g),
+                "library": library(a, f), **volumes()}
+
+    def library(a, f) -> list:
+        """Every sound in ModLab, of all three games: one of them can be copied to a car of this game."""
+        out = []
+        for k in T.GAMES:
+            packs = sorted(int(p.stem) for p in root_of(C, k).glob("*.mle") if p.stem.isdigit())
+            if not packs:
+                continue
+            try:
+                g = a.game(k, f)
+                nm = {int(i): n for i, n, *_ in C.gta_menu.ide_info(f, g, k).get("cars", [])}
+            except Exception:   # noqa: BLE001 - a game that is not there any more: its sounds still are
+                nm = {}
+            out += [{"game": k, "game_name": T.GAMES[k]["name"], "model": m, "label": gta_names.name(k, nm[m]) if nm.get(m) else str(m),
+                     "sound": load_json(root_of(C, k) / f"{m}.json", {}).get("name", "")} for m in packs]
+        return out
 
     def digest(m) -> str:
         return hashlib.sha256(pack_of(m)).hexdigest()
@@ -401,11 +459,11 @@ def register(app, C):
         except Exception as e:   # noqa: BLE001 - a job must not take the server down
             j["state"], j["error"] = "error", f"{type(e).__name__}: {e}"
 
-    @app.get("/api/gta/engine/sa")
+    @app.get(url)
     def get_overview():
         return overview()
 
-    @app.post("/api/gta/engine/sa/make")
+    @app.post(url + "/make")
     def make_ep(body: dict):
         """Make the sound of one car, as a background job. source: 'youtube' (name of the real car) or 'recording' (id of an
         upload to /api/gta/bankrec/upload). Nothing changes in the game."""
@@ -422,8 +480,8 @@ def register(app, C):
         gears = int(body["gears"]) if str(body.get("gears")).isdigit() and int(body["gears"]) in GEARS else 5
         _a, f, g, _cleo = place()
         speed = handling_speed(m, names(f, g).get(m, ""))
-        with lock:
-            if job.get("state") == "running":
+        with starting:
+            if any(j.get("state") == "running" for j in jobs.values()):
                 raise HTTPException(409, "er wordt al een geluid gemaakt: wacht tot dat klaar is")
             job.clear()
             job.update(id=secrets.token_hex(6), model=m, name=name, make="", wish=" ".join(str(body.get("wish") or "").split())[:200],
@@ -432,16 +490,38 @@ def register(app, C):
             threading.Thread(target=make, args=(job,), daemon=True).start()
         return {"id": job["id"]}
 
-    @app.get("/api/gta/engine/sa/job")
+    @app.post(url + "/copy")
+    def copy(body: dict):
+        """Give a car (model) the sound of another car (from_game, from_model), with the top speed of its own."""
+        m, k = model_of(body.get("model")), T.game_key(body.get("from_game"))
+        src = str(body.get("from_model"))
+        p = root_of(C, k) / f"{src}.mle"
+        if not re.fullmatch(r"\d{2,3}", src) or not p.is_file():
+            raise HTTPException(404, "dat geluid staat niet in ModLab")
+        if k == key and int(src) == m:
+            raise HTTPException(400, "kies een andere auto: deze heeft dit geluid al")
+        try:
+            layers, s = EP.read_pack(p.read_bytes())
+        except EP.PackError:
+            raise HTTPException(409, "het geluid van deze auto is beschadigd: maak het opnieuw") from None
+        _a, f, g, _cleo = place()
+        s["top_speed"] = handling_speed(m, names(f, g).get(m, ""))
+        s["wheel_top"] = round(s["top_speed"] / .89, 2)
+        meta = load_json(p.with_suffix(".json"), {})
+        save_pack(m, EP.write_pack(layers, s), name=meta.get("name", ""), source=meta.get("source", ""), roles=meta.get("roles", []),
+                  videos=meta.get("videos", []))
+        return {"model": m}
+
+    @app.get(url + "/job")
     def job_ep():
         return {k: v for k, v in job.items() if k in ("id", "model", "name", "source", "state", "log", "error", "roles")}
 
-    @app.post("/api/gta/engine/sa/job/cancel")
+    @app.post(url + "/job/cancel")
     def cancel():
         job["cancel"] = True
         return {"ok": True}
 
-    @app.get("/api/gta/engine/sa/demo.wav")
+    @app.get(url + "/demo.wav")
     def demo(model: int):
         m = model_of(model)
         if m not in demos:
@@ -460,7 +540,7 @@ def register(app, C):
             demos[m] = buf.getvalue()
         return Response(demos[m], media_type="audio/wav", headers={"Cache-Control": "no-store"})
 
-    @app.post("/api/gta/engine/sa/settings")
+    @app.post(url + "/settings")
     def settings(body: dict):
         """Settings of one car (model, idle_rpm, redline, top_speed in m/s, gears, volume_db, pops), or without a model the
         volume of the player's car and of traffic in percent."""
@@ -498,7 +578,7 @@ def register(app, C):
         save_pack(m, EP.write_pack(layers, s))
         return {"model": m, **{k: s[k] for k in LIMITS}, "gears": len(s["ratios"])}
 
-    @app.post("/api/gta/engine/sa/remove")
+    @app.post(url + "/remove")
     def remove(body: dict):
         """Delete the sound of one car from ModLab. The game follows with the next install."""
         m = model_of(body.get("model"))
@@ -518,9 +598,9 @@ def register(app, C):
         """Every file of the synth in the game, as it is now or will be."""
         mods = g.get("mods") or G.join(g["path"], T.MODS)
         return [G.join(cleo, n) for n in (SCRIPT_NAME, SCRIPT_NAME + ".off", DLL_NAME, LIST_NAME, INI_NAME)] + \
-            [G.join(cleo, PACKS, n) for n in st["packs"].values()] + [G.join(mods, PAK_NAME)]
+            [G.join(cleo, PACKS, n) for n in st["packs"].values()] + [G.join(mods, pak_name)]
 
-    @app.post("/api/gta/engine/sa/install")
+    @app.post(url + "/install")
     def install(body: dict):
         """Put all sounds with the DLL, the script, the list and the silent bank into the game. dry_run is the default."""
         if not DLL.is_file() or not SCRIPT_SRC.is_file():
@@ -531,16 +611,19 @@ def register(app, C):
         cars = models()
         if not cars:
             raise HTTPException(409, "maak eerst het geluid van minstens één auto")
-        slot, own = silent_slot(), slot_banks(f, cleo, st)
+        slot, own = (silent_slot(), slot_banks(f, cleo, st)) if sa else (None, {})
         plan = {"dry_run": True, "cars": cars, "drop": sorted(m for m in st["packs"] if m not in cars), "cleo": cleo_ready(f, g)}
         if body.get("dry_run", True):
             return plan
         a.refuse_if_running(f, g)
         mods = g.get("mods") or G.join(g["path"], T.MODS)
         v = volumes()
-        todo = [(G.join(mods, PAK_NAME), silence(slot)), (G.join(cleo, DLL_NAME), DLL.read_bytes()),
+        pak, quiet = (silence(slot), slot[1:]) if sa else (old_tyres(), OLD.SILENT[key])
+        todo = [(G.join(cleo, DLL_NAME), DLL.read_bytes()),
                 (G.join(cleo, INI_NAME), f"[engine]\r\nvolume={v['volume']}\r\ntraffic={v['traffic']}\r\n".encode()),
-                (G.join(cleo, LIST_NAME), mute_text({m: (*slot[1:], *own.get(m, data["models"][m])) for m in cars}).encode())]
+                (G.join(cleo, LIST_NAME), mute_text({m: (*quiet, *own.get(m, data["models"][m])) for m in cars}).encode())]
+        if pak:
+            todo.insert(0, (G.join(mods, pak_name), pak))
         todo += [(G.join(cleo, PACKS, f"{m}.mle"), pack_of(m)) for m in cars]
         todo.append((G.join(cleo, SCRIPT_NAME), SCRIPT_SRC.read_bytes()))       # last: without the script nothing happens
         with lock:
@@ -558,13 +641,13 @@ def register(app, C):
             except BaseException:
                 a.restore(man["id"], False)         # half an install is worse than none
                 raise
-            write(root / "settings.json", json.dumps({**load_json(root / "settings.json", {}), "slot": slot[0], "installed_volumes": v}).encode())
+            write(root / "settings.json", json.dumps({**load_json(root / "settings.json", {}), **({"slot": slot[0]} if sa else {}), "installed_volumes": v}).encode())
             (root / "deleted.json").unlink(missing_ok=True)
             for m in cars:
                 write(root / f"{m}.json", json.dumps({**load_json(root / f"{m}.json", {}), "installed": digest(m)}, indent=1).encode())
         return dict(plan, dry_run=False, backup=man["id"])
 
-    @app.post("/api/gta/engine/sa/toggle")
+    @app.post(url + "/toggle")
     def toggle(body: dict):
         """On and off: without the script the game uses its own engine sounds."""
         a, f, g, cleo = place()
@@ -580,7 +663,7 @@ def register(app, C):
             f.rename(f.find(G.join(cleo, old)), G.join(cleo, new))
         return {"installed": True, "enabled": want}
 
-    @app.post("/api/gta/engine/sa/restore")
+    @app.post(url + "/restore")
     def restore():
         """Remove everything of the synth from the game, after a backup. The sounds stay in ModLab."""
         a, f, g, cleo = place()
@@ -594,5 +677,3 @@ def register(app, C):
             for p in files:
                 f.remove(f.find(p))
         return {"removed": len(files), "backup": man["id"]}
-
-    C.gta_engine = type("GtaEngineApi", (), {"silent_slot": staticmethod(lambda: load_json(root / "settings.json", {}).get("slot"))})()
