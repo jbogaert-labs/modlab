@@ -4405,6 +4405,7 @@ I18N.phrases({
 "onderbroken: ModLab is herstart terwijl deze taak liep. Start hem opnieuw": "interrupted: ModLab was restarted while this task was running. Start it again",
 "installeren mislukt: {}. Alles is teruggezet zoals het was": "install failed: {}. Everything was put back as it was",
 "installeren mislukt: {}. Kies 'verwijderen' zodra de game-pc weer bereikbaar is; dan komt back-up {} terug": "install failed: {}. Choose 'remove' once the game PC can be reached again; that restores backup {}",
+"de back-up kon niet gelezen worden: {}. Probeer het opnieuw zodra de game-pc bereikbaar is": "the backup could not be read: {}. Try again once the game PC can be reached",
 "de back-up van vóór deze mod is weg, dus terugzetten kan niet. Je kunt ModLab de mod laten vergeten; de bestanden in mediapc blijven dan staan": "the backup from before this mod is gone, so it cannot be restored. You can let ModLab forget the mod; the files in mediapc then stay",
 "overgeslagen, valt buiten de audiomappen: {}": "skipped, outside the audio folders: {}",
 "until (tijdstip) is ongeldig": "until (time) is invalid",

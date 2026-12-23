@@ -5,6 +5,7 @@ from __future__ import annotations
 import errno
 import hashlib
 import importlib.util
+import json
 import os
 import shutil
 import uuid
@@ -261,6 +262,29 @@ class FreshCopy:
         for rel, n in self.sizes.items():
             if got.get(rel) != n:
                 raise HTTPException(502, f"controle mislukt: {rel} is {got.get(rel)} bytes na het schrijven, verwacht {n}")
+
+
+def backup_manifest(fs, root, bid):
+    """manifest.json van een back-up op de game-pc -> dict, of None als de back-up weg of kapot is. Lukt het lezen
+    niet terwijl de back-up er nog kan zijn (verbinding weg, bestand vergrendeld): 502, nooit 'weg'."""
+    path = join(root, bid, "manifest.json")
+    try:
+        raw = fs.read_bytes(path)
+    except Exception as e:
+        for folder, name in ((root, bid), (join(root, bid), "manifest.json")):
+            try:
+                there = any(x.name.lower() == name.lower() for x in fs.listdir(folder))
+            except Exception:
+                break
+            if not there:
+                return None
+        raise HTTPException(502, f"de back-up kon niet gelezen worden: {type(e).__name__}. Probeer het opnieuw zodra "
+                                 "de game-pc bereikbaar is") from e
+    try:
+        man = json.loads(raw.decode("utf-8"))
+    except ValueError:
+        return None
+    return man if isinstance(man, dict) else None
 
 
 def sha256_of(fs, rel, progress=None):
