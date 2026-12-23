@@ -26,6 +26,7 @@ from pathlib import Path
 from fastapi import HTTPException
 
 from plugins import fh6_gamefiles as G
+from plugins.inputs import texts
 
 ID = "fh6_backup"
 NAME = "FH6 Back-up alles"
@@ -96,7 +97,7 @@ def in_sections(rel, keys):
 
 
 def check_keys(keys):
-    keys = [k for k in (keys or []) if k in SECTIONS] or [k for k, v in SECTIONS.items() if v["default"]]
+    keys = [k for k in texts(keys, "sections") if k in SECTIONS] or [k for k, v in SECTIONS.items() if v["default"]]
     return list(dict.fromkeys(keys))
 
 

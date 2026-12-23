@@ -35,6 +35,7 @@ from fastapi.responses import Response
 
 from plugins import datafiles
 from plugins import fh6_gamefiles as G
+from plugins.inputs import text
 
 ID = "fh6_parts"
 NAME = "FH6 Onderdelen & tuning"
@@ -427,7 +428,7 @@ def register(app, C):
         state_file.write_text(json.dumps(s, indent=1))
 
     def check_name(n):
-        if not NAME_RE.fullmatch(n or ""):
+        if not NAME_RE.fullmatch(text(n, "naam")):
             raise HTTPException(400, "ongeldige naam")
         return n
 

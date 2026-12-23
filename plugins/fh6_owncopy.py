@@ -33,7 +33,7 @@ from fastapi import HTTPException
 
 from plugins import datafiles
 from plugins import fh6_gamefiles as G
-from plugins.inputs import whole
+from plugins.inputs import listed, whole
 
 ID = "fh6_owncopy"
 NAME = "FH6 Eigen kopie per auto"
@@ -328,7 +328,7 @@ def register(app, C):
             if not mk:
                 raise HTTPException(400, "kies een merk")
             return [c for c in cars if c.get("make_code") == mk]
-        want = {str(x) for x in (body.get("codes") or [])}
+        want = {str(x) for x in listed(body.get("codes"), "codes")}
         if not want:
             raise HTTPException(400, "kies minstens één auto")
         return [c for c in cars if c["code"] in want]

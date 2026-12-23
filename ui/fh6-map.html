@@ -146,6 +146,7 @@ I18N.add({
  log:{nl:'Verslag',en:'Report'},running:{nl:'Let op: de game draait. Sluit hem eerst af.',en:'Note: the game is running. Close it first.'},
  src:{nl:'bron: {s} · game draait: {r}',en:'source: {s} · game running: {r}'},yes:{nl:'ja',en:'yes'},no:{nl:'nee',en:'no'},
  inst:{nl:'geïnstalleerd: {l}',en:'installed: {l}'},
+ cRebase:{nl:'De huidige versie als nieuw origineel bewaren en doorgaan?',en:'Save the current version as the new original and continue?'},
  cInstall:{nl:'{n} bestand(en) ({mb} MB) in mediapc zetten, met back-up?',en:'Write {n} file(s) ({mb} MB) to mediapc, with a backup?'},
  cRevert:{nl:'{n} bestand(en) terugzetten naar het origineel, met back-up?',en:'Restore {n} file(s) to the original, with a backup?'},
  nothing:{nl:'Niets te doen.',en:'Nothing to do.'},jobRun:{nl:'{d}/{t} tegels…',en:'{d}/{t} tiles…'},jobDone:{nl:'Klaargezet: {t} tegels.',en:'Staged: {t} tiles.'},
@@ -156,7 +157,7 @@ const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&
 const t=(k,v)=>I18N.t(k,v);
 const tr=s=>(I18N.lang==='en'&&I18N.err)?I18N.err(s):s;
 async function api(url,body){const o=body===undefined?{}:{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)};
- const r=await fetch(url,o);const j=await r.json().catch(()=>({detail:r.statusText}));if(!r.ok)throw new Error(tr(j.detail||r.statusText));return j}
+ const r=await fetch(url,o);const j=await r.json().catch(()=>({detail:r.statusText}));if(!r.ok){const d=j.detail;throw Object.assign(new Error(d&&d.nl?I18N.pick(d.nl,d.en):tr(d||r.statusText)),{rebase:!!(d&&d.rebase)})}return j}
 async function upload(file){const fd=new FormData();fd.append('file',file);const r=await fetch('/api/uploads',{method:'POST',body:fd});if(!r.ok)throw new Error('upload');return (await r.json()).path}
 const SLIDERS=['saturation','contrast','brightness','warmth','sharpen','realism','ref_strength'];
 let INFO=null,REF=null,BIG=null;
@@ -199,7 +200,8 @@ async function doInstall(what,un,all,test){
   const mb=(files.reduce((a,f)=>a+(f.size||0),0)/1e6).toFixed(1);
   const run=(plan.game_running||plan.results.some(r=>r.game_running))?'\n\n'+t('running'):'';
   if(!confirm((un?t('cRevert',{n:files.length}):t('cInstall',{n:files.length,mb}))+run+'\n\n'+files.slice(0,8).map(f=>'- '+f.target).join('\n')+(files.length>8?'\n…':'')))return;
-  const r=await api(un?'/api/map/uninstall':'/api/map/install',{...base,dry_run:false});
+  const go=x=>api(un?'/api/map/uninstall':'/api/map/install',{...base,...x,dry_run:false});
+  const r=await go({}).catch(e=>{if(e.rebase&&confirm(e.message+'\n\n'+t('cRebase')))return go({rebase:true});throw e});
   log(r.results.flatMap(x=>x.log||[]));load()}catch(e){log([e.message])}}
 $('preset').onchange=()=>{setPreset();preview()};SLIDERS.forEach(k=>$(k).oninput=vals);
 $('preview').onclick=preview;$('ztile').onchange=preview;

@@ -36,7 +36,7 @@ from plugins import datafiles
 from plugins import fh6_gamefiles as G
 from plugins import fh6_livery_format as F
 from plugins import fh6_livery_planner as P
-from plugins.inputs import number, whole
+from plugins.inputs import listed, number, whole
 
 ID = "fh6_livery"
 NAME = "FH6 Paint jobs"
@@ -337,7 +337,7 @@ def register(app, C):
         side = whole(body.get("size") or 128, "size")
         if side not in (64, 96, 128, 160, 200, 256):
             raise HTTPException(400, "werkgrootte: 64, 96, 128, 160, 200 of 256")
-        kinds = [k for k in (body.get("kinds") or [P.ELLIPSE, P.RECT]) if k in (P.ELLIPSE, P.RECT)]
+        kinds = [k for k in (listed(body.get("kinds"), "kinds") or [P.ELLIPSE, P.RECT]) if k in (P.ELLIPSE, P.RECT)]
         if not kinds:
             raise HTTPException(400, "kies minstens één vorm")
         alpha = number(body.get("alpha") or 1.0, "alpha")

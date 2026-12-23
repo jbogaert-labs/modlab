@@ -8,6 +8,8 @@ All notable changes to ModLab are listed here. Versions follow [Semantic Version
 - **GTA HD textures per vehicle.** *Vehicles* on the *HD textures* page lists every vehicle of the game. Choose one or
   more and ModLab upscales all their textures into your own picks. Wheels, lights, glass and dirt that many vehicles
   share are one entry. Textures that a pack already made are not made again, and vehicles replaced by a mod are skipped.
+- **Backup and restore of ModLab's own data** with one command: settings, login, projects, banks and the database, also
+  while ModLab runs. A restore checks the backup first and keeps what was there. See the *Backups* page of the docs.
 
 ### Changed
 - **Vehicles are no longer part of the HD packs** San Andreas HD 3 part 3, Vice City HD 1, HD 2 and HD 3 part 1, and
@@ -15,8 +17,10 @@ All notable changes to ModLab are listed here. Versions follow [Semantic Version
   San Andreas HD 1 and HD 2 stay as they are.
 
 ### Fixed
-- **GTA HD textures showed the wrong AI model.** Each pack named RealESRGAN, whatever model the AI worker used. ModLab
-  now keeps the model per image and shows that; for images made before this version the model is unknown.
+- **FH6 map: the original stays the original.** After a map installed *in place*, switching to the normal way could make
+  ModLab save its own map as the original. The game file is now put back first, and a map that ModLab wrote is never
+  taken for the original. After a game update, installing in place asks whether the new version becomes the original,
+  and *Original* no longer puts the old version over it.
 - **GTA engine synth: a better idle from YouTube.** ModLab could choose three seconds of a car that was just started: very
   even, but too fast, and short enough to hear it repeat. The number of engine cycles now counts, an idle that runs faster
   than that of the other videos loses points, and when only the idle is missing, videos about a cold start or idle are
@@ -26,6 +30,18 @@ All notable changes to ModLab are listed here. Versions follow [Semantic Version
 - **GTA engine synth: the right generation.** With *BMW M4 F82* as name, a video titled *2021 BMW M4* could still supply
   the pull. A model year in the title now counts when there is no generation code, and the generation in the name you give
   decides.
+- **zipmanifest: a line in a comment no longer counts.** When the line of a mod was commented out in
+  `zipmanifest.user.xml`, ModLab updated that line and reported success while the game did not load the mod. The mod now
+  gets its own line and comments stay as they are.
+- **A backup that cannot be read is no longer called gone.** When the connection dropped while removing a light, weather
+  or pause menu mod, ModLab offered to forget the mod although the backup still existed. It now asks to try again.
+- **Wrong input gives a readable answer.** Some 60 more API addresses answered a value of the wrong type with error 500
+  and an entry in the crash log. They now answer 400 and say which value is wrong.
+- **GTA HD textures showed the wrong AI model.** Each pack named RealESRGAN, whatever model the AI worker used. ModLab
+  now keeps the model per image and shows that; for images made before this version the model is unknown.
+- **Database.** At rest everything is in `modlab.db`, so a copy of the data folder is complete. A damaged database gives a
+  clear message at start and `/api/health` reports it. Before an update changes the tables, ModLab makes a copy.
+- **A second ModLab on the same data folder** stops before it touches any file.
 
 ## [1.25.0] - 2026-12-23
 

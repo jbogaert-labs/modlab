@@ -27,6 +27,7 @@ from fastapi.responses import Response
 
 from plugins import fh6_textures_format as T
 from plugins.fh6_livery_format import BundleError
+from plugins.inputs import objects
 
 ID = "fh6_hud"
 NAME = "FH6 HUD- en knop-iconen"
@@ -350,8 +351,8 @@ def register(app, C):
         return {"staged": done, "failed": failed}
 
     def check_items(body, need_glyph=False):
-        items = body.get("items") or []
-        if not isinstance(items, list) or not items:
+        items = objects(body.get("items"), "items")
+        if not items:
             raise HTTPException(400, "kies minstens één texture")
         if len(items) > 400:
             raise HTTPException(400, "te veel texturen in één keer (max 400)")

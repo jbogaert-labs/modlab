@@ -23,6 +23,7 @@ from fastapi.responses import Response
 
 from plugins import datafiles
 from plugins import fh6_gamefiles as G
+from plugins.inputs import text
 
 ID = "reshade_ingame"
 NAME = "ReShade in-game testen"
@@ -322,7 +323,7 @@ def register(app, C):
     @app.post("/api/reshade/game/config")
     def cfg_set(body: dict):
         cfg = load_cfg()
-        cfg["dir"] = "/".join(p for p in re.split(r"[\\/]+", body.get("dir", "")) if p and p not in (".", ".."))
+        cfg["dir"] = "/".join(p for p in re.split(r"[\\/]+", text(body.get("dir"), "dir")) if p and p not in (".", ".."))
         datafiles.write_text(CFG, json.dumps(cfg))
         return cfg
 
