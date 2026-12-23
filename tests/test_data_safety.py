@@ -169,6 +169,22 @@ def test_backup(tmp):
         check(D.problem(c) is None, "the restored database is sound, whatever -wal file was there")
     check((old / "added.json").read_text() == "later" and (old / "modlab.db").read_bytes() == keep.read_bytes(),
           "the previous data is kept")
+    with closing(D.connect(data)) as c, c:      # a build made after the backup, and a job whose folder is gone
+        c.execute("INSERT INTO jobs VALUES('b00000000001','audio_workbench','workbench-build','done','[]',0,1)")
+        c.execute("INSERT INTO jobs VALUES('b00000000002','p','o','done','[]',0,1)")
+    (data / "jobs/b00000000001").mkdir()
+    time.sleep(1.1)
+    was = {p.name: p.read_bytes() for p in data.glob("modlab.db*")}
+    old = B.restore(data, small)
+    with closing(D.connect(data)) as c:
+        ids = {r[0] for r in c.execute("SELECT id FROM jobs WHERE id LIKE 'b%'")}
+    check(ids == {"b00000000001"} and count(data) == 300, "a normal restore keeps the jobs that are still in data/jobs", ids)
+    check({p.name: p.read_bytes() for p in old.glob("modlab.db*")} == was, "and the previous database is kept unchanged")
+    (data / "modlab.db").write_bytes(b"broken" * 2000)
+    time.sleep(1.1)
+    B.restore(data, small)
+    check(count(data) == 299, "a normal restore also works when the current database is damaged")
+    (data / "jobs/b00000000001").rmdir()
     time.sleep(1.1)
     B.restore(data, full)
     check(tree(data) == before and count(data) == 299, "a full backup brings everything back")

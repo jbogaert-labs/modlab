@@ -36,6 +36,7 @@ DOWNLOADS = ("youtube", "freesound_previews")      # what a download that stoppe
 JOB_ID = re.compile(r"[0-9a-f]{12}")
 CACHES = {"ai/images": re.compile(r"([0-9a-f]{12})-(?:in|out)\.png"), "ai/audio-clean": re.compile(r".*_ai_([0-9a-f]{20})\.wav")}
 CACHE_REF = re.compile(rb"_ai_([0-9a-f]{20})\.wav")
+RESULT = "cfg/out/mediapc"                         # what a finished build leaves for the game
 JOB_REF = re.compile(rb"(?<![0-9a-f])[0-9a-f]{12}(?![0-9a-f])")
 
 
@@ -162,8 +163,9 @@ class Storage:
             rows = [(r["id"], r["status"]) for r in c.execute("SELECT id, status FROM jobs WHERE created < ?", (before,))]
             known = {r["id"] for r in c.execute("SELECT id FROM jobs")}
         if "failed" in kinds:
+            # a folder with a finished sound in it is never a leftover, also when the database does not know it
             out["failed"] = [d for d in sorted(self.jobs.iterdir()) if JOB_ID.fullmatch(d.name) and d.name not in known
-                             and d.name not in refs and old(d)]
+                             and d.name not in refs and not (d / RESULT).exists() and old(d)]
             out["failed"] += [self.jobs / jid for jid, status in rows
                               if JOB_ID.fullmatch(jid) and status in (*FAILED, "done") and not (self.jobs / jid).exists()]
         for jid, status in rows:
