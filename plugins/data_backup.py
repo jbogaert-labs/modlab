@@ -33,7 +33,6 @@ from plugins import database, instance
 FOLDER = "own-backups"
 MANIFEST = "modlab-backup.json"
 LARGE = ("uploads", "jobs")
-JOB_COLUMNS = "id, plugin, op, status, argv, exit_code, created"
 OLD = "before-restore-"
 WORK = ".restore-"
 READ_WHOLE = 16 << 20       # a state file up to this size is read at once, so it cannot change halfway
@@ -184,14 +183,16 @@ def _keep_jobs(data, db):
             shutil.copy(f, tmp)
         try:
             with closing(database.connect(tmp)) as c:
-                rows = [tuple(r) for r in c.execute(f"SELECT {JOB_COLUMNS} FROM jobs")]
+                rows = [tuple(r) for r in c.execute(
+                    "SELECT id, plugin, op, status, argv, exit_code, created FROM jobs")]
         except sqlite3.DatabaseError as e:
             print(f"The current database cannot be read ({e}): jobs made after this backup are not in the list. Their "
                   "folders stay in data/jobs.", file=sys.stderr)
             return
     rows = [r for r in rows if (data / "jobs" / str(r[0])).is_dir()]
     with closing(sqlite3.connect(db)) as c, c:
-        c.executemany(f"INSERT OR REPLACE INTO jobs({JOB_COLUMNS}) VALUES(?,?,?,?,?,?,?)", rows)
+        c.executemany("INSERT OR REPLACE INTO jobs(id, plugin, op, status, argv, exit_code, created) "
+                      "VALUES(?,?,?,?,?,?,?)", rows)
 
 
 def restore(data, file, wait_s=2) -> Path:
