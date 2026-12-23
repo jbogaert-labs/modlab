@@ -19,11 +19,12 @@ struct Look {
 };
 constexpr int LOOK_FLOATS = sizeof(Look) / sizeof(float);
 
+// On average ours are as bright as the game, measured on screenshots.
 // What the game itself has (read from its level and confirmed in its code).
 inline const Look THEIRS = {0.88f, 0.525f, 0.26f, 8750, 1, 1.15f, {1, 1, 1}, {1, 1, 1}, 0.3f};
 
-inline const Look DAY = {1.00f, 0.550f, 0.36f, 8350, 0.93f, 1.13f, {0.88f, 1.00f, 1.12f}, {1.05f, 1.00f, 0.92f}, 0.40f};
-inline const Look GOLD = {1.00f, 0.540f, 0.35f, 9300, 1.08f, 1.19f, {0.86f, 0.98f, 1.16f}, {1.08f, 1.00f, 0.90f}, 0.42f};
+inline const Look DAY = {0.95f, 0.530f, 0.33f, 8400, 1.00f, 1.14f, {0.95f, 1.03f, 1.10f}, {1.05f, 1.00f, 0.93f}, 0.32f};
+inline const Look GOLD = {0.95f, 0.528f, 0.32f, 9250, 1.12f, 1.19f, {0.93f, 1.01f, 1.12f}, {1.07f, 1.00f, 0.91f}, 0.33f};
 inline const Look NIGHT = {0.99f, 0.520f, 0.35f, 7600, 1.18f, 1.07f, {0.86f, 1.00f, 1.18f}, {1.05f, 1.00f, 0.94f}, 0.42f};
 
 struct Key { float hour; const Look *look; };

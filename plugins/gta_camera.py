@@ -144,7 +144,7 @@ def register(app, C):
 
     @app.post("/api/gta/camera/sa/settings")
     def choose(body: dict):
-        """Which effects are on when the game starts. F6 and Shift+F6 change them while playing."""
+        """Which effects are on when the game starts. F4 and Shift+F4 change them while playing."""
         values = wanted(body)
         if not values:
             raise HTTPException(400, "geef film of soft mee")

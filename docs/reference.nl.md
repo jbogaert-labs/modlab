@@ -358,7 +358,7 @@ De pagina's zijn NL/EN (`ui/i18n.js`).
   - De add-on schrijft de filmcurve, witbalans, gain, belichting en vignet in het post-process-volume van de game zelf, met
     eigen waarden voor dag en gouden uur. De nacht houdt de waarden van de game, behalve met `night=1`. Bij sterkte 0 staan de waarden van de game er weer.
   - *Zachte verte* is de onscherpte op afstand van de engine. Ze staat uit na een nieuwe installatie.
-  - *In de game*: F6 zet de filmkleur aan en uit, Shift+F6 de zachte verte, Ctrl+F6 bewaart drie screenshots om te
+  - *In de game*: F4 zet de filmkleur aan en uit, Shift+F4 de zachte verte, Ctrl+F4 bewaart drie screenshots om te
     vergelijken, en *Home > Add-ons > ModLab camera* heeft de schuifjes. Instellingen: `modlab-camera.ini`, logboek met de
     fps: `modlab-camera.log`.
   - De adressen worden gezocht op bytepatroon. Ontbreekt er een, dan doet de add-on niets en meldt dat. Na een crash vlak na

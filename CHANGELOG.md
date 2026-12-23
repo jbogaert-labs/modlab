@@ -11,7 +11,7 @@ All notable changes to ModLab are listed here. Versions follow [Semantic Version
   changes the mode while playing. Installed as a ReShade add-on, with a backup, on/off and one button to restore.
 - **GTA film look** (experimental): contrast like a film, and colours and exposure that follow the hour of the day in San
   Andreas - The Definitive Edition: warmer at sunrise and sunset. The night stays that of the game, unless you choose otherwise. A soft distance is included, off until
-  you choose it, and not yet tested in the game. F6 and Shift+F6 switch them while playing, Ctrl+F6 saves screenshots to
+  you choose it, and not yet tested in the game. F4 and Shift+F4 switch them while playing, Ctrl+F4 saves screenshots to
   compare. Installed as a ReShade add-on, with a backup, on/off and one button to restore.
 - **GTA view distance.** One button on the *HD textures* page makes San Andreas, Vice City and GTA III load the full
   version of the world three times as far, so that things in the distance are no longer coarse and blurry. It can be

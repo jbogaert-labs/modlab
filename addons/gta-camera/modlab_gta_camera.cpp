@@ -3,7 +3,7 @@
 // separately, a slight softness in the far distance.
 // It fills in the post-process settings that Unreal Engine 4 works with anyway, so the colours cost nothing. No hooks, no files of
 // the game, no shaders. Off = the values of the game. Bloom, lens flares, fog and automatic exposure are left alone.
-// Keys: F6 = film look on or off, Shift+F6 = soft distance on or off, Ctrl+F6 = a screenshot of the game, the look, and the look
+// Keys: F4 = film look on or off, Shift+F4 = soft distance on or off, Ctrl+F4 = a screenshot of the game, the look, and the look
 // with the soft distance, from the same spot, saved by ReShade. modlab-camera.log has the frame rate of each.
 #include <windows.h>
 #define ImTextureID ImU64
@@ -25,7 +25,7 @@ __declspec(dllexport) extern const char *NAME;
 __declspec(dllexport) extern const char *DESCRIPTION;
 }
 const char *NAME = "ModLab camera";
-const char *DESCRIPTION = "Film look for GTA San Andreas DE. F6 = look, Shift+F6 = soft distance, Ctrl+F6 = compare.";
+const char *DESCRIPTION = "Film look for GTA San Andreas DE. F4 = look, Shift+F4 = soft distance, Ctrl+F4 = compare.";
 
 namespace {
 std::wstring g_dir;
@@ -175,7 +175,7 @@ void keep() {
     g_notice = GetTickCount();
 }
 
-// Ctrl+F6: each of the three gets time to settle, then ReShade saves the picture.
+// Ctrl+F4: each of the three gets time to settle, then ReShade saves the picture.
 int g_shot = -1, g_wait = 0;
 bool g_before[2];
 void start_shot(int i) {
@@ -199,7 +199,7 @@ void on_present(reshade::api::effect_runtime *rt) {
     static DWORD first = 0;
     if (!first) first = g_notice = GetTickCount();
     if (GetTickCount() - first > 60000) running_well();
-    if (g_shot < 0 && rt->is_key_pressed(VK_F6)) {
+    if (g_shot < 0 && rt->is_key_pressed(VK_F4) && !rt->is_key_down(VK_MENU)) {
         if (rt->is_key_down(VK_CONTROL)) {
             g_before[0] = g_film;
             g_before[1] = g_soft;
@@ -221,7 +221,7 @@ void on_overlay(reshade::api::effect_runtime *) {
     ImGui::SetNextWindowBgAlpha(0.7f);
     if (ImGui::Begin("##modlab-camera-notice", nullptr, ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_AlwaysAutoResize | ImGuiWindowFlags_NoInputs |
                                                             ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_NoFocusOnAppearing | ImGuiWindowFlags_NoNav))
-        ImGui::Text(tr("Filmkleur: %s (F6)   Zachte verte: %s (Shift+F6)   Vergelijken: Ctrl+F6", "Film look: %s (F6)   Soft distance: %s (Shift+F6)   Compare: Ctrl+F6"),
+        ImGui::Text(tr("Filmkleur: %s (F4)   Zachte verte: %s (Shift+F4)   Vergelijken: Ctrl+F4", "Film look: %s (F4)   Soft distance: %s (Shift+F4)   Compare: Ctrl+F4"),
                     g_film ? tr("aan", "on") : tr("uit", "off"), g_soft ? tr("aan", "on") : tr("uit", "off"));
     ImGui::End();
 }
@@ -233,7 +233,7 @@ void slider(const char *label, float &v, const wchar_t *key) {
 void draw(reshade::api::effect_runtime *) {
     if (!g_problem.empty()) { ImGui::TextWrapped("%s: %s", tr("Doet niets", "Does nothing"), g_problem.c_str()); return; }
     bool film = g_film, soft = g_soft;
-    const bool a = ImGui::Checkbox(tr("Filmkleur (F6)", "Film look (F6)"), &film), b = ImGui::Checkbox(tr("Zachte verte (Shift+F6)", "Soft distance (Shift+F6)"), &soft);
+    const bool a = ImGui::Checkbox(tr("Filmkleur (F4)", "Film look (F4)"), &film), b = ImGui::Checkbox(tr("Zachte verte (Shift+F4)", "Soft distance (Shift+F4)"), &soft);
     if ((a || b) && g_shot < 0) { set(film, soft); keep(); }
     if (ImGui::Checkbox(tr("Filmkleur ook 's nachts", "Film look by night too"), &g_night)) save(L"night", g_night);
     slider(tr("Sterkte kleur", "Strength of the look"), g_strength, L"strength");
