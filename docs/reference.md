@@ -422,9 +422,19 @@ device that can reach port 8000 reaches ModLab without passing NPM. With the bui
 `MODLAB_AUTH=off` it is not, so proxy mode needs a shared secret:
 
 - `.env`: `MODLAB_AUTH=off` and `MODLAB_PROXY_SECRET=<long random value>` (for example `openssl rand -hex 32`);
-- NPM, Advanced tab of the proxy host: `proxy_set_header X-ModLab-Proxy-Secret "<same value>";`
+- NPM, Advanced tab of the proxy host: the header inside `location /`, as below. NPM does not pass it on when it is
+  outside a `location`. If your Authentik snippet already has a `location /`, add only the `proxy_set_header` line there;
 - without the header ModLab answers 403; without `MODLAB_PROXY_SECRET` it answers 503 with this explanation.
   `MODLAB_AUTH_INSECURE=1` turns the check off, only for a port nothing but the proxy can reach.
+
+```nginx
+location / {
+  proxy_set_header X-ModLab-Proxy-Secret "<same value>";
+  include conf.d/include/proxy.conf;
+}
+```
+
+An Access List of NPM does not apply to a `location /` that you write yourself.
 
 Also recommended in both modes:
 
@@ -437,16 +447,20 @@ Also recommended in both modes:
 Proxy Host in NPM:
 
 - Forward Hostname/IP: the IP address of the CT or machine running ModLab, port `8000`, scheme `http`;
-- SSL: Let's Encrypt certificate, Force SSL on;
+- SSL: Let's Encrypt certificate, Force SSL and HSTS on;
+- leave *Cache Assets* off: ModLab tells the browser itself what it may keep, and NPM would also keep pictures from
+  behind the login;
 - connect Authentik as for your other services (forward auth via the outpost, Advanced tab);
 - in the same Advanced tab, for long build jobs and audio playback:
 
 ```nginx
 proxy_read_timeout 3600s;
 proxy_buffering off;
+proxy_request_buffering off;
 ```
 
-Uploads up to 2 GB work with NPM's default setting (`client_max_body_size 2000m`). Do not open port 8000 directly in
+Uploads up to 2 GB work with NPM's default setting (`client_max_body_size 2000m`); for larger files add
+`client_max_body_size 4100m;` there. Do not open port 8000 directly in
 your router: from outside, everything goes through NPM and Authentik.
 
 ### Security headers
@@ -465,9 +479,10 @@ ModLab's own pages, `curl`, scripts and the AI worker keep working. `MODLAB_ALLO
 example `https://tools.example.com`) allows extra origins; `MODLAB_CSRF_CHECK=0` turns the check off.
 
 **Upload limit.** `/api/uploads` accepts files up to `MODLAB_MAX_UPLOAD_MB` (default 4096 MB); larger files get a 413
-and leave nothing behind on disk. Uploads and jobs together stay under `MODLAB_MAX_STORAGE_GB` (default 200, 0 = no
+and leave nothing behind on disk. Other requests may be 32 MB at most. Uploads and jobs together stay under `MODLAB_MAX_STORAGE_GB` (default 200, 0 = no
 limit) and an upload leaves `MODLAB_MIN_FREE_MB` (default 1024) free on the disk; otherwise ModLab answers 507 and
-deletes nothing. The Admin page removes unused uploads and old jobs; `MODLAB_CLEANUP_DAYS` does that every day for
+deletes nothing. The Admin page removes unused uploads, YouTube recordings, cut pieces, old jobs and
+files of the AI worker; `MODLAB_CLEANUP_DAYS` does that every day for
 unused uploads and failed jobs older than that number of days (default 0 = off).
 
 **API documentation.** The interactive API pages (`/docs`, `/redoc`) and `/openapi.json` are off by default, because

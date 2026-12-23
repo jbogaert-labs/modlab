@@ -112,6 +112,10 @@ def main():
     c.post("/api/handling/telemetry/record", json={"on": False})
     recs = c.get("/api/handling/telemetry/recordings").json()
     assert recs and c.get("/api/handling/telemetry/recordings/" + recs[0]["name"]).text.startswith("t,speed_kmh")
+    left = c.delete("/api/handling/telemetry/recordings/" + recs[0]["name"])
+    assert left.status_code == 200 and recs[0]["name"] not in {x["name"] for x in left.json()}
+    assert c.delete("/api/handling/telemetry/recordings/" + recs[0]["name"]).status_code == 404
+    assert c.delete("/api/handling/telemetry/recordings/x.csv").status_code == 400
 
     # ---- ondergrond
     s = c.get("/api/handling/surfaces").json()

@@ -20,7 +20,8 @@ a{color:var(--ac-ink,var(--ac))}small,.mut{color:var(--faint,#8d869c)}
 .it:hover{background:var(--field,#2a2636)}.it.on{background:var(--field,#33283a);border-left:3px solid var(--ac-ink,var(--ac))}
 .stage{position:relative;background:var(--sunken,#0d0b12);border-radius:6px;overflow:hidden;min-height:200px}
 .stage canvas{width:100%;max-height:78vh;object-fit:contain;display:block}
-.split{position:absolute;top:0;bottom:0;width:2px;background:#fff;cursor:ew-resize}
+.split{position:absolute;top:0;bottom:0;width:2px;background:#fff;cursor:ew-resize;touch-action:none}
+.split:before{content:"";position:absolute;inset:0 -14px}
 .split:after{content:"⇔";position:absolute;top:45%;left:-9px;color:#fff}
 .lbl{position:absolute;top:6px;padding:2px 6px;background:rgba(0,0,0,.6);border-radius:4px;font-size:.75rem;color:#eeeeee}
 table{border-collapse:collapse;width:100%;font-size:.82rem}
@@ -302,9 +303,9 @@ function paintShot(){const cv=$('scv'),m=$('mode').value,B=IMB;if(!B)return;cons
   ctx.putImageData(b,0,0);return}
  const x=Math.round(w*SPLIT);ctx.drawImage(B,0,0,w,h);ctx.drawImage(A,0,0,x,h,0,0,x,h);}
 async function importShot(){if(!CUR)return;try{await post('/api/reshade/game/import',{names:[CUR.before,CUR.after,CUR.preset].filter(Boolean)});say(T('imported'))}catch(e){say(e.message)}}
-function dragSplit(stage,line,set){let on=false;line.addEventListener('mousedown',e=>{on=true;e.preventDefault()});
- document.addEventListener('mouseup',()=>on=false);
- document.addEventListener('mousemove',e=>{if(!on)return;const r=stage.getBoundingClientRect();
+function dragSplit(stage,line,set){let on=false;line.addEventListener('pointerdown',e=>{on=true;e.preventDefault()});
+ for(const n of ['pointerup','pointercancel'])document.addEventListener(n,()=>on=false);
+ document.addEventListener('pointermove',e=>{if(!on)return;const r=stage.getBoundingClientRect();
   const f=Math.min(1,Math.max(0,(e.clientX-r.left)/r.width));line.style.left=(f*100)+'%';set(f)});}
 dragSplit($('sstage'),$('ssplit'),f=>{SPLIT=f;paintShot()});
 

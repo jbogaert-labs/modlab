@@ -173,6 +173,7 @@ window.jsArg = v => window.escHtml(JSON.stringify(String(v ?? '')).replace(/[\u2
   I.tr = function (text) {
     if (text == null) return null;
     text = String(text);
+    if (cache.size > 5000) cache.clear();   // live values (speed, time) are new texts all the time
     if (cache.has(text)) return cache.get(text);
     let out = null;
     // meerdere regels: per regel vertalen, zodat de regeleinden blijven staan
@@ -335,19 +336,55 @@ window.jsArg = v => window.escHtml(JSON.stringify(String(v ?? '')).replace(/[\u2
   // the game PC when it opens is answered here, so there is one explanation (noSourceBar) and no failing requests.
   // tests/ui_pages.js opens every page without a source and fails when a request is missing in this list.
   const GAME_API = new RegExp('^/api/(' + ['addon/(modzip|backups)', 'backupall/list', 'branding/status', 'cars/refresh',
-    'crashlog/status', 'fxsounds/list', 'fxvalues/list', 'gta/engine/[^/]+', 'gta/hdtex/[^/]+/mod', 'gta/soundpack/[^/]+/inventory', 'gta/weather/[^/]+',
+    'crashlog/status', 'fxsounds/list', 'fxvalues/list', 'gta/engine/[^/]+', 'gta/hdtex/[^/]+/mod', 'gta/soundpack/[^/]+/inventory', 'gta/viewdistance', 'gta/weather/[^/]+',
     'handling/surfaces', 'lights/(cars|backups)', 'livery/library', 'lucht/backups', 'map/info', 'mods/manifest-backups',
     'parts/wheels', 'quickstart/status', 'reshade/game/shots', 'settings/(file|backups)', 'sounds/state',
     'textures/(status|cars)', 'weergod/backups'].join('|') + ')$');
   const NO_SOURCE = 'Nog geen game-bron ingesteld: stel de gedeelde map op de game-pc in op de startpagina';   // as in plugins/fh6_cars.py
   I.noSource = !!(me && me.hasAttribute('data-no-source'));
+  /* Every request of a page goes through here:
+     - reading is tried again when the connection drops or the proxy has no answer, so following a job goes on;
+     - the same text sent twice within half a second (double click) goes out once, both callers get the answer;
+     - no connection, or an error page of the proxy, becomes a readable message in the chosen language. */
+  const sending = new Map(), pause = ms => new Promise(ok => setTimeout(ok, ms));
+  const NO_ANSWER = () => I.pick('Geen verbinding met ModLab. Controleer je netwerk en probeer opnieuw.',
+    'No connection to ModLab. Check your network and try again.');
+  async function reach(args, url) {
+    const own = url.origin === location.origin, o = args[1] || {};
+    const reads = own && !(args[0] instanceof Request) && /^(GET|HEAD)$/i.test(o.method || 'GET');
+    for (let n = 0; ; n++) {
+      const last = !reads || n === 2;
+      try {
+        const r = await ofetch(...args);
+        const proxy = own && [502, 503, 504].includes(r.status) && (r.headers.get('content-type') || '').includes('html');
+        if (!proxy) return r;
+        if (last) return new Response(JSON.stringify({ detail: NO_ANSWER() }), { status: r.status, headers: { 'content-type': 'application/json', 'x-modlab-error': 'offline' } });
+      } catch (e) {
+        if (!own || e.name === 'AbortError' || (o.signal && o.signal.aborted)) throw e;
+        if (last) throw Object.assign(new Error(NO_ANSWER()), { cause: e });
+      }
+      await pause(n ? 3000 : 1000);
+    }
+  }
+  function once(args, url) {
+    const o = args[1] || {}, method = (o.method || 'GET').toUpperCase();
+    if (args[0] instanceof Request || method === 'GET' || method === 'HEAD' || o.signal || (o.body != null && typeof o.body !== 'string'))
+      return reach(args, url);
+    const key = method + ' ' + url.href + ' ' + (o.body || ''), now = Date.now(), first = sending.get(key);
+    if (first && now - first.at < 500) return new Promise((ok, no) => first.also.push([ok, no]));
+    const entry = { at: now, also: [] };
+    sending.set(key, entry);
+    const done = () => { if (sending.get(key) === entry) sending.delete(key); };
+    return reach(args, url).then(r => { done(); entry.also.forEach(w => w[0](r.clone())); return r; },
+      e => { done(); entry.also.forEach(w => w[1](e)); throw e; });
+  }
   window.fetch = async (...args) => {
     const url = new URL(args[0] instanceof Request ? args[0].url : args[0], location.href);
     if (I.noSource && url.origin === location.origin && GAME_API.test(url.pathname)) {
       noSourceBar();
       return new Response(JSON.stringify({ detail: '–' }), { status: 400, headers: { 'content-type': 'application/json', 'x-modlab-error': 'no-source' } });
     }
-    const r = await ofetch(...args);
+    const r = await once(args, url);
     if (r.ok && url.pathname === '/api/source' && (args[1] || {}).method === 'POST') I.noSource = false;   // set up on this page
     if (r.status === 400 && r.headers.get('x-modlab-error') === 'no-source') noSourceBar();
     // session expired or signed out in another tab: back to the login page, then back here
@@ -428,9 +465,9 @@ window.jsArg = v => window.escHtml(JSON.stringify(String(v ?? '')).replace(/[\u2
   });
   window.I18N = I;
   const st = document.createElement('style');
-  st.textContent = '.i18n-sw{display:inline-flex;gap:2px}.i18n-sw button{padding:3px 8px;font-size:12px}.i18n-float{position:absolute;top:8px;right:10px;z-index:9999;background:var(--bar,rgba(20,20,24,.85));border-radius:6px;padding:3px;display:flex;flex-direction:row-reverse;align-items:center;gap:6px}.i18n-ver{font-size:11px;opacity:.85;padding:0 3px;white-space:nowrap}.i18n-out{padding:3px 8px;font-size:12px}.i18n-sw button.on{background:var(--ac,#ff7a3c);color:var(--on-ac,#1a1010);border-color:var(--ac,#ff7a3c);font-weight:700}'
+  st.textContent = '.i18n-sw{display:inline-flex;gap:2px}.i18n-sw button{padding:3px 8px;font-size:12px}.i18n-float{position:absolute;top:8px;right:10px;z-index:9999;background:var(--bar,rgba(20,20,24,.85));border-radius:6px;padding:3px;display:flex;flex-direction:row-reverse;align-items:center;gap:6px}.i18n-ver{font-size:11px;padding:0 3px;white-space:nowrap}.i18n-out{padding:3px 8px;font-size:12px}.i18n-sw button.on{background:var(--ac,#ff7a3c);color:var(--on-ac,#1a1010);border-color:var(--ac,#ff7a3c);font-weight:700}'
     // smal scherm (telefoon): brede tabellen scrollen binnen zichzelf, de pagina zelf niet (webronde 3 punt 10)
-    + '@media (max-width:760px){.i18n-float{position:static;display:flex;justify-content:flex-end;background:none}table{display:block;max-width:100%;overflow-x:auto}input,select,textarea,figure,img,canvas,video,iframe{max-width:100%}input,select,textarea{box-sizing:border-box}pre,code{white-space:pre-wrap;overflow-wrap:anywhere}figure{margin-left:0;margin-right:0}details,summary{overflow-wrap:anywhere}.row,.top,.toolbar{flex-wrap:wrap}'
+    + '@media (max-width:760px){.i18n-float{position:static;display:flex;justify-content:flex-end;flex-wrap:wrap;background:none}.i18n-ver{white-space:normal;overflow-wrap:anywhere;min-width:0;flex:0 1 auto}table{display:block;max-width:100%;overflow-x:auto}input,select,textarea,figure,img,canvas,video,iframe{max-width:100%}input,select,textarea{box-sizing:border-box}pre,code{white-space:pre-wrap;overflow-wrap:anywhere}figure{margin-left:0;margin-right:0}details,summary{overflow-wrap:anywhere}.row,.top,.toolbar{flex-wrap:wrap}'
     // iOS zooms in on every field below 16px; labels must not push a long select out of view; touch targets of 32px or more
     + 'input:not([type=checkbox]):not([type=radio]):not([type=range]):not([type=file]),select,textarea{font-size:16px!important}label{max-width:100%}'
     + '.i18n-float{gap:8px;padding:6px 0}.i18n-sw button,.i18n-out{min-height:34px;min-width:42px;font-size:14px}.top a:not([class]){display:inline-block;padding:6px 0}'
@@ -478,12 +515,26 @@ window.jsArg = v => window.escHtml(JSON.stringify(String(v ?? '')).replace(/[\u2
           if (name.length > 60) name = '';   // an explanation, not a name
         }
       }
+      if (!name && e.tagName === 'SELECT' && e.options[0]) name = clean(e.options[0].text);   // 'all packs'
       if (name && name !== e.getAttribute('aria-label')) { e.dataset.autoname = '1'; e.setAttribute('aria-label', name); }
     });
   }
+  // What reacts to a click also works with the keyboard (Tab, then Enter or space), and so does a log that scrolls.
+  const CLICKS = ':is(div,tr,th,span)[onclick]';
+  function reachable() {
+    document.querySelectorAll(CLICKS + ':not([tabindex])').forEach(e => {
+      e.tabIndex = 0;
+      if (/^(DIV|SPAN)$/.test(e.tagName) && !e.hasAttribute('role') && !e.querySelector('a,button,input,select,textarea,[tabindex]')) e.setAttribute('role', 'button');
+    });
+    document.querySelectorAll('pre:not([tabindex])').forEach(e => { if (e.scrollHeight > e.clientHeight + 1 && getComputedStyle(e).overflowY !== 'visible') e.tabIndex = 0; });
+  }
+  document.addEventListener('keydown', ev => {
+    if ((ev.key !== 'Enter' && ev.key !== ' ') || ev.repeat || !ev.target.matches || !ev.target.matches(CLICKS)) return;
+    ev.preventDefault(); ev.target.click();
+  });
   document.addEventListener('DOMContentLoaded', () => {
     let due = 0;
-    const plan = () => { due = due || requestAnimationFrame(() => { due = 0; labelCards(); nameFields(); }); };
+    const plan = () => { due = due || requestAnimationFrame(() => { due = 0; labelCards(); nameFields(); reachable(); }); };
     new MutationObserver(plan).observe(document.body, { subtree: true, childList: true, characterData: true });
     plan();
   });

@@ -39,7 +39,8 @@ docker compose up -d
 ```
 
 De back-up wordt eerst volledig gecontroleerd. Wat er stond, verhuist naar `data/before-restore-<tijd>`; wis die map als
-alles werkt. Een back-up zonder `--full` laat `uploads` en `jobs` zoals ze zijn.
+alles werkt. Een back-up zonder `--full` laat `uploads` en `jobs` zoals ze zijn; builds van na de
+back-up blijven in de lijsten staan.
 
 De map zelf kopiëren kan ook: stop ModLab eerst en kopieer of herstel altijd **de hele map**. Zet nooit alleen `modlab.db`
 terug: een nieuwere `modlab.db-wal` naast een oudere `modlab.db` beschadigt de database.

@@ -25,7 +25,8 @@ a{color:var(--ac-ink,var(--ac))}small{color:var(--faint,#8d869c)}#msg{color:var(
 .tree-item:hover{background:var(--field,#2a2636)}
 #cvwrap{position:relative;background:var(--sunken,#0d0b12);border-radius:6px;overflow:hidden;height:calc(100% - 130px)}
 #cv{width:100%;height:100%;object-fit:contain;display:block}
-#split{position:absolute;top:0;bottom:0;width:2px;background:#fff;cursor:ew-resize}
+#split{position:absolute;top:0;bottom:0;width:2px;background:#fff;cursor:ew-resize;touch-action:none}
+#split:before{content:"";position:absolute;inset:0 -14px}
 #split:after{content:"⇔";position:absolute;top:45%;left:-9px;color:#fff}
 .tabs{display:flex;gap:.3rem;margin-bottom:.4rem}
 .tabs button.on{background:var(--ac);color:var(--on-ac,#1a1010);border-color:var(--ac-ink,var(--ac))}
@@ -141,9 +142,11 @@ function loadFile(f){
   if(f.type.startsWith('video')||/\.(mp4|webm|mov|mkv)$/i.test(f.name)) loadVideo(url,f);
   else loadImage(url,f);
 }
+/* free the memory of the previous picture or video */
+function dropMedia(){if(!MEDIA)return;if(MEDIA.type==='video')MEDIA.el.pause();URL.revokeObjectURL(MEDIA.url)}
 function loadImage(url,f){
   const im=new Image();
-  im.onload=()=>{MEDIA={type:'image',el:im,url,file:f};
+  im.onload=()=>{dropMedia();MEDIA={type:'image',el:im,url,file:f};
     $('videobar').style.display='none';
     resetup();say('afbeelding geladen');};
   im.src=url;
@@ -151,7 +154,7 @@ function loadImage(url,f){
 function loadVideo(url,f){
   const v=document.createElement('video');
   v.muted=true; v.playsInline=true; v.loop=false;
-  v.onloadedmetadata=()=>{MEDIA={type:'video',el:v,url,file:f};
+  v.onloadedmetadata=()=>{dropMedia();MEDIA={type:'video',el:v,url,file:f};
     $('videobar').style.display='';
     $('vdur').textContent=v.duration.toFixed(1)+'s'; $('vseek').max=v.duration;
     resetup();say('video geladen — ▶ om te spelen');};
@@ -199,7 +202,7 @@ function toggleRec(){
   rec.ondataavailable=e=>chunks.push(e.data);
   rec.onstop=()=>{const b=new Blob(chunks,{type:'video/webm'});
     const a=document.createElement('a');a.href=URL.createObjectURL(b);
-    a.download='reshade_preview.webm';a.click();
+    a.download='reshade_preview.webm';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),60000);
     rec=null;$('recbtn').textContent='⏺ record';say('opname bewaard als webm');};
   rec.start(); $('recbtn').textContent='■ stop';
   if(MEDIA&&MEDIA.type==='video')MEDIA.el.play();
@@ -301,16 +304,23 @@ function setPar(i,n,el){
 function setParVec(i,n,k,el){ACTIVE[i].params[n][k]=+el.value;regen();process()}
 
 /* ================= INI (ongewijzigd) ================= */
+let regenNo=0;
 async function regen(){
  if(manual&&!$('auto').checked)return;
  manual=false;
+ /* one request after the last change of a slider; an older answer, or text typed or loaded meanwhile, never gets lost */
+ const no=++regenNo;
+ await new Promise(ok=>setTimeout(ok,120));
+ if(no!==regenNo||manual)return;
  const r=await fetch('/api/reshade/generate',{method:'POST',headers:{'Content-Type':'application/json'},
   body:JSON.stringify({active:ACTIVE})});
- $('ini').value=(await r.json()).ini;
+ const j=await r.json();
+ if(!r.ok)return say(I18N.err(j.detail));
+ if(no===regenNo&&!manual)$('ini').value=j.ini;
 }
 function showLint(j,el){const col={error:'var(--bad)',warn:'var(--warn-ink,#ffcf5c)',info:'var(--faint,#8d869c)'};
  el.innerHTML=`<small>${j.techniques} technieken, ${j.files.length} .fx-bestanden${j.checked_against?'':' (niet gecontroleerd op ontbrekende .fx)'}</small>`+
-  (j.issues.length?j.issues.map(i=>`<div style="color:${col[i.level]};margin:.2rem 0">${I18N.pick(i.nl,i.en)}${i.items.length?'<br><small>'+i.items.join(', ')+'</small>':''}</div>`).join(''):'<div style="color:var(--ok)">Geen problemen gevonden.</div>');}
+  (j.issues.length?j.issues.map(i=>`<div style="color:${col[i.level]};margin:.2rem 0">${esc(I18N.pick(i.nl,i.en))}${i.items.length?'<br><small>'+esc(i.items.join(', '))+'</small>':''}</div>`).join(''):'<div style="color:var(--ok)">Geen problemen gevonden.</div>');}
 async function lintINI(){const r=await fetch('/api/reshade/game/lint',{method:'POST',headers:{'Content-Type':'application/json'},
  body:JSON.stringify({content:$('ini').value})});const j=await r.json();
  if(!r.ok)return say(I18N.err(j.detail));showLint(j,$('lintout'));}
@@ -319,11 +329,17 @@ async function pushINI(){const n=prompt('Naam van de preset op de game-pc (.ini)
   body:JSON.stringify({name:n,content:$('ini').value})});const j=await r.json();
  if(!r.ok)return say(I18N.err(j.detail));
  say('op de game-pc gezet: '+j.path+(j.running?' — kies hem in de ReShade-overlay of druk op de reload-toets':''));}
+/* true when the server did it, otherwise its explanation is shown */
+async function sent(url,opts){
+ try{const r=await fetch(url,opts);if(r.ok)return true;
+  const j=await r.json().catch(()=>({}));say(I18N.err(j.detail||'HTTP '+r.status))}
+ catch(e){say(I18N.err(e.message))}
+ return false;
+}
 async function saveINI(){
  const p=prompt('Pad onder /data/reshade/','presets/mijn_preset.ini');if(!p)return;
- await fetch('/api/reshade/ini',{method:'POST',headers:{'Content-Type':'application/json'},
-  body:JSON.stringify({path:p,content:$('ini').value})});
- say('opgeslagen: '+p);refreshTree();
+ if(await sent('/api/reshade/ini',{method:'POST',headers:{'Content-Type':'application/json'},
+  body:JSON.stringify({path:p,content:$('ini').value})})){say('opgeslagen: '+p);refreshTree()}
 }
 async function loadINIFile(){
  const p=prompt('INI-pad onder /data/reshade/','presets/mijn_preset.ini');if(!p)return;
@@ -379,12 +395,12 @@ function openF(p){
    .then(j=>{applyINI(j.content);rtab(1);say('ini geladen')});
  } else if(/\.(png|jpe?g|webp|mp4|webm|mov|mkv)$/i.test(p)) loadServer(p);
 }
-function mkdir(){const n=prompt('Mapnaam');if(!n)return;
- fetch('/api/reshade/mkdir',{method:'POST',headers:{'Content-Type':'application/json'},
-  body:JSON.stringify({path:(curPath?curPath+'/':'')+n})}).then(refreshTree)}
+async function mkdir(){const n=prompt('Mapnaam');if(!n)return;
+ if(await sent('/api/reshade/mkdir',{method:'POST',headers:{'Content-Type':'application/json'},
+  body:JSON.stringify({path:(curPath?curPath+'/':'')+n})}))refreshTree()}
 function uplFile(){const i=document.createElement('input');i.type='file';i.onchange=async()=>{
  const fd=new FormData();fd.append('file',i.files[0]);
- await fetch('/api/reshade/upload?path='+encodeURIComponent(curPath),{method:'POST',body:fd});refreshTree()};i.click()}
+ if(await sent('/api/reshade/upload?path='+encodeURIComponent(curPath),{method:'POST',body:fd}))refreshTree()};i.click()}
 
 /* ================= preview pipeline ================= */
 const P=(ps,...n)=>{for(const k of n){for(const u of Object.keys(ps))if(u.toLowerCase().includes(k))return ps[u]}return null};
@@ -463,12 +479,12 @@ function paint(){
 }
 /* split-sleepen */
 let dragS=false;
-$('split').addEventListener('mousedown',e=>{dragS=true;e.preventDefault()});
-document.addEventListener('mousemove',e=>{if(!dragS)return;
+$('split').addEventListener('pointerdown',e=>{dragS=true;e.preventDefault()});
+document.addEventListener('pointermove',e=>{if(!dragS)return;
  const r=$('cvwrap').getBoundingClientRect();
  SPLITX=Math.min(1,Math.max(0,(e.clientX-r.left)/r.width));
  $('split').style.left=(SPLITX*100)+'%';paint()});
-document.addEventListener('mouseup',()=>dragS=false);
+for(const n of ['pointerup','pointercancel'])document.addEventListener(n,()=>dragS=false);
 
 /* webronde 3 punt 12: bij openen de actieve preset uit de game laden (stil als er geen game-bron of preset is) */
 async function loadActive(auto){
@@ -571,7 +587,7 @@ async function startPacks(){
  if(!r.ok)return packSay(I18N.err(j.detail),'bad');
  watchPacks();
 }
-async function stopPacks(){await fetch('/api/reshade/packages/cancel',{method:'POST'});packSay('Stoppen na het huidige bestand…','warn')}
+async function stopPacks(){if(await sent('/api/reshade/packages/cancel',{method:'POST'}))packSay('Stoppen na het huidige bestand…','warn')}
 const PHASE={download:'bezig met downloaden',extract:'bezig met uitpakken',install:'op zijn plaats zetten'};
 function showJob(j){
  const run=j.state==='running';
