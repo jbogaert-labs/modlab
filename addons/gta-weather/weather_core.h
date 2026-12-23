@@ -148,6 +148,15 @@ inline float sky_light(float elevation) {
     return std::exp(std::log(kAtmosphere[i][0]) * (1 - f) + std::log(kAtmosphere[i + 1][0]) * f);
 }
 
+// The height of the sun in degrees, on a summer day at the latitude of Los Angeles; tools/sky_table.py has the same sun.
+// The game never lets its lamp come below 30 degrees, to keep the shadows short. A sky lit from there has no sunset, so
+// the sky gets the real height, and at noon that of the lamp, which is lower then.
+inline float sun_height(float hours, float lamp) {
+    const float rad = 3.14159265f / 180, lat = 34 * rad, tilt = 23.44f * rad;
+    const float up = std::sin(lat) * std::sin(tilt) + std::cos(lat) * std::cos(tilt) * std::cos((hours - 13) * 15 * rad);
+    return clampf(std::asin(clampf(up, -1, 1)) / rad, -8, std::max(lamp, 30.0f));
+}
+
 // The dome of the game has the stars and the moon, so it stays for the night. Two limits: no flicker around one of them.
 inline bool real_sky(bool now, int cls, float hours) {
     if (cls < 0 || cls == SAND) return false;

@@ -12,10 +12,11 @@ All notable changes to ModLab are listed here. Versions follow [Semantic Version
 - **GTA weather: Classic Lighting goes off by itself** while our weather is on. Your setting in the game is kept and
   applies again when you switch our weather off with F9. Put the weather in the game again to get this.
 - **GTA weather: a real sky by day.** The painted dome of the game makes way for the physical sky of the engine, with the air
-  of the earth. Sun, sky, clouds and distance now change colour together. At night the stars and the moon of the game stay.
+  of the earth and a sun that really sets. Sun, sky, clouds and distance now change colour together. At night the stars and the moon of the game stay.
   The overlay has a switch and a slider for the brightness.
 - **GTA weather: better clouds.** Clouds at sunset are soft gold with blue-grey shade instead of bright orange, and
   the dusk is no longer purple. A slider draws the clouds sharper, without blocky edges, which costs some frames per second. After loading a game the sky has the colours of that hour at once.
+  Sliders set the size, height and ragged edges of the clouds. Shift+F9 saves a picture with and one without our weather.
 
 ## [1.25.0] - 2026-12-23
 

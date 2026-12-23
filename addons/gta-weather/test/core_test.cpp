@@ -90,6 +90,9 @@ int main() {
         CHECK(count[RAIN] > 0 && count[RAIN] < n / 4, "rain everywhere, not too often");
         for (int h = 0; h < 5000; ++h) { now = next_class(now, region, h % 24, 0, u(rng), u(rng)); CHECK(now != RAIN, "no rain at 0"); }
     }
+    // the height of the sun
+    CHECK(sun_height(13, 56) == 56 && std::fabs(sun_height(20, 30) - 1.5f) < 0.2f && std::fabs(sun_height(6, 30) - 1.5f) < 0.2f && sun_height(1, 30) == -8, "the sun rises before six and sets after eight");
+    for (float h = 0; h < 24; h += 1 / 60.0f) CHECK(std::fabs(sun_height(h + 1 / 60.0f, 50) - sun_height(h, 50)) < 0.3f, "the sun does not jump");
     printf(bad ? "%d failed\n" : "ok\n", bad);
     return bad != 0;
 }

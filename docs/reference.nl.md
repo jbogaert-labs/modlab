@@ -326,9 +326,13 @@ De pagina's zijn NL/EN (`ui/i18n.js`).
     staat, met de functie van het optiemenu. De instelling van de speler verandert niet en geldt weer na F9.
   - *Lucht*: in de levels van de game zit de natuurkundige lucht van Unreal Engine, achter een koepel met twee geschilderde
     kleuren. Overdag verbergt de add-on die koepel en krijgt de lucht de waarden van de aarde. Zon, lucht, wolken en verte
-    krijgen hun kleur dan samen, van de hoogte van de zon. 's Nachts is de koepel terug, voor de sterren en de maan. *Echte
+    krijgen hun kleur dan samen, van de hoogte van de zon. De lamp van de game zakt nooit onder 30 graden. Daarom geeft de
+    add-on de lucht de echte hoogte van de zon: bij zonsopgang en zonsondergang verlicht een lage zon de lucht en de wolken,
+    en de schaduwen blijven die van de game. 's Nachts is de koepel terug, voor de sterren en de maan. *Echte
     lucht* in het venster zet dit uit, *Helderheid van de lucht* regelt hoe licht ze is.
-  - *Wolken*: de game tekent echte 3D-wolken, op een kwart van de resolutie. Het schuifje *Wolken* zet de
+  - *Wolken*: de game tekent echte 3D-wolken. De schuifjes *Grootte*, *Hoogte* en *Rafels van de wolken* veranderen hun
+    vorm (1 = zoals de game), in de laag en het materiaal van de wolken; een materiaal dat de add-on niet kent, blijft zoals
+    het is. Ze worden getekend op een kwart van de resolutie. Het schuifje *Scherpte van de wolken* zet de
     engine-variabelen `r.VolumetricRenderTarget.Mode` en `r.VolumetricCloud.ViewRaySampleMaxCount` voor scherpere randen.
     Dat kost wat beelden per seconde; 0 laat ze aan de game. De lamp van de zon verlicht ook de wolken. Daarom is ze bij
     zonsondergang goud en niet diep oranje, en kleurt roze schemering de lucht niet meer paars.
@@ -339,7 +343,7 @@ De pagina's zijn NL/EN (`ui/i18n.js`).
   - *ReShade*: `AdaptiveFog.fx` volgt de nevel en `PD80_01B_RT_Correct_Color.fx` haalt geen kleurzweem meer weg, alleen
     tijdens het spelen. Met het ReShade-venster open staan de waarden van de preset er weer, dus ze worden er nooit in
     bewaard.
-  - *In de game*: F9 zet het uit en aan, en een korte tekst op het scherm zegt welk weer je ziet; *Home > Add-ons > ModLab weather* heeft de schuifjes. Instellingen:
+  - *In de game*: F9 zet het uit en aan, Shift+F9 laat ReShade een foto met en een foto zonder ons weer bewaren vanaf dezelfde plek, en een korte tekst op het scherm zegt welk weer je ziet; *Home > Add-ons > ModLab weather* heeft de schuifjes. Instellingen:
     `modlab-weather.ini`, logboek: `modlab-weather.log`, allebei naast de add-on. Functies van de game worden gezocht op
     bytepatroon; ontbreekt er een of is hij niet uniek, dan doet de add-on niets en meldt dat.
   - *Na een crash*: stopt de game binnen een minuut na het laden, dan slaat de volgende start de add-on één keer over.

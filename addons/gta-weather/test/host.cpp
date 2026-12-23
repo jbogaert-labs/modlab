@@ -41,6 +41,11 @@ static void set_variable(void *v, const char16_t *text, unsigned flags) {
     var->set += flags == 0x08000000u;
 }
 // The physical sky of the level, its sun and the painted dome.
+static uint8_t cloud_actor[0x400], cloud_layer[0x400], cloud_copy[0x400], cloud_parent[0x400];
+static Number cloud_numbers[24];
+static int scalars;
+static float last_scalar[24];
+static void game_scalar(uint8_t *m, const uint8_t *info, float v) { if (m == cloud_copy) { ++scalars; last_scalar[info[0]] = v; } }
 static uint8_t sky_actor[0x400], sky_air[0x400], sun_actor[0x400], sun_lamp[0x400], dome[0x200];
 static int hidden_calls;
 static float game_ground = 220, game_bright = 8, seen_ground, seen_bright;
@@ -199,6 +204,13 @@ int main(int argc, char **argv) {
     scene(12);
     CHECK(g_real_sky && dome_hidden() && hidden_calls == 1, "the dome is gone by day");
     CHECK(air_value(0x1FC) == 6360 && air_value(0x204) == 60 && std::fabs(air_value(0x210) - 0.0331f) < 1e-6f && air_value(0x278) > 1 && air_value(0x278) < 30, "the air of the earth");
+    const float *toward = (const float *)(sky_air + AIR_SUN_DIRECTION);
+    CHECK(sky_air[AIR_OTHER_SUN] == 1 && std::fabs(toward[2] - std::sin(50 / 57.2958f)) < 0.001f && toward[0] < -0.6f && std::fabs(toward[1]) < 0.001f, "at noon the sun is where the lamp is");
+    *(float *)(sun_lamp + COMPONENT_ROTATION) = -30;
+    scene(20);
+    CHECK(g_real_sky && toward[2] > 0 && toward[2] < 0.06f && std::fabs(std::hypot(toward[0], toward[1], toward[2]) - 1) < 0.001f && air_value(0x290) == 3, "a low sun at sunset, though the lamp stays high");
+    *(float *)(sun_lamp + COMPONENT_ROTATION) = -50;
+    scene(12);
     game_ground = 219.5f; dirty = 0;
     hook_clouds_update(tod);
     CHECK(seen_ground == 220 && seen_bright == 8, "the game finds its own values");
@@ -211,6 +223,7 @@ int main(int argc, char **argv) {
     CHECK(std::fabs(air_value(0x278) - noon / 2) < 0.01f, "as bright with a stronger lamp");
     scene(1);
     CHECK(!g_real_sky && !dome_hidden() && air_value(0x1FC) == 219.5f && air_value(0x210) == 0 && air_value(0x278) == 8, "the stars at night, everything as the game has it");
+    CHECK(!sky_air[AIR_OTHER_SUN] && toward[0] == 0 && toward[2] == 0 && air_value(0x290) == 0, "and its own sun");
     scene(12);
     g_cfg.sky = false; hook_clouds_update(tod);
     CHECK(!dome_hidden() && air_value(0x204) == 0, "sky switched off");
@@ -221,6 +234,28 @@ int main(int argc, char **argv) {
     *(uint8_t **)(tod + TOD_SKY) = nullptr; g_cfg.on = true; hook_tod_colours(tod); hook_clouds_update(tod);
     CHECK(!g_real_sky, "a level without that sky keeps its dome");
     g_cfg.on = false;
+    // the shape of the clouds: only for the material we know, and back when switched off
+    *(uint8_t **)(tod + TOD_CLOUDS) = cloud_actor; *(uint8_t **)(cloud_actor + ACTOR_COMPONENT) = cloud_layer;
+    *(uint8_t **)(cloud_layer + LAYER_MATERIAL) = cloud_copy; *(uint8_t **)(cloud_copy + MATERIAL_PARENT) = cloud_parent;
+    *(uint8_t **)(tod + TOD_SKY) = sky_actor;
+    float &tall = *(float *)(cloud_layer + LAYER_HEIGHT), &reach = *(float *)(cloud_layer + LAYER_REACH);
+    tall = 4; reach = 70;
+    g.set_scalar = (uint8_t *)game_scalar;
+    g_cfg.cloud_size = 0.5f; g_cfg.cloud_height = 1.5f; g_cfg.cloud_detail = 1.3f; g_cfg.on = true;
+    scene(12); scene(12);
+    CHECK(tall == 6 && reach == 200 && !scalars, "taller clouds up to the horizon; an unknown material is left alone");
+    for (int i = 0; i < 24; ++i) cloud_numbers[i].info[0] = (uint8_t)i;
+    for (const auto &k : KNOWN) cloud_numbers[k.index].value = k.value;
+    *(Numbers *)(cloud_parent + MATERIAL_NUMBERS) = {cloud_numbers, 24, 24};
+    g_shape.material = nullptr; dirty = 0;
+    hook_clouds_update(tod); hook_clouds_update(tod);
+    CHECK(scalars == 3 && last_scalar[MASK_SIZE] == 100 && std::fabs(last_scalar[DETAIL] - 1.3f) < 1e-6f && last_scalar[NOISE_SIZE] < 9 && !dirty, "smaller, more ragged clouds, sent once");
+    tall = 2;       // the script of the clouds: other weather
+    hook_clouds_update(tod);
+    CHECK(tall == 3 && dirty == 1, "follows the weather");
+    g_cfg.on = false; hook_tod_colours(tod); hook_clouds_update(tod); hook_clouds_update(tod);
+    CHECK(tall == 2 && reach == 70 && scalars == 6 && last_scalar[MASK_SIZE] == 200 && last_scalar[DETAIL] == 1 && last_scalar[NOISE_SIZE] == 12, "clouds as the game has them");
+    *(uint8_t **)(tod + TOD_CLOUDS) = nullptr; *(uint8_t **)(tod + TOD_SKY) = nullptr;
     // Classic Lighting: off while our weather is on, back to the setting of the player with the weather of the game
     refreshed = 0;
     hook_set_classic(engine_obj, true);
