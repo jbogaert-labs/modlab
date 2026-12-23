@@ -351,6 +351,21 @@ De pagina's zijn NL/EN (`ui/i18n.js`).
   API: `GET /api/gta/light/sa`, `POST .../install` (`dry_run`, `mode`, `lang`), `.../mode`, `.../toggle`, `.../restore`. Tests:
   `python tests/test_gta_light.py`, `python tests/test_ui_gta_light.py`, `addons/gta-light/test.sh [SanAndreas.exe]`.
   De methode voor de instellingen en de indeling van het tijdstip komen uit [SkyGfxDE](https://github.com/RAZORRZR0/SkyGfxDE) (MIT).
+- **GTA Filmkleur** (`plugins/gta_camera.py`, `ui/gta-camera.html`, `addons/gta-camera`): filmcontrast, kleuren en
+  belichting per uur van de dag in San Andreas, en een zachte verte als je die kiest. De pagina zet de ReShade-add-on
+  `modlab_gta_camera.addon64` na een back-up in de game, kiest de twee effecten, zet hem uit en aan en haalt hem weg. Nodig:
+  ReShade en CLEO Redux. Geen hooks, en geen enkel bestand van de game verandert.
+  - De add-on schrijft de filmcurve, witbalans, gain, belichting en vignet in het post-process-volume van de game zelf, met
+    eigen waarden voor dag, gouden uur en nacht. Bij sterkte 0 staan de waarden van de game er weer.
+  - *Zachte verte* is de onscherpte op afstand van de engine. Ze staat uit na een nieuwe installatie.
+  - *In de game*: F6 zet de filmkleur aan en uit, Shift+F6 de zachte verte, Ctrl+F6 bewaart drie screenshots om te
+    vergelijken, en *Home > Add-ons > ModLab camera* heeft de schuifjes. Instellingen: `modlab-camera.ini`, logboek met de
+    fps: `modlab-camera.log`.
+  - De adressen worden gezocht op bytepatroon. Ontbreekt er een, dan doet de add-on niets en meldt dat. Na een crash vlak na
+    het laden slaat de volgende start hem één keer over.
+  API: `GET /api/gta/camera/sa`, `POST .../install` (`dry_run`, `film`, `soft`, `lang`), `.../settings`, `.../toggle`,
+  `.../restore`. Tests: `python tests/test_gta_camera.py`, `python tests/test_ui_gta_camera.py`,
+  `addons/gta-camera/test.sh [SanAndreas.exe]`.
 - **GTA Geluidspakket** (`plugins/gta_soundpack.py`, `ui/gta-soundpack.html`): inventaris van alle geluiden van San
   Andreas, alleen lezen. Banken staan per groep volgens hun naam in het originele spel. Samplerate, kanalen, lengte en
   loop komen uit de geluidsbestanden: een achtergrondtaak, te starten per groep, leest ze één keer uit de basis-pak en bewaart ze in

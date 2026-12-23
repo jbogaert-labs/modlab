@@ -77,7 +77,22 @@ constexpr size_t VOLUME_SETTINGS = 0x260, VOLUME_FSTOP = 0x860;
 uint8_t *volume() {
     uint8_t *v = nullptr;
     const uint8_t *type = nullptr;
-    return g_mem.peek(g_found.volume, v) && g_mem.peek(v, type) && type == g_found.type ? v : nullptr;
+    return g_mem.peek(g_found.volume, v) && g_mem.peek(v, type) && (type == g_found.type || type == g_found.sa_type) ? v : nullptr;
+}
+
+// Once, when a minute of playing has not been enough to start: what is there instead, so the log never stays at "ready".
+void explain(float seconds) {
+    static float waited = 0;
+    if (waited < 0 || (waited += seconds) < 60) return;
+    waited = -1;
+    uint8_t *v = nullptr;
+    const uint8_t *type = nullptr;
+    float temp = 0, gain = 0, toe = 0;
+    g_mem.peek(g_found.volume, v);
+    g_mem.peek(v, type);
+    if (v) g_mem.peek(v + VOLUME_SETTINGS + 0x24, temp), g_mem.peek(v + VOLUME_SETTINGS + 0x6C, gain), g_mem.peek(v + VOLUME_SETTINGS + 0x188, toe);
+    log("not working yet: volume %p, type %llx, temperature %.0f, gain %.2f, toe %.3f", (void *)v,
+        type ? (unsigned long long)(type - (const uint8_t *)GetModuleHandleW(nullptr)) : 0ull, temp, gain, toe);
 }
 
 void camera_frame(float seconds) {
@@ -85,19 +100,19 @@ void camera_frame(float seconds) {
     static mlf::Look now = mlf::THEIRS;
     static mlf::Slot fstop = {VOLUME_FSTOP, 0, 0};
     uint8_t *v = volume();
-    if (!v) { g_quality.release(); return; }
+    if (!v) { g_quality.release(); explain(seconds); return; }
     uint8_t *s = v + VOLUME_SETTINGS;
     if (v != known) {
         float temp = 0, gain = 0, toe = 0;
         g_mem.peek(s + 0x24, temp);
         g_mem.peek(s + 0x6C, gain);
         g_mem.peek(s + 0x188, toe);
-        if (!(temp > 1500 && temp < 15000 && gain > 0.1f && gain < 20 && toe >= 0 && toe <= 1)) return;    // not filled in yet
+        if (!(temp > 1500 && temp < 15000 && gain > 0.1f && gain < 20 && toe >= 0 && toe <= 1)) { explain(seconds); return; }     // not filled in yet
         for (mlf::Slot &x : mlf::g_look) x.held = false;
         for (mlf::Slot &x : mlf::g_blur) x.held = false;
         fstop.held = false;
         known = v;
-        log("settings of the game: temperature %.0f, gain %.2f, toe %.3f", temp, gain, toe);
+        log("working, settings of the game: temperature %.0f, gain %.2f, toe %.3f", temp, gain, toe);
     }
     uint8_t h = 12, m = 0;
     g_mem.peek(g_found.hours, h);

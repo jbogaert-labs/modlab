@@ -103,6 +103,22 @@ static void test_exe(const char *path) {
     CHECK(mll::find_cvar(x, "r.DepthOfFieldQuality", false), "r.DepthOfFieldQuality");
     if (!missing) printf("volume %llx, type %llx, hours %llx, minutes %llx\n", (long long)((uint8_t *)g.volume - im.data()), (long long)(g.type - im.data()),
                          (long long)(g.hours - im.data()), (long long)(g.minutes - im.data()));
+    if (missing) return;
+    // Both kinds must be the ones that put themselves in the pointer when play starts (entry 102 of their table: BeginPlay).
+    uint64_t base;
+    memcpy(&base, &d.at(nt + 24 + 24), 8);
+    for (const uint8_t *type : {g.type, g.sa_type}) {
+        uint64_t at;
+        memcpy(&at, type + 102 * 8, 8);
+        const uint8_t *code = &im.at(at - base);
+        bool stores = false;
+        for (int i = 0; i < 40; ++i) {
+            int32_t r;
+            memcpy(&r, code + i + 3, 4);
+            stores = stores || (!memcmp(code + i, "\x48\x89\x0D", 3) && code + i + 7 + r == (const uint8_t *)g.volume);
+        }
+        CHECK(stores, "this kind of volume sets the pointer");
+    }
 }
 
 int main(int argc, char **argv) {
