@@ -318,10 +318,10 @@ De pagina's zijn NL/EN (`ui/i18n.js`).
     pakket binnen 90 m; de DLL speelt die met afstand, dopplereffect en het volume `traffic` uit `modlab-engine.ini`. Het
     leest alleen. Opdrachten die de gameversie niet kent, slaat het over.
   `test/render.cpp` maakt van een rit (`.csv`) geluid op een pc zonder de game. `tests/test_gta_engine.py` test
-- **GTA Weer** (`plugins/gta_weather.py`, `ui/gta-weather.html`, `addons/gta-weather`): vervangt het weer van GTA III,
-  Vice City en San Andreas door ons eigen weer. De pagina zet de ReShade-add-on `modlab_gta_weather.addon64` na een
   pakketten, geluidsmotor en script met gemaakte opnames. In de repository staan geen opnames uit games of video's;
   de enige opname is de CC0-opname van de banden.
+- **GTA Weer** (`plugins/gta_weather.py`, `ui/gta-weather.html`, `addons/gta-weather`): vervangt het weer van GTA III,
+  Vice City en San Andreas door ons eigen weer. De pagina zet de ReShade-add-on `modlab_gta_weather.addon64` na een
   back-up naast `dxgi.dll`, zet hem uit en aan (`.off` achter de naam) en haalt hem weg. Geen enkel bestand van de game
   verandert. Nodig: ReShade en CLEO Redux (`GTA Menu` installeert het). De gewone ReShade slaat add-ons in de map over, dus het script
   `CLEO/modlab-gta-weather[mem][dll].js` laadt deze.
