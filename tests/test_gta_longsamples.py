@@ -86,6 +86,9 @@ first = A.ue4de._tags(d3, 0, w3["start"], ue4pkg.Package(c3, d3).names)[0][0]
 assert first[:2] == ("Volume", "FloatProperty") and struct.unpack_from("<f", d3, first[4])[0] == 2.0
 c4, d4 = A.set_volume(c3, d3, 1.5)      # a volume that is there already is raised
 assert c4 == c3 and struct.unpack_from("<f", d4, first[4])[0] == 3.0 and A.parse_wave(d4) == w3
+two = ogg(2.0, 44100)                   # as long as the volume is high: the duration is still found
+c5, d5 = A.set_volume(*A.rebuild_wave(c, d, two), 2.0)
+assert A.parse_wave(d5)["duration"] == 2.0 and A.parse_wave(d5)["duration_at"] > first[4]
 bad = bytearray(b)
 bad[w["start"] - 8] ^= 1
 try:

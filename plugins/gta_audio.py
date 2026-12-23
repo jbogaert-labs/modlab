@@ -94,6 +94,8 @@ def parse_wave(uexp: bytes):
     ch, sr, frames = ogg_info(ogg)
     dur = frames / sr if sr else 0.0
     hits = [k for k in range(0, i - 4) if abs(struct.unpack("<f", uexp[k:k + 4])[0] - dur) < 2e-4 and dur > 0]
+    if len(hits) > 1:               # another value, such as the volume, is the same number: TotalSamples follows the duration
+        hits = [k for k in hits if uexp[k + 29:k + 33] == struct.pack("<f", frames)]
     if len(hits) != 1:
         raise WaveError("duur-eigenschap niet eenduidig gevonden")
     return {"start": i, "size": n1, "channels": ch, "rate": sr, "frames": frames, "duration": dur,
