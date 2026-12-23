@@ -283,12 +283,23 @@ Code: `plugins/ai_*.py`, `ui/ai.html`; test: `tests/test_ai_assistant.py`.
     per hour of the game. Everything moves smoothly when the weather changes.
   - *Classic Lighting* has its own green sky light and orange sun, so the add-on switches it off while our weather is on,
     with the function that the options menu uses. The setting of the player is not changed and applies again after F9.
+  - *Sky*: the levels of the game have the physical sky of Unreal Engine in them, behind a dome with two painted colours. By
+    day the add-on hides that dome and gives the sky the air of the earth, so that sun, sky, clouds and distance get their
+    colour together from the height of the sun. The lamp of the game never comes below 30 degrees, so the add-on tells
+    the sky the real height of the sun: a low sun lights sky and clouds at sunrise and sunset, and the shadows stay those of the game. At night the dome is back, for the stars and the moon. *Real sky* in the
+    overlay switches this off, *Brightness of the sky* sets how light it is.
+  - *Clouds*: the game draws real 3D clouds. The sliders *Size*, *Height* and *Ragged edges of the clouds* change their shape
+    (1 = as the game has them), in the layer and the material of the clouds; a material that the add-on does not know is
+    left alone. They are drawn at a quarter of the resolution. The slider *Sharpness of the clouds* sets the engine variables
+    `r.VolumetricRenderTarget.Mode` and `r.VolumetricCloud.ViewRaySampleMaxCount` for sharper edges, which costs some
+    frames per second; 0 leaves them to the game. The lamp of the sun also lights the clouds, so at sunset it is gold and
+    not deep orange, and pink dusk no longer turns the sky purple.
   - *Order*: at every full hour the add-on chooses the next weather type, by region and hour of the day. Vice City has the
     climate and light of Miami, GTA III those of New York; GTA III has no fog, because the game itself makes clouds of it. Weather that a
     mission, a cheat or the F2 menu holds is left alone. Rain and lightning are those of the game.
   - *ReShade*: `AdaptiveFog.fx` follows the haze and `PD80_01B_RT_Correct_Color.fx` stops removing colour casts, only
     while playing. With the ReShade window open the values of the preset return, so they are never saved in it.
-  - *In the game*: F9 switches it off and on, and a short text on the screen tells which weather you see; *Home > Add-ons > ModLab weather* has the sliders. Settings:
+  - *In the game*: F9 switches it off and on, Shift+F9 has ReShade save a picture with and one without it from the same spot, and a short text on the screen tells which weather you see; *Home > Add-ons > ModLab weather* has the sliders. Settings:
     `modlab-weather.ini`, log: `modlab-weather.log`, both next to the add-on. Functions of the game are found by byte
     pattern; when one is missing or not unique, the add-on does nothing and says so.
   - *After a crash*: when the game ends within a minute after loading, the next start goes without the add-on once.

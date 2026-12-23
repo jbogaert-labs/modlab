@@ -4,6 +4,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdint>
+#include "atmosphere_table.h"
 #include "sky_table.h"
 
 namespace mlw {
@@ -76,6 +77,17 @@ inline bool overcast(int cls) { return cls == CLOUDY || cls == RAIN || cls == FO
 
 inline void mix(float *c, const float *to, float part) { for (int k = 0; k < 3; ++k) c[k] += (to[k] - c[k]) * part; }
 
+inline void set_luma(float *c, float to) {
+    const float l = luma(c);
+    if (l > 0) for (int k = 0; k < 3; ++k) c[k] *= to / l;
+}
+
+// Pink dusk under blue turns the whole sky of the game purple, and the clouds with it: green never far below red and blue.
+inline void no_purple(float *c) {
+    c[1] = std::max(c[1], 0.95f * (c[0] + c[2]) / 2);
+    set_luma(c, 1);
+}
+
 // The colour for a place in the game, luminance 1.
 inline void place_colour(Title title, int cls, int field, float hours, const Tuning &t, float *out) {
     static const float white[3] = {1, 1, 1}, moon[3] = {0.82f, 1.02f, 1.33f}, cool[3] = {0.94f, 1.01f, 1.08f};
@@ -89,9 +101,19 @@ inline void place_colour(Title title, int cls, int field, float hours, const Tun
         mix(out, sky_colour(EXTRASUNNY, field, hours, t).rgb, field == ZENITH ? part : part * 0.5f);
         if (field == HORIZON && overcast(cls)) mix(out, cool, 0.5f);      // no brown haze at sunrise and sunset
     }
+    if ((field == ZENITH || field == HORIZON) && !overcast(cls) && cls != SAND) {
+        // The game mixes white haze into its sky, so by day the colour goes in stronger than it should come out.
+        const float day = clampf(sky_colour(EXTRASUNNY, ZENITH, hours, t).level / 0.2f, 0, 1), more = (field == ZENITH ? 1.0f : 0.4f) * day;
+        for (int k = 0; k < 3; ++k) out[k] = std::max(out[k] + (out[k] - 1) * more, 0.05f);
+    }
+    if (field == ZENITH || field == HORIZON || field == CLOUD) no_purple(out);
     if (field == AMBIENT) mix(out, white, 0.6f);     // half of the light in the shade comes from the ground, not from the sky
     if (field == SUN) {      // the game keeps a lamp on after sunset, in orange: moonlight
         const float up = clampf(sky_colour(EXTRASUNNY, SUN, hours, t).level / 0.2f, 0, 1);
+        // This one lamp also lights the clouds. They hang high, where the last sun is gold and not yet the deep orange of the ground.
+        out[1] = std::max(out[1], 0.50f * out[0]);
+        out[2] = std::max(out[2], 0.24f * out[0]);
+        set_luma(out, 1);
         mix(out, moon, 1 - up);
         // It also colours the haze. Through a closed deck no warm light comes, or rain looks like a sandstorm.
         if (overcast(cls)) std::copy_n(cool, 3, out);
@@ -104,6 +126,42 @@ inline void place_colour(Title title, int cls, int field, float hours, const Tun
         if (field == HORIZON) mix(out, turquoise, 0.25f * day);
     }
     if (title == GTA3 && field != SUN) mix(out, cool, 0.3f);
+}
+
+// ---- the sky of the engine itself ---------------------------------------------------------------------------------------
+
+// Air with the numbers of the earth, as Unreal's sky atmosphere wants them; the table is made with the same ones.
+struct Air { float ground, height, multi, rayleigh, rayleigh_colour[3], rayleigh_fall, mie, mie_absorb, mie_g, mie_fall, ozone, ozone_colour[3]; };
+inline Air air_of(float dust) {     // dust: 1 = a clear day, more = milky air with a wide glow around the sun
+    return {6360, 60, 1, 0.0331f, {0.175287f, 0.409607f, 1}, 8, 0.003996f * dust, 0.000444f * dust, 0.8f, 1.2f, 0.001881f, {0.345561f, 0.85f, 0.045189f}};
+}
+inline float dust_of(int cls) {
+    static const float d[CLASSES] = {0.8f, 1.2f, 5.0f, 2.5f, 3.5f, 6.0f, 6.0f};
+    return cls < 0 ? 1.0f : d[cls];
+}
+
+// How bright that sky is low above the horizon, for a sun of strength 1 at this height in degrees.
+inline float sky_light(float elevation) {
+    const float x = clampf((elevation + 8) / 2, 0, 48.999f);
+    const int i = (int)x;
+    const float f = x - i;
+    return std::exp(std::log(kAtmosphere[i][0]) * (1 - f) + std::log(kAtmosphere[i + 1][0]) * f);
+}
+
+// The height of the sun in degrees, on a summer day at the latitude of Los Angeles; tools/sky_table.py has the same sun.
+// The game never lets its lamp come below 30 degrees, to keep the shadows short. A sky lit from there has no sunset, so
+// the sky gets the real height, and at noon that of the lamp, which is lower then.
+inline float sun_height(float hours, float lamp) {
+    const float rad = 3.14159265f / 180, lat = 34 * rad, tilt = 23.44f * rad;
+    const float up = std::sin(lat) * std::sin(tilt) + std::cos(lat) * std::cos(tilt) * std::cos((hours - 13) * 15 * rad);
+    return clampf(std::asin(clampf(up, -1, 1)) / rad, -8, std::max(lamp, 30.0f));
+}
+
+// The dome of the game has the stars and the moon, so it stays for the night. Two limits: no flicker around one of them.
+inline bool real_sky(bool now, int cls, float hours) {
+    if (cls < 0 || cls == SAND) return false;
+    const float day = sky_colour(EXTRASUNNY, ZENITH, hours, Tuning()).level;
+    return day > (now ? 0.07f : 0.12f);
 }
 
 // The night slider: 1 by day, t.night at night.
