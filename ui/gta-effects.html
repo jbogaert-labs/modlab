@@ -69,7 +69,7 @@ async function load(fresh){const k=K;try{const d=await api('/api/gta/effects/'+k
  catch(e){if(k!==K)return;$('stat').className='bad';$('stat').textContent=e.message}}
 async function run(body,question,ok){busy=true;render();try{
   const p=await post({...body,dry_run:true});if(!confirm(T(question,{n:p.count,g:p.game})))return;
-  say(T('busy'));const r=await post({...body,dry_run:false});say(T(ok,{b:r.backup}),'ok');await load(true)}
+  say(T('busy'));const r=await post({...body,dry_run:false});await load(true);say(T(ok,{b:r.backup}),'ok')}
  catch(e){say(e.message,'bad')}finally{busy=false;render()}}
 $('btnInstall').onclick=()=>run({groups:[...pick]},'ask','done');
 $('btnRemove').onclick=()=>run({remove:true},'askOff','removed');
