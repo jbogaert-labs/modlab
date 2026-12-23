@@ -1,6 +1,6 @@
 # Builds and tests the add-ons (FH6 menu, GTA menu, GTA audio, GTA engine) on pull requests and merges that touch
 # addons/, or by hand (Actions > Add-ons > Run workflow). The results are the artifacts 'modlab-fh6-menu', 'modlab-gta-menu' and
-# 'modlab-gta-audio', 'modlab-gta-engine' and 'modlab-gta-weather' of the run; put them in vendor/ so ModLab can install them:
+# 'modlab-gta-ambience', 'modlab-gta-audio', 'modlab-gta-engine' and 'modlab-gta-weather' of the run; put them in vendor/ so ModLab can install them:
 #   gh run download --repo jbogaert-labs/modlab -n modlab-fh6-menu -D vendor/fh6-menu
 #   gh run download --repo jbogaert-labs/modlab -n modlab-gta-menu -D vendor/gta-menu
 #   gh run download --repo jbogaert-labs/modlab -n modlab-gta-audio -D vendor/gta-audio
@@ -98,6 +98,30 @@ jobs:
         with:
           name: modlab-gta-audio
           path: addons/gta-audio/modlab_gta_audio.dll
+          if-no-files-found: error
+
+  gta-ambience:
+    if: github.event.action != 'closed'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30  # normally under 1 minute; a slow package mirror has taken 20
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          persist-credentials: false
+      - name: MinGW-w64 and clang
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends g++-mingw-w64-x86-64
+      - name: Script test (values per frame with a fake game)
+        run: node addons/gta-ambience/test/script_test.js
+      - name: Build
+        run: addons/gta-ambience/build.sh
+      - name: Checksum (compare with vendor/SHA256SUMS before committing the binary)
+        run: |
+          sum=$(sha256sum addons/gta-ambience/modlab_gta_ambience.dll | cut -d' ' -f1)
+          echo "gta-ambience/modlab_gta_ambience.dll: $sum" | tee -a "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: modlab-gta-ambience
+          path: addons/gta-ambience/modlab_gta_ambience.dll
           if-no-files-found: error
 
   gta-engine:
