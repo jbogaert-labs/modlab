@@ -476,7 +476,8 @@ example `https://tools.example.com`) allows extra origins; `MODLAB_CSRF_CHECK=0`
 **Upload limit.** `/api/uploads` accepts files up to `MODLAB_MAX_UPLOAD_MB` (default 4096 MB); larger files get a 413
 and leave nothing behind on disk. Uploads and jobs together stay under `MODLAB_MAX_STORAGE_GB` (default 200, 0 = no
 limit) and an upload leaves `MODLAB_MIN_FREE_MB` (default 1024) free on the disk; otherwise ModLab answers 507 and
-deletes nothing. The Admin page removes unused uploads and old jobs; `MODLAB_CLEANUP_DAYS` does that every day for
+deletes nothing. The Admin page removes unused uploads, YouTube recordings, cut pieces, old jobs and
+files of the AI worker; `MODLAB_CLEANUP_DAYS` does that every day for
 unused uploads and failed jobs older than that number of days (default 0 = off).
 
 **API documentation.** The interactive API pages (`/docs`, `/redoc`) and `/openapi.json` are off by default, because

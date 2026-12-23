@@ -651,7 +651,7 @@ def register(app, C):
         with closing(C.db()) as c:
             rows = [dict(r) for r in c.execute(
                 "SELECT * FROM jobs WHERE plugin=? AND op IN ('workbench-build','workbench-clone') AND status='done' "
-                "ORDER BY created DESC LIMIT 100", (ID,))]
+                "ORDER BY created DESC", (ID,))]
         out = []
         for r in rows:
             es = C.JOBS / r["id"] / "cfg" / "out" / "mediapc" / "Audio" / "EngineSynth"
@@ -689,6 +689,7 @@ def register(app, C):
         return re.sub(r"-Engine\.xml$", "", car_name, flags=re.I)
 
     @app.post("/api/workbench/clone")
+    @C.tidy
     async def wb_clone(body: dict):
         """Eigen kopie van het originele motoronderdeel van een auto (bij stap 01, naast 'Importeer als basis').
 
@@ -720,7 +721,7 @@ def register(app, C):
             raise HTTPException(400, str(e))
         new_part = zname[:-4]
         jid = uuid.uuid4().hex[:12]
-        cfg = C.JOBS / jid / "cfg"
+        cfg = C.new_folder(jid) / "cfg"
         es, mc = cfg / "out" / "mediapc" / "Audio" / "EngineSynth", cfg / "out" / "mediapc" / "Audio" / "ModularCars"
         es.mkdir(parents=True); mc.mkdir(parents=True)
         (es / zname).write_bytes(zdata)
@@ -1534,7 +1535,7 @@ def register(app, C):
         with closing(C.db()) as c:
             rows = [dict(r) for r in c.execute(
                 "SELECT * FROM jobs WHERE plugin=? AND op IN ('workbench-build','workbench-clone') AND status='done' "
-                "ORDER BY created DESC LIMIT 150", (ID,))]
+                "ORDER BY created DESC", (ID,))]
         out = []
         for r in rows:
             d = C.JOBS / r["id"]
@@ -1613,6 +1614,7 @@ def register(app, C):
         return {"job": parent, "root": root, "how": how, **(extra or {})}
 
     @app.post("/api/workbench/rebuild")
+    @C.tidy
     async def wb_rebuild(body: dict):
         """Bouw een eerdere build opnieuw met nieuwe instellingen, zonder de video's/knipsels opnieuw te doen.
         De bronopnames (cfg/*.wav) en config.json blijven per job bewaard."""
@@ -1764,8 +1766,7 @@ def register(app, C):
         changes = [k for k in REBUILD_KEYS if k in body and body.get(k) not in (None, "", {})]
         config["rebuilt_from"] = version_link(jid, str(body.get("how") or "rebuild"), {"changes": changes})
         new = uuid.uuid4().hex[:12]
-        dst = C.JOBS / new / "cfg"
-        dst.parent.mkdir(parents=True)
+        dst = C.new_folder(new) / "cfg"
         shutil.copytree(src, dst, ignore=shutil.ignore_patterns("out"))
         if idle_src is not None:
             for pc, ch in chans.items():
@@ -1836,6 +1837,7 @@ def register(app, C):
                 "replace_own_race": explicit, "race_kept": kept}
 
     @app.post("/api/workbench/build")
+    @C.tidy
     async def wb_build(body: dict):
         name = text(body.get("name"), "name").strip()
         own = bool(body.get("own_copy"))
@@ -1923,8 +1925,8 @@ def register(app, C):
                 if not 0.25 <= igain <= 8:
                     raise HTTPException(400, "Idle-versterking moet tussen 0,25 en 8 liggen")
         jid = uuid.uuid4().hex[:12]
-        cfg = C.JOBS / jid / "cfg"
-        cfg.mkdir(parents=True)
+        cfg = C.new_folder(jid) / "cfg"
+        cfg.mkdir()
         (C.JOBS / jid / "out").mkdir(exist_ok=True)
         channels_cfg, build_notes = {}, []
         for sp in specs:
