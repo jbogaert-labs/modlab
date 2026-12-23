@@ -22,12 +22,24 @@ def entry(zip_path, rel_game_path, priority=80):
 
 EMPTY = '<?xml version="1.0" encoding="utf-8"?>\r\n<ZipFiles version="1">\r\n</ZipFiles>\r\n'
 _ZIP = re.compile(r'<Zip\b[^>]*?/>|<Zip\b[^>]*>\s*</Zip>', re.I)
-_PATH = re.compile(r'\bpath="([^"]*)"', re.I)
+_PATH = re.compile(r"""\bpath\s*=\s*(?:"([^"]*)"|'([^']*)')""", re.I)
+_COMMENT = re.compile(r'<!--.*?(?:-->|\Z)', re.S)
 
 
 def _path_of(element):
     m = _PATH.search(element)
-    return m.group(1).lower() if m else None
+    return (m.group(1) if m.group(1) is not None else m.group(2)).lower() if m else None
+
+
+def hide_comments(text):
+    """XML-commentaar vervangen door een merkje: een <Zip> daarin telt niet mee, de game leest die ook niet.
+    -> (tekst, functie die het commentaar letterlijk terugzet)"""
+    kept = []
+
+    def hide(m):
+        kept.append(m.group(0))
+        return f'\0{len(kept) - 1}\0'
+    return _COMMENT.sub(hide, text), lambda t: re.sub(r'\0(\d+)\0', lambda m: kept[int(m.group(1))], t)
 
 
 def opened(text):
@@ -44,8 +56,9 @@ def edit(text, add=(), remove=()):
     """Eén plek voor elke wijziging van het manifest. add = [(pad, regel)], remove = [pad].
 
     Een bestaande regel met hetzelfde pad (hoofdletters tellen niet) wordt op zijn plaats vervangen, dubbele regels
-    voor dat pad verdwijnen, nieuwe komen vlak voor </ZipFiles>. Al het andere, ook de regeleinden, blijft letterlijk
-    staan. -> (tekst, toegevoegd, bijgewerkt). ValueError als er geen <ZipFiles> in staat."""
+    voor dat pad verdwijnen, nieuwe komen vlak voor </ZipFiles>. Al het andere, ook commentaar en de regeleinden, blijft
+    letterlijk staan. -> (tekst, toegevoegd, bijgewerkt). ValueError als er geen <ZipFiles> in staat."""
+    text, show_comments = hide_comments(text)
     text = opened(text)
     cr = '\r' if '\r\n' in text else ''
     new = {p.lower(): l.rstrip('\r\n') for p, l in add}
@@ -85,15 +98,15 @@ def edit(text, add=(), remove=()):
             end += 1
         out[end:end] = todo
         added = len(todo)
-    return '\n'.join(out), added, changed
+    return show_comments('\n'.join(out)), added, changed
 
 
 def edit_bytes(raw, add=(), remove=()):
-    """edit() op de ruwe bytes van het bestand (None = nog geen manifest): behoudt een BOM."""
+    """edit() op de ruwe bytes van het bestand (None = nog geen manifest): behoudt een BOM en bytes die geen UTF-8 zijn."""
     raw = raw or b''
     bom = b'\xef\xbb\xbf' if raw.startswith(b'\xef\xbb\xbf') else b''
-    new, added, changed = edit(raw.decode('utf-8-sig'), add, remove)
-    return bom + new.encode('utf-8'), added, changed
+    new, added, changed = edit(raw.decode('utf-8-sig', 'surrogateescape'), add, remove)
+    return bom + new.encode('utf-8', 'surrogateescape'), added, changed
 
 
 def merge(manifest_text, entries):
