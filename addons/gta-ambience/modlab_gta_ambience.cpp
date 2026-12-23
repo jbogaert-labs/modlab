@@ -65,6 +65,7 @@ int g_frame[KEYS] = {};
 float g_strike = -1;
 std::atomic<uint64_t> g_seen{0};
 std::atomic<bool> g_started{false}, g_open{false}, g_broken{false}, g_ready{false}, g_off{false};
+std::atomic<float> g_level[amb::SIGNALS], g_loud{0};      // for the log: signals now, loudest sample since the last line
 std::unique_ptr<amb::Mixer> g_mixer;        // made by the audio thread, before g_ready
 float g_volume = 1, g_car = 1;
 int g_toggle = VK_F7;
@@ -155,6 +156,10 @@ void render(float *out, int n)
     bool live = GetTickCount64() - g_seen.load() < 200 && in_front() && !g_off;
     if (strike >= 0 && live) g_mixer->strike(strike);
     g_mixer->render(in, live, out, n);
+    for (int i = 0; i < amb::SIGNALS; ++i) g_level[i] = g_mixer->signal(i);
+    float loud = g_loud;
+    for (int i = 0; i < 2 * n; ++i) loud = std::max(loud, std::fabs(out[i]));
+    g_loud = loud;
 }
 
 // Plays until the device goes away (headphones unplugged, other default device); the caller then opens it again.
@@ -215,6 +220,23 @@ HRESULT play()
     cl->Stop();
     CloseHandle(ev);
     return hr;
+}
+
+// One line every ten seconds, so the log shows what was heard where.
+void report()
+{
+    static ULONGLONG next = 0;
+    static int lines = 0;
+    ULONGLONG now = GetTickCount64();
+    if (!g_open || now < next || lines >= 2000) return;
+    next = now + 10000; ++lines;
+    std::string s;
+    char b[64];
+    for (int i = 0; i < amb::SIGNALS; ++i)
+        if (g_level[i] >= .05f) { snprintf(b, sizeof b, " %s %.2f", amb::NAMES[i], g_level[i].load()); s += b; }
+    note("at %d %d %d, %d:%02d, city %d%%, water %d%% at %d m%s%s:%s, peak %.3f", g_next[X] / 100, g_next[Y] / 100, g_next[Z] / 100, g_next[HOUR] / 100,
+         g_next[HOUR] % 100 * 60 / 100, g_next[CITY] / 10, g_next[WATER] / 10, g_next[WATER_DISTANCE] / 10, g_next[INDOORS] ? ", indoors" : "",
+         g_next[IN_CAR] ? ", in a car" : "", s.c_str(), g_loud.exchange(0));
 }
 
 DWORD WINAPI audio_thread(void *)
@@ -281,6 +303,7 @@ __declspec(dllexport) long long modlab_ambience_commit()
     bool key = g_toggle && in_front() && (GetAsyncKeyState(g_toggle) & 0x8000);
     if (key && !down) { g_off = !g_off; note("switched %s with the key", g_off ? "off" : "on"); }
     down = key;
+    report();
     return g_open && !g_off;
 }
 }
