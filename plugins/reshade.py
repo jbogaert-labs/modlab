@@ -205,6 +205,8 @@ def register(app, C):
 
     def _resolve(rel: str, must_dir=False, kind=None):
         """kind: None = bestand (of map bij must_dir), 'any' = bestaand bestand of map, 'new' = mag nog niet bestaan."""
+        if "\0" in text(rel, "path"):       # not every Python version refuses this in resolve()
+            raise HTTPException(400, "ongeldig pad")
         q = (base / text(rel, "path")).resolve()
         try:
             q.relative_to(base)
