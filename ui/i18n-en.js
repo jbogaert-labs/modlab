@@ -2652,6 +2652,7 @@ I18N.phrases({
 "{} {}: '{}' is een opname van {}, niet van {}: overgeslagen": "{} {}: '{}' is a recording of {}, not of {}: skipped",
 "ModLab is herstart; start de taak opnieuw": "ModLab was restarted; start the task again",
 "te lang gewacht op de AI": "waited too long for the AI",
+"AI viel {} keer weg tijdens deze taak": "the AI dropped out {} times during this task",
 "{}: onbekende parameter {} overgeslagen": "{}: unknown parameter {} skipped",
 "{}: {} heeft drie gelijke kanalen ({}): dat verandert alleen de helderheid, niet de kleur": "{}: {} has three equal channels ({}): that only changes the brightness, not the colour",
 "{}: niet verhoogd ({} -> {}), want 'zachter' = minder contrast/scherpte": "{}: not raised ({} -> {}), because 'softer' = less contrast/sharpness",
