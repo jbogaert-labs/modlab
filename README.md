@@ -126,10 +126,10 @@ Put your game files back first, then remove ModLab from the server: see [Uninsta
 [Backups](https://docs.jbogaert.be/modlab/backups/) ·
 [Mod catalog](https://docs.jbogaert.be/modlab/catalog/) ·
 [HD textures](https://docs.jbogaert.be/modlab/hd-textures/) ·
-[Relief and shine](https://docs.jbogaert.be/modlab/relief/) ·
-[New explosions](https://docs.jbogaert.be/modlab/explosions/) ·
-[Real skin and clothes](https://docs.jbogaert.be/modlab/people/) ·
-[Grass, leaves and water](https://docs.jbogaert.be/modlab/nature/) ·
+[Relief and shine](docs/relief.md) ·
+[New explosions](docs/explosions.md) ·
+[Real skin and clothes](docs/people.md) ·
+[Grass, leaves and water](docs/nature.md) ·
 [Game PC control](https://docs.jbogaert.be/modlab/gamepc/) ·
 [Updating](https://docs.jbogaert.be/modlab/updating/) ·
 [Reference](https://docs.jbogaert.be/modlab/reference/)
