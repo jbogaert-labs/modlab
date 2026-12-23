@@ -48,6 +48,24 @@ static void test_glow() {
     CHECK(std::equal(odd.begin(), odd.end(), w), "unknown numbers stay alone");
 }
 
+static void test_one_volume() {
+    alignas(16) static uint8_t v[0x600], w[0x600];
+    for (uint8_t *p : {v, w}) for (int i = 0; i < 6; ++i) for (int c = 0; c < 4; ++c) ((float *)(p + TINTS + i * TINT_SIZE))[c] = 0.066f;
+    const std::vector<uint8_t> was(v, v + sizeof v);
+    const auto wide = [](uint8_t *p) { return ((float *)(p + TINTS + 3 * TINT_SIZE))[0]; };
+    Glow g[2];
+    for (int round = 0; round < 4; ++round) {
+        for (int i = 0; i < 3; ++i) glow_frame(g, v, v, 1);
+        CHECK(wide(v) == 0.066f * 2, "one volume in both places: glow once");
+        glow_frame(g, v, v, 0);
+        CHECK(std::equal(was.begin(), was.end(), v), "and all of it goes back, every round");
+    }
+    glow_frame(g, v, w, 1);
+    CHECK(wide(v) == 0.066f * 2 && wide(w) == 0.066f * 2, "two volumes: both");
+    glow_frame(g, v, w, 0);
+    CHECK(std::equal(was.begin(), was.end(), v) && std::equal(was.begin(), was.end(), w), "both back");
+}
+
 static void test_beams() {
     alignas(16) static uint8_t f[0x300];
     const auto at = [](size_t o) -> float & { return Beams::at(f, o); };
@@ -109,6 +127,7 @@ int main(int argc, char **argv) {
     test_ref();
     test_night();
     test_glow();
+    test_one_volume();
     test_beams();
     test_grid();
     if (argc > 1) test_exe(argv[1]);

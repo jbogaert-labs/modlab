@@ -137,6 +137,12 @@ struct Glow {
     }
 };
 
+// The game can use one volume for both places. Changed twice it would get twice the glow, and not all of it would go back.
+inline void glow_frame(Glow (&g)[2], uint8_t *first, uint8_t *second, float k) {
+    g[0].frame(first, k);
+    g[1].frame(second == first ? nullptr : second, k);
+}
+
 // ---- beams --------------------------------------------------------------------------------------------------------------
 
 constexpr size_t TOD_FOG = 0x27B8, FOG_COMPONENT = 0x2A8, FOG_DENSITY = 0x1F8, FOG_ON = 0x268, FOG_FORWARD = 0x26C, FOG_THICKNESS = 0x284, FOG_REACH = 0x288;

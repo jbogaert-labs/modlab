@@ -96,15 +96,17 @@ void hook_update(uint8_t *tod, float dt) {
     const int mode = g_mode;
     const float strength = g_strength, night = night_of(*g.hours + *g.minutes / 60.0f);
     g_night = night;
+    uint8_t *volumes[2] = {};
+    const bool was_held[2] = {g_glow[0].held, g_glow[1].held};
     for (int i = 0; i < 2; ++i) {
-        uint8_t *volume = nullptr;
         float t[3];
-        if (!peek(tod + TOD_VOLUMES[i], volume) || !peek(volume + TINTS + 5 * TINT_SIZE, t)) volume = nullptr;
-        const bool was = g_glow[i].held;
-        g_glow[i].frame(volume, mode == GAME ? 0 : strength * night);
-        if (g_glow[i].held && !was) log("glow: volume %d, weights %.3f %.3f %.3f %.3f %.3f %.3f, set by the game: %d", i, g_glow[i].theirs[0][0], g_glow[i].theirs[1][0],
-                                        g_glow[i].theirs[2][0], g_glow[i].theirs[3][0], g_glow[i].theirs[4][0], g_glow[i].theirs[5][0], (int)g_glow[i].flags[0]);
+        if (!peek(tod + TOD_VOLUMES[i], volumes[i]) || !peek(volumes[i] + TINTS + 5 * TINT_SIZE, t)) volumes[i] = nullptr;
     }
+    glow_frame(g_glow, volumes[0], volumes[1], mode == GAME ? 0 : strength * night);
+    for (int i = 0; i < 2; ++i)
+        if (const Glow &w = g_glow[i]; w.held && !was_held[i])
+            log("glow: volume %d, weights %.3f %.3f %.3f %.3f %.3f %.3f, set by the game: %d", i, w.theirs[0][0], w.theirs[1][0], w.theirs[2][0], w.theirs[3][0],
+                w.theirs[4][0], w.theirs[5][0], (int)w.flags[0]);
     const bool on = has_beams(mode) && night > 0 && strength > 0;
     g_grid.frame(on && mode == LITE);
     uint8_t *fog = fog_of(tod);
