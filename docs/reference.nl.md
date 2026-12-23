@@ -315,14 +315,15 @@ De pagina's zijn NL/EN (`ui/i18n.js`).
 - **GTA Weer** (`plugins/gta_weather.py`, `ui/gta-weather.html`, `addons/gta-weather`): vervangt het weer van GTA III,
   Vice City en San Andreas door ons eigen weer. De pagina zet de ReShade-add-on `modlab_gta_weather.addon64` na een
   back-up naast `dxgi.dll`, zet hem uit en aan (`.off` achter de naam) en haalt hem weg. Geen enkel bestand van de game
-  verandert. Nodig: ReShade, CLEO Redux (`GTA Menu` installeert het) en *Classic Lighting* uit bij de grafische
-  instellingen. De gewone ReShade slaat add-ons in de map over, dus het script
+  verandert. Nodig: ReShade en CLEO Redux (`GTA Menu` installeert het). De gewone ReShade slaat add-ons in de map over, dus het script
   `CLEO/modlab-gta-weather[mem][dll].js` laadt deze.
   - *Kleuren*: `tools/sky_table.py` berekent daglicht dat verstrooid wordt in een heldere, heiige, mistige, bewolkte of
     stoffige atmosfeer (lucht, deeltjes en ozon, met meervoudige verstrooiing) voor elk half uur, en schrijft
     `sky_table.h`. De add-on schrijft die kleuren over de kleuren die de game net berekend heeft voor lucht, mist, zon,
     wolken en omgevingslicht, met de helderheid die de game op dat moment heeft, bij zon iets lager. Het
     logboek `modlab-weather.log` geeft beide per uur van de game. Bij ander weer verloopt alles geleidelijk.
+  - *Classic Lighting* heeft een eigen groen hemellicht en oranje zon. De add-on zet het daarom uit zolang ons weer aan
+    staat, met de functie van het optiemenu. De instelling van de speler verandert niet en geldt weer na F9.
   - *Volgorde*: op elk heel uur kiest de add-on het volgende weertype, per streek en uur van de dag. Vice City
     krijgt het klimaat en licht van Miami, GTA III dat van New York; GTA III heeft geen mist, omdat de game er zelf bewolking
     van maakt. Weer dat een missie,

@@ -80,7 +80,7 @@ def test_app():
     assert script.read_bytes() == W.SCRIPT_SRC.read_bytes()
     ov = c.get(url).json()
     assert ov["installed"] and ov["enabled"] and ov["current"], ov
-    for text, want in (("ModLab weather: ready\nModLab weather: working\n12:00 region 1\n", "working"), ("ModLab weather: waiting, Classic Lighting is on\n", "classic"),
+    for text, want in (("ModLab weather: ready\nModLab weather: working\n12:00 region 1\n", "working"), ("ModLab weather: working\nClassic Lighting off while the ModLab weather is on\n", "working"),
                        ("ModLab weather: not active, missing: weather\n", "missing"), ("ModLab weather: switched off\n", "off"),
                        ("ModLab weather: skipped once, because the game ended right after the last start\n", "skipped")):
         log.write_text(text)

@@ -65,7 +65,7 @@ def register(app, C):
         return p[len(rt):].lstrip("/") if rt else p
 
     def last_run(f, g) -> str:
-        """What the add-on did in the last session, from its log: working, off, classic, skipped, missing (unknown game version)
+        """What the add-on did in the last session, from its log: working, off, skipped, missing (unknown game version)
         or '' when it was never loaded."""
         p = f.find(G.join(g["win64"], LOG_NAME))
         try:
@@ -73,7 +73,7 @@ def register(app, C):
         except OSError:                 # the game has it open
             lines = []
         said = next((x for x in reversed(lines) if x.startswith("ModLab weather: ")), "")
-        return next((k for k, w in (("skipped", "skipped once"), ("missing", "not active"), ("classic", "Classic Lighting"), ("off", "switched off"),
+        return next((k for k, w in (("skipped", "skipped once"), ("missing", "not active"), ("off", "switched off"),
                                     ("working", "working")) if w in said), "")
 
     def install(game: str, dry_run: bool = True, dutch: bool = True) -> dict:

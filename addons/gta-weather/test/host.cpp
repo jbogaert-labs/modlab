@@ -24,6 +24,9 @@ static void game_colours(uint8_t *t) {      // a green sky, as with Classic Ligh
     float *c = (float *)(t + TOD_LIVE);
     for (int i = 0; i < 0x194 / 4; i += 4) { c[i] = 0.1f; c[i + 1] = 0.6f; c[i + 2] = 0.1f; c[i + 3] = 1; }
 }
+static int refreshed;
+static void game_set_classic(void *world, bool on) { if (classic_flag != on) { classic_flag = on; if (world == engine_obj) ++refreshed; } }
+static void *game_world(void *engine) { return engine; }
 static float game_fog = 0.02f;
 static uintptr_t game_fog_update(uint8_t *a, float) { uint8_t *c = *(uint8_t **)(a + FOG_COMPONENT); *(float *)(c + FOG_DENSITY) = game_fog; *(float *)(c + FOG_SECOND) = game_fog; return 0; }
 static void game_dirty(uint8_t *) { ++dirty; }
@@ -68,12 +71,13 @@ static void test_effects() {
 int main(int argc, char **argv) {
     static void *vtable[0x400 / 8];
     *(void ***)engine_obj = vtable;
+    vtable[ENGINE_WORLD / 8] = (void *)game_world;
     *(uint8_t **)(engine_obj + ENGINE_TOD) = tod;
     *(uint8_t **)(fog_actor + FOG_COMPONENT) = fog_comp;
     g.engine = &engine_ptr; g.classic = &classic_flag; g.minutes = &minute; g.hours = &hour;
     g.new_type = &type_new; g.old_type = &type_old; g.forced = &type_forced; g.region = &region_id; g.blend = &blend_v;
     g.mark_dirty = (uint8_t *)game_dirty;
-    o_tod_colours = game_colours; o_fog_update = game_fog_update; o_weather_update = game_weather;
+    o_tod_colours = game_colours; o_set_classic = game_set_classic; o_fog_update = game_fog_update; o_weather_update = game_weather;
     const float *live = (const float *)(tod + TOD_LIVE), *up = live + C_UPPER / 4, *sky = live + C_SKYLIGHT / 4;
     const auto frame = [&] { g_ticks += 16; hook_weather_update(0, 0, 0, 0); hook_tod_colours(tod); hook_fog_update(fog_actor, 0.016f); };
     hour = 12; region_id = SF; type_old = type_new = 6;
@@ -138,9 +142,22 @@ int main(int argc, char **argv) {
     g_cfg.on = false;
     hook_tod_colours(tod); hook_fog_update(fog_actor, 0.016f);
     CHECK(up[1] == 0.6f && *(float *)(fog_comp + FOG_DENSITY) == game_fog, "off = as the game has it");
-    g_cfg.on = true; classic_flag = 1;
-    hook_tod_colours(tod);
-    CHECK(up[1] == 0.6f && !g_active, "does nothing with Classic Lighting on");
+    // Classic Lighting: off while our weather is on, back to the setting of the player with the weather of the game
+    refreshed = 0;
+    hook_set_classic(engine_obj, true);
+    CHECK(classic_flag == 1 && refreshed == 1, "the game has its setting while our weather is off");
+    g_cfg.on = true;
+    frame();
+    CHECK(classic_flag == 0 && refreshed == 2 && g_active && up[2] > up[1], "Classic Lighting goes off for our weather");
+    hook_set_classic(engine_obj, true);
+    frame();
+    CHECK(classic_flag == 0 && refreshed == 2, "and stays off when the game applies its settings again");
+    g_cfg.on = false;
+    frame(); frame();
+    CHECK(classic_flag == 1 && refreshed == 3 && up[1] == 0.6f, "F9: the setting of the player is back, once");
+    hook_set_classic(engine_obj, false);
+    g_cfg.on = true; frame(); g_cfg.on = false; frame();
+    CHECK(classic_flag == 0 && refreshed == 4, "a player without Classic Lighting never gets it");
     for (int arg = 1; arg < argc; ++arg) {
         std::ifstream in(argv[arg], std::ios::binary);
         const std::vector<char> file((std::istreambuf_iterator<char>(in)), {});

@@ -5,7 +5,8 @@
 // How: the game keeps the colours of this moment in one object (AGTATimeOfDay). The add-on lets the game compute them
 // and writes its own over them. Nothing on disk changes; off = the next frame has the colours of the game again.
 // Functions are found by their bytes, not by address. If one is missing or not as expected, the add-on does nothing.
-// Classic Lighting (graphics options) must be off: that mode has its own green sky light and orange sun.
+// Classic Lighting (graphics options) has its own green sky light and orange sun, so it is off while our weather is on. That
+// goes through the function the options menu uses; the setting of the player is not changed and comes back when ours is off.
 //
 // Key: F9 = on/off. Settings: Home > Add-ons > ModLab weather, saved in modlab-weather.ini next to this file.
 // The byte patterns and field offsets come from SkyGfxDE (MIT, third_party/SkyGfxDE-LICENSE.txt). Hooks: MinHook (BSD-2).
@@ -124,7 +125,7 @@ struct Game {
     uint8_t *base = nullptr, *text = nullptr;
     size_t text_size = 0;
     // functions
-    uint8_t *tod_colours = nullptr, *weather_update = nullptr, *fog_update = nullptr, *mark_dirty = nullptr;
+    uint8_t *tod_colours = nullptr, *weather_update = nullptr, *fog_update = nullptr, *mark_dirty = nullptr, *set_classic = nullptr;
     // data
     uint8_t **engine = nullptr, *classic = nullptr, *minutes = nullptr, *hours = nullptr;
     int16_t *new_type = nullptr, *old_type = nullptr, *forced = nullptr, *region = nullptr;
@@ -230,11 +231,13 @@ const char *resolve(Game &x) {
     x.tod_colours = find_unique(x, "40 53 48 81 EC A0 00 00 00 0F 29 74 24 70 48 8B D9 48 8B 0D ?? ?? ?? ?? 44 0F 29 44 24 50 44 0F 29 4C 24 40 44 0F 29 54 24 30 48 8B 01 0F 29 7C 24 60 FF 90 78 03 00 00 0F B6 05");
     x.fog_update = find_unique(x, "48 8B C4 55 57 48 8D 68 A1 48 81 EC D8 00 00 00 48 83 B9 B0 02 00 00 00 48 8B F9");
     x.mark_dirty = find_unique(x, "40 53 48 83 EC 20 48 8B D9 0F B6 89 88 00 00 00 0F B6 C1 24 03 3C 03 0F 85");
-    uint8_t *classic = find_unique(x, "4C 8B DC 55 57 49 8D 6B D8 48 81 EC 18 01 00 00 48 8B 05 ?? ?? ?? ?? 48 33 C4 48 89 45 E0 38 15 ?? ?? ?? ?? 48 8B F9 0F 84");
+    x.set_classic = find_unique(x, "4C 8B DC 55 57 49 8D 6B D8 48 81 EC 18 01 00 00 48 8B 05 ?? ?? ?? ?? 48 33 C4 48 89 45 E0 38 15 ?? ?? ?? ?? 48 8B F9 0F 84");
     if (!x.tod_colours) return "time of day colours";
     if (!x.fog_update || !x.mark_dirty) return "fog update";
-    if (!classic) return "Classic Lighting";
-    x.classic = target(classic + 0x1E, {0x38, 0x15}, 6);
+    // How the game applies the setting: world = engine->world(), set_classic(world, setting).
+    uint8_t *apply = find_unique(x, "48 89 4A 20 33 D2 33 C9 E8 ?? ?? ?? ?? 48 8B 0D ?? ?? ?? ?? 0F B6 98 AF 01 00 00 48 8B 01 FF 90 58 01 00 00 48 8B C8 0F B6 D3 48 83 C4 20 5B E9");
+    if (!x.set_classic || !apply || target(apply + 0x2F, {0xE9}, 5) != x.set_classic) return "Classic Lighting";
+    x.classic = target(x.set_classic + 0x1E, {0x38, 0x15}, 6);
     // The weather code tells which game this is.
     const char *problem = resolve_sa(x);
     if (problem && !x.weather_update) { x.title = VICE_CITY; problem = resolve_vc(x); }
@@ -242,13 +245,14 @@ const char *resolve(Game &x) {
     if (problem) return problem;
     // the colours of this moment are read through the same engine object
     if (target(x.tod_colours + 0x11, {0x48, 0x8B, 0x0D}, 7) != (uint8_t *)x.engine) return "layout";
+    if (target(apply + 0x0D, {0x48, 0x8B, 0x0D}, 7) != (uint8_t *)x.engine) return "layout";
     return x.classic && x.minutes && x.hours && x.new_type && x.forced && x.old_type && x.blend && x.engine ? nullptr : "addresses";
 }
 
 // ---- colours (game thread) --------------------------------------------------------------------------------------------
 
 // AGTATimeOfDay
-constexpr size_t TOD_LIVE = 0x2B8, ENGINE_TOD = 0x688;
+constexpr size_t TOD_LIVE = 0x2B8, ENGINE_TOD = 0x688, ENGINE_WORLD = 0x158;       // the last one: in its table of virtual functions
 // the colours in it: r, g, b, a
 constexpr size_t C_SKYLIGHT = 0x00, C_LOWER = 0x10, C_UPPER = 0x20, C_REFLECTION = 0x30, C_CLOUD = 0x60, C_FOG = 0x118,
                  C_MOON = 0x138, C_STARS = 0x148, C_SUN = 0x158;
@@ -332,6 +336,26 @@ uint8_t *current_tod() {
     return e ? *(uint8_t **)(e + ENGINE_TOD) : nullptr;
 }
 
+// ---- Classic Lighting (game thread) --------------------------------------------------------------------------------------
+
+std::atomic<bool> g_player_classic{false};      // what the player chose in the options of the game
+
+void (*o_set_classic)(void *, bool);
+void hook_set_classic(void *world, bool on) {   // the game applies its settings: at the start and from the options menu
+    g_player_classic = on;
+    o_set_classic(world, on && !g_cfg.on);
+}
+
+void follow_classic() {
+    const bool want = g_player_classic && !g_cfg.on;
+    if ((*g.classic != 0) == want || !current_tod()) return;
+    void *engine = *g.engine;
+    void *world = (*(void *(***)(void *))engine)[ENGINE_WORLD / sizeof(void *)](engine);
+    if (!world) return;
+    o_set_classic(world, want);
+    log("Classic Lighting %s", want ? "on again, as the player has it" : "off while the ModLab weather is on");
+}
+
 void (*o_tod_colours)(uint8_t *);
 void hook_tod_colours(uint8_t *tod) {
     o_tod_colours(tod);
@@ -406,6 +430,7 @@ uintptr_t hook_weather_update(uintptr_t a, uintptr_t b, uintptr_t c, uintptr_t d
     // or a cheat asks for (forced) always wins.
     static float last = -1;
     const uintptr_t r = o_weather_update(a, b, c, d);
+    follow_classic();
     const float t = *g.blend;
     const bool full_hour = last >= 0 && t < last - 0.02f;
     last = t;
@@ -430,9 +455,11 @@ uintptr_t hook_weather_update(uintptr_t a, uintptr_t b, uintptr_t c, uintptr_t d
 const char *install() {
     g.base = (uint8_t *)GetModuleHandleW(nullptr);
     if (const char *missing = resolve(g)) return missing;
+    g_player_classic = *g.classic != 0;
     if (MH_Initialize() != MH_OK) return "MinHook";
     const struct { void *at, *hook, **old; } hooks[] = {
         {g.weather_update, (void *)hook_weather_update, (void **)&o_weather_update},
+        {g.set_classic, (void *)hook_set_classic, (void **)&o_set_classic},
         {g.tod_colours, (void *)hook_tod_colours, (void **)&o_tod_colours},
         {g.fog_update, (void *)hook_fog_update, (void **)&o_fog_update}};
     for (const auto &h : hooks)
@@ -514,9 +541,8 @@ void on_overlay(reshade::api::effect_runtime *) {
     ImGui::SetNextWindowBgAlpha(0.7f);
     if (ImGui::Begin("##modlab-weather-notice", nullptr, ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_AlwaysAutoResize | ImGuiWindowFlags_NoInputs |
                                                              ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_NoFocusOnAppearing | ImGuiWindowFlags_NoNav)) {
-        ImGui::TextUnformatted(!g_cfg.on   ? tr("Weer: van de GAME (F9 = ModLab)", "Weather: from the GAME (F9 = ModLab)")
-                               : g_classic ? tr("Weer: van de GAME. Zet Classic Lighting uit voor het ModLab-weer", "Weather: from the GAME. Turn Classic Lighting off for the ModLab weather")
-                                           : tr("Weer: van MODLAB (F9 = game)", "Weather: from MODLAB (F9 = game)"));
+        ImGui::TextUnformatted(!g_cfg.on ? tr("Weer: van de GAME (F9 = ModLab)", "Weather: from the GAME (F9 = ModLab)")
+                                         : tr("Weer: van MODLAB (F9 = game)", "Weather: from MODLAB (F9 = game)"));
     }
     ImGui::End();
 }
@@ -533,10 +559,10 @@ void on_present(reshade::api::effect_runtime *rt) {
     if (now - last < 100) return;
     last = now;
     static int told = -1;       // for the log, and for the page in ModLab that shows the last of these lines
-    if (const int state = !g_cfg.on ? 0 : g_classic ? 1 : g_active ? 2 : told; state != told) {
+    if (const int state = !g_cfg.on ? 0 : g_active ? 1 : told; state != told) {
         if (told < 0) g_notice = now;
         told = state;
-        log("ModLab weather: %s", state == 0 ? "switched off" : state == 1 ? "waiting, Classic Lighting is on" : "working");
+        log("ModLab weather: %s", state ? "working" : "switched off");
     }
     static const DWORD first = now;
     if (now - first > 60000) running_well();
@@ -576,8 +602,6 @@ void draw(reshade::api::effect_runtime *) {
         ImGui::TextWrapped("%s: %s", tr("Werkt niet met deze versie van de game", "Does not work with this version of the game"), g_problem.c_str());
         return;
     }
-    if (g_classic) ImGui::TextWrapped("%s", tr("Zet Classic Lighting uit bij de grafische instellingen van de game.",
-                                               "Turn Classic Lighting off in the graphics options of the game."));
     ImGui::Text("%02d:%02d  %s > %s (%d%%)", (int)g_hours_now, (int)(g_hours_now * 60) % 60, class_name(class_now(g_old)), class_name(class_now(g_new)),
                 (int)(g_blend_now * 100));
     if (g_script) ImGui::TextUnformatted(tr("Vastgezet door een missie, cheat of het F2-menu", "Held by a mission, a cheat or the F2 menu"));

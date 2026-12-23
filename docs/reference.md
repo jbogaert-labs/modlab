@@ -275,13 +275,14 @@ Code: `plugins/ai_*.py`, `ui/ai.html`; test: `tests/test_ai_assistant.py`.
 - **GTA weather** (`plugins/gta_weather.py`, `ui/gta-weather.html`, `addons/gta-weather`): replaces the weather of
   GTA III, Vice City and San Andreas with our own. The page installs the ReShade add-on `modlab_gta_weather.addon64` next to
   `dxgi.dll` after a backup, switches it off and on (`.off` behind the name) and removes it. No file of the game changes.
-  Needs ReShade, CLEO Redux (`GTA Menu` installs it) and *Classic Lighting* off in the graphics options. The standard
-  version of ReShade skips add-ons in the folder, so the script `CLEO/modlab-gta-weather[mem][dll].js` loads this one.
+  Needs ReShade and CLEO Redux (`GTA Menu` installs it). The standard version of ReShade skips add-ons in the folder, so the script `CLEO/modlab-gta-weather[mem][dll].js` loads this one.
   - *Colours*: `tools/sky_table.py` calculates daylight scattered in a clear, hazy, foggy, cloudy or dusty atmosphere
     (air, particles and ozone, with multiple scattering) for every half hour, and writes `sky_table.h`. The add-on writes
     those colours over the ones the game has just worked out for the sky, fog, sun, clouds and ambient light, at the
     brightness that the game has at that moment, a little lower in sunny weather. The log `modlab-weather.log` has both,
     per hour of the game. Everything moves smoothly when the weather changes.
+  - *Classic Lighting* has its own green sky light and orange sun, so the add-on switches it off while our weather is on,
+    with the function that the options menu uses. The setting of the player is not changed and applies again after F9.
   - *Order*: at every full hour the add-on chooses the next weather type, by region and hour of the day. Vice City has the
     climate and light of Miami, GTA III those of New York; GTA III has no fog, because the game itself makes clouds of it. Weather that a
     mission, a cheat or the F2 menu holds is left alone. Rain and lightning are those of the game.

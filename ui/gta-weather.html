@@ -13,7 +13,6 @@ button{font:inherit;color:inherit;background:var(--panel2);border:1px solid var(
 .muted{color:var(--muted)}.ok{color:var(--ok)}.warn{color:var(--warn)}.bad{color:var(--bad)}.hidden{display:none!important}
 .tabs button[aria-pressed=true]{border-color:var(--ac-ink,var(--ac));background:var(--note,#3a2620)}
 .row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
-.note{border-left:3px solid var(--warn);padding:6px 10px;background:var(--note,#211e2b);border-radius:0 8px 8px 0;margin-top:10px}
 p{margin:0}li{margin:4px 0}ul{margin:0;padding-left:20px}
 @media(max-width:760px){main{padding:12px}}
 </style></head><body><main>
@@ -22,7 +21,6 @@ p{margin:0}li{margin:4px 0}ul{margin:0;padding-left:20px}
 
 <div class="section">
  <p data-i18n="what"></p>
- <div class="note"><b data-i18n="classicT"></b> <span data-i18n="classic"></span></div>
 </div>
 
 <div class="section">
@@ -35,7 +33,7 @@ p{margin:0}li{margin:4px 0}ul{margin:0;padding-left:20px}
 
 <div class="section">
  <h2 data-i18n="useT"></h2>
- <ul><li data-i18n="use1"></li><li data-i18n="use2"></li><li data-i18n="use3"></li></ul>
+ <ul><li data-i18n="use1"></li><li data-i18n="classic"></li><li data-i18n="use2"></li><li data-i18n="use3"></li></ul>
 </div>
 </main>
 <script>
@@ -44,8 +42,6 @@ I18N.add({
  sub:{nl:'Eigen lucht, licht en nevel in plaats van het weer van de game',en:'Our own sky, light and haze instead of the weather of the game'},
  what:{nl:'De kleuren van lucht, zon, wolken en nevel komen uit een berekening van echt daglicht in de atmosfeer, zonder groene of oranje schijn. Ook de volgorde van het weer kiest ModLab zelf, per stad of streek. Missies houden hun eigen weer. De bestanden van de game veranderen niet.',
   en:'The colours of the sky, sun, clouds and haze come from a calculation of real daylight in the atmosphere, without a green or orange glow. ModLab also chooses the order of the weather, per city or region. Missions keep their own weather. The files of the game do not change.'},
- classicT:{nl:'Zet in de game Classic Lighting uit',en:'Turn off Classic Lighting in the game'},
- classic:{nl:'(grafische instellingen). Zolang het aan staat, blijft het weer van de game zelf actief.',en:'(graphics options). While it is on, the weather of the game itself stays active.'},
  gameT:{nl:'In de game',en:'In the game'},
  stNone:{nl:'Het ModLab-weer staat niet in de game.',en:'The ModLab weather is not in the game.'},stOn:{nl:'Het ModLab-weer staat aan in de game.',en:'The ModLab weather is on in the game.'},stOff:{nl:'Het ModLab-weer staat uit: de game gebruikt zijn eigen weer.',en:'The ModLab weather is off: the game uses its own weather.'},
  stOld:{nl:'Er is een nieuwere versie. Zet het opnieuw in de game; je instellingen blijven staan.',en:'There is a newer version. Put it in the game again; your settings stay.'},
@@ -54,7 +50,6 @@ I18N.add({
  stCleo:{nl:'CLEO Redux ontbreekt in de game. Zet dat er eerst in via',en:'CLEO Redux is missing in the game. Install it first through'},
  last_never:{nl:'Het heeft nog niet gedraaid. Start de game en kijk hier daarna opnieuw.',en:'It has not run yet. Start the game and look here again afterwards.'},
  last_working:{nl:'De laatste keer in de game werkte het.',en:'It worked the last time in the game.'},last_off:{nl:'De laatste keer in de game stond het uit met F9.',en:'The last time in the game it was switched off with F9.'},
- last_classic:{nl:'De laatste keer in de game deed het niets omdat Classic Lighting aan stond.',en:'The last time in the game it did nothing because Classic Lighting was on.'},
  last_skipped:{nl:'De laatste keer is het overgeslagen, omdat de game daarvoor vlak na het starten stopte. Bij de volgende start doet het weer mee.',en:'It was skipped the last time, because the game had ended right after a start. It takes part again at the next start.'},
  last_missing:{nl:'Het werkt niet met deze versie van de game en doet dan niets.',en:'It does not work with this version of the game, and then does nothing.'},
  install:{nl:'In de game zetten',en:'Put in the game'},again:{nl:'Opnieuw in de game zetten',en:'Put in the game again'},off:{nl:'Uitzetten',en:'Switch off'},on:{nl:'Aanzetten',en:'Switch on'},restore:{nl:'Alles terugzetten',en:'Restore everything'},
@@ -65,6 +60,7 @@ I18N.add({
  restored:{nl:'Teruggezet: de game gebruikt weer zijn eigen weer (back-up {b}).',en:'Restored: the game uses its own weather again (backup {b}).'},
  useT:{nl:'Tijdens het spelen',en:'While playing'},
  use1:{nl:'F9 zet het weer van ModLab uit en weer aan, om te vergelijken.',en:'F9 switches the ModLab weather off and on, to compare.'},
+ classic:{nl:'Classic Lighting gaat vanzelf uit zolang het weer van ModLab aan staat. Je instelling in de game blijft bewaard en geldt weer zodra je het uitzet.',en:'Classic Lighting goes off by itself while the ModLab weather is on. Your setting in the game is kept and applies again when you switch it off.'},
  use2:{nl:'Home opent ReShade. Onder Add-ons > ModLab weather staan schuifjes voor sterkte, nevel, zon, licht in de nacht en kans op regen, en knoppen om ander weer te kiezen.',en:'Home opens ReShade. Add-ons > ModLab weather has sliders for strength, haze, sun, light at night and chance of rain, and buttons to choose other weather.'},
  use3:{nl:'Gebruik je Adaptive Fog of PD80 Correct Color in ReShade, dan volgen die effecten het weer. Je preset verandert niet.',en:'If you use Adaptive Fog or PD80 Correct Color in ReShade, those effects follow the weather. Your preset does not change.'},
 });
