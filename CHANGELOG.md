@@ -22,8 +22,9 @@ All notable changes to ModLab are listed here. Versions follow [Semantic Version
 - **GTA wet roads** (experimental): streets in San Andreas - The Definitive Edition reflect cars, lamps and buildings in the
   rain. The game already has a wet layer, but one that hardly reflects; ModLab makes it smoother. Two modes, *Wet* and
   *Mirror*. F7 changes the mode while playing. Installed as a ReShade add-on, with a backup, on/off and one button to restore.
-- **GTA night** (experimental): lamps, neon and headlights in San Andreas - The Definitive Edition get a soft, wider glow at
-  night. Beams of light in the air are an extra choice, in a lite and a full version. F5 changes the mode while playing.
+- **GTA night** (experimental): lamps, neon and headlights in GTA III, Vice City and San Andreas - The Definitive Edition get
+  a soft, wider glow at night. Beams of light in the air are an extra choice, in a lite and a full version. F5 changes the
+  mode while playing. Tested in San Andreas; not yet in Vice City and GTA III.
   Installed as a ReShade add-on, with a backup, on/off and one button to restore.
 - **New explosions for GTA San Andreas DE.** *GTA Trilogy › New explosions* gives vehicle, small and large explosions a
   fireball that really moves, sharp smoke that breaks up into shreds, a flash, a shock wave, more sparks and more debris.
