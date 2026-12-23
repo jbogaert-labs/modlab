@@ -38,6 +38,12 @@ All notable changes to ModLab are listed here. Versions follow [Semantic Version
 - **A second ModLab on the same data folder** stops before it touches any file.
 - **ModLab keeps answering while another program uses the database**, and a finished job no longer stays on *running*. The
   same job sent twice, such as with a double click, runs once.
+- **AI tasks that wait go on after a restart.** A task whose AI server drops out tries again with a growing pause and
+  stops after 8 attempts, a cancelled task never starts, and a long queue keeps every waiting task.
+- An account file that cannot be read is reported with what to do, and stays as it is.
+
+### --help
+
 
 ## [1.25.0] - 2026-12-23
 
