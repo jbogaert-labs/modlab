@@ -4,6 +4,10 @@ All notable changes to ModLab are listed here. Versions follow [Semantic Version
 
 ## [Unreleased]
 
+### Changed
+- **Car crashes in the new effect sounds** (*GTA Trilogy › New effect sounds*) are now a heavy blow, metal and folding sheet
+  metal instead of breaking glass. You hear glass only when a window really breaks. Install the sounds again to get them.
+
 ## [1.26.0] - 2026-12-23
 
 ### Added
