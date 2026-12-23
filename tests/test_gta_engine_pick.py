@@ -8,6 +8,7 @@ ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 sys.path.insert(0, str(ROOT / "tests"))
 
+from plugins import gta_engine as GE        # noqa: E402
 from plugins import gta_engine_pack as EP     # noqa: E402
 from plugins import gta_engine_pick as PK     # noqa: E402
 from plugins.fh6audio import autoaudio as AA  # noqa: E402
@@ -67,6 +68,31 @@ def test_choose():
     print("OK   choosing: range, generation, several pieces of one idle")
 
 
+def test_idle():
+    pull = dict(accel=[part(0, 5, 1.0, 1300, 6200)], decel=[part(30, 33, .5, 1500, 6000)])
+    few = lambda p, n: {**p, **{k: p[k][:n] for k in ("pos", "len", "rpm")}}      # noqa: E731
+    cold = record("cold", idle=[few(part(12, 15, .89, 1026, 1095), 25)], **pull)
+    warm = record("warm", idle=[few(part(5, 8, .81, 650, 660), 15), few(part(9, 12, .7, 650, 660), 15)])
+    wrong = record("wrong", idle=[few(part(5, 8, .5, 400, 410), 10)])       # weak, and perhaps half the real speed
+    where = lambda *r: [(p["id"], p["start"]) for p in PK.choose(list(r))["exhaust", "idle"]]      # noqa: E731
+    assert where(cold, warm, wrong) == [("warm", 5), ("warm", 9)]
+    assert where(cold, wrong) == [("cold", 12)]                         # better than a weak one
+    assert not PK.complete(PK.choose([cold, warm]))                      # 30 cycles: keep looking
+    longer = record("longer", idle=[part(5, 8, .8, 700, 710), part(9, 12, .8, 700, 710)])
+    assert where(cold, warm, longer) == [("longer", 5), ("longer", 9)] and PK.complete(PK.choose([cold, warm, longer]))
+
+    videos = [{"title": t} for t in ("BMW M4 POV drive", "BMW M4 Cold Start and Idle", "BMW M4 idle")]
+    assert GE.next_video(videos, PK.choose([cold])) == 1 and GE.next_video(videos, {}) == 0 and GE.next_video(videos[:1], PK.choose([cold])) == 0
+    print("OK   idle: a warm engine and enough cycles, from a video about it when needed")
+
+
+def test_idle_speed():
+    rows = lambda lo, hi, load: {"load": load, "rpm": np.linspace(lo, hi, 40)}       # noqa: E731
+    idle = lambda rpm, **k: GE.settings_for([rows(1500, 7000, "accel"), rows(rpm, rpm, "idle")], 45.0, **k)["idle_rpm"]      # noqa: E731
+    assert [idle(r) for r in (750, 1000, 1200)] == [750, 900, 1020] and idle(1200, engine="highrev") == 1200
+    print("OK   idle speed: a cold engine is slowed down a little")
+
+
 def test_takes():
     layers = {(la["part"], la["load"]): la for la in EP.from_takes({("exhaust", "accel"): [part(0, 6, 1, 1300, 6200), part(9, 15, 1, 3000, 7100)]})}
     assert set(layers) == {("exhaust", "accel"), ("exhaust", "decel")}     # the pull stands in for the part off throttle
@@ -111,6 +137,8 @@ def test_generation():
 if __name__ == "__main__":
     test_measure()
     test_choose()
+    test_idle()
+    test_idle_speed()
     test_takes()
     test_drone()
     test_generation()

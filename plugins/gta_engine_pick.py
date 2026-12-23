@@ -18,6 +18,8 @@ RATE = 48000
 KEEP = 6                     # measured parts per load and recording: cutting into cycles is the slow step
 IDLE_S = 3.0                 # length of one piece of idle
 IDLE_TAKES = 4
+IDLE_CYCLES = 40             # with fewer cycles at idle, look for another recording: they repeat audibly
+WARM = .4                    # taken off an idle that runs faster than the slowest good one: a cold engine
 MIN_CYCLES = 6               # a second take adds at least this many
 MIN_SCORE = {"accel": .3, "decel": .3, "idle": .45}
 OTHER_GENERATION = .25       # taken off a part from another generation than the best pull
@@ -135,8 +137,9 @@ def apart(a: dict, b: dict) -> bool:
 
 
 def complete(takes: dict) -> bool:
-    """All loads are there, with more than one piece of idle: a single one of 3 s has some 20 cycles, which repeat audibly."""
-    return all(takes.get(("exhaust", load)) for load in ("accel", "decel")) and len(takes.get(("exhaust", "idle"), ())) > 1
+    """All loads are there, with enough idle: a single piece of 3 s has some 20 cycles, which repeat audibly."""
+    idle = takes.get(("exhaust", "idle"), ())
+    return all(takes.get(("exhaust", load)) for load in ("accel", "decel")) and len(idle) > 1 and sum(len(p["rpm"]) for p in idle) >= IDLE_CYCLES
 
 
 def choose(records: list) -> dict:
@@ -185,7 +188,12 @@ def choose(records: list) -> dict:
         same = [p for p in idle if p["id"] == vid]
         same = [p for p in same if p["score"] > same[0]["score"] - .15
                 and abs(np.median(p["rpm"]) / np.median(same[0]["rpm"]) - 1) < .06][:IDLE_TAKES]
-        idles.append((np.mean([p["score"] for p in same]) + .04 * len(same), vid, same))      # few cycles repeat audibly
+        count = sum(len(p["rpm"]) for p in same)
+        idles.append((float(np.mean([p["score"] for p in same])) + .25 * min(count / 60, 1), vid, same))
     if idles:
-        out["exhaust", "idle"] = max(idles, key=lambda q: q[:2])[2]
+        # Just after a cold start an engine idles very evenly, but too fast. Much weaker recordings do not count as slowest:
+        # their engine speed may have been read wrong.
+        speed = {vid: float(np.median(same[0]["rpm"])) for _s, vid, same in idles}
+        warm = min(speed[vid] for s, vid, _same in idles if s > max(idles)[0] - .25)
+        out["exhaust", "idle"] = max(idles, key=lambda q: (q[0] - WARM * max(0.0, np.log(speed[q[1]] / warm)), q[1]))[2]
     return out

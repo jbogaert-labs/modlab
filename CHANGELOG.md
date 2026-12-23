@@ -4,6 +4,12 @@ All notable changes to ModLab are listed here. Versions follow [Semantic Version
 
 ## [Unreleased]
 
+### Fixed
+- **GTA engine synth: a better idle from YouTube.** ModLab could choose three seconds of a car that was just started: very
+  even, but too fast, and short enough to hear it repeat. The number of engine cycles now counts, an idle that runs faster
+  than that of the other videos loses points, and when only the idle is missing, videos about a cold start or idle are
+  measured first. An idle that is still too fast plays up to 15% slower. Sounds you already made stay as they are.
+
 ## [1.25.0] - 2026-12-23
 
 ### Added
