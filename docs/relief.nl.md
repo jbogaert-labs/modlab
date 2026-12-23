@@ -9,7 +9,7 @@ glad is en op de andere dof. Een AI-worker is niet nodig.
 1. Kies hoe sterk reliëf en glans moeten zijn. *Voorbeeld tonen* tekent een weg en een muur uit je eigen game in laag
    zonlicht, zonder en met deze instelling. 100% is de aanbevolen sterkte.
 2. Klik op *Maken*. ModLab zoekt één keer de wegen en muren op en maakt dan ongeveer 1.500 textures één voor één, in
-   ongeveer een uur. Je kunt stoppen en later verdergaan. Bij een andere sterkte wordt alles opnieuw gemaakt.
+   ongeveer een half uur. Je kunt stoppen en later verdergaan. Bij een andere sterkte wordt alles opnieuw gemaakt.
 3. Sluit de game en klik op *In de game zetten*. Er komt eerst een back-up. Alles zit in één eigen pak,
    `964-ModLab-Relief_P.pak` in `~mods`.
 

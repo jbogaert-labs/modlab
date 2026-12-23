@@ -8,7 +8,7 @@ place and dull in another. No AI worker is needed.
 
 1. Choose how strong relief and shine should be. *Show a preview* renders a road and a wall from your own game in low
    sunlight, without and with these settings. 100% is the recommended strength.
-2. Press *Make*. ModLab looks up the roads and walls once and then makes some 1,500 textures one by one, in about an hour.
+2. Press *Make*. ModLab looks up the roads and walls once and then makes some 1,500 textures one by one, in about half an hour.
    You can stop and continue later. Another strength means that everything is made again.
 3. Close the game and press *Put in the game*. A backup is made first. Everything is in one pak of its own,
    `964-ModLab-Relief_P.pak` in `~mods`.
