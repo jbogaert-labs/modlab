@@ -4,6 +4,8 @@ All notable changes to ModLab are listed here. Versions follow [Semantic Version
 
 ## [Unreleased]
 
+## [1.26.0] - 2026-12-23
+
 ### Added
 - **GTA weather for GTA III and Vice City** (experimental), next to San Andreas. Vice City has the climate and light of
   Miami, GTA III those of New York. Choose the game on the *GTA weather* page; each game has its own backup and restore.
