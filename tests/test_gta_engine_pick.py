@@ -96,6 +96,11 @@ def test_idle_speed():
     rows = lambda lo, hi, load: {"load": load, "rpm": np.linspace(lo, hi, 40)}       # noqa: E731
     idle = lambda rpm, **k: GE.settings_for([rows(1500, 7000, "accel"), rows(rpm, rpm, "idle")], 45.0, **k)["idle_rpm"]      # noqa: E731
     assert [idle(r) for r in (750, 1000, 1200)] == [750, 900, 1020] and idle(1200, engine="highrev") == 1200
+    la = EP.make_layer("exhaust", "idle", part(0, 6, 1, 1000, 1100)["x"], EP.RATE, *(part(0, 6, 1, 1000, 1100)[k] for k in ("pos", "len", "rpm")))
+    pull = {"load": "accel", "rpm": np.arange(3)}
+    got, same = EP.spread_idle([la, pull], 900)
+    assert same is pull and len(got["rpm"]) == 40 and np.abs(got["rpm"] / 900 - 1).max() < .02 and (np.diff(got["rpm"]) > 0).all()
+    assert (got["len"] == la["len"]).all()                              # only the labels change, not the recording
     print("OK   idle speed: a cold engine is slowed down a little")
 
 

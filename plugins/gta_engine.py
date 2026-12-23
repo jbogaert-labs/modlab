@@ -345,7 +345,8 @@ def register(app, C):
                 src, used = BR.layers_from_regions(x, j["cylinders"], found, j["engine"])
                 step("geluid maken", "making the sound")
                 layers = EP.from_recording(src, bright)
-            blob = EP.write_pack(layers, settings_for(layers, j["top_speed"], j["gears"], j["rpm_max"], j["engine"]))
+            s = settings_for(layers, j["top_speed"], j["gears"], j["rpm_max"], j["engine"])
+            blob = EP.write_pack(EP.spread_idle(layers, s["idle_rpm"]), s)
             step("klaar", "done")
             save_pack(j["model"], blob, name=j["name"], source=j["source"], roles=used,
                       videos=j.get("used_videos", []))
@@ -445,6 +446,8 @@ def register(app, C):
             s["ratios"] = GEARS[int(body["gears"])]
         if body.get("top_speed") is not None:
             s["wheel_top"] = round(s["top_speed"] / .89, 2)
+        if body.get("idle_rpm") is not None:
+            layers = EP.spread_idle(layers, s["idle_rpm"])
         if body.get("idle_rpm") is not None or body.get("redline") is not None:
             s["launch_rpm"] = round(s["idle_rpm"] + .25 * (s["redline"] - s["idle_rpm"]))
         save_pack(m, EP.write_pack(layers, s))

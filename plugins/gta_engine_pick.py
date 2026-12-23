@@ -18,6 +18,7 @@ RATE = 48000
 KEEP = 6                     # measured parts per load and recording: cutting into cycles is the slow step
 IDLE_S = 3.0                 # length of one piece of idle
 IDLE_TAKES = 4
+IDLE_RANGE = .12             # difference in engine speed between pieces of one idle; all are played at the same speed
 IDLE_CYCLES = 40             # with fewer cycles at idle, look for another recording: they repeat audibly
 WARM = .4                    # taken off an idle that runs faster than the slowest good one: a cold engine
 MIN_CYCLES = 6               # a second take adds at least this many
@@ -189,7 +190,7 @@ def choose(records: list, wanted: str | None = None) -> dict:
         rows = [p for p in idle if p["id"] == vid]
         for a in rows:                       # one video can have the fast idle after a cold start and a slower one later on
             same = [p for p in rows if a["score"] >= p["score"] > a["score"] - .15
-                    and abs(np.median(p["rpm"]) / np.median(a["rpm"]) - 1) < .06][:IDLE_TAKES]
+                    and abs(np.median(p["rpm"]) / np.median(a["rpm"]) - 1) < IDLE_RANGE][:IDLE_TAKES]
             count = sum(len(p["rpm"]) for p in same)
             idles.append((float(np.mean([p["score"] for p in same])) + .25 * min(count / 60, 1), float(np.median(a["rpm"])), same))
     if idles:
