@@ -16,7 +16,8 @@ All notable changes to ModLab are listed here. Versions follow [Semantic Version
   more and ModLab upscales all their textures into your own picks. Wheels, lights, glass and dirt that many vehicles
   share are one entry. Textures that a pack already made are not made again, and vehicles replaced by a mod are skipped.
 - **Backup and restore of ModLab's own data** with one command: settings, login, projects, banks and the database, also
-  while ModLab runs. A restore checks the backup first and keeps what was there. See the *Backups* page of the docs.
+  while ModLab runs. A restore checks every byte of the backup first and keeps what was there. Sound builds made after the backup
+  stay in the lists. See the *Backups* page of the docs.
 
 ### Changed
 - **Vehicles are no longer part of the HD packs** San Andreas HD 3 part 3, Vice City HD 1, HD 2 and HD 3 part 1, and
@@ -38,18 +39,26 @@ All notable changes to ModLab are listed here. Versions follow [Semantic Version
   or pause menu mod, ModLab offered to forget the mod although the backup still existed. It now asks to try again.
 - **Wrong input gives a readable answer.** Some 60 more API addresses answered a value of the wrong type with error 500
   and an entry in the crash log. They now answer 400 and say which value is wrong.
+- **Web server.** Requests that are far too large are refused right away, stopping ModLab no longer waits for a
+  download that is still running, and an unexpected error or a page that does not exist gives a readable answer in both
+  languages. The manual has a corrected example for Nginx Proxy Manager.
+- **Pages on a bad connection, a phone or a keyboard.** A dropped request is tried again, so following a job goes on; a
+  double click sends once; no connection gives a readable message. Pages fit on a phone of 360 pixels, the before/after
+  line in the ReShade pages works by touch, and the cards on the start page work with the keyboard. Names from files are
+  shown as plain text everywhere. The ReShade editor says so when a save is refused and always shows the newest preset.
 - **GTA HD textures showed the wrong AI model.** Each pack named RealESRGAN, whatever model the AI worker used. ModLab
   now keeps the model per image and shows that; for images made before this version the model is unknown.
 - **Database.** At rest everything is in `modlab.db`, so a copy of the data folder is complete. A damaged database gives a
   clear message at start and `/api/health` reports it. Before an update changes the tables, ModLab makes a copy.
 - **A second ModLab on the same data folder** stops before it touches any file.
-- **ModLab keeps answering while another program uses the database**, and a finished job no longer stays on *running*. The
-  same job sent twice, such as with a double click, runs once.
+- **ModLab keeps answering while another program uses the database**, and a finished job no longer stays on *running*,
+  also when the disk is full. A project zip that cannot be unpacked ends as failed. The same job sent twice, such as with a double click, runs once.
 - **AI tasks that wait go on after a restart.** A task whose AI server drops out tries again with a growing pause and
   stops after 8 attempts, a cancelled task never starts, and a long queue keeps every waiting task.
 - An account file that cannot be read is reported with what to do, and stays as it is.
 - **Older sound builds no longer disappear from the lists.** Saved mods, comparing, installing and the recordings used
   before showed only the last 100 to 200 jobs. Every build now stays in the list.
+- **A recording cleaned by the AI worker can be the source of a build again.** ModLab refused it.
 
 ## [1.25.0] - 2026-12-23
 
