@@ -24,13 +24,6 @@ All notable changes to ModLab are listed here. Versions follow [Semantic Version
   recordings and full backups of the game now have a delete button.
 
 ### Fixed
-- **Web server.** Requests that are far too large are refused right away, stopping ModLab no longer waits for a
-  download that is still running, and an unexpected error or a page that does not exist gives a readable answer in both
-  languages. The manual has a corrected example for Nginx Proxy Manager.
-- **Pages on a bad connection, a phone or a keyboard.** A dropped request is tried again, so following a job goes on; a
-  double click sends once; no connection gives a readable message. Pages fit on a phone of 360 pixels, the before/after
-  line in the ReShade pages works by touch, and the cards on the start page work with the keyboard. Names from files are
-  shown as plain text everywhere. The ReShade editor says so when a save is refused and always shows the newest preset.
 - **FH6 map: the original stays the original.** After a map installed *in place*, switching to the normal way could make
   ModLab save its own map as the original. The game file is now put back first, and a map that ModLab wrote is never
   taken for the original. After a game update, installing in place asks whether the new version becomes the original,
@@ -42,6 +35,13 @@ All notable changes to ModLab are listed here. Versions follow [Semantic Version
   or pause menu mod, ModLab offered to forget the mod although the backup still existed. It now asks to try again.
 - **Wrong input gives a readable answer.** Some 60 more API addresses answered a value of the wrong type with error 500
   and an entry in the crash log. They now answer 400 and say which value is wrong.
+- **Web server.** Requests that are far too large are refused right away, stopping ModLab no longer waits for a
+  download that is still running, and an unexpected error or a page that does not exist gives a readable answer in both
+  languages. The manual has a corrected example for Nginx Proxy Manager.
+- **Pages on a bad connection, a phone or a keyboard.** A dropped request is tried again, so following a job goes on; a
+  double click sends once; no connection gives a readable message. Pages fit on a phone of 360 pixels, the before/after
+  line in the ReShade pages works by touch, and the cards on the start page work with the keyboard. Names from files are
+  shown as plain text everywhere. The ReShade editor says so when a save is refused and always shows the newest preset.
 - **GTA HD textures showed the wrong AI model.** Each pack named RealESRGAN, whatever model the AI worker used. ModLab
   now keeps the model per image and shows that; for images made before this version the model is unknown.
 - **Database.** At rest everything is in `modlab.db`, so a copy of the data folder is complete. A damaged database gives a
