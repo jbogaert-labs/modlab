@@ -18,6 +18,7 @@ from scipy.ndimage import uniform_filter1d
 
 RATE = 48000
 TARGET_DB = -20.0
+IDLE_SPREAD = .01
 LOW_ORDERS = 12              # tones up to twelve per engine cycle carry the note of an engine, the rest its rasp
 DRONE_OVER, DRONE_CUT = 3.0, 8.0
 DULL_OVER, BRIGHT_UP, BRIGHT_HZ = 7.0, 7.0, 900.0
@@ -172,6 +173,13 @@ def from_takes(takes: dict, tone=None) -> list:
         out.append(make_layer(part, load, np.concatenate(xs[:-1]), RATE, np.concatenate(pos),
                               np.concatenate([t["len"] for t in rows]), np.concatenate([t["rpm"] for t in rows])))
     return check(out)
+
+
+def spread_idle(layers: list, rpm: float) -> list:
+    """Lets the synth use every cycle at idle. It takes the cycles nearest to the engine speed, so when the recording idles a
+    little faster than the pack, only its few slowest cycles would play, over and over. Each cycle is stretched to the engine
+    speed anyway: the labels go around the idle of the pack, in the order of the recording and as far as its idle wanders."""
+    return [{**la, "rpm": rpm * np.exp(np.linspace(-IDLE_SPREAD, IDLE_SPREAD, len(la["rpm"])))} if la["load"] == "idle" else la for la in layers]
 
 
 def from_recording(src: dict, tone=None, part: str = "exhaust") -> list:
