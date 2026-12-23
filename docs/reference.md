@@ -309,17 +309,19 @@ Code: `plugins/ai_*.py`, `ui/ai.html`; test: `tests/test_ai_assistant.py`.
   `python tests/test_gta_light.py`, `python tests/test_ui_gta_light.py`, `addons/gta-light/test.sh [SanAndreas.exe]`.
   The method for the variables and the layout of the time of day come from [SkyGfxDE](https://github.com/RAZORRZR0/SkyGfxDE) (MIT).
 - **GTA film look** (`plugins/gta_camera.py`, `ui/gta-camera.html`, `addons/gta-camera`): film contrast, colours and
-  exposure per hour of the day in San Andreas, and an optional soft distance. The page installs the ReShade add-on
+  exposure per hour of the day in GTA III, Vice City and San Andreas, and an optional soft distance. The page installs the ReShade add-on
   `modlab_gta_camera.addon64` after a backup, chooses the two effects, switches it off and on and removes it. Needs ReShade
   and CLEO Redux. No hooks, and no file of the game changes.
   - The add-on writes the film curve, white balance, gain, exposure and vignette in the post-process volume of the game
     itself, with its own values for day and golden hour. The night keeps the values of the game, unless `night=1`. At strength 0 the values of the game return.
+  - The look was tuned in San Andreas. The other games get the same difference on top of their own values, within limits; it has not
+    been tested in them yet.
   - *Soft distance* is the distance blur of the engine. It is off after a new installation.
   - *In the game*: F4 switches the look, Shift+F4 the soft distance, Ctrl+F4 saves three screenshots to compare, and *Home >
     Add-ons > ModLab camera* has the sliders. Settings: `modlab-camera.ini`, log with the frame rate: `modlab-camera.log`.
   - The addresses are found by byte pattern. When one is missing, the add-on does nothing and says so. After a crash right
     after loading, the next start goes without it once.
-  API: `GET /api/gta/camera/sa`, `POST .../install` (`dry_run`, `film`, `soft`, `lang`), `.../settings`, `.../toggle`,
+  API: `GET /api/gta/camera/{gta3|vc|sa}`, `POST .../install` (`dry_run`, `film`, `soft`, `lang`), `.../settings`, `.../toggle`,
   `.../restore`. Tests: `python tests/test_gta_camera.py`, `python tests/test_ui_gta_camera.py`,
   `addons/gta-camera/test.sh [SanAndreas.exe]`.
 - **GTA sound pack** (`plugins/gta_soundpack.py`, `ui/gta-soundpack.html`): inventory of all sounds of San Andreas,

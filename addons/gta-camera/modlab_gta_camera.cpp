@@ -77,7 +77,7 @@ constexpr size_t VOLUME_SETTINGS = 0x260, VOLUME_FSTOP = 0x860;
 uint8_t *volume() {
     uint8_t *v = nullptr;
     const uint8_t *type = nullptr;
-    return g_mem.peek(g_found.volume, v) && g_mem.peek(v, type) && (type == g_found.type || type == g_found.sa_type) ? v : nullptr;
+    return g_mem.peek(g_found.volume, v) && g_mem.peek(v, type) && (type == g_found.type || type == g_found.world_type) ? v : nullptr;
 }
 
 // Once, when a minute of playing has not been enough to start: what is there instead, so the log never stays at "ready".
@@ -97,7 +97,7 @@ void explain(float seconds) {
 
 void camera_frame(float seconds) {
     static uint8_t *known = nullptr;
-    static mlf::Look now = mlf::THEIRS;
+    static mlf::Look now = mlf::THEIRS, own = mlf::THEIRS;
     static mlf::Slot fstop = {VOLUME_FSTOP, 0, 0};
     uint8_t *v = volume();
     if (!v) { g_quality.release(); explain(seconds); return; }
@@ -112,7 +112,10 @@ void camera_frame(float seconds) {
         for (mlf::Slot &x : mlf::g_blur) x.held = false;
         fstop.held = false;
         known = v;
-        log("working, settings of the game: temperature %.0f, gain %.2f, toe %.3f", temp, gain, toe);
+        for (int i = 0; i < mlf::LOOK_FLOATS; ++i)
+            if (i != mlf::EXPOSURE) g_mem.peek(s + mlf::g_look[i].at, (&own.slope)[i]);
+        log("working, settings of the game: temperature %.0f, gain %.2f, toe %.3f, slope %.2f, shoulder %.2f, saturation %.2f, vignette %.2f", temp, gain, toe,
+            own.slope, own.shoulder, own.saturation, own.vignette);
     }
     uint8_t h = 12, m = 0;
     g_mem.peek(g_found.hours, h);
@@ -120,7 +123,7 @@ void camera_frame(float seconds) {
     if (g_film) {
         // follows within about two seconds, so a jump of the clock does not show
         now = mlf::mix(now, mlf::look_at(h + m / 60.0f, g_strength, g_night), std::min(1.0f, seconds / 0.5f));
-        mlf::hold_look(g_mem, s, now);
+        mlf::hold_look(g_mem, s, mlf::look_for(own, now));
     } else {
         mlf::release_look(g_mem, s);
         now = mlf::THEIRS;
@@ -270,7 +273,7 @@ BOOL APIENTRY DllMain(HMODULE module, DWORD reason, LPVOID) {
         if (crashed_last_time()) log("ModLab camera: skipped once, because the game ended right after the last start"), g_problem = tr("overgeslagen, omdat de game de vorige keer vlak na het starten stopte. Volgende start doet het weer mee",
                                                 "skipped once, because the game ended right after the last start");
         else if (const char *missing = find_all()) log("ModLab camera: not active, missing: %s", missing), g_problem = std::string("missing ") + missing;
-        if (g_problem.empty()) log("ModLab camera: ready");
+        if (g_problem.empty()) log("ModLab camera: ready in %s", g_found.game);
         reshade::register_event<reshade::addon_event::reshade_present>(on_present);
         reshade::register_event<reshade::addon_event::reshade_overlay>(on_overlay);
         reshade::register_overlay(nullptr, draw);

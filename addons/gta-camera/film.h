@@ -20,7 +20,7 @@ struct Look {
 constexpr int LOOK_FLOATS = sizeof(Look) / sizeof(float);
 
 // On average ours are as bright as the game, measured on screenshots.
-// What the game itself has (read from its level and confirmed in its code).
+// What San Andreas itself has (read from its level and confirmed in its code).
 inline const Look THEIRS = {0.88f, 0.525f, 0.26f, 8750, 1, 1.15f, {1, 1, 1}, {1, 1, 1}, 0.3f};
 
 inline const Look DAY = {0.95f, 0.530f, 0.33f, 8400, 1.00f, 1.14f, {0.95f, 1.03f, 1.10f}, {1.05f, 1.00f, 0.93f}, 0.32f};
@@ -35,6 +35,19 @@ inline Look mix(const Look &a, const Look &b, float t) {
     const float *x = &a.slope, *y = &b.slope;
     float *z = &r.slope;
     for (int i = 0; i < LOOK_FLOATS; ++i) z[i] = x[i] + (y[i] - x[i]) * t;
+    return r;
+}
+
+// What the look adds to San Andreas is added to the values the other games have, within sound limits.
+inline Look look_for(const Look &own, const Look &wanted) {
+    Look r;
+    const float *o = &own.slope, *w = &wanted.slope, *t = &THEIRS.slope;
+    for (int i = 0; i < LOOK_FLOATS; ++i) (&r.slope)[i] = o[i] + (w[i] - t[i]);
+    r.slope = std::clamp(r.slope, 0.6f, 1.2f);
+    r.toe = std::clamp(r.toe, 0.3f, 0.7f);
+    r.shoulder = std::clamp(r.shoulder, 0.1f, 0.5f);
+    r.temp = std::clamp(r.temp, 4000.0f, 14000.0f);
+    r.vignette = std::clamp(r.vignette, 0.0f, 0.6f);
     return r;
 }
 
