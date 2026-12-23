@@ -4,6 +4,7 @@
 #include <windows.h>
 #include <cstdio>
 #include "../gta-audio/audio_table.h"
+#include "old_table.h"
 
 namespace audio_image {
 inline bool readable(const unsigned char *p, size_t n)
@@ -18,9 +19,11 @@ inline bool readable(const unsigned char *p, size_t n)
     return true;
 }
 
-inline std::vector<audio_table::Found> find_in_image(FILE *log)
+// Runs find(start, size) on every readable part of the exe and collects what it returns.
+template <class Find>
+auto search(Find find) -> decltype(find((const unsigned char *)nullptr, (size_t)0))
 {
-    std::vector<audio_table::Found> all;
+    decltype(find((const unsigned char *)nullptr, (size_t)0)) all;
     const unsigned char *base = (const unsigned char *)GetModuleHandleA(nullptr);
     auto nt = (const IMAGE_NT_HEADERS *)(base + ((const IMAGE_DOS_HEADER *)base)->e_lfanew);
     auto sec = IMAGE_FIRST_SECTION(nt);
@@ -28,11 +31,7 @@ inline std::vector<audio_table::Found> find_in_image(FILE *log)
         const unsigned char *a = base + sec->VirtualAddress;
         size_t n = sec->Misc.VirtualSize;
         if (!readable(a, n)) continue;
-        for (auto &f : audio_table::find(a, n)) {
-            if (log) fprintf(log, "table in %.8s at rva 0x%zx, stride %zu\n", (const char *)sec->Name,
-                             (size_t)(f.table - base), f.stride);
-            all.push_back(f);
-        }
+        for (auto &f : find(a, n)) all.push_back(f);
     }
     return all;
 }

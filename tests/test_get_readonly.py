@@ -41,6 +41,8 @@ REVIEWED = {
     "/api/reshade/game/shot": "thumbnail cache",
     "/api/tele/sessions": "saves the current ride a bit earlier than the timer does",
     "/api/gta/engine/sa/demo.wav": "sound in memory",
+    "/api/gta/engine/vc/demo.wav": "sound in memory",
+    "/api/gta/engine/gta3/demo.wav": "sound in memory",
     "/api/gta/map/{k}/own/sharp/export": "download",
     "/api/gta/map/{k}/scan": "cache of the table of contents, per pak size",
     "/api/gta/automod/package/{name}/car/{model}/preview.png": "preview cache",
