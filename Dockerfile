@@ -37,6 +37,8 @@ COPY ui/ /app/ui/
 COPY reshade/ /app/reshade/
 # satellite map pictures for GTA Map (plugins/gta_ownmap.py)
 COPY assets/gta-maps/ /app/assets/gta-maps/
+# new weapon, collision and explosion sounds for GTA Effect Sounds (plugins/gta_effects.py)
+COPY assets/gta-effects/ /app/assets/gta-effects/
 # the code stays owned by root and read-only for the runtime user: a bug that writes a file cannot change the UI or
 # the Python code. The app only writes to /data, /tmp and its home folder.
 RUN useradd -m -u 10001 app && chmod -R a+rX,go-w /app

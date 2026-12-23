@@ -62,5 +62,10 @@ collisions, footsteps and more. Open a group and click *Read* for the length, sa
 continue later, and download the result as a report. It only reads, so nothing in the game changes. Replacing sounds happens in
 **GTA Sound**; voices and radio stay original.
 
+The page **GTA Trilogy › New effect sounds** replaces weapons, collisions, bullet impacts and explosions with fuller
+sounds, in San Andreas, Vice City and GTA III. Every row has the original and the new sound to compare. Tick the groups
+you want and click *Put in the game*; *Original sounds back* removes them again. Reload clicks, melee hits and bullets on
+people stay original. A sound that you replaced yourself in GTA Sound keeps your version.
+
 For developers: the game-independent part (RPM tracking, resynthesis, granules, wav, MS-ADPCM, FMOD banks) is in
 `audiocore/`, so other games can reuse it; FH6 Audio itself is `plugins/fh6audio/` + `vendor/fh6synth/`.

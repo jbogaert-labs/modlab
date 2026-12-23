@@ -368,6 +368,15 @@ De pagina's zijn NL/EN (`ui/i18n.js`).
   Links en randen in de accentkleur worden per modus lichter of donkerder gemaakt tot het contrast 4,5:1 is.
   Schrijf kleuren in een pagina als `var(--token,#kleur)`: `#kleur` is de donkere modus en `plugins/appearance.py` bevat
   de lichte waarde van elk token. Tests: `python tests/test_appearance.py`, `python tests/test_ui_theme.py`.
+- **GTA Effectgeluiden** (`plugins/gta_effects.py`, `ui/gta-effects.html`, `assets/gta-effects`): kant-en-klare wapens,
+  botsingen, kogelinslagen en explosies voor de drie games. `assets/gta-effects/sounds.json` noemt per game en groep de
+  geluiden, en de CC0-opnames waaruit ze gemaakt zijn. Installeren bouwt de geluidsbestanden van de game zelf opnieuw op
+  met de nieuwe Ogg en schrijft ze na een back-up in `982-ModLab-Effects_P.pak` in `~mods`; de minigun krijgt ook nieuwe
+  cues, want daarin staan de lengtes van start en loop. GTA III en Vice City spelen één bestand per kant zonder lagen,
+  dus daar zijn het volledige mixen op de samplerate van het origineel. De pak van GTA Geluid (`990-`) laadt later, dus
+  je eigen vervangingen winnen. API: `GET /api/gta/effects/{game}`, `GET .../sound.ogg?sound=`, `POST .../install`
+  (`groups` of `remove`, `dry_run` staat standaard aan). Tests: `python tests/test_gta_effects.py`,
+  `python tests/test_ui_gta_effects.py`.
 - **GTA V-automod: cookset** (`plugins/gta_cookkit.py`, `plugins/ue4asset.py`, `plugins/gta5/fbx.py`,
   `addons/unreal/`): maakt `ModLab-cook/<auto>/` naast de game: UE 4.26-project `Gameface`, `modlab/car.fbx` op het
   originele skelet (botnamen, hiërarchie en materiaalslots gelezen uit de gecookte `SKR_<auto>(_skel)`-bestanden),

@@ -5,6 +5,10 @@ All notable changes to ModLab are listed here. Versions follow [Semantic Version
 ## [Unreleased]
 
 ### Added
+- **New effect sounds for the GTA Trilogy.** *GTA Trilogy › New effect sounds* replaces the thin weapons, collisions,
+  bullet impacts and explosions of San Andreas (109 sounds), Vice City (77) and GTA III (69) with fuller ones. Listen to
+  the original and the new sound, choose the groups you want and install them in one click, with a backup and a button
+  that brings the original sounds back. All sounds were made from CC0 recordings; the page lists the sources.
 - **GTA HD textures per vehicle.** *Vehicles* on the *HD textures* page lists every vehicle of the game. Choose one or
   more and ModLab upscales all their textures into your own picks. Wheels, lights, glass and dirt that many vehicles
   share are one entry. Textures that a pack already made are not made again, and vehicles replaced by a mod are skipped.

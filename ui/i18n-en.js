@@ -4445,4 +4445,9 @@ I18N.phrases({
 "Er is nog geen achtergrond geüpload": "No background has been uploaded yet",
 "Het bestand is groter dan {} MB": "The file is larger than {} MB",
 "Alleen PNG, JPEG of WebP": "Only PNG, JPEG or WebP",
+"kies minstens één groep geluiden": "choose at least one group of sounds",
+"voor deze game zijn er geen nieuwe effectgeluiden": "there are no new effect sounds for this game",
+"een geluid van de game past niet bij deze set: {}": "a sound of the game does not fit this set: {}",
+"geluid niet gevonden in deze set": "sound not found in this set",
+"deze geluiden staan niet in de game": "these sounds are not in the game",
 });
