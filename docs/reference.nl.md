@@ -312,28 +312,43 @@ De pagina's zijn NL/EN (`ui/i18n.js`).
     leest alleen. Opdrachten die de gameversie niet kent, slaat het over.
   `test/render.cpp` maakt van een rit (`.csv`) geluid op een pc zonder de game. `tests/test_gta_engine.py` test
   pakketten, geluidsmotor en script met gemaakte opnames. In de repository staan geen opnames uit games of video's.
-- **GTA Weer** (`plugins/gta_weather.py`, `ui/gta-weather.html`, `addons/gta-weather`): vervangt het weer van San Andreas
-  door ons eigen weer. De pagina zet de ReShade-add-on `modlab_gta_weather.addon64` na een
+- **GTA Weer** (`plugins/gta_weather.py`, `ui/gta-weather.html`, `addons/gta-weather`): vervangt het weer van GTA III,
+  Vice City en San Andreas door ons eigen weer. De pagina zet de ReShade-add-on `modlab_gta_weather.addon64` na een
   back-up naast `dxgi.dll`, zet hem uit en aan (`.off` achter de naam) en haalt hem weg. Geen enkel bestand van de game
-  verandert. Nodig: ReShade, CLEO Redux (`GTA Menu` installeert het) en *Classic Lighting* uit bij de grafische
-  instellingen. De gewone ReShade slaat add-ons in de map over, dus het script
+  verandert. Nodig: ReShade en CLEO Redux (`GTA Menu` installeert het). De gewone ReShade slaat add-ons in de map over, dus het script
   `CLEO/modlab-gta-weather[mem][dll].js` laadt deze.
   - *Kleuren*: `tools/sky_table.py` berekent daglicht dat verstrooid wordt in een heldere, heiige, mistige, bewolkte of
     stoffige atmosfeer (lucht, deeltjes en ozon, met meervoudige verstrooiing) voor elk half uur, en schrijft
     `sky_table.h`. De add-on schrijft die kleuren over de kleuren die de game net berekend heeft voor lucht, mist, zon,
     wolken en omgevingslicht, met de helderheid die de game op dat moment heeft, bij zon iets lager. Het
     logboek `modlab-weather.log` geeft beide per uur van de game. Bij ander weer verloopt alles geleidelijk.
-  - *Volgorde*: op elk heel uur kiest de add-on het volgende weertype, per streek en uur van de dag. Weer dat een missie,
+  - *Classic Lighting* heeft een eigen groen hemellicht en oranje zon. De add-on zet het daarom uit zolang ons weer aan
+    staat, met de functie van het optiemenu. De instelling van de speler verandert niet en geldt weer na F9.
+  - *Lucht*: in de levels van de game zit de natuurkundige lucht van Unreal Engine, achter een koepel met twee geschilderde
+    kleuren. Overdag verbergt de add-on die koepel en krijgt de lucht de waarden van de aarde. Zon, lucht, wolken en verte
+    krijgen hun kleur dan samen, van de hoogte van de zon. De lamp van de game zakt nooit onder 30 graden. Daarom geeft de
+    add-on de lucht de echte hoogte van de zon: bij zonsopgang en zonsondergang verlicht een lage zon de lucht en de wolken,
+    en de schaduwen blijven die van de game. 's Nachts is de koepel terug, voor de sterren en de maan. *Echte
+    lucht* in het venster zet dit uit, *Helderheid van de lucht* regelt hoe licht ze is.
+  - *Wolken*: de game tekent echte 3D-wolken. De schuifjes *Grootte*, *Hoogte* en *Rafels van de wolken* veranderen hun
+    vorm (1 = zoals de game), in de laag en het materiaal van de wolken; een materiaal dat de add-on niet kent, blijft zoals
+    het is. Ze worden getekend op een kwart van de resolutie. Het schuifje *Scherpte van de wolken* zet de
+    engine-variabelen `r.VolumetricRenderTarget.Mode` en `r.VolumetricCloud.ViewRaySampleMaxCount` voor scherpere randen.
+    Dat kost wat beelden per seconde; 0 laat ze aan de game. De lamp van de zon verlicht ook de wolken. Daarom is ze bij
+    zonsondergang goud en niet diep oranje, en kleurt roze schemering de lucht niet meer paars.
+  - *Volgorde*: op elk heel uur kiest de add-on het volgende weertype, per streek en uur van de dag. Vice City
+    krijgt het klimaat en licht van Miami, GTA III dat van New York; GTA III heeft geen mist, omdat de game er zelf bewolking
+    van maakt. Weer dat een missie,
     een cheat of het F2-menu vasthoudt, blijft staan. Regen en bliksem zijn die van de game.
   - *ReShade*: `AdaptiveFog.fx` volgt de nevel en `PD80_01B_RT_Correct_Color.fx` haalt geen kleurzweem meer weg, alleen
     tijdens het spelen. Met het ReShade-venster open staan de waarden van de preset er weer, dus ze worden er nooit in
     bewaard.
-  - *In de game*: F9 zet het uit en aan, en een korte tekst op het scherm zegt welk weer je ziet; *Home > Add-ons > ModLab weather* heeft de schuifjes. Instellingen:
+  - *In de game*: F9 zet het uit en aan, Shift+F9 laat ReShade een foto met en een foto zonder ons weer bewaren vanaf dezelfde plek, en een korte tekst op het scherm zegt welk weer je ziet; *Home > Add-ons > ModLab weather* heeft de schuifjes. Instellingen:
     `modlab-weather.ini`, logboek: `modlab-weather.log`, allebei naast de add-on. Functies van de game worden gezocht op
     bytepatroon; ontbreekt er een of is hij niet uniek, dan doet de add-on niets en meldt dat.
   - *Na een crash*: stopt de game binnen een minuut na het laden, dan slaat de volgende start de add-on één keer over.
-  API: `GET /api/gta/weather/sa`, `POST .../install` (`dry_run`, `lang`), `.../toggle`, `.../restore`. Tests:
-  `python tests/test_gta_weather.py`, `python tests/test_ui_gta_weather.py`, `addons/gta-weather/test.sh [SanAndreas.exe]`.
+  API: `GET /api/gta/weather/{gta3|vc|sa}`, `POST .../install` (`dry_run`, `lang`), `.../toggle`, `.../restore`. Tests:
+  `python tests/test_gta_weather.py`, `python tests/test_ui_gta_weather.py`, `addons/gta-weather/test.sh [LibertyCity.exe ViceCity.exe SanAndreas.exe]`.
   Bytepatronen en de indeling van de kleuren komen uit [SkyGfxDE](https://github.com/RAZORRZR0/SkyGfxDE) (MIT).
 - **GTA Geluidspakket** (`plugins/gta_soundpack.py`, `ui/gta-soundpack.html`): inventaris van alle geluiden van San
   Andreas, alleen lezen. Banken staan per groep volgens hun naam in het originele spel. Samplerate, kanalen, lengte en

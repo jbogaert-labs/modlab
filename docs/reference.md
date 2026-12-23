@@ -272,26 +272,39 @@ Code: `plugins/ai_*.py`, `ui/ai.html`; test: `tests/test_ai_assistant.py`.
     volume of `modlab-engine.ini`. It only reads. Commands that the game version does not know are skipped.
   `test/render.cpp` renders a drive (`.csv`) to sound on a PC without the game. `tests/test_gta_engine.py` tests packs,
   synth and script with generated recordings. The repository holds no recordings from games or videos.
-- **GTA weather** (`plugins/gta_weather.py`, `ui/gta-weather.html`, `addons/gta-weather`): replaces the weather of San
-  Andreas with our own. The page installs the ReShade add-on `modlab_gta_weather.addon64` next to
+- **GTA weather** (`plugins/gta_weather.py`, `ui/gta-weather.html`, `addons/gta-weather`): replaces the weather of
+  GTA III, Vice City and San Andreas with our own. The page installs the ReShade add-on `modlab_gta_weather.addon64` next to
   `dxgi.dll` after a backup, switches it off and on (`.off` behind the name) and removes it. No file of the game changes.
-  Needs ReShade, CLEO Redux (`GTA Menu` installs it) and *Classic Lighting* off in the graphics options. The standard
-  version of ReShade skips add-ons in the folder, so the script `CLEO/modlab-gta-weather[mem][dll].js` loads this one.
+  Needs ReShade and CLEO Redux (`GTA Menu` installs it). The standard version of ReShade skips add-ons in the folder, so the script `CLEO/modlab-gta-weather[mem][dll].js` loads this one.
   - *Colours*: `tools/sky_table.py` calculates daylight scattered in a clear, hazy, foggy, cloudy or dusty atmosphere
     (air, particles and ozone, with multiple scattering) for every half hour, and writes `sky_table.h`. The add-on writes
     those colours over the ones the game has just worked out for the sky, fog, sun, clouds and ambient light, at the
     brightness that the game has at that moment, a little lower in sunny weather. The log `modlab-weather.log` has both,
     per hour of the game. Everything moves smoothly when the weather changes.
-  - *Order*: at every full hour the add-on chooses the next weather type, by region and hour of the day. Weather that a
+  - *Classic Lighting* has its own green sky light and orange sun, so the add-on switches it off while our weather is on,
+    with the function that the options menu uses. The setting of the player is not changed and applies again after F9.
+  - *Sky*: the levels of the game have the physical sky of Unreal Engine in them, behind a dome with two painted colours. By
+    day the add-on hides that dome and gives the sky the air of the earth, so that sun, sky, clouds and distance get their
+    colour together from the height of the sun. The lamp of the game never comes below 30 degrees, so the add-on tells
+    the sky the real height of the sun: a low sun lights sky and clouds at sunrise and sunset, and the shadows stay those of the game. At night the dome is back, for the stars and the moon. *Real sky* in the
+    overlay switches this off, *Brightness of the sky* sets how light it is.
+  - *Clouds*: the game draws real 3D clouds. The sliders *Size*, *Height* and *Ragged edges of the clouds* change their shape
+    (1 = as the game has them), in the layer and the material of the clouds; a material that the add-on does not know is
+    left alone. They are drawn at a quarter of the resolution. The slider *Sharpness of the clouds* sets the engine variables
+    `r.VolumetricRenderTarget.Mode` and `r.VolumetricCloud.ViewRaySampleMaxCount` for sharper edges, which costs some
+    frames per second; 0 leaves them to the game. The lamp of the sun also lights the clouds, so at sunset it is gold and
+    not deep orange, and pink dusk no longer turns the sky purple.
+  - *Order*: at every full hour the add-on chooses the next weather type, by region and hour of the day. Vice City has the
+    climate and light of Miami, GTA III those of New York; GTA III has no fog, because the game itself makes clouds of it. Weather that a
     mission, a cheat or the F2 menu holds is left alone. Rain and lightning are those of the game.
   - *ReShade*: `AdaptiveFog.fx` follows the haze and `PD80_01B_RT_Correct_Color.fx` stops removing colour casts, only
     while playing. With the ReShade window open the values of the preset return, so they are never saved in it.
-  - *In the game*: F9 switches it off and on, and a short text on the screen tells which weather you see; *Home > Add-ons > ModLab weather* has the sliders. Settings:
+  - *In the game*: F9 switches it off and on, Shift+F9 has ReShade save a picture with and one without it from the same spot, and a short text on the screen tells which weather you see; *Home > Add-ons > ModLab weather* has the sliders. Settings:
     `modlab-weather.ini`, log: `modlab-weather.log`, both next to the add-on. Functions of the game are found by byte
     pattern; when one is missing or not unique, the add-on does nothing and says so.
   - *After a crash*: when the game ends within a minute after loading, the next start goes without the add-on once.
-  API: `GET /api/gta/weather/sa`, `POST .../install` (`dry_run`, `lang`), `.../toggle`, `.../restore`. Tests:
-  `python tests/test_gta_weather.py`, `python tests/test_ui_gta_weather.py`, `addons/gta-weather/test.sh [SanAndreas.exe]`.
+  API: `GET /api/gta/weather/{gta3|vc|sa}`, `POST .../install` (`dry_run`, `lang`), `.../toggle`, `.../restore`. Tests:
+  `python tests/test_gta_weather.py`, `python tests/test_ui_gta_weather.py`, `addons/gta-weather/test.sh [LibertyCity.exe ViceCity.exe SanAndreas.exe]`.
   Byte patterns and the layout of the colours come from [SkyGfxDE](https://github.com/RAZORRZR0/SkyGfxDE) (MIT).
 - **GTA sound pack** (`plugins/gta_soundpack.py`, `ui/gta-soundpack.html`): inventory of all sounds of San Andreas,
   read only. Banks are grouped by their name from the original game. Sample rate, channels, length and loop come from

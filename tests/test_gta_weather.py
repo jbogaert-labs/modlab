@@ -1,4 +1,4 @@
-"""Weather for San Andreas (plugins/gta_weather.py): install with backup, on/off, update, restore. No game and no internet.
+"""Weather for the GTA Trilogy (plugins/gta_weather.py): install with backup, on/off, update, restore. No game and no internet.
 
     python tests/test_gta_weather.py"""
 import os
@@ -80,7 +80,7 @@ def test_app():
     assert script.read_bytes() == W.SCRIPT_SRC.read_bytes()
     ov = c.get(url).json()
     assert ov["installed"] and ov["enabled"] and ov["current"], ov
-    for text, want in (("ModLab weather: ready\nModLab weather: working\n12:00 region 1\n", "working"), ("ModLab weather: waiting, Classic Lighting is on\n", "classic"),
+    for text, want in (("ModLab weather: ready\nModLab weather: working\n12:00 region 1\n", "working"), ("ModLab weather: working\nClassic Lighting off while the ModLab weather is on\n", "working"),
                        ("ModLab weather: not active, missing: weather\n", "missing"), ("ModLab weather: switched off\n", "off"),
                        ("ModLab weather: skipped once, because the game ended right after the last start\n", "skipped")):
         log.write_text(text)
@@ -94,6 +94,14 @@ def test_app():
     assert post("/install", dry_run=False, lang="nl").status_code == 200        # an update switches on and keeps the settings
     assert addon.read_bytes() == W.ADDON.read_bytes() and not off.exists() and "haze=0.5" in ini.read_text()
     print("OK   on, off and update")
+
+    vice = tri / "GTA Vice City - The Definitive Edition/Gameface/Binaries/Win64"
+    other = "/api/gta/weather/vc"
+    add_cleo(vice)
+    assert c.post(other + "/install", json={"dry_run": False}).status_code == 200 and (vice / W.ADDON_NAME).is_file()
+    assert c.post(other + "/restore").json()["removed"] == 3 and not (vice / W.ADDON_NAME).exists() and addon.is_file()
+    assert c.get("/api/gta/weather/gta5").status_code == 400
+    print("OK   each game on its own")
 
     r = post("/restore").json()
     assert r["removed"] == 4 and files() == before, r

@@ -1,5 +1,5 @@
 #!/bin/sh
-# Tests without a game or Windows (needs clang++):  ./test.sh [SanAndreas.exe]  (also look for every address in that file)
+# Tests without a game or Windows (needs clang++):  ./test.sh [LibertyCity.exe ViceCity.exe SanAndreas.exe]  (also look for every address in those files)
 set -eu
 cd "$(dirname "$0")"
 T=$(mktemp -d)

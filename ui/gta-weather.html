@@ -11,8 +11,8 @@ h1{font-size:23px;margin:0}h2{font-size:17px;margin:0 0 8px}
 button{font:inherit;color:inherit;background:var(--panel2);border:1px solid var(--line);border-radius:7px;padding:6px 10px;cursor:pointer}button:hover{border-color:var(--ac-ink,var(--ac))}button.pri{background:var(--ac);border-color:var(--ac-ink,var(--ac));color:var(--on-ac,#1a1010);font-weight:700}button.mini{padding:2px 8px;font-size:12px}button:disabled{opacity:.5;cursor:default}
 .section{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:16px;margin:12px 0}
 .muted{color:var(--muted)}.ok{color:var(--ok)}.warn{color:var(--warn)}.bad{color:var(--bad)}.hidden{display:none!important}
+.tabs button[aria-pressed=true]{border-color:var(--ac-ink,var(--ac));background:var(--note,#3a2620)}
 .row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
-.note{border-left:3px solid var(--warn);padding:6px 10px;background:var(--note,#211e2b);border-radius:0 8px 8px 0;margin-top:10px}
 p{margin:0}li{margin:4px 0}ul{margin:0;padding-left:20px}
 @media(max-width:760px){main{padding:12px}}
 </style></head><body><main>
@@ -21,11 +21,11 @@ p{margin:0}li{margin:4px 0}ul{margin:0;padding-left:20px}
 
 <div class="section">
  <p data-i18n="what"></p>
- <div class="note"><b data-i18n="classicT"></b> <span data-i18n="classic"></span></div>
 </div>
 
 <div class="section">
  <h2 data-i18n="gameT"></h2>
+ <div class="row tabs" id="games" role="group" aria-label="GTA Trilogy" style="margin-bottom:10px"></div>
  <div id="state" role="status">…</div>
  <div class="row" style="margin-top:10px"><button class="pri" id="btnInstall"></button><button id="btnToggle" class="hidden"></button><button id="btnRestore" class="hidden" data-i18n="restore"></button></div>
  <div id="msg" role="status" style="margin-top:8px"></div>
@@ -33,56 +33,58 @@ p{margin:0}li{margin:4px 0}ul{margin:0;padding-left:20px}
 
 <div class="section">
  <h2 data-i18n="useT"></h2>
- <ul><li data-i18n="use1"></li><li data-i18n="use2"></li><li data-i18n="use3"></li></ul>
+ <ul><li data-i18n="use1"></li><li data-i18n="classic"></li><li data-i18n="use2"></li><li data-i18n="use3"></li></ul>
 </div>
 </main>
 <script>
 I18N.add({
- title:{nl:'Weer San Andreas',en:'San Andreas weather'},back:{nl:'← GTA Trilogy',en:'← GTA Trilogy'},
+ title:{nl:'Weer in de GTA Trilogy',en:'Weather in the GTA Trilogy'},back:{nl:'← GTA Trilogy',en:'← GTA Trilogy'},
  sub:{nl:'Eigen lucht, licht en nevel in plaats van het weer van de game',en:'Our own sky, light and haze instead of the weather of the game'},
- what:{nl:'De kleuren van lucht, zon, wolken en nevel komen uit een berekening van echt daglicht in de atmosfeer, zonder groene of oranje schijn. Ook de volgorde van het weer kiest ModLab zelf, per streek. Missies houden hun eigen weer. De bestanden van de game veranderen niet.',
-  en:'The colours of the sky, sun, clouds and haze come from a calculation of real daylight in the atmosphere, without a green or orange glow. ModLab also chooses the order of the weather, per region. Missions keep their own weather. The files of the game do not change.'},
- classicT:{nl:'Zet in de game Classic Lighting uit',en:'Turn off Classic Lighting in the game'},
- classic:{nl:'(grafische instellingen). Zolang het aan staat, blijft het weer van de game zelf actief.',en:'(graphics options). While it is on, the weather of the game itself stays active.'},
+ what:{nl:'De kleuren van lucht, zon, wolken en nevel komen uit een berekening van echt daglicht in de atmosfeer, zonder groene of oranje schijn. Ook de volgorde van het weer kiest ModLab zelf, per stad of streek. Missies houden hun eigen weer. De bestanden van de game veranderen niet.',
+  en:'The colours of the sky, sun, clouds and haze come from a calculation of real daylight in the atmosphere, without a green or orange glow. ModLab also chooses the order of the weather, per city or region. Missions keep their own weather. The files of the game do not change.'},
  gameT:{nl:'In de game',en:'In the game'},
  stNone:{nl:'Het ModLab-weer staat niet in de game.',en:'The ModLab weather is not in the game.'},stOn:{nl:'Het ModLab-weer staat aan in de game.',en:'The ModLab weather is on in the game.'},stOff:{nl:'Het ModLab-weer staat uit: de game gebruikt zijn eigen weer.',en:'The ModLab weather is off: the game uses its own weather.'},
  stOld:{nl:'Er is een nieuwere versie. Zet het opnieuw in de game; je instellingen blijven staan.',en:'There is a newer version. Put it in the game again; your settings stay.'},
- stRun:{nl:'San Andreas draait: sluit de game af voor je iets verandert.',en:'San Andreas is running: close the game before you change anything.'},
+ stRun:{nl:'{g} draait: sluit de game af voor je iets verandert.',en:'{g} is running: close the game before you change anything.'},
  stShade:{nl:'ReShade ontbreekt in de game. Zet ReShade eerst in de game via',en:'ReShade is missing in the game. First install ReShade through'},
  stCleo:{nl:'CLEO Redux ontbreekt in de game. Zet dat er eerst in via',en:'CLEO Redux is missing in the game. Install it first through'},
  last_never:{nl:'Het heeft nog niet gedraaid. Start de game en kijk hier daarna opnieuw.',en:'It has not run yet. Start the game and look here again afterwards.'},
  last_working:{nl:'De laatste keer in de game werkte het.',en:'It worked the last time in the game.'},last_off:{nl:'De laatste keer in de game stond het uit met F9.',en:'The last time in the game it was switched off with F9.'},
- last_classic:{nl:'De laatste keer in de game deed het niets omdat Classic Lighting aan stond.',en:'The last time in the game it did nothing because Classic Lighting was on.'},
  last_skipped:{nl:'De laatste keer is het overgeslagen, omdat de game daarvoor vlak na het starten stopte. Bij de volgende start doet het weer mee.',en:'It was skipped the last time, because the game had ended right after a start. It takes part again at the next start.'},
  last_missing:{nl:'Het werkt niet met deze versie van de game en doet dan niets.',en:'It does not work with this version of the game, and then does nothing.'},
  install:{nl:'In de game zetten',en:'Put in the game'},again:{nl:'Opnieuw in de game zetten',en:'Put in the game again'},off:{nl:'Uitzetten',en:'Switch off'},on:{nl:'Aanzetten',en:'Switch on'},restore:{nl:'Alles terugzetten',en:'Restore everything'},
  busy:{nl:'Bezig…',en:'Working…'},
- confirm:{nl:'ModLab maakt eerst een back-up en zet daarna het weer in San Andreas. Doorgaan?',en:'ModLab first makes a backup and then puts the weather in San Andreas. Continue?'},
+ confirm:{nl:'ModLab maakt eerst een back-up en zet daarna het weer in {g}. Doorgaan?',en:'ModLab first makes a backup and then puts the weather in {g}. Continue?'},
  done:{nl:'Klaar (back-up {b}). Start de game.',en:'Done (backup {b}). Start the game.'},
  restoreQ:{nl:'Het ModLab-weer en de instellingen ervan uit de game halen? De game gebruikt daarna weer zijn eigen weer.',en:'Remove the ModLab weather and its settings from the game? The game then uses its own weather again.'},
  restored:{nl:'Teruggezet: de game gebruikt weer zijn eigen weer (back-up {b}).',en:'Restored: the game uses its own weather again (backup {b}).'},
  useT:{nl:'Tijdens het spelen',en:'While playing'},
- use1:{nl:'F9 zet het weer van ModLab uit en weer aan, om te vergelijken.',en:'F9 switches the ModLab weather off and on, to compare.'},
- use2:{nl:'Home opent ReShade. Onder Add-ons > ModLab weather staan schuifjes voor sterkte, nevel, zon, licht in de nacht en kans op regen, en knoppen om ander weer te kiezen.',en:'Home opens ReShade. Add-ons > ModLab weather has sliders for strength, haze, sun, light at night and chance of rain, and buttons to choose other weather.'},
+ use1:{nl:'F9 zet het weer van ModLab uit en weer aan, om te vergelijken. Shift+F9 bewaart een foto met en een foto zonder, vanaf dezelfde plek.',en:'F9 switches the ModLab weather off and on, to compare. Shift+F9 saves a picture with and one without it, from the same spot.'},
+ classic:{nl:'Classic Lighting gaat vanzelf uit zolang het weer van ModLab aan staat. Je instelling in de game blijft bewaard en geldt weer zodra je het uitzet.',en:'Classic Lighting goes off by itself while the ModLab weather is on. Your setting in the game is kept and applies again when you switch it off.'},
+ use2:{nl:'Home opent ReShade. Onder Add-ons > ModLab weather staan schuifjes voor sterkte, nevel, zon, licht in de nacht, kans op regen en de vorm en scherpte van de wolken, en knoppen om ander weer te kiezen.',en:'Home opens ReShade. Add-ons > ModLab weather has sliders for strength, haze, sun, light at night, chance of rain and the shape and sharpness of the clouds, and buttons to choose other weather.'},
  use3:{nl:'Gebruik je Adaptive Fog of PD80 Correct Color in ReShade, dan volgen die effecten het weer. Je preset verandert niet.',en:'If you use Adaptive Fog or PD80 Correct Color in ReShade, those effects follow the weather. Your preset does not change.'},
 });
-const T=(k,v)=>I18N.t(k,v),$=id=>document.getElementById(id),BASE='/api/gta/weather/sa';
+const T=(k,v)=>I18N.t(k,v),$=id=>document.getElementById(id),GAMES={gta3:'GTA III',vc:'Vice City',sa:'San Andreas'};
+const asked=new URLSearchParams(location.search).get('game');let game=Object.keys(GAMES).find(k=>k===asked)||'sa';
 async function api(u,o){const r=await fetch(u,o);const t=await r.text();let j;try{j=JSON.parse(t)}catch{j=t}if(!r.ok)throw new Error(I18N.err((j&&j.detail)||t||r.status));return j}
-const post=(p,b)=>api(BASE+p,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(b||{})});
+const post=(p,b)=>api('/api/gta/weather/'+game+p,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(b||{})});
 const say=(id,t,c)=>{$(id).className=c||'muted';$(id).textContent=t};
 let D=null,working=false;
 function render(){
+ $('games').innerHTML=Object.entries(GAMES).map(([k,n])=>`<button data-game="${k}" aria-pressed="${k===game}">${n}</button>`).join('');
+ for(const b of $('games').children){b.disabled=working;b.onclick=()=>pick(b.dataset.game)}
  $('btnInstall').textContent=T(D&&D.installed?'again':'install');$('btnToggle').textContent=T(D&&D.enabled?'off':'on');
  for(const b of ['btnToggle','btnRestore'])$(b).classList.toggle('hidden',!D||!D.installed);
  for(const b of ['btnInstall','btnToggle','btnRestore'])$(b).disabled=working||!D||D.running;
  if(!D)return;
  if(!D.reshade||!D.cleo)$('btnInstall').disabled=true;
- const line=(c,k,x='')=>`<div class="${c}">${T(k)}${x}</div>`;$('state').className='';
+ const line=(c,k,x='')=>`<div class="${c}">${T(k,{g:GAMES[game]})}${x}</div>`;$('state').className='';
  $('state').innerHTML=line(D.enabled?'ok':'muted',!D.installed?'stNone':D.enabled?'stOn':'stOff')+(D.installed&&D.enabled?line(['working',''].includes(D.last_run)?'muted':'warn','last_'+(D.last_run||'never')):'')+
   (D.installed&&!D.current?line('warn','stOld'):'')+(D.running?line('warn','stRun'):'')+(D.reshade?'':line('warn','stShade',' <a href="/reshade.html">ReShade</a>.'))+(D.cleo?'':line('warn','stCleo',' <a href="/gta-menu.html">GTA Menu</a>.'))}
-async function load(){try{D=await api(BASE)}catch(e){D=null;say('state',e.message,'bad')}render()}
+async function load(){const asked=game;let d=null,err='';try{d=await api('/api/gta/weather/'+asked)}catch(e){err=e.message}if(asked!==game)return;D=d;if(err)say('state',err,'bad');render()}
+function pick(k){if(k===game)return;game=k;D=null;history.replaceState(null,'','?game='+k);say('state','…');say('msg','');render();load()}
 async function act(f){working=true;render();say('msg',T('busy'));try{const t=await f();await load();say('msg',t||'',t?'ok':'')}catch(e){say('msg',e.message,'bad')}finally{working=false;render()}}
-$('btnInstall').onclick=()=>act(async()=>confirm(T('confirm'))?T('done',{b:(await post('/install',{dry_run:false,lang:I18N.lang})).backup}):'');
+$('btnInstall').onclick=()=>act(async()=>confirm(T('confirm',{g:GAMES[game]}))?T('done',{b:(await post('/install',{dry_run:false,lang:I18N.lang})).backup}):'');
 $('btnToggle').onclick=()=>act(async()=>{await post('/toggle',{enabled:!D.enabled});return ''});
 $('btnRestore').onclick=()=>act(async()=>confirm(T('restoreQ'))?T('restored',{b:(await post('/restore')).backup}):'');
 $('langsw').innerHTML=I18N.switcher();I18N.apply();I18N.onchange(render);render();load();
