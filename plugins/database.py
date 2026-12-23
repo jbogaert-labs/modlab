@@ -70,8 +70,11 @@ def _keep_copy(c, data, version):
     folder.mkdir(exist_ok=True)
     dest = folder / f"modlab-{time.strftime('%Y%m%d-%H%M%S')}-v{version}.sqlite3"
     part = dest.with_suffix(".part")
-    copy_to(c, part)
-    part.replace(dest)
+    try:
+        copy_to(c, part)
+        part.replace(dest)
+    finally:
+        part.unlink(missing_ok=True)        # disk full: no half copy left behind
     for old in sorted(folder.glob("modlab-*.sqlite3"))[:-KEEP]:
         old.unlink(missing_ok=True)
 
