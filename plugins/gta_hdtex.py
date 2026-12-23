@@ -1,8 +1,10 @@
 """Subplugin GTA Trilogy: HD-textures. Texturepakketten die textures van de game groter en scherper maken (AI-opschaling),
 geïnstalleerd als één eigen pak-mod in ~mods.
 
-Een pakket is een RECEPT (plugins/gta_hdtex_packs/<id>.json): welke textures, hoeveel keer groter en met welk model.
-Het recept bevat geen beelden van de game, alleen paden. De beelden komen op één van twee manieren:
+Een pakket is een RECEPT (plugins/gta_hdtex_packs/<id>.json): welke textures en hoeveel keer groter.
+Het recept bevat geen beelden van de game, alleen paden. Het AI-model kies je op de AI-pagina; per beeld staat in
+models.json met welk model het gemaakt is. Voertuigen zitten niet in de pakketten met grote textures: die maak je per
+voertuig (plugins/gta_hdtex_vehicles.py), in het pakket 'eigen keuze'. De beelden komen op één van twee manieren:
   - Lokaal maken: ModLab leest elke texture uit de paks van de game zelf, schaalt hem op via de AI-worker
     (upscaler/, Real-ESRGAN) en bewaart de PNG op de server. Hervatbaar: wat klaar is, blijft.
   - Downloaden of importeren: een kant-en-klaar pakket (zip met manifest.json + images/*.png) van een downloadlink die
@@ -31,9 +33,10 @@ from fastapi.responses import FileResponse, Response
 
 from plugins import fh6_gamefiles as G
 from plugins import gta_trilogy as T
+from plugins import gta_hdtex_vehicles as V
 from plugins import ue4pak
 from plugins import ue4tex as X
-from plugins.inputs import whole
+from plugins.inputs import text, whole
 
 ID = "gta_hdtex"
 NAME = "GTA HD-textures"
@@ -84,6 +87,12 @@ def target_size(info: dict, scale: int):
     return w, h
 
 
+def suggest(info: dict) -> int:
+    """Scale up to the 2048 px that the game shows at most; 0 = large enough already."""
+    side = max(info["width"], info["height"])
+    return 4 if side <= 512 else 2 if side <= 1024 else 0
+
+
 def tiles(img) -> tuple[bool, bool]:
     """Herhaalt de texture zich (muur, grond), per richting (links-rechts, boven-onder)? Dan sluiten de
     tegenoverliggende randen aan zoals gewone buurpixels. Sommige textures herhalen maar in één richting."""
@@ -125,6 +134,7 @@ def register(app, C):
     root.mkdir(parents=True, exist_ok=True)
     PACKS = load_packs()
     lock = threading.Lock()
+    own_lock = threading.Lock()     # own picks and models.json: read, change and write in one go
     job = {"running": False}
     cache = {}
 
@@ -148,13 +158,17 @@ def register(app, C):
             "name": {"nl": f"{gn} HD · eigen keuze", "en": f"{gn} HD · your own picks"},
             "description": {"nl": "Losse textures die je zelf één voor één opschaalde onder 'Eén texture'.",
                             "en": "Single textures you upscaled yourself, one by one, under 'One texture'."},
-            "scale": 2, "scales": scales, "model": "AI-worker", "pak": OWN_PAK, "textures": sorted(scales)}
+            "scale": 2, "scales": scales, "pak": OWN_PAK, "textures": sorted(scales)}
         if not scales:
             PACKS.pop(own_id(game), None)
 
     def own_save(game, scales):
         save_json(own_file(game), {"scales": scales})
         own_load(game)
+
+    def own_add(game, path, scale):
+        with own_lock:
+            own_save(game, {**PACKS.get(own_id(game), {}).get("scales", {}), path: scale})
 
     def scale_of(pk, path):
         return int((pk.get("scales") or {}).get(path, pk["scale"]))
@@ -195,6 +209,45 @@ def register(app, C):
         """Paden van het recept waarvan een beeld klaarstaat."""
         have = {p.name for p in (pdir(pid) / "images").glob("*.png")}
         return [x for x in pack(pid)["textures"] if image_name(x) in have]
+
+    # which AI model made an image: the worker says so per image, the recipe cannot know it
+    def models_of(pid):
+        return load_json(pdir(pid) / "models.json", {})
+
+    def note_model(pid, names, model):
+        """Remember the model for these image names; without a model the old note goes, the image is a new one."""
+        with own_lock:
+            d = models_of(pid)
+            for n in names:
+                if model:
+                    d[n] = str(model)[:120]
+                else:
+                    d.pop(n, None)
+            save_json(pdir(pid) / "models.json", d)
+
+    def model_counts(pid, paths):
+        """{model: number of ready images}; "" = made before ModLab kept this, or imported without it."""
+        d, out = models_of(pid), {}
+        for x in paths:
+            m = d.get(image_name(x), "")
+            out[m] = out.get(m, 0) + 1
+        return out
+
+    def worker_model():
+        """File name of the model the worker has now, "" if it does not say."""
+        from plugins.ai_core import worker_health
+        try:
+            m = worker_health(worker())["info"].get("model") or ""
+        except Exception:       # noqa: BLE001 - only a note next to the image, never a reason to stop
+            return ""
+        return Path(str(m).replace("\\", "/")).stem
+
+    def save_image(pid, path, big, model):
+        d = pdir(pid) / "images"
+        tmp = d / (image_name(path) + ".part")
+        big.save(tmp, "PNG")
+        tmp.replace(d / image_name(path))
+        note_model(pid, [image_name(path)], model)
 
     def busy():
         if job.get("running"):
@@ -369,17 +422,12 @@ def register(app, C):
                         return None, True
                     time.sleep(1)
 
-    def make_local(pid):
-        """Elke texture van het recept die nog geen beeld heeft: uit de game lezen, opschalen, als PNG bewaren."""
-        pk = pack(pid)
-        d = pdir(pid) / "images"
-        todo = [x for x in pk["textures"] if not (d / image_name(x)).is_file()]
-        job["total"], job["done"] = len(pk["textures"]), len(pk["textures"]) - len(todo)
-        if not todo:
-            return
+    def make_images(pid, game, todo, scale_for, made=None):
+        """Read each texture from the game, upscale it and keep it as PNG in this pack. scale_for(path, info) gives the
+        scale, 0 = leave it; made(path, scale) is called after each saved image."""
         worker()
-        over = overrides(pk["game"])
-        gt = GameTextures(pk["game"])
+        over = overrides(game)
+        gt = GameTextures(game)
         try:
             for path in todo:
                 if path.lower() in over:     # een andere mod vervangt deze texture: geen GPU-tijd aan verspillen
@@ -394,24 +442,82 @@ def register(app, C):
                     if not fl:
                         raise X.TexError("niet in de game")
                     info = X.parse(fl["uexp"], len(fl["ubulk"]) if fl["ubulk"] else None)
+                    scale = scale_for(path, info)
+                    if not scale:
+                        job["big"] = job.get("big", 0) + 1
+                        job["done"] += 1
+                        continue
                     img = X.decode(fl["uexp"], info, fl["ubulk"], 0)
-                    big, waited = upscale_waiting(img, scale_of(pk, path))
+                    big, waited = upscale_waiting(img, scale)
                     if big is None:
                         break
                     if waited:   # na uren wachten de game-bestanden opnieuw openen (SMB kan intussen weg zijn)
                         gt.close()
-                        gt = GameTextures(pk["game"])
-                    tmp = d / (image_name(path) + ".part")
-                    big.save(tmp, "PNG")
-                    tmp.replace(d / image_name(path))
+                        gt = GameTextures(game)
+                    save_image(pid, path, big, worker_model())
+                    if made:
+                        made(path, scale)
                 except (X.TexError, ue4pak.PakError) as e:
                     job["errors"] += 1
                     job["last_error"] = f"{path.rsplit('/', 1)[-1]}: {e}"
                 job["done"] += 1
         finally:
             gt.close()
-        if job.get("by_mod"):
-            job["note"] = f"{job['by_mod']} overgeslagen: vervangen door een andere mod"
+        if job.get("note") != "gestopt":
+            if job.get("by_mod"):
+                job["note"] = f"{job['by_mod']} overgeslagen: vervangen door een andere mod"
+            elif job.get("big"):
+                job["note"] = f"{job['big']} overgeslagen: al groot genoeg"
+
+    def make_local(pid):
+        """Elke texture van het recept die nog geen beeld heeft."""
+        pk = pack(pid)
+        d = pdir(pid) / "images"
+        todo = [x for x in pk["textures"] if not (d / image_name(x)).is_file()]
+        job["total"], job["done"] = len(pk["textures"]), len(pk["textures"]) - len(todo)
+        if todo:
+            make_images(pid, pk["game"], todo, lambda path, info: scale_of(pk, path))
+
+    # ------------------------------------------------------------------ voertuigen: per voertuig maken
+    def vehicles(game):
+        """{voertuig: [paden]} van alle kleurtextures van voertuigen in de game."""
+        def build():
+            out = {}
+            for k, (path, _) in index(game).items():
+                name = k.rsplit("/", 1)[-1]
+                if name.startswith("t_") and name.endswith("_bc") and (v := V.vehicle_of(path)):
+                    out.setdefault(v, []).append(path)
+            return {v: sorted(p) for v, p in out.items()}
+        return cached((game, "vehicles"), build)
+
+    def ready_in(game):
+        """{pad: pakket} van elke texture met een beeld in een pakket van deze game; eigen keuze gaat voor."""
+        out = {}
+        for pid in sorted((p for p, pk in list(PACKS.items()) if pk["game"] == game), key=lambda p: p != own_id(game)):
+            for x in ready(pid):
+                out.setdefault(x, pid)
+        return out
+
+    def adopt(game, path):
+        """An image that a pack made when its recipe still held this vehicle: take it over instead of making it again."""
+        for pid, pk in list(PACKS.items()):
+            p = root / pid / "images" / image_name(path)
+            if pk["game"] == game and not pk.get("own") and path not in pk["textures"] and p.is_file():
+                model = models_of(pid).get(p.name, "")
+                shutil.move(p, pdir(own_id(game)) / "images" / p.name)
+                note_model(own_id(game), [p.name], model)
+                own_add(game, path, pk["scale"])
+                return True
+        return False
+
+    def make_vehicles(game, paths):
+        have = ready_in(game)
+        job["total"] = len(paths)
+        todo = [x for x in paths if x not in have and not adopt(game, x)]
+        job["done"] = len(paths) - len(todo)
+        if todo:
+            make_images(own_id(game), game, todo, lambda path, info: suggest(info),
+                        made=lambda path, scale: own_add(game, path, scale))
 
     # ------------------------------------------------------------------ pakket-zip (download, upload, export)
     def take_zip(pid, zpath):
@@ -421,6 +527,7 @@ def register(app, C):
         want = {image_name(x): x for x in pk["textures"]}
         d = pdir(pid) / "images"
         n = skipped = 0
+        taken = {}
         try:
             z = zipfile.ZipFile(zpath)
         except zipfile.BadZipFile:
@@ -432,6 +539,7 @@ def register(app, C):
                 raise HTTPException(400, "texturepakket zonder geldige manifest.json")
             if man.get("pack") != pid:
                 raise HTTPException(400, f"dit pakket hoort bij '{man.get('pack')}', niet bij '{pid}'")
+            models = man.get("models") if isinstance(man.get("models"), dict) else {}
             members = [i for i in z.infolist() if i.filename.startswith("images/")]
             job["total"] = len(members)
             for i in members:
@@ -450,8 +558,11 @@ def register(app, C):
                 tmp = d / (name + ".part")
                 tmp.write_bytes(data)
                 tmp.replace(d / name)
+                taken.setdefault(models.get(name) if isinstance(models.get(name), str) else "", []).append(name)
                 n += 1
                 job["done"] = n
+        for model, names in taken.items():
+            note_model(pid, names, model)
         job["note"] = f"{n} beelden overgenomen" + (f", {skipped} overgeslagen" if skipped else "")
         return n
 
@@ -571,47 +682,51 @@ def register(app, C):
         out = {"packs": [], "job": dict(job)}
         order = {"sa": 0, "vc": 1, "gta3": 2}   # San Andreas first, then Vice City and GTA III
         for pid, pk in sorted(PACKS.items(), key=lambda kv: (order.get(kv[1]["game"], 9), kv[0])):
-            s = state(pid)
+            s, have = state(pid), ready(pid)
             out["packs"].append({"id": pid, "game": pk["game"], "name": pk.get("name"),
-                                 "description": pk.get("description"), "scale": pk["scale"], "model": pk.get("model"),
-                                 "textures": len(pk["textures"]), "ready": len(ready(pid)),
+                                 "description": pk.get("description"), "scale": pk["scale"],
+                                 "models": model_counts(pid, have),
+                                 "textures": len(pk["textures"]), "ready": len(have),
                                  "download_url": s.get("download_url", ""), "installed": s.get("installed"),
                                  "own": bool(pk.get("own"))})
         return out
 
     # ------------------------------------------------------------------ één texture: zoeken, bekijken, opschalen
     def tex_path(path):
-        path = (path or "").strip().strip("/")
+        path = text(path, "path").strip().strip("/")
         if not PATH_RE.fullmatch(path) or ".." in path.split("/"):
             raise HTTPException(400, "ongeldig texturepad")
         return path
 
     def tex_game(game):
-        if game not in T.GAMES:
+        if text(game, "game") not in T.GAMES:
             raise HTTPException(400, "onbekende game")
         return game
 
     def recipes_of(game):
         out = {}
-        for pid, pk in PACKS.items():
+        for pid, pk in list(PACKS.items()):
             if pk["game"] == game and not pk.get("own"):
                 for x in pk["textures"]:
                     out.setdefault(x.lower(), []).append(pid)
         return out
 
     @app.get("/api/gta/hdtex/tex/search")
-    def tex_search(game: str, q: str = "", source: str = "all", limit: int = 60):
+    def tex_search(game: str, q: str = "", source: str = "all", limit: int = 60, vehicle: str = ""):
         """Textures van de game (kleur, T_..._BC) die bij de zoekwoorden passen. source: all, game (origineel) of
-        mod (door een andere mod vervangen, bv. een GTA V-automod)."""
+        mod (door een andere mod vervangen, bv. een GTA V-automod). vehicle: alleen de textures van dat voertuig."""
         game = tex_game(game)
         base, over = index(game), overrides(game)
         words = [w for w in q.lower().split() if w][:6]
         rec = recipes_of(game)
         own = PACKS.get(own_id(game), {}).get("scales", {})
         out, total = [], 0
+        only = {x.lower() for x in vehicles(game).get(vehicle, [])} if vehicle else None
         for k in sorted(base):
             name = k.rsplit("/", 1)[-1]
             if not (name.startswith("t_") and name.endswith("_bc")):
+                continue
+            if only is not None and k not in only:
                 continue
             if any(w not in k for w in words):
                 continue
@@ -646,10 +761,9 @@ def register(app, C):
     def tex_info(game: str, path: str):
         game, path = tex_game(game), tex_path(path)
         _, info = read_tex(game, path)
-        side = max(info["width"], info["height"])
         own = PACKS.get(own_id(game), {}).get("scales", {})
         return {"path": path, "width": info["width"], "height": info["height"], "format": info.get("format"),
-                "mod": overrides(game).get(path.lower()), "suggest": 4 if side <= 512 else 2 if side <= 1024 else 0,
+                "mod": overrides(game).get(path.lower()), "suggest": suggest(info),
                 "own": own.get(path), "packs": recipes_of(game).get(path.lower(), [])}
 
     @app.get("/api/gta/hdtex/tex/original.png")
@@ -687,13 +801,8 @@ def register(app, C):
             raise HTTPException(422, f"texture niet leesbaar: {e}")
         big = upscale(img, scale)
         pid = own_id(game)
-        d = pdir(pid) / "images"
-        tmp = d / (image_name(path) + ".part")
-        big.save(tmp, "PNG")
-        tmp.replace(d / image_name(path))
-        scales = dict(PACKS.get(pid, {}).get("scales", {}))
-        scales[path] = scale
-        own_save(game, scales)
+        save_image(pid, path, big, worker_model())
+        own_add(game, path, scale)
         return {"pack": pid, "path": path, "scale": scale, "width": big.width, "height": big.height}
 
     @app.post("/api/gta/hdtex/tex/forget")
@@ -702,13 +811,41 @@ def register(app, C):
         installeert)."""
         game, path = tex_game(body.get("game")), tex_path(body.get("path"))
         pid = own_id(game)
-        scales = dict(PACKS.get(pid, {}).get("scales", {}))
-        if path not in scales:
-            raise HTTPException(404, "staat niet in eigen keuze")
-        scales.pop(path)
-        (pdir(pid) / "images" / image_name(path)).unlink(missing_ok=True)
-        own_save(game, scales)
+        with own_lock:
+            scales = dict(PACKS.get(pid, {}).get("scales", {}))
+            if path not in scales:
+                raise HTTPException(404, "staat niet in eigen keuze")
+            scales.pop(path)
+            (pdir(pid) / "images" / image_name(path)).unlink(missing_ok=True)
+            own_save(game, scales)
         return {"pack": pid, "textures": len(scales)}
+
+    @app.get("/api/gta/hdtex/vehicles")
+    def vehicle_list(game: str):
+        """Voertuigen van de game met hun aantal textures: ready = er is al een beeld (in welk pakket ook), mod = door een
+        andere mod vervangen, dus nooit opgeschaald."""
+        game = tex_game(game)
+        over, have = overrides(game), ready_in(game)
+        out = []
+        for v, paths in vehicles(game).items():
+            out.append({"id": v, "shared": v == V.SHARED, "textures": len(paths),
+                        "ready": sum(x in have and x.lower() not in over for x in paths),
+                        "mod": sum(x.lower() in over for x in paths)})
+        return {"vehicles": sorted(out, key=lambda x: (not x["shared"], x["id"].lower()))}
+
+    @app.post("/api/gta/hdtex/vehicles/make")
+    def vehicle_make(body: dict):
+        """Alle textures van de gekozen voertuigen opschalen (2x of 4x, tot 2048 px) in het pakket 'eigen keuze'."""
+        game = tex_game(body.get("game"))
+        want = body.get("vehicles")
+        if not isinstance(want, list) or not want:
+            raise HTTPException(400, "kies minstens één voertuig")
+        known = vehicles(game)
+        if any(not isinstance(v, str) or v not in known for v in want):
+            raise HTTPException(404, "onbekend voertuig")
+        worker()
+        paths = [x for v in dict.fromkeys(want) for x in known[v]]
+        return start("vehicles", own_id(game), lambda: make_vehicles(game, paths))
 
     @app.get("/api/gta/hdtex/{pid}/mod")
     def mod_status(pid: str):
@@ -781,7 +918,9 @@ def register(app, C):
         if not paths:
             raise HTTPException(409, "nog geen beelden om te exporteren")
         out = pdir(pid) / f"{pid}.zip"
-        man = {"pack": pid, "version": pk.get("version", 1), "scale": pk["scale"], "model": pk.get("model"),
+        models = models_of(pid)
+        man = {"pack": pid, "version": pk.get("version", 1), "scale": pk["scale"],
+               "models": {n: models[n] for n in map(image_name, paths) if n in models},
                "created": time.strftime("%Y-%m-%d"), "textures": len(paths)}
         with zipfile.ZipFile(out, "w", zipfile.ZIP_STORED) as z:
             z.writestr("manifest.json", json.dumps(man, indent=1))

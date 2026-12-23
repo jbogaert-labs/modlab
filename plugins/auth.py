@@ -73,6 +73,10 @@ MSG = {
              "Too many failed attempts. Wait {} seconds and try again"),
     "setup_code": ("Instelcode klopt niet. Je vindt hem in het log van ModLab en in data/auth/setup-code.txt",
                    "Setup code is wrong. You find it in ModLab's log and in data/auth/setup-code.txt"),
+    "damaged": ("Het accountbestand data/auth/state.json is niet leesbaar. Zet het terug uit een back-up, of maak een "
+                "nieuw account met: python -m plugins.auth reset",
+                "The account file data/auth/state.json cannot be read. Restore it from a backup, or make a new account "
+                "with: python -m plugins.auth reset"),
     "setup_done": ("Er bestaat al een account. Meld je aan", "An account already exists. Sign in"),
     "pw_short": ("Wachtwoord moet minstens {} tekens hebben", "Password must have at least {} characters"),
     "user_bad": ("Gebruikersnaam: 1 tot 64 letters, cijfers, punt, streepje of underscore",
@@ -237,20 +241,33 @@ class Store:
             if self._cache and self._cache[0] == key:
                 return json.loads(self._cache[1])
             raw = self.file.read_text()
+            if not isinstance(json.loads(raw), dict):
+                raise ValueError("not an object")
             self._cache = (key, raw)
             return json.loads(raw)
-        except (OSError, ValueError):
+        except FileNotFoundError:
             return {"users": {}, "sessions": {}}
+        except (OSError, ValueError):
+            return {"users": {}, "sessions": {}, "damaged": True}
 
     def save(self, st: dict):
+        if st.get("damaged"):
+            raise OSError(f"{self.file} cannot be read and is not overwritten")
         tmp = self.file.with_suffix(".tmp")
         fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
         with os.fdopen(fd, "w") as f:
             json.dump(st, f, indent=1)
+            f.flush()
+            os.fsync(f.fileno())
         os.replace(tmp, self.file)
 
+    def damaged(self) -> bool:
+        """The file is there, but cannot be read: that is not the same as "no account yet"."""
+        return bool(self.load().get("damaged"))
+
     def has_user(self) -> bool:
-        return bool(self.load().get("users"))
+        st = self.load()
+        return bool(st.get("users") or st.get("damaged"))
 
     def setup_code(self, create=True):
         """One-time code for the first account; printed to the log so only someone with access to the server has it."""
@@ -463,7 +480,9 @@ def setup(app, data_dir: Path):
     def user_totp(u) -> str | None:
         return box.open(u.get("totp")) if u else None
 
-    if not store.has_user():
+    if store.damaged():
+        print("[modlab] " + MSG["damaged"][1], file=sys.stderr, flush=True)
+    elif not store.has_user():
         code = store.setup_code()
         print(f"[modlab] Login: no account yet. Setup code: {code}  (also in data/auth/setup-code.txt)",
               file=sys.stderr, flush=True)
@@ -522,7 +541,7 @@ def setup(app, data_dir: Path):
     def setup_begin(body: dict, request: Request):
         """Step 1 of the first account: check the setup code, hand out a new TOTP secret for the app."""
         if store.has_user():
-            return answer(409, "setup_done")
+            return answer(503, "damaged") if store.damaged() else answer(409, "setup_done")
         keys = pair_keys("", request)
         wait = store.attempt(*keys)
         if wait:
@@ -543,7 +562,7 @@ def setup(app, data_dir: Path):
     def setup(body: dict, request: Request):
         """Step 2: setup code + user name + password + a code from the app -> account, and signed in."""
         if store.has_user():
-            return answer(409, "setup_done")
+            return answer(503, "damaged") if store.damaged() else answer(409, "setup_done")
         user = str(body.get("username") or "").strip()
         pw = str(body.get("password") or "")
         if not valid_user(user):
@@ -579,6 +598,8 @@ def setup(app, data_dir: Path):
 
     @app.post("/api/auth/login")
     def login(body: dict, request: Request):
+        if store.damaged():
+            return answer(503, "damaged")
         user = str(body.get("username") or "").strip()
         keys = pair_keys(user, request)
         wait = store.attempt(*keys)
@@ -656,6 +677,10 @@ def main(argv):
     data = Path(os.environ.get("MODLAB_DATA", "/data"))
     store = Store(data)
     with store.lock:
+        if store.damaged():
+            aside = store.file.with_name(f"state-damaged-{time.strftime('%Y%m%d-%H%M%S')}.json")
+            os.replace(store.file, aside)
+            print(f"The unreadable account file is kept as {aside}")
         store.save({"users": {}, "sessions": {}})
         store.code_file.unlink(missing_ok=True)
     print(f"Account removed. Open ModLab and use this setup code: {store.setup_code()}")

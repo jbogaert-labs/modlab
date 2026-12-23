@@ -4,6 +4,49 @@ All notable changes to ModLab are listed here. Versions follow [Semantic Version
 
 ## [Unreleased]
 
+### Added
+- **GTA view distance.** One button on the *HD textures* page makes San Andreas, Vice City and GTA III load the full
+  version of the world three times as far, so that things in the distance are no longer coarse and blurry. It can be
+  undone per game or everywhere. Tested in San Andreas; not yet in Vice City and GTA III.
+- **GTA HD textures per vehicle.** *Vehicles* on the *HD textures* page lists every vehicle of the game. Choose one or
+  more and ModLab upscales all their textures into your own picks. Wheels, lights, glass and dirt that many vehicles
+  share are one entry. Textures that a pack already made are not made again, and vehicles replaced by a mod are skipped.
+- **Backup and restore of ModLab's own data** with one command: settings, login, projects, banks and the database, also
+  while ModLab runs. A restore checks the backup first and keeps what was there. See the *Backups* page of the docs.
+
+### Changed
+- **Vehicles are no longer part of the HD packs** San Andreas HD 3 part 3, Vice City HD 1, HD 2 and HD 3 part 1, and
+  GTA III HD 1 to 3. Vehicle images you already made with these packs move to your own picks when you make that vehicle.
+  San Andreas HD 1 and HD 2 stay as they are.
+- **Storage finds everything that takes space**: YouTube recordings, cut-out parts, caches that ModLab makes again by
+  itself, and folders of jobs that are no longer in the list. What a build still uses stays marked as used. Telemetry
+  recordings and full backups of the game now have a delete button.
+
+### Fixed
+- **FH6 map: the original stays the original.** After a map installed *in place*, switching to the normal way could make
+  ModLab save its own map as the original. The game file is now put back first, and a map that ModLab wrote is never
+  taken for the original. After a game update, installing in place asks whether the new version becomes the original,
+  and *Original* no longer puts the old version over it.
+- **zipmanifest: a line in a comment no longer counts.** When the line of a mod was commented out in
+  `zipmanifest.user.xml`, ModLab updated that line and reported success while the game did not load the mod. The mod now
+  gets its own line and comments stay as they are.
+- **A backup that cannot be read is no longer called gone.** When the connection dropped while removing a light, weather
+  or pause menu mod, ModLab offered to forget the mod although the backup still existed. It now asks to try again.
+- **Wrong input gives a readable answer.** Some 60 more API addresses answered a value of the wrong type with error 500
+  and an entry in the crash log. They now answer 400 and say which value is wrong.
+- **GTA HD textures showed the wrong AI model.** Each pack named RealESRGAN, whatever model the AI worker used. ModLab
+  now keeps the model per image and shows that; for images made before this version the model is unknown.
+- **Database.** At rest everything is in `modlab.db`, so a copy of the data folder is complete. A damaged database gives a
+  clear message at start and `/api/health` reports it. Before an update changes the tables, ModLab makes a copy.
+- **A second ModLab on the same data folder** stops before it touches any file.
+- **ModLab keeps answering while another program uses the database**, and a finished job no longer stays on *running*. The
+  same job sent twice, such as with a double click, runs once.
+- **AI tasks that wait go on after a restart.** A task whose AI server drops out tries again with a growing pause and
+  stops after 8 attempts, a cancelled task never starts, and a long queue keeps every waiting task.
+- An account file that cannot be read is reported with what to do, and stays as it is.
+- **Older sound builds no longer disappear from the lists.** Saved mods, comparing, installing and the recordings used
+  before showed only the last 100 to 200 jobs. Every build now stays in the list.
+
 ## [1.25.0] - 2026-12-23
 
 ### Added

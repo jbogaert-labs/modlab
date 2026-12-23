@@ -92,7 +92,7 @@ def _import_tool(C):
 from plugins import datafiles
 from plugins.audio_core import wavio as _wavio  # noqa: E402
 from plugins.audio_core import ffsafe as _ffsafe  # noqa: E402
-from plugins.inputs import number, whole
+from plugins.inputs import number, table, text, whole
 
 FF_IN = _ffsafe.INPUT  # vóór elke -i: geen playlists/URLs uit een mediabestand (zie audiocore/ffsafe.py)
 
@@ -798,7 +798,7 @@ def register(app, C):
     def _bank_fill(bid, d, o, body):
         o.mkdir(parents=True)
         meta, srcs = {}, []
-        src = body.get("source") or {}
+        src = table(body.get("source"), "source")
         if src.get("type") == "zip":
             zp = C.safe_path(src.get("path", ""))
             try:
@@ -1634,8 +1634,9 @@ def register(app, C):
 
     # ---------------------------------------------------------- automod
     @app.post("/api/automod/build")
+    @C.tidy
     async def am_build(body: dict):
-        name = (body.get("name") or "").strip()
+        name = text(body.get("name"), "name").strip()
         if not re.fullmatch(r"[A-Z]_[A-Z0-9]+_[A-Za-z0-9_]+", name):
             raise HTTPException(400, "Ongeldige motornaam. Gebruik bv. G_V8NM_BMW_S54_Race_1.")
         try:
@@ -1661,7 +1662,7 @@ def register(app, C):
             except Exception as e:
                 raise HTTPException(400, f"Ongeldige {role}-bron: {e}")
         jid = uuid.uuid4().hex[:12]
-        cfg = C.JOBS / jid / "cfg"; cfg.mkdir(parents=True)
+        cfg = C.new_folder(jid) / "cfg"; cfg.mkdir()
         (C.JOBS / jid / "out").mkdir(exist_ok=True)
         chan = {}
         for role in ("Acc", "Dec"):
@@ -1704,7 +1705,7 @@ def register(app, C):
                         "levels": body.get("levels") or ["Stock", "Street", "Sport", "Race"]}
         datafiles.write_text(cfg / "config.json", json.dumps(c, indent=2))
         (C.JOBS / jid / "log.txt").write_text(f"automod build {name}\n")
-        C.newjob(jid, ID, "automod-build", [name])
+        await asyncio.to_thread(C.newjob, jid, ID, "automod-build", [name])
         asyncio.create_task(C.run_cli(jid, C.TOOL / SCRIPT,
                                       ["build", "config.json", "--wav-preview"], cfg,
                                       append=True, post=post_install))
@@ -1716,7 +1717,7 @@ def register(app, C):
     LIB.mkdir(parents=True, exist_ok=True)
 
     def lib_group(value):
-        value = re.sub(r"[^A-Za-z0-9._ -]", "_", (value or "").strip()).strip(" .")
+        value = re.sub(r"[^A-Za-z0-9._ -]", "_", text(value, "group").strip()).strip(" .")
         if not value:
             raise HTTPException(400, "Geef een groepsnaam op.")
         return value[:80]
