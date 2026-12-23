@@ -23,7 +23,8 @@ from test_gta_weather import SA, add_cleo  # noqa: E402
 
 TMP = Path(tempfile.mkdtemp(prefix="modlab_uilight_"))
 share, tri = make_share(TMP)
-add_cleo(tri / SA / "Gameface/Binaries/Win64")
+for name in (SA, "GTA Vice City - The Definitive Edition"):
+    add_cleo(tri / name / "Gameface/Binaries/Win64")
 with socket.socket() as s:
     s.bind(("127.0.0.1", 0))
     port = s.getsockname()[1]

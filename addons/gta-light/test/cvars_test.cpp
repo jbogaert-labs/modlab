@@ -1,11 +1,12 @@
-// Tests cvars.h without a game. With a SanAndreas.exe as argument: also find every variable in that file (read only).
+// Tests cvars.h and game.h without a game. With SanAndreas.exe, ViceCity.exe or LibertyCity.exe as arguments: also find everything
+// in those files (read only).
 #include <algorithm>
 #include <cstdio>
 #include <cstdlib>
 #include <fstream>
 #include <iterator>
 #include <vector>
-#include "../cvars.h"
+#include "../game.h"
 using namespace mll;
 static int bad = 0;
 #define CHECK(c, what) do { if (!(c)) { ++bad; printf("FAIL %s\n", what); } } while (0)
@@ -74,13 +75,20 @@ static void test_exe(const char *path) {
         CHECK(h, c.name);
         if (h) printf("%-20s %llx\n", c.name, (unsigned long long)((uint8_t *)h - im.data()));
     }
+    const Game g = find_game(x);
+    CHECK(g.name && g.contact, "time of day and contact shadows");
+    const auto inside = [&](const void *p) { return p > x.text + x.text_size && p < im.data() + x.size; };      // data, not code
+    CHECK(inside(g.engine) && inside(g.hours) && inside(g.minutes) && g.hours != g.minutes, "clock");
+    if (g.name)
+        printf("%s: engine %llx, hours %llx, minutes %llx\n", g.name, (unsigned long long)((uint8_t *)g.engine - im.data()),
+               (unsigned long long)(g.hours - im.data()), (unsigned long long)(g.minutes - im.data()));
 }
 
 int main(int argc, char **argv) {
     test_find();
     test_modes();
     test_light();
-    if (argc > 1) test_exe(argv[1]);
+    for (int i = 1; i < argc; ++i) test_exe(argv[i]);
     printf(bad ? "%d failed\n" : "all good\n", bad);
     return bad != 0;
 }

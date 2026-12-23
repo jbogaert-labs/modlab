@@ -1,5 +1,5 @@
 #!/bin/sh
-# Tests without a game or Windows:  ./test.sh [SanAndreas.exe]
+# Tests without a game or Windows:  ./test.sh [SanAndreas.exe ViceCity.exe LibertyCity.exe]
 set -eu
 cd "$(dirname "$0")"
 T=$(mktemp -d)

@@ -46,6 +46,13 @@ const check = (name, ok, extra = '') => { console.log((ok ? 'OK   ' : 'FAIL ') +
   await p.click('#btnToggle');
   await shows(p, '#state', 'staat aan');
 
+  await p.click('#games button[data-game=vc]');
+  await shows(p, '#state', 'staat niet in de game');
+  check('each game has its own state', p.url().includes('game=vc') && await p.inputValue('#mode') === 'normal' && await p.isHidden('#btnRestore'));
+  await p.click('#btnInstall');
+  await shows(p, '#msg', 'Klaar (back-up');
+  check('the question names the game', asked.at(-1).includes('Vice City'));
+
   const m = await open({ width: 390, height: 844 }, 'en');
   await m.goto(BASE + '/gta-light.html');
   await shows(m, '#state', 'is on in the game');

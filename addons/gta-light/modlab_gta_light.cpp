@@ -1,4 +1,4 @@
-// ModLab light for GTA San Andreas - The Definitive Edition: a ReShade add-on that switches on light that Unreal Engine 4 has in
+// ModLab light for GTA III, Vice City and San Andreas - The Definitive Edition: a ReShade add-on that switches on light that Unreal Engine 4 has in
 // it but that the game leaves off: indirect light from what is on screen (SSGI: colour that bounces from sunlit walls, darker
 // corners) and, in the full mode, reflections on more surfaces (SSR). It is traced on the screen, not hardware ray tracing: the
 // game was built without the shaders for that (r.RayTracing=False).
@@ -22,14 +22,14 @@
 #include <cstdlib>
 #include <string>
 
-#include "cvars.h"
+#include "game.h"
 
 extern "C" {
 __declspec(dllexport) extern const char *NAME;
 __declspec(dllexport) extern const char *DESCRIPTION;
 }
 const char *NAME = "ModLab light";
-const char *DESCRIPTION = "Indirect light and more reflections for GTA San Andreas DE. F8 = change, F11 = compare.";
+const char *DESCRIPTION = "Indirect light and more reflections for the GTA Trilogy DE. F8 = change, F11 = compare.";
 
 namespace {
 using namespace mll;
@@ -72,12 +72,11 @@ void running_well() {
 
 // ---- sun and sky light --------------------------------------------------------------------------------------------------
 
-// The object with the light of this moment (AGTATimeOfDay) and the clock. Patterns and offsets: SkyGfxDE. The game multiplies both
+// The object with the light of this moment (AGTATimeOfDay) and the clock. Offsets: SkyGfxDE, and the names of the properties in all three games. The game multiplies both
 // numbers with the colours of the moment in every frame, so writing them is enough. Reads and writes go through the system, which
 // refuses an address that is gone (loading a game) instead of crashing.
 constexpr size_t ENGINE_TOD = 0x688, TOD_SKY = 0x66C, TOD_SUN = 0x37BC;
-uint8_t *const *g_engine = nullptr;
-const uint8_t *g_hours = nullptr, *g_minutes = nullptr;
+Game g_game;
 
 template <class T> bool peek(const void *at, T &v) { SIZE_T n = 0; return at && ReadProcessMemory(GetCurrentProcess(), at, &v, sizeof v, &n) && n == sizeof v; }
 void poke(void *at, float v) { WriteProcessMemory(GetCurrentProcess(), at, &v, sizeof v, nullptr); }
@@ -127,14 +126,13 @@ struct Contact {
         if (cm <= 0) held = false;
     }
 } g_contact[2];
-bool g_contact_known = false;       // the game has the lights laid out as above
 
 void light_frame(int mode) {
     static uint8_t *known = nullptr;
     static Scaled sun, sky;
     uint8_t *engine = nullptr, *tod = nullptr;
     float a = 0, b = 0;
-    if (!peek(g_engine, engine) || !peek(engine + ENGINE_TOD, tod) || !peek(tod + TOD_SUN, a) || !peek(tod + TOD_SKY, b)) return;
+    if (!peek(g_game.engine, engine) || !peek(engine + ENGINE_TOD, tod) || !peek(tod + TOD_SUN, a) || !peek(tod + TOD_SKY, b)) return;
     if (!(a > 0.01f && a < 1e6f && b > 0.001f && b < 1e4f)) return;     // not started yet, or not what we think it is
     if (tod != known) {
         // the previous one gets its own values back, or it would be multiplied twice if the game returns to it
@@ -145,48 +143,14 @@ void light_frame(int mode) {
         known = tod;
         log("sun %.3f, sky light %.3f", a, b);
     }
-    const Contrast c = contrast_of(mode, g_strength, *g_hours + *g_minutes / 60.0f);
+    const Contrast c = contrast_of(mode, g_strength, *g_game.hours + *g_game.minutes / 60.0f);
     const float na = sun.next(a, c.sun), nb = sky.next(b, c.sky);
     if (na != a) poke(tod + TOD_SUN, na);
     if (nb != b) poke(tod + TOD_SKY, nb);
-    for (int i = 0; g_contact_known && i < 2; ++i) {
+    for (int i = 0; g_game.contact && i < 2; ++i) {
         uint8_t *actor = nullptr;
         if (peek(tod + TOD_LIGHTS[i], actor) && actor) g_contact[i].frame(actor, CONTACT[mode], i ? "moon" : "sun");
     }
-}
-
-const uint8_t *find_unique(const Image &x, const char *pattern) {
-    int p[64], n = 0;
-    for (const char *s = pattern; *s && n < 64; s += s[2] ? 3 : 2) p[n++] = *s == '?' ? -1 : (int)strtol(std::string(s, 2).c_str(), nullptr, 16);
-    const uint8_t *found = nullptr;
-    for (const uint8_t *c = x.text, *end = c + x.text_size - n; c < end; ++c) {
-        c = (const uint8_t *)memchr(c, p[0], end - c);
-        if (!c) break;
-        int k = 1;
-        while (k < n && (p[k] < 0 || c[k] == p[k])) ++k;
-        if (k < n) continue;
-        if (found) return nullptr;
-        found = c;
-    }
-    return found;
-}
-bool find_light(const Image &x) {
-    const uint8_t *update = find_unique(x, "4C 8B DC 55 56 49 8D 6B A1 48 81 EC C8 00 00 00 45 0F 29 4B A8 48 8B 05 ?? ?? ?? ?? 48 33 C4 48 89 45 D7");
-    // without its first bytes, which the ModLab weather replaces
-    const uint8_t *weather = find_unique(x, "F6 05 ?? ?? ?? ?? 0F 44 0F 29 64 24 50 48 89 58 10 48 89 70 18 48 89 78 F8 4C 89 78 E8");
-    if (!update || !weather) return false;
-    weather -= 10;
-    const uint8_t *e = update + 0xE2, *m = weather + 0x5E, *h = weather + 0x5D3;
-    if (memcmp(e, "\x48\x8B\x0D", 3) || memcmp(update + 0x2F4, "\x48\x8B\xB9\x88\x06\x00\x00", 7) || memcmp(m, "\x0F\xB6\x05", 3) || memcmp(h, "\x0F\xB6\x35", 3)) return false;
-    const auto target = [](const uint8_t *insn) { int32_t r; memcpy(&r, insn + 3, 4); return insn + 7 + r; };
-    g_engine = (uint8_t *const *)target(e);
-    g_minutes = target(m);
-    g_hours = target(h);
-    // the constructor of the proxy copies both numbers, and the scene keeps the proxy in the light
-    g_contact_known = find_unique(x, "8B 82 58 02 00 00 89 83 F0 00 00 00") && find_unique(x, "32 82 5C 02 00 00 8B D6 24 01 32 83 48 01 00 00") &&
-                      find_unique(x, "FF 90 B0 05 00 00 48 8B F0 48 85 C0 0F 84 ?? ?? ?? ?? 48 89 83 B8 02 00 00");
-    if (!g_contact_known) log("no contact shadows: this version of the game has its lights in another way");
-    return true;
 }
 
 // ---- cost per mode ----------------------------------------------------------------------------------------------------
@@ -320,7 +284,10 @@ const char *find_all() {
     if (!x.text) return ".text";
     for (CVar &c : g_cvars)
         if (!(c.holder = find_cvar(x, c.name, c.is_float))) return c.name;
-    return find_light(x) ? nullptr : "time of day";
+    g_game = find_game(x);
+    if (!g_game.name) return "time of day";
+    if (!g_game.contact) log("no contact shadows: this version of the game has its lights in another way");
+    return nullptr;
 }
 
 }  // namespace
@@ -338,7 +305,7 @@ BOOL APIENTRY DllMain(HMODULE module, DWORD reason, LPVOID) {
         if (crashed_last_time()) log("ModLab light: skipped once, because the game ended right after the last start"), g_problem = tr("overgeslagen, omdat de game de vorige keer vlak na het starten stopte. Volgende start doet het weer mee",
                                                 "skipped once, because the game ended right after the last start");
         else if (const char *missing = find_all()) log("ModLab light: not active, missing: %s", missing), g_problem = std::string("missing ") + missing;
-        if (g_problem.empty()) log("ModLab light: ready");
+        if (g_problem.empty()) log("ModLab light: ready, %s", g_game.name);
         reshade::register_event<reshade::addon_event::reshade_present>(on_present);
         reshade::register_event<reshade::addon_event::reshade_overlay>(on_overlay);
         reshade::register_overlay(nullptr, draw);

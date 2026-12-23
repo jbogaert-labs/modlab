@@ -316,7 +316,8 @@ Code: `plugins/ai_*.py`, `ui/ai.html`; test: `tests/test_ai_assistant.py`.
   `python tests/test_gta_weather.py`, `python tests/test_ui_gta_weather.py`, `addons/gta-weather/test.sh [LibertyCity.exe ViceCity.exe SanAndreas.exe]`.
   Byte patterns and the layout of the colours come from [SkyGfxDE](https://github.com/RAZORRZR0/SkyGfxDE) (MIT).
 - **GTA light** (`plugins/gta_light.py`, `ui/gta-light.html`, `addons/gta-light`): switches on light that Unreal Engine 4
-  has but San Andreas leaves off. The page installs the ReShade add-on `modlab_gta_light.addon64` after a backup, chooses
+  has but the GTA Trilogy leaves off, in GTA III, Vice City and San Andreas. The page installs the
+  ReShade add-on `modlab_gta_light.addon64` after a backup, chooses
   the mode, switches it off and on and removes it. Needs ReShade and CLEO Redux, like the weather. No hooks, and no file
   of the game changes. Hardware ray tracing is not possible: the game was built with `r.RayTracing=False`.
   - *Lite*: the sun 25% stronger and the sky light, which fills every shadow evenly, 45% weaker by day, plus contact shadows of
@@ -327,8 +328,8 @@ Code: `plugins/ai_*.py`, `ui/ai.html`; test: `tests/test_ai_assistant.py`.
     frame rate and the load of the graphics card per mode.
   - The console variables are found through the code that registers them, the rest by byte pattern. When one is missing, the
     add-on does nothing and says so. After a crash right after loading, the next start goes without it once.
-  API: `GET /api/gta/light/sa`, `POST .../install` (`dry_run`, `mode`, `lang`), `.../mode`, `.../toggle`, `.../restore`. Tests:
-  `python tests/test_gta_light.py`, `python tests/test_ui_gta_light.py`, `addons/gta-light/test.sh [SanAndreas.exe]`.
+  API: `GET /api/gta/light/{gta3|vc|sa}`, `POST .../install` (`dry_run`, `mode`, `lang`), `.../mode`, `.../toggle`, `.../restore`. Tests:
+  `python tests/test_gta_light.py`, `python tests/test_ui_gta_light.py`, `addons/gta-light/test.sh [LibertyCity.exe ViceCity.exe SanAndreas.exe]`.
   The method for the variables and the layout of the time of day come from [SkyGfxDE](https://github.com/RAZORRZR0/SkyGfxDE) (MIT).
 - **GTA relief and shine** (`plugins/gta_relief.py`, `plugins/gta_relief_maps.py`, `ui/gta-relief.html`): makes normal maps
   (`_N`) and roughness (green of `_P`) for roads and buildings of San Andreas from the colour textures (`_BC`), and adds the

@@ -1,4 +1,4 @@
-"""Light for San Andreas (plugins/gta_light.py): install with backup, mode, on/off, update, restore. No game and no internet.
+"""Light for the GTA Trilogy (plugins/gta_light.py): install with backup, mode, on/off, update, restore. No game and no internet.
 
     python tests/test_gta_light.py"""
 import os
@@ -55,7 +55,7 @@ def test_app():
     assert ini.read_text().split() == ["[light]", "dutch=1", "mode=3"]
     ov = c.get(url).json()
     assert ov["installed"] and ov["enabled"] and ov["current"] and ov["mode"] == "lite", ov
-    for text, want in (("ModLab light: ready\nmode 1: 60 fps\n", "working"), ("ModLab light: not active, missing: r.SSGI.Enable\n", "missing"),
+    for text, want in (("ModLab light: ready, San Andreas\nmode 1: 60 fps\n", "working"), ("ModLab light: not active, missing: r.SSGI.Enable\n", "missing"),
                        ("ModLab light: skipped once, because the game ended right after the last start\n", "skipped")):
         log.write_text(text)
         assert c.get(url).json()["last_run"] == want, text
@@ -71,6 +71,15 @@ def test_app():
     ini.write_text("[light]\ndutch=1\n")
     assert post("/mode", mode="lite").status_code == 200 and sorted(ini.read_text().split()) == ["[light]", "dutch=1", "mode=3"]
     print("OK   mode, on, off and update")
+
+    vice = tri / "GTA Vice City - The Definitive Edition/Gameface/Binaries/Win64"
+    other = "/api/gta/light/vc"
+    add_cleo(vice)
+    assert c.post(other + "/install", json={"dry_run": False}).status_code == 200 and (vice / L.ADDON_NAME).is_file()
+    assert c.post(other + "/mode", json={"mode": "full"}).status_code == 200 and "mode=3" in ini.read_text() and c.get(other).json()["mode"] == "full"
+    assert c.post(other + "/restore").json()["removed"] == 3 and not (vice / L.ADDON_NAME).exists() and addon.is_file()
+    assert c.get("/api/gta/light/gta5").status_code == 400
+    print("OK   each game on its own")
 
     r = post("/restore").json()
     assert r["removed"] == 4 and files() == before, r

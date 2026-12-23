@@ -8,9 +8,9 @@ All notable changes to ModLab are listed here. Versions follow [Semantic Version
 - **GTA weather for GTA III and Vice City** (experimental), next to San Andreas. Vice City has the climate and light of
   Miami, GTA III those of New York. Choose the game on the *GTA weather* page; each game has its own backup and restore.
 - **GTA light** (experimental): deeper shadows, a stronger sun, sunlight that bounces off walls and streets, and shadow
-  where cars, feet and plants touch the ground in San Andreas - The Definitive Edition. It switches on light that the
-  engine has but the game leaves off; it is not hardware ray tracing. Three modes, of which *Lite* is for slower PCs. F8
-  changes the mode while playing. Installed as a ReShade add-on, with a backup, on/off and one button to restore.
+  where cars, feet and plants touch the ground in GTA III, Vice City and San Andreas - The Definitive Edition. It switches
+  on light that the engine has but the game leaves off; it is not hardware ray tracing. Three modes, of which *Lite* is
+  for slower PCs. F8 changes the mode while playing. Installed as a ReShade add-on, with a backup, on/off and one button to restore.
 - **New effect sounds for the GTA Trilogy.** *GTA Trilogy › New effect sounds* replaces the thin weapons, collisions,
   bullet impacts and explosions of San Andreas (109 sounds), Vice City (77) and GTA III (69) with fuller ones. Listen to
   the original and the new sound, choose the groups you want and install them in one click, with a backup and a button
