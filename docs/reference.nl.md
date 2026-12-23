@@ -479,7 +479,11 @@ De pagina's zijn NL/EN (`ui/i18n.js`).
   cues, want daarin staan de lengtes van start en loop. GTA III en Vice City spelen één bestand per kant zonder lagen,
   dus daar zijn het volledige mixen op de samplerate van het origineel. `volume` in `sounds.json` noemt geluiden die
   harder spelen dan een bestand op vol niveau kan: bij de autobotsingen wordt `Volume` in de SoundWave verdubbeld (+6 dB). De pak van GTA Geluid (`990-`) laadt later, dus
-  je eigen vervangingen winnen. API: `GET /api/gta/effects/{game}`, `GET .../sound.ogg?sound=`, `POST .../install`
+  je eigen vervangingen winnen. In San Andreas gaat met de botsingen een CLEO Redux-script mee (`addons/gta-effects/cleo`):
+  de game leest het startpunt van een botsingsgeluid, een percentage, als milliseconden, dus elke tik speelt bijna het
+  hele geluid. Het script zet in de botsingstabel het gewicht van het oppervlak 'persoon' van 20 op 2, alleen in de
+  bekende gameversie: tegen een auto stappen is stil, sprinten geeft een zachte tik en iemand aanrijden klinkt zachter.
+  API: `GET /api/gta/effects/{game}`, `GET .../sound.ogg?sound=`, `POST .../install`
   (`groups` of `remove`, `dry_run` staat standaard aan). Tests: `python tests/test_gta_effects.py`,
   `python tests/test_ui_gta_effects.py`.
 - **GTA V-automod: cookset** (`plugins/gta_cookkit.py`, `plugins/ue4asset.py`, `plugins/gta5/fbx.py`,

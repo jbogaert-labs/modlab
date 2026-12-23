@@ -44,6 +44,8 @@ All notable changes to ModLab are listed here. Versions follow [Semantic Version
   rain follow the weather of the game, in a car you hear it on the roof, and thunder cracks nearby or rolls in the distance.
   The game's own rain and thunder are silent meanwhile. Shift+F6 switches between the two. With a volume, a backup, on/off
   and one button to restore. All sounds are computed by ModLab, without recordings.
+- **No more crash sound when you walk into a car in San Andreas.** The game plays nearly the whole crash at every touch.
+  A small CLEO Redux script that comes with the new collision sounds stops that; crashes between cars stay the same.
 - **GTA view distance.** One button on the *HD textures* page makes San Andreas, Vice City and GTA III load the full
   version of the world three times as far, so that things in the distance are no longer coarse and blurry. It can be
   undone per game or everywhere. Tested in San Andreas; not yet in Vice City and GTA III.
