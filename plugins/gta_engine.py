@@ -43,10 +43,14 @@ OPS = []
 
 ROOT = Path(__file__).resolve().parent.parent
 DLL = ROOT / "vendor" / "gta-engine" / "modlab_gta_engine.dll"
+TYRES = ROOT / "vendor" / "gta-engine" / "tyres.pcm"       # 16-bit mono, 12 kHz; also inside the DLL
 SCRIPT_SRC = ROOT / "addons" / "gta-engine" / "cleo" / "modlab-gta-engine.js"
 DLL_NAME, SCRIPT_NAME = "modlab_gta_engine.dll", "modlab-gta-engine[mem][dll].js"
 LIST_NAME, INI_NAME, PACKS = "modlab-engine-mute.txt", "modlab-engine.ini", "modlab-engine"
 PAK_NAME = "980-ModLab-EngineSilence_P.pak"
+TYRE_SOUNDS = ("S_024", "S_025")     # of GENRL/VEHICLE_GEN: the skid on asphalt, for every car of the game
+TYRE_PITCH = 1.4                     # the game always plays them this much faster
+TYRE_DB = -6.0                       # compared with the original
 LIMITS = {"idle_rpm": (400, 2000), "redline": (2500, 15000), "top_speed": (15, 130), "volume_db": (-12, 12), "pops": (0, 1.5)}
 # Top speed per gear, as a part of wheel_top. The last gear is a long one, as in a real car: at top speed the engine turns at
 # some 70 to 75% of its highest speed. Close to the top a recording has only a few cycles, and those would repeat for as long
@@ -77,6 +81,39 @@ def silent_files(sounds: list, read) -> dict:
             continue
         ogg, _q = A.encode_fit(np.zeros((max(int(w["duration"] * w["rate"]), w["rate"] // 10), w["channels"]), np.float32), w["rate"], w["size"])
         out[path] = A.replace_wave(u, ogg)
+    return out
+
+
+def tyre_loop(nr: int, ref: np.ndarray, ref_rate: int, rate: int = 22050, seconds: float = 4.0,
+              pitch: float = TYRE_PITCH) -> np.ndarray:
+    """A seamless loop of squealing, growling and scrubbing rubber for the game itself, made to be played `pitch` times faster and
+    TYRE_DB softer than ref.
+    The DLL plays the tyres of the player's car by speed and slip; this loop is what other cars have."""
+    src = np.frombuffer(TYRES.read_bytes(), "<i2") / 6000.0
+    fade = .25
+    n = int(rate * (seconds + fade))
+    step = .8 / pitch * 12000 / rate               # .8: the pitch at some 20 m/s, see addons/gta-engine/tyres.h
+    start = int(len(src) * .45) * nr
+    squeal = np.interp(start + np.arange(n) * step, np.arange(len(src)), src)
+    deep = np.interp(start + np.arange(n) * step / 2, np.arange(len(src)), src)     # an octave lower: body
+    f = np.fft.rfftfreq(n, 1 / rate) * pitch
+    noise = np.fft.rfft(np.random.default_rng(nr + 1).standard_normal(n)) / np.sqrt(1 + (f / 1100) ** 4) * (f > 50)
+    scrub = np.fft.irfft(noise, n)
+    x = A.make_loop(np.tanh(.45 * (.45 * scrub / scrub.std() + .9 * squeal / squeal.std() + .6 * deep / deep.std()))[:, None].astype(np.float32), rate, fade * 1000)
+    x = x * (10 ** (TYRE_DB / 20) * A.loudness(ref[:, 0], ref_rate * pitch) / A.loudness(x[:, 0], rate * pitch))
+    return (x * min(1.0, .98 / max(float(np.abs(x).max()), 1e-9))).astype(np.float32)
+
+
+def tyre_files(sounds: list, read) -> dict:
+    """{path: bytes} with our tyre loops instead of the skid sounds of the game; read(path, ext) returns the original."""
+    out = {}
+    for nr, path in enumerate(sounds):
+        ua, u = read(path, ".uasset"), read(path, ".uexp")
+        w = A.parse_wave(u)
+        ref = A.decode(u[w["start"]:w["start"] + w["size"]], w["rate"], w["channels"])
+        x, rate = tyre_loop(nr % 2, ref, w["rate"]), 22050
+        ogg, _q = A.encode_fit(np.repeat(x, w["channels"], 1), rate, 1 << 20)
+        out[path[:-5] + ".uasset"], out[path] = A.rebuild_wave(ua, u, ogg)
     return out
 
 
@@ -214,13 +251,21 @@ def register(app, C):
         raise HTTPException(409, "geen vrije motorbank over om stil te maken: geef eerst een auto met een eigen slot zijn gedeelde bank terug")
 
     def silence(slot) -> bytes:
-        cache = root / f"silence-{slot[0]}.pak"
+        """The pak for the game: the silent engine bank and the tyres. A tyre sound that the user replaced stays as it is."""
+        aud = C.gta_audio
+        own = aud.replaced("sa")
+        tyres = [it["path"] for it in aud.bank_sounds("sa", "GENRL/VEHICLE_GEN")
+                 if it["name"] in TYRE_SOUNDS and it["readable"] and it["path"] not in own]
+        cache = root / f"silence-{slot[0]}-tyres2{''.join('-' + p[-8:-5] for p in tyres)}.pak"
         if not cache.is_file():
-            aud = C.gta_audio
             paths = [it["path"] for i in slot[1:] for it in aud.bank_sounds("sa", f"GENRL/{data['banks'][i]}") if it["readable"]]
             files = silent_files(paths, lambda p: aud.original_uexp("sa", p))
             if not files:
                 raise HTTPException(409, "de stille motorbank kon niet gemaakt worden")
+            try:
+                files.update(tyre_files(tyres, lambda p, ext: aud.original_uexp("sa", p, ext)))
+            except A.WaveError:             # another build of the game: it keeps its own tyres
+                pass
             write(cache, ue4pak.write_pak(files))
         return cache.read_bytes()
 

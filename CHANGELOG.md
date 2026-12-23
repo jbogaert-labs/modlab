@@ -34,6 +34,11 @@ All notable changes to ModLab are listed here. Versions follow [Semantic Version
 - **GTA HD textures per vehicle.** *Vehicles* on the *HD textures* page lists every vehicle of the game. Choose one or
   more and ModLab upscales all their textures into your own picks. Wheels, lights, glass and dirt that many vehicles
   share are one entry. Textures that a pack already made are not made again, and vehicles replaced by a mod are skipped.
+- **GTA engine synth: new tyre sound.** San Andreas squeals with one short loop at one pitch, as loud as the engine. The
+  synth now installs a lower and fuller squeal for every car in the game. For the car you drive it also plays the tyres
+  itself: a bite when the rubber lets go, then a squeal with a growl under it that grows the longer you slide, and drops
+  as you slow down. It hears hard braking, slides and wheelspin. `tyres=` in `modlab-engine.ini` sets that
+  volume (0 to 200). Install the engine sounds again to get it.
 - **Backup and restore of ModLab's own data** with one command: settings, login, projects, banks and the database, also
   while ModLab runs. A restore checks every byte of the backup first and keeps what was there. Sound builds made after the backup
   stay in the lists. See the *Backups* page of the docs.
