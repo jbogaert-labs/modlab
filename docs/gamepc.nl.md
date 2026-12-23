@@ -34,7 +34,8 @@ Er is **geen vrije shell**: ModLab kan geen ander commando op de game-pc uitvoer
    **Opslaan**. Kan ook in `.env`: `MODLAB_GAMEPC_HOST`, `MODLAB_GAMEPC_USER`, `MODLAB_GAMEPC_PORT`,
    `MODLAB_GAMEPC_ALLOW_FROM`.
 2. Klik **Installatiescript (zip)** en kopieer de map `modlab-gamepc` naar de game-pc.
-3. Dubbelklik **`install-gamepc.bat`**. Windows vraagt om beheerdersrechten. Het script:
+3. Dubbelklik **`install-gamepc.bat`**. Windows vraagt om beheerdersrechten. Het script toont eerst wat het verandert
+   en vraagt of je door wilt gaan. Daarna:
    - gebruikt de OpenSSH-server als die er al is, en downloadt anders het nieuwste **Win32-OpenSSH-MSI** van
      [github.com/PowerShell/Win32-OpenSSH](https://github.com/PowerShell/Win32-OpenSSH/releases) en installeert alleen
      de server. Het MSI moet een geldige Microsoft-handtekening hebben (en kloppen met de sha256 die GitHub toont).
@@ -54,8 +55,9 @@ iets anders, gebruik daar dan ook sleutels.
 ## Weghalen
 
 Dubbelklik `uninstall-gamepc.bat`: dat haalt de sleutel van ModLab, de agent, het sshd-blok en de firewallregel weg.
-OpenSSH zelf blijft geïnstalleerd (`uninstall-gamepc.ps1 -StopSshd` stopt het ook; verwijderen via *Instellingen →
-Apps*).
+OpenSSH zelf blijft geïnstalleerd; verwijderen kan via *Instellingen → Apps*. Heeft het installatiescript het
+geïnstalleerd, dan wordt het gestopt en start het niet meer mee met Windows. Was het er al, dan blijft het draaien met je
+eigen instellingen (`uninstall-gamepc.ps1 -StopSshd` stopt het dan ook).
 
 ## AI-worker op de game-pc (optioneel)
 

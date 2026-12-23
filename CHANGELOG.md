@@ -77,6 +77,14 @@ All notable changes to ModLab are listed here. Versions follow [Semantic Version
 - **Older sound builds no longer disappear from the lists.** Saved mods, comparing, installing and the recordings used
   before showed only the last 100 to 200 jobs. Every build now stays in the list.
 - **A recording cleaned by the AI worker can be the source of a build again.** ModLab refused it.
+- **Reset of the login works again.** After `docker compose exec modlab python -m plugins.auth reset`, ModLab could not
+  read its own login files and nobody could sign in. A server where this happened repairs itself when it starts.
+- **Shared folder window**: the fields no longer overlap, a wrong password or share name is explained in plain
+  words, and a wrong password is also noticed while ModLab is still connected.
+- **Game PC scripts**: they first show what they change and ask whether to go on, say so when they are started from
+  inside the zip, and the uninstallers speak Dutch and English. An OpenSSH server that ModLab installed no longer keeps
+  running after *uninstall*.
+- The start page says to use mods offline only and to make a backup first.
 
 ## [1.25.0] - 2026-12-23
 
