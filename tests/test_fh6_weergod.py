@@ -5,6 +5,7 @@
 Gebruikt een zelfgemaakte WeatherManager.ppr met dezelfde opbouw als die van de game (geen gamebestanden in de
 repo). Met FH6_WEATHERMANAGER=<pad naar het origineel> test hij ook het echte bestand (parse + dump = identiek)."""
 import io
+import hashlib
 import json
 import os
 import struct
@@ -255,6 +256,42 @@ def test_app():
     assert not (game / "mediapc/Weather/WeatherManager.ppr").exists()
     assert (game / "mediapc/Weather/StormEffects.xml").read_bytes() == vortex + b"\r\n<!-- vortex update -->"
     assert not c.get("/api/weergod/status").json()["installed"]
+
+    # installeren mislukt halverwege (het tweede bestand kan niet geschreven worden): het origineel gaat niet verloren
+    storm = game / "mediapc/Weather/StormEffects.xml"
+    storm_before = storm.read_bytes()
+    from plugins import fh6_gamefiles as GF
+    real_open_write = GF.open_write
+
+    def broken(fs, rel, *a, **k):
+        if str(rel).replace("\\", "/").endswith("mediapc/Weather/StormEffects.xml") and "/files/" not in str(rel):
+            raise OSError("share went away")
+        return real_open_write(fs, rel, *a, **k)
+    GF.open_write = broken
+    try:
+        r = c.post("/api/weergod/install", json={"config": god})
+    finally:
+        GF.open_write = real_open_write
+    assert r.status_code == 502, r.text
+    assert not (game / "mediapc/Weather/WeatherManager.ppr").exists(), "meteen teruggezet: geen halve Weergod-ppr"
+    assert storm.read_bytes() == storm_before
+    # ook als het terugzetten niet lukte: de halve ppr telt nooit als origineel, niet bij 'nieuwe basis' en niet bij verwijderen
+    from plugins import fh6_weergod as W
+    half = W.build_file("Weather/WeatherManager.ppr", raw, god)
+    tfs = list(tmp.rglob("basis/state.json"))[0]
+    stj = json.loads(tfs.read_text())
+    (game / "mediapc/Weather/WeatherManager.ppr").write_bytes(half)
+    stj["pending"] = {"Weather/WeatherManager.ppr": hashlib.sha256(half).hexdigest()}
+    stj["installed"] = {}
+    tfs.write_text(json.dumps(stj))
+    assert c.get("/api/weergod/status").json()["changed_elsewhere"] == [], "eigen halve installatie is geen andere mod"
+    r = c.post("/api/weergod/install", json={"config": god, "rebase": True})
+    assert r.status_code == 200, r.text
+    assert json.loads(tfs.read_text())["basis"]["Weather/WeatherManager.ppr"]["origin"] == "media"
+    r = c.post("/api/weergod/uninstall")
+    assert r.status_code == 200, r.text
+    assert not (game / "mediapc/Weather/WeatherManager.ppr").exists(), "verwijderen laat de game weer media/ lezen"
+    assert (game / "media/Weather/WeatherManager.ppr").read_bytes() == raw
 
     # back-ups en herstel
     bl = c.get("/api/weergod/backups").json()

@@ -4,6 +4,12 @@ All notable changes to ModLab are listed here. Versions follow [Semantic Version
 
 ## [Unreleased]
 
+### Fixed
+- **FH6 Weather: a failed install no longer costs the original file.** When writing stopped halfway, the half-written
+  `WeatherManager.ppr` could later be taken for the original (with *use current version as new basis*), so *Remove* put
+  Weergod's own file back instead of the game's. ModLab now records what it is about to write, puts the basis back right
+  away when a write fails, and never takes its own half-installed file for the original.
+
 ## [1.25.0] - 2026-12-23
 
 ### Added

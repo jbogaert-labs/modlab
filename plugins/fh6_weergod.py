@@ -324,7 +324,8 @@ def register(app, C):
             h = sha(cur[rel]["pc"])
             b = st["basis"][rel]
             basis_pc = b["sha"] if b["origin"] == "mediapc" else None
-            if h not in (basis_pc, st.get("installed", {}).get(rel, "-")) or game_updated(cur, st, rel):
+            own = (st.get("installed", {}).get(rel, "-"), st.get("pending", {}).get(rel, "-"))
+            if h not in (basis_pc, *own) or game_updated(cur, st, rel):
                 out.append(rel)
         return out
 
@@ -336,7 +337,8 @@ def register(app, C):
     def current_basis(cur, st, rel):
         """(bytes, herkomst) van wat nu de basis zou zijn. De eigen installatie telt niet als basis: dan media/."""
         c = cur[rel]
-        own = bool(st and c["pc"] is not None and sha(c["pc"]) == (st.get("installed") or {}).get(rel)
+        mine = {(st or {}).get(k, {}).get(rel) for k in ("installed", "pending")} - {None}
+        own = bool(st and c["pc"] is not None and sha(c["pc"]) in mine
                    and (st.get("basis") or {}).get(rel, {}).get("origin") == "media")
         return (c["pc"], "mediapc") if c["pc"] is not None and not own else (c["media"], "media")
 
@@ -465,7 +467,22 @@ def register(app, C):
         tfs, root = target()
         if not st or body.get("rebase"):
             st = save_basis(tfs, root, cur, st)
-        man, done = apply(g, cur, out, "weergod: vóór installeren")
+        # First record what is about to be written: after a failure halfway, a file that is already Weergod's own
+        # version is then never taken for the original (not as 'new basis', not by 'remove').
+        st["pending"] = {rel: sha(out[rel]) for rel in FILES if out[rel] is not None}
+        write_state(st)
+        try:
+            man, done = apply(g, cur, out, "weergod: vóór installeren")
+        except Exception:
+            try:                                # put the basis back right away; if that fails too, 'remove' does it
+                g2, cur2, st2, _b, _o, back, _x, _w = plan(None, uninstall=True)
+                apply(g2, cur2, back, "weergod: na mislukt installeren")
+                st2.pop("pending", None)
+                write_state(st2)
+            except Exception:
+                pass
+            raise
+        st.pop("pending", None)
         st["installed"] = {rel: sha(out[rel]) for rel in FILES}
         st["installed_at"] = time.time()
         st["recipe"] = cfg
@@ -480,6 +497,7 @@ def register(app, C):
         g, cur, st, base, origins, new, out, warn = plan(None, uninstall=True)
         man, done = apply(g, cur, out, "weergod: vóór verwijderen")
         st["installed"] = {}
+        st.pop("pending", None)
         write_state(st)
         return {"uninstalled": True, "written": done, "backup": man["id"]}
 
