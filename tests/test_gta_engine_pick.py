@@ -8,6 +8,7 @@ ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 sys.path.insert(0, str(ROOT / "tests"))
 
+from plugins import gta_engine as GE        # noqa: E402
 from plugins import gta_engine_pack as EP     # noqa: E402
 from plugins import gta_engine_pick as PK     # noqa: E402
 from plugins.fh6audio import autoaudio as AA  # noqa: E402
@@ -64,7 +65,43 @@ def test_choose():
     # a very calm pull that stops halfway does not win from one that goes on to the top
     got = PK.choose([record("e", [part(0, 5, 1.2, 1300, 3000), part(8, 12, .8, 1500, 6800)])])
     assert got["exhaust", "accel"][0]["start"] == 8
+    # the generation in the name of the car wins from a slightly better pull of another one
+    new, old = record("new", [part(0, 5, .95, 1300, 6800)], generation="S58"), record("old", [part(0, 5, .85, 1300, 6800)], generation="S55")
+    assert [PK.choose([new, old], w)["exhaust", "accel"][0]["id"] for w in (None, "S55")] == ["new", "old"]
     print("OK   choosing: range, generation, several pieces of one idle")
+
+
+def test_idle():
+    pull = dict(accel=[part(0, 5, 1.0, 1300, 6200)], decel=[part(30, 33, .5, 1500, 6000)])
+    few = lambda p, n: {**p, **{k: p[k][:n] for k in ("pos", "len", "rpm")}}      # noqa: E731
+    cold = record("cold", idle=[few(part(12, 15, .89, 1026, 1095), 25)], **pull)
+    warm = record("warm", idle=[few(part(5, 8, .81, 650, 660), 15), few(part(9, 12, .7, 650, 660), 15)])
+    wrong = record("wrong", idle=[few(part(5, 8, .5, 400, 410), 10)])       # weak, and perhaps half the real speed
+    where = lambda *r: [(p["id"], p["start"]) for p in PK.choose(list(r))["exhaust", "idle"]]      # noqa: E731
+    assert where(cold, warm, wrong) == [("warm", 5), ("warm", 9)]
+    assert where(cold, wrong) == [("cold", 12)]                         # better than a weak one
+    assert not PK.complete(PK.choose([cold, warm]))                      # 30 cycles: keep looking
+    longer = record("longer", idle=[part(5, 8, .8, 700, 710), part(9, 12, .8, 700, 710)])
+    assert where(cold, warm, longer) == [("longer", 5), ("longer", 9)] and PK.complete(PK.choose([cold, warm, longer]))
+
+    both = record("both", idle=[part(5, 8, .95, 1100, 1140), part(9, 12, .85, 1100, 1140), part(50, 53, .9, 720, 730), part(60, 63, .85, 720, 730)], **pull)
+    assert where(both) == [("both", 50), ("both", 60)]                  # later in the same video the engine is warm
+
+    videos = [{"title": t} for t in ("BMW M4 POV drive", "BMW M4 Cold Start and Idle", "BMW M4 idle")]
+    assert GE.next_video(videos, PK.choose([cold])) == 1 and GE.next_video(videos, {}) == 0 and GE.next_video(videos[:1], PK.choose([cold])) == 0
+    print("OK   idle: a warm engine and enough cycles, from a video about it when needed")
+
+
+def test_idle_speed():
+    rows = lambda lo, hi, load: {"load": load, "rpm": np.linspace(lo, hi, 40)}       # noqa: E731
+    idle = lambda rpm, **k: GE.settings_for([rows(1500, 7000, "accel"), rows(rpm, rpm, "idle")], 45.0, **k)["idle_rpm"]      # noqa: E731
+    assert [idle(r) for r in (750, 1000, 1200)] == [750, 900, 1020] and idle(1200, engine="highrev") == 1200
+    la = EP.make_layer("exhaust", "idle", part(0, 6, 1, 1000, 1100)["x"], EP.RATE, *(part(0, 6, 1, 1000, 1100)[k] for k in ("pos", "len", "rpm")))
+    pull = {"load": "accel", "rpm": np.arange(3)}
+    got, same = EP.spread_idle([la, pull], 900)
+    assert same is pull and len(got["rpm"]) == 40 and np.abs(got["rpm"] / 900 - 1).max() < .02 and (np.diff(got["rpm"]) > 0).all()
+    assert (got["len"] == la["len"]).all()                              # only the labels change, not the recording
+    print("OK   idle speed: a cold engine is slowed down a little")
 
 
 def test_takes():
@@ -105,12 +142,16 @@ def test_generation():
     ctx = AA.car_context(["bmw"], "BMW M4")
     assert AA.title_engine("BMW M4 F82 stock exhaust", ctx) == "S55" and AA.title_engine("BMW M4 G82 sound", ctx) == "S58"
     assert AA.title_engine("BMW M4 sound", ctx) is None and AA.title_engine("BMW M4 F82 vs G82", ctx) is None
+    assert AA.title_engine("2021 BMW M4 Competition drive", ctx) == "S58" and AA.title_engine("2015 BMW M4", ctx) == "S55"
+    assert AA.title_engine("BMW M4 2015 vs 2021", ctx) is None and AA.title_engine("2021: BMW M4 F82 review", ctx) == "S55"
     print("OK   generation in the title")
 
 
 if __name__ == "__main__":
     test_measure()
     test_choose()
+    test_idle()
+    test_idle_speed()
     test_takes()
     test_drone()
     test_generation()
