@@ -18,6 +18,7 @@ automatic backups.
 | [Backups](backups.md) | [Back-ups](backups.nl.md) |
 | [Mod catalog](catalog.md) | [Mod-catalogus](catalog.nl.md) |
 | [HD textures](hd-textures.md) | [HD-textures](hd-textures.nl.md) |
+| [New explosions](explosions.md) | [Nieuwe ontploffingen](explosions.nl.md) |
 | [Game PC control](gamepc.md) | [Game-pc beheer](gamepc.nl.md) |
 | [Updating](updating.md) | [Bijwerken](updating.nl.md) |
 | [Reference](reference.md) | [Naslag](reference.nl.md) |

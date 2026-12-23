@@ -52,7 +52,7 @@ from plugins import i18n_server  # noqa: E402
 from plugins import crashlog, self_update  # noqa: E402  Beheer: crashlog en zelfupdate
 from plugins import gamepc  # noqa: E402  Game PC control over OpenSSH
 from plugins import fh6audio  # noqa: E402  FH6 Audio: alle audio-onderdelen in één plugin (plugins/fh6audio/)
-from plugins import gta_trilogy, gta_handling, gta_trainer, gta_cars, gta_menu, gta_audio, gta_carlist, gta_prereq, gta_map, gta_satmap, gta_automod, gta_bankrec, gta_audioslots, gta_engine, gta_weather, gta_soundpack, gta_hdtex, gta_viewdist, unreal_engine, source_health  # noqa: E402
+from plugins import gta_trilogy, gta_handling, gta_trainer, gta_cars, gta_menu, gta_audio, gta_carlist, gta_prereq, gta_map, gta_satmap, gta_automod, gta_bankrec, gta_audioslots, gta_engine, gta_weather, gta_soundpack, gta_hdtex, gta_viewdist, gta_explosions, unreal_engine, source_health  # noqa: E402
 from plugins import mod_catalog  # noqa: E402
 from plugins import gamepc_errors  # noqa: E402  leesbare 409/503/502 voor fouten van de game-pc
 from plugins import dircache, webfiles  # noqa: E402
@@ -774,7 +774,7 @@ for _mod in (fh6_mycopies, fh6audio, reshade, fh6_handling, fh6_backup, fh6_ownc
              fh6_tuning, fh6_livery, fh6_settings, fh6_tirefx, fh6_textures, fh6_branding, fh6_quickstart, fh6_hud,
              fh6_map, fh6_crashlog, fh6_addon, fh6_parts, reshade_ingame, reshade_packs, fh6_weergod, fh6_lights, fh6_lucht,
              fh6_mods, fh6_telemetry2, fh6_fxvalues, fh6_menu, ai_assistant, gta_trilogy, gta_handling, gta_trainer,
-             gta_cars, gta_menu, gta_audio, gta_bankrec, gta_audioslots, gta_engine, gta_weather, gta_soundpack, gta_carlist, gta_prereq, gta_map, gta_satmap, gta_automod, gta_hdtex, gta_viewdist, mod_catalog, unreal_engine, source_health,
+             gta_cars, gta_menu, gta_audio, gta_bankrec, gta_audioslots, gta_engine, gta_weather, gta_soundpack, gta_carlist, gta_prereq, gta_map, gta_satmap, gta_automod, gta_hdtex, gta_viewdist, gta_explosions, mod_catalog, unreal_engine, source_health,
              crashlog, self_update, storage, gamepc):
     _mod.register(app, C)
     if _mod not in C.plugins:
