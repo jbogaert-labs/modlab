@@ -147,3 +147,27 @@ jobs:
           name: modlab-gta-weather
           path: addons/gta-weather/modlab_gta_weather.addon64
           if-no-files-found: error
+
+  gta-light:
+    if: github.event.action != 'closed'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30  # normally under 1 minute; a slow package mirror has taken 20
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          persist-credentials: false
+      - name: MinGW-w64 and clang
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends g++-mingw-w64-x86-64 clang
+      - name: Finding and holding the console variables
+        run: addons/gta-light/test.sh
+      - name: Build
+        run: addons/gta-light/build.sh
+      - name: Checksum (compare with vendor/SHA256SUMS before committing the binary)
+        run: |
+          sum=$(sha256sum addons/gta-light/modlab_gta_light.addon64 | cut -d' ' -f1)
+          echo "gta-light/modlab_gta_light.addon64: $sum" | tee -a "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: modlab-gta-light
+          path: addons/gta-light/modlab_gta_light.addon64
+          if-no-files-found: error

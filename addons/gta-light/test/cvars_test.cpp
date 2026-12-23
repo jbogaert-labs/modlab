@@ -1,0 +1,71 @@
+// Tests cvars.h without a game. With a SanAndreas.exe as argument: also find every variable in that file (read only).
+#include <algorithm>
+#include <cstdio>
+#include <cstdlib>
+#include <fstream>
+#include <iterator>
+#include <vector>
+#include "../cvars.h"
+using namespace mll;
+static int bad = 0;
+#define CHECK(c, what) do { if (!(c)) { ++bad; printf("FAIL %s\n", what); } } while (0)
+
+static void test_find() {
+    alignas(8) static uint8_t im[0x400];
+    const char *name = "r.SSGI.Enable";
+    for (size_t i = 0; i < strlen(name); ++i) im[0x202 + 2 * i] = name[i];
+    const auto rel = [](uint8_t *insn, uint8_t *to) { const int32_t r = (int32_t)(to - insn - 7); memcpy(insn + 3, &r, 4); };
+    uint8_t *use = im + 0x10, *reg = im + 0x40, *as = reg + 0x25, *mov = as + 10;
+    for (uint8_t *p : {use, reg}) { memcpy(p, "\x48\x8D\x15", 3); rel(p, im + 0x202); }     // a normal use comes first
+    memcpy(as, "\xFF\x52\x58\x48\x8D\x0D", 6);
+    memcpy(mov, "\x48\x89\x05", 3);
+    rel(mov, im + 0x300);
+    const Image x{im, im, sizeof im, 0x1C0};
+    CHECK(find_cvar(x, name, false) == (int32_t **)(im + 0x300), "registration is followed");
+    CHECK(!find_cvar(x, name, true), "an int is not a float");
+    CHECK(!find_cvar(x, "SSGI.Enable", false), "the end of a name is not a name");
+    CHECK(!find_cvar(x, "r.SSGI", false), "the start of a name is not a name");
+}
+
+static void test_modes() {
+    static int32_t game[CVARS][2] = {{0, 0}, {3, 3}, {0, 0}, {3, 3}, {bits(-1), bits(-1)}};
+    static int32_t *at[CVARS];
+    for (int i = 0; i < CVARS; ++i) { at[i] = game[i]; g_cvars[i].holder = &at[i]; }
+    apply(FULL);
+    CHECK(game[SSGI][1] == 1 && game[SSGI_QUALITY][1] == 4 && game[SSR_QUALITY][0] == 4 && game[SSR_ROUGH][1] == bits(0.8f), "full");
+    apply(LIGHT);
+    CHECK(game[SSGI][1] == 1 && game[SSGI_HALF][1] == 1 && game[SSR_QUALITY][1] == 3 && game[SSR_ROUGH][0] == bits(-1), "light gives reflections back");
+    apply(FULL);
+    game[SSR_QUALITY][0] = game[SSR_QUALITY][1] = 1;        // the player changes the graphics options
+    apply(FULL);
+    CHECK(game[SSR_QUALITY][1] == 4, "still ours");
+    apply(GAME);
+    CHECK(game[SSGI][0] == 0 && game[SSGI_QUALITY][0] == 3 && game[SSGI_HALF][1] == 0 && game[SSR_QUALITY][1] == 1, "the game has its own values back");
+}
+
+static void test_exe(const char *path) {
+    std::ifstream f(path, std::ios::binary);
+    const std::vector<uint8_t> d((std::istreambuf_iterator<char>(f)), {});
+    const auto u32 = [&](size_t o) { uint32_t v; memcpy(&v, &d.at(o + 3) - 3, 4); return v; };
+    const size_t nt = u32(0x3C), sections = d.at(nt + 6), first = nt + 24 + (d.at(nt + 20) | d.at(nt + 21) << 8);
+    std::vector<uint8_t> im(u32(nt + 24 + 56) + 0x100);
+    Image x{im.data(), nullptr, im.size() - 0x100, 0};
+    for (size_t i = 0; i < sections; ++i) {
+        const size_t s = first + 40 * i, n = std::min(u32(s + 16), u32(s + 8));
+        memcpy(&im.at(u32(s + 12) + n) - n, &d.at(u32(s + 20) + n - 1) - (n - 1), n);
+        if (!memcmp(&d[s], ".text", 6)) { x.text = &im[u32(s + 12)]; x.text_size = u32(s + 8); }
+    }
+    for (const CVar &c : g_cvars) {
+        int32_t **h = find_cvar(x, c.name, c.is_float);
+        CHECK(h, c.name);
+        if (h) printf("%-20s %llx\n", c.name, (unsigned long long)((uint8_t *)h - im.data()));
+    }
+}
+
+int main(int argc, char **argv) {
+    test_find();
+    test_modes();
+    if (argc > 1) test_exe(argv[1]);
+    printf(bad ? "%d failed\n" : "all good\n", bad);
+    return bad != 0;
+}
