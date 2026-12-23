@@ -33,5 +33,27 @@ int main()
     m[f + 0x451] ^= 1; CHECK(!a.find(m.data()) && a.rain() == 0); m = good;             // other code
     op(0x22C, {0x89, 5}, 0x1800); CHECK(!b.find(m.data())); m = good;                   // points into the code
     std::memcpy(&m[0x2500], code, sizeof code); CHECK(!c.find(m.data()));               // found twice
+
+    // The volume table of the game.
+    m = good;
+    const size_t g = 0x2800, slot = 0x4400;
+    const uint8_t play[] = {0x48, 0x8B, 0xC4, 0x55, 0x41, 0x54, 0x48, 0x8D, 0xA8, 0x68, 0xFF, 0xFF, 0xFF, 0x48, 0x81, 0xEC, 0x88, 0x01, 0, 0};
+    std::memcpy(&m[g], play, sizeof play);
+    m[g + 0x131] = 0x48; m[g + 0x132] = 0x8B; m[g + 0x133] = 5; put(g + 0x134, (int32_t)(slot - (g + 0x138)));
+    std::vector<int8_t> table(200, 1);
+    table[141] = 4; table[143] = -12; table[144] = -19;
+    const auto normal = table;
+    sky::Quiet q, r;
+    CHECK(!q.ready() && !q.set(true, true));
+    CHECK(q.find(m.data()) && !q.ready() && !q.set(true, true));        // the game has not loaded it yet
+    put(slot, table.data()); CHECK(q.ready());
+    CHECK(!q.set(false, false) && table == normal);
+    CHECK(q.set(true, false) && table[143] == -128 && table[141] == 4 && !q.set(true, false));
+    CHECK(q.set(true, true) && table[141] == -128 && q.ready());
+    CHECK(q.set(false, false) && table == normal);
+    table[144] = 0; CHECK(!q.ready() && !q.set(true, true) && table[143] == -12);       // another table: left alone
+    m[g + 0x131] ^= 1; CHECK(!r.find(m.data()) && !r.set(true, true));
+    CHECK(!s.flash()); put(when, 5u); CHECK(s.flash());
+    puts("OK   rain and thunder of the game silent and back, unknown table left alone");
     puts("OK   rain and lightning found in memory, another version of the game refused");
 }

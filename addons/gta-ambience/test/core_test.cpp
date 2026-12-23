@@ -105,6 +105,12 @@ int main(int argc, char **argv)
     Mixer roof(scene("loop rain_roof 0 a.ogg"));
     CHECK(play(roof, town, 5) < 1e-6f);
     car.rain = 1; CHECK(play(roof, car, 25) > open * .9f);   // full sound in the car
+    Mixer two(scene("loop city_day 0 a.ogg\nloop rain 0 a.ogg\nhit 0 0 1 t.ogg"));
+    town.rain = 0; two.place = false; CHECK(play(two, town, 5) < 1e-6f);        // F6: only the rain and the thunder are left
+    two.strike(1); CHECK(two.playing() == 1 && play(two, town, .2f) > .1f); play(two, town, 1);
+    town.rain = 1; CHECK(play(two, town, 25) > .1f);
+    two.sky = false; two.strike(1); CHECK(two.playing() == 0 && (play(two, town, 5), play(two, town, 1)) < 1e-6f);
+    two.place = true; town.rain = 0; CHECK(play(two, town, 25) > .1f);
     puts("OK   sea from its side, distant sounds, thunder far and near, rain, rain on the roof, limit");
 
     if (argc > 1) {

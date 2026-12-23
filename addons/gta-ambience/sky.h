@@ -1,5 +1,6 @@
-// Rain and lightning of San Andreas DE, read from the running game. The place is found by the code of CWeather::Update; when
-// that code looks different in another version of the game, nothing is read. Works on any loaded image, so it can be tested.
+// Rain and lightning of San Andreas DE, read from the running game, and the volume of its own rain and thunder. The places are
+// found by the code of the game; when that looks different in another version, nothing is read or changed. Works on any loaded
+// image, so it can be tested.
 #pragma once
 #include <cmath>
 #include <cstdint>
@@ -70,6 +71,7 @@ public:
         float v = *rain_;
         return std::isfinite(v) ? v < 0 ? 0.f : v > 1 ? 1.f : v : 0.f;
     }
+    bool flash() const { return when_ && *when_; }          // lightning was seen, its thunder still has to come
     // Once per frame: 0..1 at the moment the game plays its thunder, otherwise -1. The game sets the time of the thunder with the
     // flash and clears it when the thunder sounds; a long flash is a near one.
     float thunder()
@@ -79,6 +81,61 @@ public:
         waiting_ = now;
         if (now) { strength_ = *length_; return -1; }
         return was ? (strength_ > 20 ? 20 : strength_) / 20.f : -1;
+    }
+};
+
+// The game keeps the volume of every sound event as one signed byte (dB) in a table that it loads itself. Rain and thunder are
+// turned down there while ModLab plays its own, and get their old value back afterwards.
+class Quiet {
+    static constexpr int THUNDER = 141, RAIN = 143, CITY = 144;
+    static constexpr int8_t THUNDER_DB = 4, RAIN_DB = -12, CITY_DB = -19, SILENT = -128;
+    int8_t *const *table_ = nullptr;
+
+    static bool turn(int8_t &v, int8_t normal, bool quiet)
+    {
+        int8_t want = quiet ? SILENT : normal;
+        if (v == want) return false;
+        v = want;
+        return true;
+    }
+
+public:
+    bool find(const uint8_t *base)
+    {
+        // The function that plays the thunder; at 0x131 it reads the address of the table.
+        static const uint8_t code[] = {0x48, 0x8B, 0xC4, 0x55, 0x41, 0x54, 0x48, 0x8D, 0xA8, 0x68, 0xFF, 0xFF, 0xFF, 0x48, 0x81, 0xEC, 0x88, 0x01, 0, 0};
+        constexpr size_t N = sizeof code, RARE = 9, AT = 0x131, REACH = AT + 7;
+        Section s[32];
+        int count = sections(base, s, 32), found = 0;
+        const uint8_t *f = nullptr;
+        for (int i = 0; i < count; ++i) {
+            if (!s[i].code || s[i].size < REACH) continue;
+            const uint8_t *p = s[i].at + RARE, *last = s[i].at + s[i].size - REACH + RARE;
+            while (p <= last && (p = (const uint8_t *)std::memchr(p, code[RARE], last - p + 1))) {
+                if (!std::memcmp(p - RARE, code, N)) { ++found; f = p - RARE; }
+                ++p;
+            }
+        }
+        if (found != 1 || std::memcmp(f + AT, "\x48\x8B\x05", 3)) return false;
+        int32_t rel;
+        std::memcpy(&rel, f + AT + 3, 4);
+        const uint8_t *t = f + REACH + rel;
+        for (int i = 0; i < count; ++i) if (s[i].data && t >= s[i].at && t + 8 <= s[i].at + s[i].size && (uintptr_t)t % 8 == 0) table_ = (int8_t *const *)t;
+        return table_ != nullptr;
+    }
+    // True when the table is loaded and holds the values of the game (or the silence from here): only then it is touched.
+    bool ready() const
+    {
+        const int8_t *t = table_ ? *table_ : nullptr;
+        return t && t[CITY] == CITY_DB && (t[RAIN] == RAIN_DB || t[RAIN] == SILENT) && (t[THUNDER] == THUNDER_DB || t[THUNDER] == SILENT);
+    }
+    // Returns true when something changed.
+    bool set(bool rain, bool thunder)
+    {
+        if (!ready()) return false;
+        int8_t *t = *table_;
+        bool a = turn(t[RAIN], RAIN_DB, rain), b = turn(t[THUNDER], THUNDER_DB, thunder);
+        return a || b;
     }
 };
 }  // namespace sky

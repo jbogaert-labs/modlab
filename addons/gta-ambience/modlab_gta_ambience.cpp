@@ -7,10 +7,12 @@
 //   modlab_ambience_commit()         the frame is complete; returns 1 while the sound plays
 // Files next to the DLL: modlab-ambience\\scene.txt and its Ogg files, modlab-ambience.ini (volume and key) and
 // modlab-gta-ambience.log. Sound goes to the default Windows device in shared mode, so it is mixed with the game. When no frame
-// arrives for 0.2 s (pause menu, loading, script stopped) or the game is not in front, it fades out. F6 switches it off and on.
+// arrives for 0.2 s (pause menu, loading, script stopped) or the game is not in front, it fades out. F6 switches the surroundings
+// off and on, Shift+F6 the rain and the thunder; modlab-ambience.ini holds how both start (surroundings, rain_thunder: 0 or 1).
 // If the game ends within seconds after this DLL starts working (modlab-gta-ambience.busy is left behind), the next start skips
-// it once, so the game can always start. The rain and the lightning are read from the game's memory (sky.h); nothing of the
-// game is changed, neither files nor memory, so its own rain and thunder keep playing.
+// it once, so the game can always start. The rain and the lightning are read from the game's memory (sky.h). While ModLab plays
+// rain and thunder, the volume of the game's own is turned down in memory; it comes back when ModLab stops or is switched off.
+// No file of the game is changed.
 // Build: ./build.sh   Test: python tests/test_gta_ambience.py
 #include <windows.h>
 #include <audioclient.h>
@@ -65,10 +67,13 @@ std::mutex g_lock;                  // guards g_frame, g_strike and g_rain
 int g_frame[KEYS] = {};
 float g_strike = -1, g_rain = 0;
 std::atomic<uint64_t> g_seen{0};
-std::atomic<bool> g_started{false}, g_open{false}, g_broken{false}, g_ready{false}, g_off{false};
+std::atomic<bool> g_started{false}, g_open{false}, g_broken{false}, g_ready{false}, g_place{true}, g_sky_on{true};
 std::atomic<float> g_level[amb::SIGNALS], g_loud{0};      // for the log: signals now, loudest sample since the last line
 std::unique_ptr<amb::Mixer> g_mixer;        // made by the audio thread, before g_ready
 sky::Sky g_sky;                     // used from the script's thread only
+std::mutex g_quiet_lock;            // guards g_quiet: used from both threads
+sky::Quiet g_quiet;
+bool g_has_rain = false, g_has_thunder = false;     // the scene has sounds for them; set before g_ready
 float g_volume = 1, g_car = 1;
 int g_toggle = VK_F6;
 
@@ -79,6 +84,8 @@ void read_ini()
     g_volume = (float)std::max(0, std::min(200, num(L"volume", 100))) / 100.f;
     g_car = (float)std::max(0, std::min(200, num(L"in_car", 100))) / 100.f;
     g_toggle = num(L"key_toggle", VK_F6) & 255;
+    g_place = num(L"surroundings", 1) != 0;
+    g_sky_on = num(L"rain_thunder", 1) != 0;
 }
 
 bool in_front()
@@ -140,9 +147,21 @@ bool load()
         }
     note("%d sounds loaded, %zu MB in memory", sounds, bytes >> 20);
     if (!sounds) return false;
+    for (auto &l : layers) {
+        if (l.sounds.empty()) continue;
+        if (l.kind == amb::Layer::HIT) g_has_thunder = true;
+        if (l.kind == amb::Layer::LOOP && l.signal == amb::RAIN) g_has_rain = true;
+    }
     g_mixer.reset(new amb::Mixer(std::move(layers), (uint32_t)GetTickCount64() | 1));
     g_mixer->volume = g_volume; g_mixer->car = g_car;
     return true;
+}
+
+// The game's own rain and thunder: silent or back to normal.
+void game_sound(bool rain, bool thunder)
+{
+    std::lock_guard<std::mutex> g(g_quiet_lock);
+    if (g_quiet.set(rain, thunder)) note("the game's own rain is %s, its thunder is %s", rain ? "silent" : "on", thunder ? "silent" : "on");
 }
 
 void render(float *out, int n)
@@ -155,7 +174,8 @@ void render(float *out, int n)
     in.city = f[CITY] / 1000.f; in.water = f[WATER] / 1000.f; in.water_distance = f[WATER_DISTANCE] / 10.f;
     in.water_pan = f[WATER_PAN] / 1000.f; in.rain = rain; in.speed = f[SPEED] / 100.f;
     in.indoors = f[INDOORS] != 0; in.in_car = f[IN_CAR] != 0;
-    bool live = GetTickCount64() - g_seen.load() < 200 && in_front() && !g_off;
+    bool live = GetTickCount64() - g_seen.load() < 200 && in_front();
+    g_mixer->place = g_place; g_mixer->sky = g_sky_on;
     if (strike >= 0 && live) g_mixer->strike(strike);
     g_mixer->render(in, live, out, n);
     for (int i = 0; i < amb::SIGNALS; ++i) g_level[i] = g_mixer->signal(i);
@@ -206,6 +226,7 @@ HRESULT play()
             g_open = SUCCEEDED(hr);
             if (g_broken) break;
         }
+        if (GetTickCount64() - g_seen.load() > 3000) game_sound(false, false);       // the script stopped
         if (GetTickCount64() - checked > 2000) {        // follow the default device
             checked = GetTickCount64();
             Com<IMMDevice> now;
@@ -218,6 +239,7 @@ HRESULT play()
         }
     }
     g_open = false;
+    game_sound(false, false);
     CoTaskMemFree(id);
     cl->Stop();
     CloseHandle(ev);
@@ -236,9 +258,9 @@ void report()
     char b[64];
     for (int i = 0; i < amb::SIGNALS; ++i)
         if (g_level[i] >= .05f) { snprintf(b, sizeof b, " %s %.2f", amb::NAMES[i], g_level[i].load()); s += b; }
-    note("at %d %d %d, %d:%02d, city %d%%, water %d%% at %d m%s%s:%s, peak %.3f", g_next[X] / 100, g_next[Y] / 100, g_next[Z] / 100, g_next[HOUR] / 100,
+    note("at %d %d %d, %d:%02d, city %d%%, water %d%% at %d m%s%s:%s, rain of the game %.2f, peak %.3f", g_next[X] / 100, g_next[Y] / 100, g_next[Z] / 100, g_next[HOUR] / 100,
          g_next[HOUR] % 100 * 60 / 100, g_next[CITY] / 10, g_next[WATER] / 10, g_next[WATER_DISTANCE] / 10, g_next[INDOORS] ? ", indoors" : "",
-         g_next[IN_CAR] ? ", in a car" : "", s.c_str(), g_loud.exchange(0));
+         g_next[IN_CAR] ? ", in a car" : "", s.c_str(), g_sky.rain(), g_loud.exchange(0));
 }
 
 DWORD WINAPI audio_thread(void *)
@@ -272,6 +294,7 @@ __declspec(dllexport) long long modlab_ambience_hello(int version)
     read_ini();
     note("ModLab surroundings %d, volume %.0f%%", VERSION, g_volume * 100);
     note("rain and lightning of the game: %s", g_sky.find((const uint8_t *)GetModuleHandleW(nullptr)) ? "found" : "not found, there is no rain or thunder from ModLab");
+    note("volume table of the game: %s", g_quiet.find((const uint8_t *)GetModuleHandleW(nullptr)) ? "found" : "not found, the game's own rain and thunder keep playing");
     HMODULE self;           // the audio thread runs in this DLL: keep it loaded, also when scripts are reloaded
     GetModuleHandleExW(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_PIN, (LPCWSTR)&audio_thread, &self);
     HANDLE t = CreateThread(nullptr, 0, audio_thread, nullptr, 0, nullptr);
@@ -299,9 +322,20 @@ __declspec(dllexport) long long modlab_ambience_commit()
     if (g_ready && !counted) { counted = true; calm = now + 10000; }
     if (calm && now > calm) { calm = 0; busy(false); }
     bool key = g_toggle && in_front() && (GetAsyncKeyState(g_toggle) & 0x8000);
-    if (key && !down) { g_off = !g_off; note("switched %s with the key", g_off ? "off" : "on"); }
+    if (key && !down) {
+        bool shift = GetAsyncKeyState(VK_SHIFT) & 0x8000, on = !(shift ? g_sky_on : g_place);
+        (shift ? g_sky_on : g_place) = on;
+        note("%s switched %s with the key", shift ? "rain and thunder" : "surroundings", on ? "on" : "off");
+    }
     down = key;
+    // The game goes silent only for what is proven to work: rain that was read, and thunder once a flash was seen coming.
+    static bool rained = false, flashed = false, told = false;
+    rained = rained || rain > 0;
+    flashed = flashed || g_sky.flash();
+    bool on = g_open && g_sky_on && g_volume > 0;
+    game_sound(on && g_has_rain && rained, on && g_has_thunder && flashed);
+    if (!told && rained) { told = true; note("rain %.2f, volume table %s", rain, g_quiet.ready() ? "as expected" : "different: left alone"); }
     report();
-    return g_open && !g_off;
+    return g_open && (g_place || g_sky_on);
 }
 }
