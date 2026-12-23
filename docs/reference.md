@@ -242,10 +242,10 @@ Code: `plugins/ai_*.py`, `ui/ai.html`; test: `tests/test_ai_assistant.py`.
   other cars in traffic has only been tested outside the game. The page has three steps:
   1. *Make a sound*: choose a car of the game and give the name of the real car. ModLab searches YouTube with the same
      rules as *Bank from recording*, or uses a recording you upload. It fetches six videos of 20 seconds or more, and up to ten while a part or
-     a second piece of idle is missing, cuts every pull, lift-off and idle in them into engine cycles and measures those (`plugins/gta_engine_pick.py`):
+     enough idle is missing (videos with an idle or cold start in the title first), cuts every pull, lift-off and idle in them into engine cycles and measures those (`plugins/gta_engine_pick.py`):
      how alike neighbouring cycles are, level jumps, range, clipping, and whether the engine speed fits the firing line. The
      calmest and longest parts win: one long pull, a second pull from another recording as engine layer, a lift-off, and
-     several pieces of one idle. Generations with another engine are not mixed when the titles tell them apart. The log
+     several pieces of one idle, preferably of a warm engine and with enough cycles not to hear them repeat. Generations with another engine are not mixed when the titles tell them apart. The log
      names the parts it chose. Expect a few minutes. Without an off-throttle part, a dull copy of the on-throttle part stands in for it.
   2. *Listen and adjust*: a preview of a short drive in the browser, and per car idle and highest engine speed, top speed,
      gears, volume and pops. Packs are kept in `data/gta/engine`; ones that are only in the game are taken over.
