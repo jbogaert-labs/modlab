@@ -1,0 +1,117 @@
+// Tests night_core.h without a game. With a SanAndreas.exe as argument: also find everything in that file (read only).
+#include <algorithm>
+#include <cstdio>
+#include <fstream>
+#include <iterator>
+#include <vector>
+#include "../night_core.h"
+using namespace mln;
+static int bad = 0;
+#define CHECK(c, what) do { if (!(c)) { ++bad; printf("FAIL %s\n", what); } } while (0)
+
+static void test_ref() {
+    alignas(8) static uint8_t im[0x400];
+    const char *name = "r.VolumetricFog.GridSizeZ";
+    for (size_t i = 0; i < strlen(name); ++i) im[0x202 + 2 * i] = name[i];
+    const auto lea = [](uint8_t *insn, const char *op, uint8_t *to) { const int32_t r = (int32_t)(to - insn - 7); memcpy(insn, op, 3); memcpy(insn + 3, &r, 4); };
+    lea(im + 0x60, "\x4C\x8D\x05", im + 0x300);
+    lea(im + 0x67, "\x48\x8D\x15", im + 0x202);
+    const Image x{im, im, sizeof im, 0x1C0};
+    CHECK(find_ref(x, name) == (int32_t *)(im + 0x300), "the variable of a name");
+    CHECK(!find_ref(x, "r.VolumetricFog.GridSize") && !find_ref(x, "GridSizeZ"), "only a whole name");
+}
+
+static void test_night() {
+    CHECK(night_of(0) == 1 && night_of(23.9f) == 1 && night_of(12) == 0 && night_of(8) == 0 && night_of(19) == 0, "night");
+    CHECK(std::fabs(night_of(20.25f) - 0.5f) < 1e-5f && night_of(5) == 1, "dusk and dawn");
+}
+
+static void test_glow() {
+    alignas(16) static uint8_t v[0x600], w[0x600];
+    const float normal[6] = {0.3465f, 0.138f, 0.1176f, 0.066f, 0.066f, 0.061f};
+    for (uint8_t *p : {v, w}) for (int i = 0; i < 6; ++i) for (int c = 0; c < 4; ++c) ((float *)(p + TINTS + i * TINT_SIZE))[c] = normal[i];
+    v[0x266] = 0x09; v[0x267] = 0x04;       // others' flags, and one the game has set
+    const std::vector<uint8_t> was(v, v + sizeof v);
+    Glow g;
+    g.frame(v, 0);
+    CHECK(std::equal(was.begin(), was.end(), v), "by day nothing is touched");
+    for (int i = 0; i < 3; ++i) g.frame(v, 1);
+    CHECK(((float *)(v + TINTS + 3 * TINT_SIZE))[0] == normal[3] * 2, "stronger once, not every frame again");
+    CHECK(v[0x266] == 0x99 && v[0x267] == 0x55, "our flags on, the others as they were");
+    g.frame(v, 0);
+    CHECK(std::equal(was.begin(), was.end(), v), "everything back");
+    g.frame(v, 1); g.frame(w, 1); g.frame(w, 0); g.frame(nullptr, 1);
+    CHECK(((float *)(w + TINTS))[0] == normal[0], "another volume");
+    ((float *)(w + TINTS))[1] = NAN;
+    const std::vector<uint8_t> odd(w, w + sizeof w);
+    g.frame(w, 1);
+    CHECK(std::equal(odd.begin(), odd.end(), w), "unknown numbers stay alone");
+}
+
+static void test_beams() {
+    alignas(16) static uint8_t f[0x300];
+    const auto at = [](size_t o) -> float & { return Beams::at(f, o); };
+    at(FOG_DENSITY) = 0.02f; at(FOG_FORWARD) = 0.2f; at(FOG_THICKNESS) = 1; at(FOG_REACH) = 6000; f[FOG_ON] = 0x02;
+    const std::vector<uint8_t> was(f, f + sizeof f);
+    Beams b;
+    const auto frame = [&](bool on) { b.before(f); return b.after(f, on, 1, 1); };
+    CHECK(!frame(false) && std::equal(was.begin(), was.end(), f), "off: nothing is touched");
+    CHECK(frame(true) && f[FOG_ON] == 0x03 && at(FOG_REACH) == REACH && std::fabs(at(FOG_THICKNESS) - 4) < 1e-3f, "on");
+    CHECK(!frame(true) && !frame(true) && std::fabs(at(FOG_THICKNESS) - 4) < 1e-3f, "no news, and not thicker every frame");
+    b.before(f);
+    CHECK(at(FOG_THICKNESS) == 1, "the game finds its own number");
+    f[FOG_ON] &= ~1;
+    CHECK(b.after(f, true, 1, 1) && (f[FOG_ON] & 1), "switched off by the game: on again");
+    at(FOG_THICKNESS) = 1;      // another part of the game writes after us
+    CHECK(frame(true) && b.undones == 1 && at(FOG_THICKNESS) > 3, "undone is seen");
+    CHECK(frame(false) && std::equal(was.begin(), was.end(), f), "everything back");
+    at(FOG_REACH) = NAN;
+    CHECK(!frame(true) && !(f[FOG_ON] & 1), "unknown numbers stay alone");
+    CHECK(!b.after(nullptr, true, 1, 1), "no fog");
+    for (float d : {0.0f, 0.001f, 0.02f, 1.0f, 50.0f}) for (float s : {0.1f, 1.0f, 1.5f}) CHECK(thickness(d, s) >= 1 && thickness(d, s) <= 40, "thickness within bounds");
+    CHECK(thickness(1, 1) == 1, "real fog is thick enough");
+}
+
+static void test_grid() {
+    int32_t px = 8, z = 128;
+    Grid g;
+    g.at[0] = &px; g.at[1] = &z;
+    g.frame(false);
+    CHECK(px == 8 && z == 128, "off");
+    g.frame(true); g.frame(true);
+    CHECK(px == 16 && z == 64, "lite");
+    px = 24;                    // the player lowers the graphics options
+    g.frame(true);
+    CHECK(px == 24 && z == 64, "never finer than the game");
+    g.frame(false);
+    CHECK(px == 24 && z == 128, "back");
+}
+static void test_exe(const char *path) {
+    std::ifstream f(path, std::ios::binary);
+    const std::vector<uint8_t> d((std::istreambuf_iterator<char>(f)), {});
+    const auto u32 = [&](size_t o) { uint32_t v; memcpy(&v, &d.at(o + 3) - 3, 4); return v; };
+    const size_t nt = u32(0x3C), sections = d.at(nt + 6), first = nt + 24 + (d.at(nt + 20) | d.at(nt + 21) << 8);
+    std::vector<uint8_t> im(u32(nt + 24 + 56) + 0x100);
+    Image x{im.data(), nullptr, im.size() - 0x100, 0};
+    for (size_t i = 0; i < sections; ++i) {
+        const size_t s = first + 40 * i, n = std::min(u32(s + 16), u32(s + 8));
+        if (n) memcpy(&im.at(u32(s + 12) + n) - n, &d.at(u32(s + 20) + n - 1) - (n - 1), n);
+        if (!memcmp(&d[s], ".text", 6)) { x.text = &im[u32(s + 12)]; x.text_size = u32(s + 8); }
+    }
+    Found r;
+    const char *missing = x.text ? find(x, r) : ".text";
+    CHECK(!missing, missing ? missing : "");
+    const auto rva = [&](const void *p) { return (size_t)((const uint8_t *)p - im.data()); };
+    if (!missing) printf("update %zx, mark dirty %zx, hours %zx, grid %zx and %zx\n", rva(r.update), rva(r.mark_dirty), rva(r.hours), rva(r.grid_pixels), rva(r.grid_depth));
+}
+
+int main(int argc, char **argv) {
+    test_ref();
+    test_night();
+    test_glow();
+    test_beams();
+    test_grid();
+    if (argc > 1) test_exe(argv[1]);
+    printf(bad ? "%d failed\n" : "all good\n", bad);
+    return bad != 0;
+}
