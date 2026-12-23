@@ -23,10 +23,17 @@
   const esc = s => String(s ?? '').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
   async function api(u, o) { const r = await fetch(u, o); const t = await r.text(); let j; try { j = JSON.parse(t) } catch { j = t } if (!r.ok) throw new Error(I18N.err((j && j.detail) || t || r.status)); return j }
   const post = (u, b) => api(u, {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(b || {})});
+  // The three boxes and the page ask the same status at the same moment: share one request for a few seconds.
+  let shared = null, sharedAt = 0;
+  function status(fresh) {
+    if (fresh || !shared || Date.now() - sharedAt > 5000) { shared = api('/api/gta/prereq/status'); sharedAt = Date.now();
+      shared.catch(() => { shared = null }) }
+    return shared;
+  }
   async function box(el, item, opts) {
     opts = opts || {};
     let st;
-    try { st = await api('/api/gta/prereq/status') } catch (e) { el.innerHTML = `<span class="bad">${esc(e.message)}</span>`; return }
+    try { st = await status(opts.fresh) } catch (e) { el.innerHTML = `<span class="bad">${esc(e.message)}</span>`; return }
     if (st.error) { el.innerHTML = ''; return }
     // A game whose folder could not be read comes back as {name, error} without the status fields:
     // list it with its error instead of reading fields that are not there (uncaught TypeError on the GTA pages).
@@ -56,9 +63,9 @@
         const r = await post('/api/gta/prereq/install', {item, games, dry_run: false});
         m.innerHTML = `<span class="ok">${esc(T('pq_done', {b: r.backup}))}</span>`;
         if (opts.onDone) opts.onDone();
-        setTimeout(() => box(el, item, opts), 800);
+        setTimeout(() => box(el, item, Object.assign({}, opts, {fresh: true})), 800);
       } catch (e) { m.innerHTML = `<span class="bad">${esc(e.message)}</span>` }
     };
   }
-  window.GtaPrereq = {box};
+  window.GtaPrereq = {box, status};
 })();

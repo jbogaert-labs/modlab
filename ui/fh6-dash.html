@@ -27,7 +27,7 @@
 canvas{width:min(26vh,150px);height:min(26vh,150px)}
 .foot{display:flex;justify-content:space-between;align-items:center;gap:10px;color:var(--muted);font-size:13px;flex-wrap:wrap}
 .foot button,.foot select,.foot input{background:#111;color:#ccc;border:1px solid var(--line);border-radius:7px;padding:5px 9px;font:inherit}
-.stale{opacity:.35}
+.stale .val,.stale .big,.stale .delta,.stale .leds,.stale .rpmbar,.stale .tires{opacity:.35}  /* labels stay readable */
 .msg{position:fixed;inset:auto 0 50% 0;text-align:center;color:var(--muted);font-size:18px}
 @media (orientation:portrait){.main{grid-template-columns:1fr 1fr;grid-template-areas:"g g" "l r"}.big{grid-area:g}.left{grid-area:l}.right{grid-area:r}.gear{font-size:34vh}}
 h1{position:absolute;width:1px;height:1px;margin:-1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
