@@ -340,6 +340,19 @@ Code: `plugins/ai_*.py`, `ui/ai.html`; test: `tests/test_ai_assistant.py`.
     After a crash right after loading, the next start goes without the add-on once.
   API: `GET /api/gta/wet/sa`, `POST .../install` (`dry_run`, `mode`, `lang`), `.../mode`, `.../toggle`, `.../restore`. Tests:
   `python tests/test_gta_wet.py`, `python tests/test_ui_gta_wet.py`, `addons/gta-wet/test.sh [SanAndreas.exe]`.
+- **GTA night** (`plugins/gta_night.py`, `ui/gta-night.html`, `addons/gta-night`): a wider glow around lamps, neon and
+  headlights in San Andreas at night, and beams of light as a choice. The page installs the ReShade add-on
+  `modlab_gta_night.addon64` after a backup, chooses the mode, switches it off and on and removes it. Needs ReShade and CLEO
+  Redux, like the weather. No file of the game changes.
+  - *Glow*: the engine draws its bloom in six sizes; the wide ones weigh more at night. It works on everything bright, so also on
+    fire. *Beams*: volumetric fog, which the game leaves off. The lite version uses a coarser grid.
+  - Both fade in from 19:30 to 21:00 and out from 5:30 to 7:00. By day, and in the mode of the game, the numbers are those of the game.
+  - *In the game*: F5 changes the mode, Shift+F5 saves a screenshot of every mode from the same spot, and *Home > Add-ons >
+    ModLab night* has a slider for the strength. Settings: `modlab-night.ini`; log with the frame rate per mode: `modlab-night.log`.
+  - Functions are found by byte pattern. When one is not as expected, nothing changes. After a crash right after loading, the
+    next start goes without the add-on once.
+  API: `GET /api/gta/night/sa`, `POST .../install` (`dry_run`, `mode`, `lang`), `.../mode`, `.../toggle`, `.../restore`. Tests:
+  `python tests/test_gta_night.py`, `python tests/test_ui_gta_night.py`, `addons/gta-night/test.sh [SanAndreas.exe]`.
 - **GTA sound pack** (`plugins/gta_soundpack.py`, `ui/gta-soundpack.html`): inventory of all sounds of San Andreas,
   read only. Banks are grouped by their name from the original game. Sample rate, channels, length and loop come from
   the sound files: a background job, started per group, reads them once from the base pak and keeps them in
