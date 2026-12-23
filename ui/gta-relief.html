@@ -1,0 +1,137 @@
+<!doctype html>
+<html lang="nl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>ModLab · GTA Reliëf en glans</title>
+<script src="/i18n.js" data-phrases></script>
+<style>
+:root{color-scheme:dark;--bg:#111018;--panel:#1b1924;--panel2:#242130;--line:#393447;--ac:#ff7a3c;--muted:#a9a2b6;--ok:#78d16b;--warn:#ffc45e;--bad:#ff6b6b}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--text,#eee);font:14px/1.5 system-ui,Segoe UI,sans-serif}
+main{max-width:900px;margin:auto;padding:20px}a{color:var(--link,#ffad83)}
+h1{font-size:23px;margin:0}h2{font-size:17px;margin:0 0 8px}
+.top{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:14px}
+button{font:inherit;color:inherit;background:var(--panel2);border:1px solid var(--line);border-radius:7px;padding:6px 10px;cursor:pointer}button:hover{border-color:var(--ac-ink,var(--ac))}button.pri{background:var(--ac);border-color:var(--ac-ink,var(--ac));color:var(--on-ac,#1a1010);font-weight:700}button.mini{padding:2px 8px;font-size:12px}button:disabled{opacity:.5;cursor:default}
+.section{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:16px;margin:12px 0}
+.muted{color:var(--muted)}.ok{color:var(--ok)}.warn{color:var(--warn)}.bad{color:var(--bad)}.hidden{display:none!important}
+.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.note{border-left:3px solid var(--warn);padding:6px 10px;background:var(--note,#211e2b);border-radius:0 8px 8px 0;margin-top:10px}
+p{margin:0}li{margin:4px 0}ul{margin:0;padding-left:20px}
+img{display:block;width:100%;height:auto;aspect-ratio:16/9;background:var(--panel2);border:1px solid var(--line);border-radius:8px}
+.pair{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:10px}.pair figcaption{color:var(--muted);margin-bottom:4px}figure{margin:0}
+.sets{display:grid;grid-template-columns:1fr 1fr;gap:14px}.sets label{display:block}.sets input{width:100%;accent-color:var(--ac)}
+.bar{flex:1;min-width:160px;height:10px;background:var(--panel2);border:1px solid var(--line);border-radius:6px;overflow:hidden}.bar div{height:100%;background:var(--ac)}
+@media(max-width:760px){.pair,.sets{grid-template-columns:1fr}}
+@media(max-width:760px){main{padding:12px}}
+</style></head><body><main>
+<div class="top"><div><h1>🧱 <span data-i18n="title"></span></h1><div class="muted" data-i18n="sub"></div></div>
+<div class="row"><span id="langsw"></span><a href="/gta-hdtex.html" data-i18n="hd"></a><a href="/gta.html" data-i18n="back"></a></div></div>
+
+<div class="section">
+ <p data-i18n="what"></p>
+</div>
+
+<div class="section">
+ <h2 data-i18n="setT"></h2>
+ <div class="sets">
+  <label><span id="vRelief"></span><input type="range" id="relief" min="0" max="2" step="0.25" value="1"></label>
+  <label><span id="vShine"></span><input type="range" id="shine" min="0" max="2" step="0.25" value="1"></label>
+ </div>
+ <div class="pair hidden" id="pair"><figure><figcaption data-i18n="before"></figcaption><img id="imgBefore" alt=""></figure><figure><figcaption data-i18n="after"></figcaption><img id="imgAfter" alt=""></figure></div>
+ <div class="row" style="margin-top:10px"><button id="btnPreview" data-i18n="show"></button><span class="muted" data-i18n="showD"></span></div>
+</div>
+
+<div class="section">
+ <h2 data-i18n="makeT"></h2>
+ <div id="made" role="status">…</div>
+ <div class="row" style="margin-top:10px"><button class="pri" id="btnMake"></button><button id="btnStop" class="hidden" data-i18n="stop"></button><button id="btnClear" class="hidden" data-i18n="clear"></button></div>
+ <div class="row hidden" id="progress" style="margin-top:10px"><div class="bar"><div id="bar" style="width:0"></div></div><span id="jobText" class="muted"></span></div>
+</div>
+
+<div class="section">
+ <h2 data-i18n="gameT"></h2>
+ <div id="state" role="status">…</div>
+ <div class="row" style="margin-top:10px"><button class="pri" id="btnInstall"></button><button id="btnToggle" class="hidden"></button><button id="btnRestore" class="hidden" data-i18n="restore"></button></div>
+ <div id="msg" role="status" style="margin-top:8px"></div>
+</div>
+</main>
+<script>
+I18N.add({
+ title:{nl:'Reliëf en glans',en:'Relief and shine'},back:{nl:'← GTA Trilogy',en:'← GTA Trilogy'},hd:{nl:'HD-textures',en:'HD textures'},
+ sub:{nl:'Wegen, stoepen en muren van San Andreas die het licht echt vangen',en:'Roads, pavements and walls of San Andreas that really catch the light'},
+ what:{nl:'Veel wegen en muren in de game zijn helemaal vlak, waardoor licht er amper iets op doet. ModLab leest de textures uit je eigen game en rekent uit waar voegen, scheuren en stenen hoog of laag liggen en wat glad of dof is. Dat komt in één eigen pak in ~mods. De kleuren veranderen niet, dus het werkt samen met de HD-textures. Ramen, borden, planten, water, mensen en voertuigen blijven zoals ze zijn.',
+  en:'Many roads and walls in the game are completely flat, so light does very little on them. ModLab reads the textures from your own game and works out where joints, cracks and stones are high or low and what is smooth or dull. That goes into one pak of its own in ~mods. The colours do not change, so it works together with the HD textures. Windows, signs, plants, water, people and vehicles stay as they are.'},
+ setT:{nl:'Hoe sterk',en:'How strong'},relief:{nl:'Reliëf: {v}%',en:'Relief: {v}%'},shine:{nl:'Glans: {v}%',en:'Shine: {v}%'},
+ before:{nl:'Zonder',en:'Without'},after:{nl:'Met deze instelling',en:'With these settings'},
+ show:{nl:'Voorbeeld tonen',en:'Show a preview'},showD:{nl:'Een weg en een muur uit je game in laag zonlicht. 100% is de aanbevolen sterkte.',en:'A road and a wall from your game in low sunlight. 100% is the recommended strength.'},
+ makeT:{nl:'Maken',en:'Make'},
+ mNone:{nl:'Nog niets gemaakt. ModLab zoekt eerst de wegen en muren op en maakt ze dan één voor één. Dat duurt ongeveer een uur en je kunt het onderbreken.',en:'Nothing made yet. ModLab first looks up the roads and walls and then makes them one by one. That takes about an hour and you can interrupt it.'},
+ mSome:{nl:'{r} van {n} textures klaar (reliëf {a}%, glans {b}%).',en:'{r} of {n} textures ready (relief {a}%, shine {b}%).'},
+ mOther:{nl:'De schuiven staan anders dan wat er klaarstaat: Maken begint dan opnieuw.',en:'The sliders differ from what is ready: Make then starts again.'},
+ make:{nl:'Maken',en:'Make'},more:{nl:'Verder maken',en:'Continue'},stop:{nl:'Stoppen',en:'Stop'},clear:{nl:'Werkbestanden op de server wissen',en:'Delete work files on the server'},
+ clearQ:{nl:'De gemaakte bestanden op de ModLab-server wissen? Wat in de game staat, blijft. Voor een andere sterkte moet alles opnieuw gemaakt worden.',en:'Delete the files that were made on the ModLab server? What is in the game stays. For another strength everything has to be made again.'},
+ s_plan:{nl:'Wegen en muren zoeken',en:'Looking up roads and walls'},s_make:{nl:'Maken',en:'Making'},s_install:{nl:'Materialen aanpassen',en:'Adapting materials'},s_pak:{nl:'Pak bouwen',en:'Building the pak'},s_backup:{nl:'Back-up maken',en:'Making a backup'},s_copy:{nl:'Naar de game kopiëren',en:'Copying to the game'},
+ ofN:{nl:'{d} van {t}',en:'{d} of {t}'},left:{nl:'nog ongeveer {m} min',en:'about {m} min left'},errs:{nl:'{e} overgeslagen',en:'{e} skipped'},stopped:{nl:'Gestopt. Wat klaar is, blijft bewaard.',en:'Stopped. What is ready is kept.'},madeAll:{nl:'Alles is gemaakt. Zet het nu in de game.',en:'Everything is made. Now put it in the game.'},
+ gameT:{nl:'In de game',en:'In the game'},
+ stNone:{nl:'Reliëf en glans staat niet in de game.',en:'Relief and shine is not in the game.'},stOn:{nl:'Reliëf en glans staat aan in de game.',en:'Relief and shine is on in the game.'},stOff:{nl:'Reliëf en glans staat uit.',en:'Relief and shine is off.'},
+ stIs:{nl:'{t} textures en {m} materialen, reliëf {a}%, glans {b}%.',en:'{t} textures and {m} materials, relief {a}%, shine {b}%.'},
+ stOld:{nl:'Er staat nog een eerdere proef in de game. Installeren vervangt die.',en:'An earlier trial is still in the game. Installing replaces it.'},
+ stRun:{nl:'San Andreas draait: sluit de game af voor je iets verandert.',en:'San Andreas is running: close the game before you change anything.'},
+ install:{nl:'In de game zetten',en:'Put in the game'},again:{nl:'Opnieuw in de game zetten',en:'Put in the game again'},off:{nl:'Uitzetten',en:'Switch off'},on:{nl:'Aanzetten',en:'Switch on'},restore:{nl:'Uit de game halen',en:'Take out of the game'},
+ busy:{nl:'Bezig…',en:'Working…'},
+ confirm:{nl:'ModLab maakt eerst een back-up en zet daarna {n} textures in San Andreas, in een eigen pak in ~mods. Het kan enkele GB groot zijn. Doorgaan?',en:'ModLab first makes a backup and then puts {n} textures in San Andreas, in a pak of its own in ~mods. It can be a few GB. Continue?'},
+ done:{nl:'Klaar (back-up {b}). Start de game.',en:'Done (backup {b}). Start the game.'},
+ restoreQ:{nl:'Reliëf en glans uit de game halen? Er komt eerst een back-up.',en:'Take relief and shine out of the game? A backup is made first.'},
+ restored:{nl:'Uit de game gehaald (back-up {b}).',en:'Taken out of the game (backup {b}).'},
+});
+const T=(k,v)=>I18N.t(k,v),$=id=>document.getElementById(id),BASE='/api/gta/relief/sa';
+async function api(u,o){const r=await fetch(u,o);const t=await r.text();let j;try{j=JSON.parse(t)}catch{j=t}if(!r.ok)throw new Error(I18N.err((j&&j.detail)||t||r.status));return j}
+const post=(p,b)=>api(BASE+p,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(b||{})});
+const say=(id,t,c)=>{$(id).className=c||'muted';$(id).textContent=t};
+const pct=v=>Math.round(v*100),line=(c,t)=>`<div class="${c}">${t}</div>`;
+let D=null,J=null,working=false,polling=false,touched=false;
+const values=()=>({relief:+$('relief').value,shine:+$('shine').value});
+function render(){
+ const v=values(),run=!!(J&&J.running),busy=working||run||!D;
+ say('vRelief',T('relief',{v:pct(v.relief)}),'x');say('vShine',T('shine',{v:pct(v.shine)}),'x');
+ const same=D&&D.relief===v.relief&&D.shine===v.shine,part=D&&same&&D.ready>0&&D.ready<D.total;
+ $('btnMake').textContent=T(part?'more':'make');$('btnMake').disabled=busy||!!(same&&D.total&&D.ready===D.total);$('btnStop').classList.toggle('hidden',!run||J.kind!=='make');
+ $('btnClear').classList.toggle('hidden',!D||!D.ready);$('btnClear').disabled=busy;
+ $('btnInstall').textContent=T(D&&D.installed?'again':'install');$('btnToggle').textContent=T(D&&D.enabled?'off':'on');
+ $('btnToggle').classList.toggle('hidden',!D||!D.installed);$('btnRestore').classList.toggle('hidden',!D||!(D.installed||D.old.length));
+ for(const b of ['btnInstall','btnToggle','btnRestore'])$(b).disabled=busy||D.running;
+ if(D&&!D.ready)$('btnInstall').disabled=true;
+ $('progress').classList.toggle('hidden',!run);
+ if(run){$('bar').style.width=(J.total?100*J.done/J.total:0)+'%';const t=[T('s_'+J.step)];
+  if(J.total&&J.step!=='pak'&&J.step!=='backup')t.push(J.step==='copy'?Math.round(100*J.done/J.total)+'%':T('ofN',{d:J.done,t:J.total}));
+  if(J.left)t.push(T('left',{m:J.left}));if(J.errors)t.push(T('errs',{e:J.errors}));$('jobText').textContent=t.join(' · ')}
+ if(!D)return;
+ $('made').className='';$('made').innerHTML=D.total&&D.ready?line(D.ready===D.total?'ok':'',T('mSome',{r:D.ready,n:D.total,a:pct(D.relief),b:pct(D.shine)}))+(same?'':line('warn',T('mOther'))):line('muted',T('mNone'));
+ const g=D.in_game;$('state').className='';
+ $('state').innerHTML=line(D.enabled?'ok':'muted',T(!D.installed?'stNone':D.enabled?'stOn':'stOff'))+(D.installed&&g?line('muted',T('stIs',{t:g.textures,m:g.materials,a:pct(g.relief),b:pct(g.shine)})):'')+
+  (D.old.length?line('warn',T('stOld')):'')+(D.running?line('warn',T('stRun')):'')}
+async function load(){try{D=await api(BASE);J=D.job;if(!touched&&D.total){$('relief').value=D.relief;$('shine').value=D.shine}}catch(e){D=null;say('state',e.message,'bad');say('made','')}render();if(J&&J.running)poll()}
+let mark=null;
+function estimate(){if(J.step!=='make'||!J.total){mark=null;return}
+ if(!mark)mark={at:Date.now(),done:J.done};
+ const n=J.done-mark.done;if(n>=3)J.left=Math.max(1,Math.round((Date.now()-mark.at)/n*(J.total-J.done)/60000))}
+async function poll(){if(polling)return;polling=true;
+ try{while(J&&J.running){await new Promise(r=>setTimeout(r,1500));J=await api(BASE+'/job');estimate();render()}
+  mark=null;const j=J;await load();
+  if(j.error)say('msg',I18N.err(j.error),'bad');else if(j.kind==='install')say('msg',T('done',{b:j.backup}),'ok');else if(j.kind==='make')say('msg',T(j.stopped?'stopped':'madeAll'),j.stopped?'':'ok')}
+ catch(e){say('msg',e.message,'bad')}finally{polling=false}}
+async function act(f){working=true;render();say('msg',T('busy'));try{const t=await f();await load();if(!(J&&J.running))say('msg',t||'',t?'ok':'');else say('msg','')}catch(e){say('msg',e.message,'bad')}finally{working=false;render()}}
+for(const s of ['relief','shine'])$(s).oninput=()=>{touched=true;render()};
+let shown=0;
+async function preview(){const v=values(),n=++shown;$('btnPreview').disabled=true;say('msg','');
+ try{const get=async after=>{const r=await fetch(`${BASE}/preview.jpg?relief=${v.relief}&shine=${v.shine}&after=${after}`);if(!r.ok)throw new Error(I18N.err((await r.json()).detail));return URL.createObjectURL(await r.blob())};
+  const a=await get(false),b=await get(true);if(n!==shown)return;
+  for(const [id,u] of [['imgBefore',a],['imgAfter',b]]){if($(id).src)URL.revokeObjectURL($(id).src);$(id).src=u}
+  $('pair').classList.remove('hidden')}catch(e){say('msg',e.message,'bad')}finally{$('btnPreview').disabled=false}}
+$('btnPreview').onclick=preview;
+for(const s of ['relief','shine'])$(s).onchange=()=>{if(!$('pair').classList.contains('hidden'))preview()};
+$('btnMake').onclick=()=>act(async()=>{J=await post('/make',values());return ''});
+$('btnStop').onclick=()=>post('/stop').catch(e=>say('msg',e.message,'bad'));
+$('btnClear').onclick=()=>act(async()=>{if(confirm(T('clearQ')))await post('/clear');return ''});
+$('btnInstall').onclick=()=>act(async()=>{if(confirm(T('confirm',{n:D.ready})))await post('/install',{dry_run:false});return ''});
+$('btnToggle').onclick=()=>act(async()=>{await post('/toggle',{enabled:!D.enabled});return ''});
+$('btnRestore').onclick=()=>act(async()=>confirm(T('restoreQ'))?T('restored',{b:(await post('/restore')).backup}):'');
+$('langsw').innerHTML=I18N.switcher();I18N.apply();I18N.onchange(render);render();load();
+</script></body></html>

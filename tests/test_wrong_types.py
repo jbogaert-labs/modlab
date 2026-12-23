@@ -39,6 +39,7 @@ CASES = [
     ("gta/handling/sa/edits", {"global": "abc"}), ("gta/handling/sa/edits", {"cars": {"a": 1}}),
     ("gta/hdtex/tex/forget", {"game": []}), ("gta/hdtex/tex/upscale", {"game": "sa", "path": 5}),
     ("gta/hdtex/vehicles/make", {"game": []}),
+    ("gta/relief/sa/make", {"relief": []}), ("gta/relief/sa/toggle", {"enabled": "x"}),
     ("handling/pack/browse", {"path": 5}),
     ("hud/buttons/stage", {"items": [None]}), ("hud/tint/stage", {"items": ["x"]}),
     ("hud/install", {"items": ["x"]}), ("hud/uninstall", {"items": [1]}), ("hud/unstage", {"items": 5}),

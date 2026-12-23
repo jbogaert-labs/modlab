@@ -126,6 +126,7 @@ Put your game files back first, then remove ModLab from the server: see [Uninsta
 [Backups](https://docs.jbogaert.be/modlab/backups/) ·
 [Mod catalog](https://docs.jbogaert.be/modlab/catalog/) ·
 [HD textures](https://docs.jbogaert.be/modlab/hd-textures/) ·
+[Relief and shine](https://docs.jbogaert.be/modlab/relief/) ·
 [Game PC control](https://docs.jbogaert.be/modlab/gamepc/) ·
 [Updating](https://docs.jbogaert.be/modlab/updating/) ·
 [Reference](https://docs.jbogaert.be/modlab/reference/)

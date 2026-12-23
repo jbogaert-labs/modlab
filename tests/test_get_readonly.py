@@ -47,6 +47,7 @@ REVIEWED = {
     "/api/gta/automod/package/{name}/car/{model}/export.zip": "download, through a temporary folder",
     "/api/gta/hdtex/tex/original.png": "image in memory",
     "/api/gta/hdtex/{pid}/export": "download",
+    "/api/gta/relief/sa/preview.jpg": "image in memory",
     "/api/gta/hdtex/{pid}/preview.png": "image in memory",
     "/api/catalog/drafts/{did}/bundle.zip": "download",
     "/api/catalog/ai/gta_map/{k}.zip": "download; removes its own temporary pak",
