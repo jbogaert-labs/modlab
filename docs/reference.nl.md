@@ -407,6 +407,17 @@ De pagina's zijn NL/EN (`ui/i18n.js`).
     volgende start de add-on één keer over.
   API: `GET /api/gta/night/sa`, `POST .../install` (`dry_run`, `mode`, `lang`), `.../mode`, `.../toggle`, `.../restore`. Tests:
   `python tests/test_gta_night.py`, `python tests/test_ui_gta_night.py`, `addons/gta-night/test.sh [SanAndreas.exe]`.
+- **GTA Snelheidsmeter** (`plugins/gta_dash.py`, `ui/gta-dash.html`, `addons/gta-dash`): een ronde meter met snelheid, toerental
+  en versnelling in San Andreas. De pagina zet de ReShade-add-on `modlab_gta_dash.addon64` na een back-up in de game, stelt
+  eenheid en grootte in, zet hem uit en aan en haalt hem weg. Nodig: ReShade en CLEO Redux, zoals bij het weer. Geen enkel
+  bestand van de game verandert.
+  - *Toerental en versnelling*: van de geluidsmotor als die de auto speelt (`modlab_engine_dash` in `modlab_gta_engine.dll`).
+    Anders berekent hetzelfde aandrijfmodel ze uit de snelheid, met eigen getallen voor auto's, motoren en vrachtwagens.
+    Boten, vliegtuigen, treinen en fietsen tonen alleen de snelheid.
+  - *In de game*: *F2 > Snelheidsmeter* en *Home > Add-ons > ModLab speedometer*. De meter verdwijnt te voet, in filmpjes en
+    in het pauzemenu. Instellingen: `modlab-dash.ini`; logboek: `modlab-dash.log`.
+  API: `GET /api/gta/dash/sa`, `POST .../install` (`dry_run`, `mph`, `size`, `lang`), `.../settings` (`mph`, `size` 60 tot 160),
+  `.../toggle`, `.../restore`. Tests: `python tests/test_gta_dash.py`, `python tests/test_ui_gta_dash.py`, `addons/gta-dash/test.sh`.
 - **GTA DLSS** (`plugins/gta_dlss.py`, `ui/gta-dlss.html`, `addons/gta-dlss`): de rendergrootte van DLSS in San Andreas, en het
   DLSS-bestand zelf. Alleen voor San Andreas 1.0.112.48699928, niet voor Vice City en GTA III.
   - *Add-on*: de game vraagt elk beeld aan de ingebouwde DLSS-plugin welk deel van het scherm hij moet berekenen. Voor *Quality*

@@ -9,6 +9,7 @@
 #   gh run download --repo jbogaert-labs/modlab -n modlab-gta-light -D vendor/gta-light
 #   gh run download --repo jbogaert-labs/modlab -n modlab-gta-wet -D vendor/gta-wet
 #   gh run download --repo jbogaert-labs/modlab -n modlab-gta-night -D vendor/gta-night
+#   gh run download --repo jbogaert-labs/modlab -n modlab-gta-dash -D vendor/gta-dash
 #   gh run download --repo jbogaert-labs/modlab -n modlab-gta-dlss -D vendor/gta-dlss
 #   gh run download --repo jbogaert-labs/modlab -n modlab-gta-camera -D vendor/gta-camera
 # then update vendor/SHA256SUMS (cd vendor && sha256sum */*.addon64 */*.dll > SHA256SUMS); the job summary
@@ -223,6 +224,30 @@ jobs:
         with:
           name: modlab-gta-night
           path: addons/gta-night/modlab_gta_night.addon64
+          if-no-files-found: error
+
+  gta-dash:
+    if: github.event.action != 'closed'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30  # normally under 1 minute; a slow package mirror has taken 20
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          persist-credentials: false
+      - name: MinGW-w64
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends g++-mingw-w64-x86-64
+      - name: Numbers and drawing of the dial, and values per frame with a fake game
+        run: addons/gta-dash/test.sh
+      - name: Build
+        run: addons/gta-dash/build.sh
+      - name: Checksum (compare with vendor/SHA256SUMS before committing the binary)
+        run: |
+          sum=$(sha256sum addons/gta-dash/modlab_gta_dash.addon64 | cut -d' ' -f1)
+          echo "gta-dash/modlab_gta_dash.addon64: $sum" | tee -a "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: modlab-gta-dash
+          path: addons/gta-dash/modlab_gta_dash.addon64
           if-no-files-found: error
 
   gta-dlss:

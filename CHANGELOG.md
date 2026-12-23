@@ -50,6 +50,10 @@ All notable changes to ModLab are listed here. Versions follow [Semantic Version
   Andreas - The Definitive Edition: warmer at sunrise and sunset. The night stays that of the game, unless you choose otherwise. A soft distance is included, off until
   you choose it, and not yet tested in the game. F4 and Shift+F4 switch them while playing, Ctrl+F4 saves screenshots to
   compare. Installed as a ReShade add-on, with a backup, on/off and one button to restore.
+- **GTA speedometer** (experimental): a round dial with speed, engine speed and gear at the bottom right while you drive in
+  San Andreas - The Definitive Edition. For a car with a sound of the engine synth the needle follows what you hear; for
+  other vehicles ModLab works it out from the speed. km/h or mph, with the size to choose, also in the F2 menu. Installed as a ReShade add-on,
+  with a backup, on/off and one button to remove it. Install the engine sounds and the GTA Menu again to link them.
 - **GTA view distance.** One button on the *HD textures* page makes San Andreas, Vice City and GTA III load the full
   version of the world three times as far, so that things in the distance are no longer coarse and blurry. It can be
   undone per game or everywhere. Tested in San Andreas; not yet in Vice City and GTA III.
