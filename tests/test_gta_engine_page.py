@@ -91,6 +91,8 @@ def test_app():
     assert 600 < car["idle_rpm"] < 1200 and 5000 < car["redline"] < 7500, car
     layers, _s = EP.read_pack((tmp / "data/gta/engine/445.mle").read_bytes())
     assert {(la["part"], la["load"]) for la in layers} == {("exhaust", x) for x in EP.LOADS}, layers
+    idle = next(la["rpm"] for la in layers if la["load"] == "idle")
+    assert np.abs(idle / car["idle_rpm"] - 1).max() < .02, (idle, car["idle_rpm"])        # every cycle can play
 
     # from YouTube: only the search and the download are replaced, they have their own test in test_gta_bankrec.py
     rng = np.random.default_rng(5)
