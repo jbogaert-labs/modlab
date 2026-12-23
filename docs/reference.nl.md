@@ -335,6 +335,18 @@ De pagina's zijn NL/EN (`ui/i18n.js`).
   API: `GET /api/gta/weather/sa`, `POST .../install` (`dry_run`, `lang`), `.../toggle`, `.../restore`. Tests:
   `python tests/test_gta_weather.py`, `python tests/test_ui_gta_weather.py`, `addons/gta-weather/test.sh [SanAndreas.exe]`.
   Bytepatronen en de indeling van de kleuren komen uit [SkyGfxDE](https://github.com/RAZORRZR0/SkyGfxDE) (MIT).
+- **GTA Regen en donder** (`plugins/gta_rain.py`, `ui/gta-rain.html`, `addons/gta-ambience`, `assets/gta-ambience`): nieuw geluid
+  voor regen en donder in San Andreas. De pagina zet na een back-up een DLL, een CLEO Redux-script en elf geluiden in de map `CLEO`,
+  regelt het volume, zet het geluid uit en aan en haalt alles weg. Nodig: CLEO Redux. Geen enkel bestand van de game verandert.
+  - De DLL leest de sterkte van de regen en het moment van de donder uit de game en speelt zijn eigen geluiden via Windows. In het
+    geheugen van de game zet hij het volume van twee geluiden stil, regen en donder; dat komt terug zodra de laag stopt of uitgaat.
+    De plaatsen worden gevonden op bytepatroon en de volumetabel aan zijn waarden: klopt er iets niet, dan blijft die ongemoeid.
+  - *In de game*: Shift+F6 schakelt regen en donder. Instellingen: `modlab-ambience.ini`, logboek: `modlab-gta-ambience.log`. Na een
+    crash vlak na het laden slaat de volgende start de laag één keer over.
+  - Dezelfde DLL kan omgevingsgeluid spelen (stad, zee, wind; F6). ModLab installeert dat niet; regels daarvoor die al in
+    `modlab-ambience/scene.txt` staan, blijven.
+  API: `GET /api/gta/rain/sa`, `POST .../install` (`dry_run`, `volume`), `.../volume`, `.../toggle`, `.../restore`. Tests:
+  `python tests/test_gta_rain.py`, `python tests/test_ui_gta_rain.py`, `python tests/test_gta_ambience.py`.
 - **GTA Geluidspakket** (`plugins/gta_soundpack.py`, `ui/gta-soundpack.html`): inventaris van alle geluiden van San
   Andreas, alleen lezen. Banken staan per groep volgens hun naam in het originele spel. Samplerate, kanalen, lengte en
   loop komen uit de geluidsbestanden: een achtergrondtaak, te starten per groep, leest ze één keer uit de basis-pak en bewaart ze in

@@ -293,6 +293,19 @@ Code: `plugins/ai_*.py`, `ui/ai.html`; test: `tests/test_ai_assistant.py`.
   API: `GET /api/gta/weather/sa`, `POST .../install` (`dry_run`, `lang`), `.../toggle`, `.../restore`. Tests:
   `python tests/test_gta_weather.py`, `python tests/test_ui_gta_weather.py`, `addons/gta-weather/test.sh [SanAndreas.exe]`.
   Byte patterns and the layout of the colours come from [SkyGfxDE](https://github.com/RAZORRZR0/SkyGfxDE) (MIT).
+- **GTA rain and thunder** (`plugins/gta_rain.py`, `ui/gta-rain.html`, `addons/gta-ambience`, `assets/gta-ambience`): new sound for
+  rain and thunder in San Andreas. The page installs a DLL, a CLEO Redux script and eleven sounds in the `CLEO` folder after a
+  backup, sets the volume, switches the sound off and on and removes everything. Needs CLEO Redux. No file of the game changes.
+  - The DLL reads the strength of the rain and the moment of the thunder from the game and plays its own sounds through Windows.
+    In the memory of the game it turns down the volume of two sound events, rain and thunder; they come back when the layer stops
+    or is switched off. The places are found by byte pattern and the volume table by its values: when one is not as expected,
+    it is left alone.
+  - *In the game*: Shift+F6 switches rain and thunder. Settings: `modlab-ambience.ini`, log: `modlab-gta-ambience.log`. After a
+    crash right after loading, the next start goes without the layer once.
+  - The same DLL can play sounds of the surroundings (city, sea, wind; F6). ModLab does not install any; lines for them that are
+    already in `modlab-ambience/scene.txt` stay.
+  API: `GET /api/gta/rain/sa`, `POST .../install` (`dry_run`, `volume`), `.../volume`, `.../toggle`, `.../restore`. Tests:
+  `python tests/test_gta_rain.py`, `python tests/test_ui_gta_rain.py`, `python tests/test_gta_ambience.py`.
 - **GTA sound pack** (`plugins/gta_soundpack.py`, `ui/gta-soundpack.html`): inventory of all sounds of San Andreas,
   read only. Banks are grouped by their name from the original game. Sample rate, channels, length and loop come from
   the sound files: a background job, started per group, reads them once from the base pak and keeps them in
