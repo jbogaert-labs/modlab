@@ -82,6 +82,7 @@ def test_install(c, share):
             w = A.parse_wave(ue)
             assert ue[w["start"]:w["start"] + w["size"]] == (E.ASSETS / name).read_bytes(), rel
             assert A.is_looping(ua, ue) == rel.endswith(("_Loop", "/Ammo")), rel
+            assert (b"Volume\0" in ua) == (rel in g["volume"]), rel
         cues = {m.group(1) for r in E.chosen(g, None) if (m := E.PART_RE.match(r))}
         assert len(files) == 2 * (plan["count"] + len(cues)) and all(g["prefix"] + x + ".uexp" in files for x in cues)
         assert len(cues) == (4 if k == "sa" else 0)

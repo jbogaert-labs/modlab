@@ -156,6 +156,20 @@ def rebuild_wave(uasset: bytes, uexp: bytes, new_ogg: bytes, loop: bool = False)
     return p.write()
 
 
+def set_volume(uasset: bytes, uexp: bytes, volume: float) -> tuple:
+    """(uasset, uexp) of a SoundWave that plays `volume` times as loud. For sounds that are already at full scale."""
+    p = ue4pkg.Package(uasset, uexp)
+    d = p.exports[0]["data"]
+    w = parse_wave(d + b"\xc1\x83\x2a\x9e")
+    if "Volume" in {x[0] for x in ue4de._tags(d, 0, w["start"], p.names)[0]}:
+        raise WaveError("onbekende opbouw (dit geluid heeft al een eigen volume)")
+    head = struct.pack("<6i", *p.name("Volume"), *p.name("FloatProperty"), 4, 0) + b"\0" + struct.pack("<f", volume) + d[:w["start"]]
+    p.exports[0]["data"] = head + d[w["start"]:]
+    # the place of the Ogg data counts from the start of the .uasset, which grows with a new name
+    p.exports[0]["data"] = head[:-8] + struct.pack("<q", len(p.write()[0]) + len(head)) + d[w["start"]:]
+    return p.write()
+
+
 def rebuild_cue(uasset: bytes, uexp: bytes, lengths: dict) -> tuple:
     """(uasset, uexp) of the cue that plays X_Start and then X_Loop, with their new lengths: {name: (frames, rate)}."""
     p = ue4pkg.Package(uasset, uexp)

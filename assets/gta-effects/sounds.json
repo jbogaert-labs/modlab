@@ -26,9 +26,21 @@
    "licence": "CC0 1.0"
   },
   {
+   "title": "Crash",
+   "author": "CogFireStudios",
+   "url": "https://freesound.org/s/420356/",
+   "licence": "CC0 1.0"
+  },
+  {
    "title": "G24-09-Falling on Wooden or Dirt Floor with Splinters",
    "author": "craigsmith",
    "url": "https://freesound.org/s/438308/",
+   "licence": "CC0 1.0"
+  },
+  {
+   "title": "G26-18-Car Crash with Siren",
+   "author": "craigsmith",
+   "url": "https://freesound.org/s/438337/",
    "licence": "CC0 1.0"
   },
   {
@@ -38,9 +50,27 @@
    "licence": "CC0 1.0"
   },
   {
+   "title": "R12-14-Artillery Explosions",
+   "author": "craigsmith",
+   "url": "https://freesound.org/s/486022/",
+   "licence": "CC0 1.0"
+  },
+  {
+   "title": "R30-07-Big Explosions Some Debris",
+   "author": "craigsmith",
+   "url": "https://freesound.org/s/483295/",
+   "licence": "CC0 1.0"
+  },
+  {
    "title": "S10-10 Metal objects hitting and fall",
    "author": "craigsmith",
    "url": "https://freesound.org/s/675477/",
+   "licence": "CC0 1.0"
+  },
+  {
+   "title": "S30-36 Napalm bomb explosion",
+   "author": "craigsmith",
+   "url": "https://freesound.org/s/674902/",
    "licence": "CC0 1.0"
   },
   {
@@ -62,9 +92,21 @@
    "licence": "CC0 1.0"
   },
   {
+   "title": "S35-22 Steel girders wrench and tear; creaking metal",
+   "author": "craigsmith",
+   "url": "https://freesound.org/s/675486/",
+   "licence": "CC0 1.0"
+  },
+  {
    "title": "S36-09 Metal foley for car crash; much crunching",
    "author": "craigsmith",
    "url": "https://freesound.org/s/675475/",
+   "licence": "CC0 1.0"
+  },
+  {
+   "title": "S37-25 Car body crushed by machine; leaks and moans",
+   "author": "craigsmith",
+   "url": "https://freesound.org/s/675480/",
    "licence": "CC0 1.0"
   },
   {
@@ -119,6 +161,12 @@
    "title": "Explosion",
    "author": "FlashTrauma",
    "url": "https://freesound.org/s/398283/",
+   "licence": "CC0 1.0"
+  },
+  {
+   "title": "Car Accident with Squeal and Crash",
+   "author": "HoBoTrails",
+   "url": "https://freesound.org/s/426021/",
    "licence": "CC0 1.0"
   },
   {
@@ -179,6 +227,12 @@
    "title": "Foley_Ammo_Bullet_Shell_Concrete_Drop_Sequence_Mono",
    "author": "Nox_Sound",
    "url": "https://freesound.org/s/490309/",
+   "licence": "CC0 1.0"
+  },
+  {
+   "title": "Collision",
+   "author": "qubodup",
+   "url": "https://freesound.org/s/332058/",
    "licence": "CC0 1.0"
   },
   {
@@ -504,7 +558,18 @@
       "GENRL/BULLET_HITS/S_023": "sa/BULLET_HITS_S_023.ogg"
      }
     }
-   ]
+   ],
+   "volume": {
+    "GENRL/COLLISIONS/S_020": 2.0,
+    "GENRL/COLLISIONS/S_021": 2.0,
+    "GENRL/COLLISIONS/S_022": 2.0,
+    "GENRL/COLLISIONS/S_023": 2.0,
+    "GENRL/COLLISIONS/S_024": 2.0,
+    "GENRL/COLLISIONS/S_025": 2.0,
+    "GENRL/COLLISIONS/S_026": 2.0,
+    "GENRL/COLLISIONS/S_027": 2.0,
+    "GENRL/COLLISIONS/S_028": 2.0
+   }
   },
   "gta3": {
    "prefix": "Gameface/Content/GTA3/Audio/Sfx/",
@@ -690,7 +755,14 @@
       "Bullet/Shell/Hit/Ground_1": "gta3/Bullet-Shell-Hit-Ground_1.ogg"
      }
     }
-   ]
+   ],
+   "volume": {
+    "Col/Car_1": 2.0,
+    "Col/Car_2": 2.0,
+    "Col/Car_3": 2.0,
+    "Col/Car_4": 2.0,
+    "Col/Car_5": 2.0
+   }
   },
   "vc": {
    "prefix": "Gameface/Content/ViceCity/Audio/Sfx/",
@@ -919,7 +991,14 @@
       "Bullet/Shell/Hit/Ground_1": "vc/Bullet-Shell-Hit-Ground_1.ogg"
      }
     }
-   ]
+   ],
+   "volume": {
+    "Col/Car_1": 2.0,
+    "Col/Car_2": 2.0,
+    "Col/Car_3": 2.0,
+    "Col/Car_4": 2.0,
+    "Col/Car_5": 2.0
+   }
   }
  }
 }

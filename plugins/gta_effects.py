@@ -48,13 +48,17 @@ def chosen(game: dict, groups) -> dict:
     return {p: f for i in game["items"] if groups is None or i["group"] in groups for p, f in i["sounds"].items()}
 
 
-def build(pak, prefix: str, sounds: dict) -> dict:
-    """{path: bytes} of the rebuilt sounds, plus the cues that join a _Start and a _Loop."""
+def build(pak, prefix: str, sounds: dict, volume: dict) -> dict:
+    """{path: bytes} of the rebuilt sounds, plus the cues that join a _Start and a _Loop. volume: {sound: how many times
+    as loud}, for sounds that need more than a file at full scale gives."""
     files, cues = {}, {}
     for rel, name in sounds.items():
         path, new = prefix + rel, (ASSETS / name).read_bytes()
         ua, ue = pak.read(path + ".uasset"), pak.read(path + ".uexp")
         files[path + ".uasset"], files[path + ".uexp"] = A.rebuild_wave(ua, ue, new)
+        if rel in volume:
+            a, e = files[path + ".uasset"], files[path + ".uexp"]
+            files[path + ".uasset"], files[path + ".uexp"] = A.set_volume(a, e, volume[rel])
         if m := PART_RE.match(path):
             _ch, rate, frames = A.ogg_info(new)
             cues.setdefault(m.group(1), {})[path.rsplit("/", 1)[1]] = frames, rate
@@ -154,7 +158,7 @@ def register(app, C):
                     raise HTTPException(404, "basis-pak niet gevonden")
                 oodle.available()
                 with closing(f.open(gm["base_pak"])) as h:
-                    blob = ue4pak.write_pak(build(ue4pak.Pak(h, f.size(gm["base_pak"])), g["prefix"], pick))
+                    blob = ue4pak.write_pak(build(ue4pak.Pak(h, f.size(gm["base_pak"])), g["prefix"], pick, g["volume"]))
             with lock:
                 a.refuse_if_running(f, gm)
                 man = a.backup([G.join(mods, PAK_NAME)[len(rt):].lstrip("/")], f"{gm['name']}: effect sounds")

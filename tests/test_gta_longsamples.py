@@ -77,6 +77,18 @@ assert A.is_looping(c2, d2) and d2[w2["start"]:w2["start"] + w2["size"]] == long
 assert struct.unpack_from("<q", d2, w2["start"] - 8)[0] == len(c2) + w2["start"]
 assert (w2["rate"], w2["size"]) == (44100, len(long)) and A.rebuild_wave(c2, d2, long, loop=True) == (c2, d2)
 assert A.rebuild_wave(a, b, long, loop=True) == (a2, b2), "already looping: nothing extra"
+# a sound that has to be louder than a file at full scale gets a volume of its own
+c3, d3 = A.set_volume(*A.rebuild_wave(c, d, long), 2.0)
+w3 = A.parse_wave(d3)
+assert d3[w3["start"]:w3["start"] + w3["size"]] == long and not A.is_looping(c3, d3)
+assert struct.unpack_from("<q", d3, w3["start"] - 8)[0] == len(c3) + w3["start"]
+first = A.ue4de._tags(d3, 0, w3["start"], ue4pkg.Package(c3, d3).names)[0][0]
+assert first[:2] == ("Volume", "FloatProperty") and struct.unpack_from("<f", d3, first[4])[0] == 2.0
+try:
+    A.set_volume(c3, d3, 2.0)
+    raise SystemExit("FAIL a second volume must be refused")
+except A.WaveError:
+    pass
 bad = bytearray(b)
 bad[w["start"] - 8] ^= 1
 try:
