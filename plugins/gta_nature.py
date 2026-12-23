@@ -1,4 +1,4 @@
-"""Subplugin GTA Trilogy: denser grass, leaves that let light through and sharper water for San Andreas DE.
+"""Subplugin GTA Trilogy: denser grass, leaves that let light through and sharper water for GTA III, Vice City and San Andreas DE.
 
 The game scatters its grass from types (GT_*) with a density per variety. Installing reads these types, the two materials of
 the grass, the materials of leaves and the water from the user's own game, changes only the values below and writes one pak
@@ -32,39 +32,84 @@ OPS = []
 
 PAK_NAME = "984-ModLab-Nature_P.pak"
 CONTENT = "Gameface/Content/"
-CLUTTER = "SanAndreas/Environment/Clutter/"
-FOLIAGE = "SanAndreas/Environment/Foliage/MI_"
 DENSITY = {"full": 2.5, "light": 1.5, "same": 1.0}      # times as much grass; "same" leaves the amount alone
+MOST = 750      # no variety gets denser than this, or some lawns of Vice City would ask too much of the graphics card
 
-# types of ground with grass on them; stones, litter and weeds in cracks keep their amount
-GROUND = (
-    "Country_Desert_Dry Country_Desert_Grassy Country_FarmField Country_Grass_Dead Country_Grass_Dry "
-    "Country_Grass_DryBrown Country_Grass_Nice Country_Grass_Yard_DrkGreen Dirt_Lawn Grass_Dead "
-    "Grass_Dead_Brwn Grass_Dry Grass_Dry_Thin Grass_LghtGrn Grass_Nice Grass_Patchy Grass_Yard "
-    "Grass_Yard_DrkGreen Vegas_Desert_Dry Vegas_Desert_Grassy Weeds_Dry").split()
-GRASS_MATERIALS = ("Common/Materials/MI_Grass_Base", "Common/Materials/MI_Grass_Foliage_Base")
-# materials of leaves: how much of the light shines through. The game mostly uses 0.5 or less.
+
+def _paths(start, names):
+    return [start + name for name in names.split()]
+
+
+# Per game, below "Environment": the types of ground with grass on them (stones, litter and weeds in cracks keep their amount),
+# the materials of grass, the materials of leaves, those of dry leaves and stems, and the water.
+GAMES = {
+    "gta3": {
+        "ground": _paths("GTA3/Environment/Clutter/GT_Grass_", "Dead Light Light_Roof Nice"),
+        "grass": ["Common/Materials/MI_Grass_Base"],                 # the other one also has newspapers and litter
+        "leaves": _paths("GTA3/Environment/Foliage/MI_", (
+            "Juniper Monstera PalmFronds_Plant Podocarpus Prop_Bush_Ivy_Vines_02 Shrub Small_Elm_Leaves "
+            "nxg_im_branches_20 nxg_im_branches_23 nxg_im_branches_27c nxg_im_branches_27c_Fall "
+            "nxg_im_branches_30 nxg_im_branches_31 nxg_im_branches_31_Fall nxg_im_branches_31_Fall2 "
+            "nxg_im_branches_43 nxg_im_branches_44 nxg_prop_tree_cedar_leaves_new nxg_prop_tree_pine_02_leaves1 "
+            "nxg_prop_veg_tree_leaf_fir_03_new prop_veg_tree_leaf_olive_small2")),
+        "dry": ["GTA3/Environment/Foliage/MI_MonsteraStem"],
+        "water": ["GTA3/Environment/MI_Water_GTA3", "GTA3/Environment/comSE/MI_Water_GTA3"],
+    },
+    "vc": {
+        "ground": _paths("ViceCity/Environment/Clutter/GT_Grass_", (
+            "DrkGrn Dry Golf_Rough Hati_Dry Hati_Patchy Hati_Sparse LghtDry LghtGrn Patchy")),
+        "grass": ["Common/Materials/MI_Grass_Base"],                 # the other one is for seaweed and dead palm leaves
+        "leaves": _paths("ViceCity/Environment/Foliage/MI_", (
+            "BambooPalm BambooPalm_Mall BambooPalm_NoWind CornPlant_Leaf CornPlant_Leaf_nowind DragonTree_Leaf "
+            "Grass_Wild HangingFerns Hedge HedgeTile Hedge_04 Juniper Monstera PalmFronds PalmFronds_mall "
+            "PalmFronds_nowind Plant_PurpleFlowers Plant_RedFlowers Plant_WhiteFlowers Plant_YellowFlowers "
+            "Podocarpus PottedPalm Prop_Bush_Ivy_Vines_02 Prop_Plant_01 Prop_Veg_Grass_01 Prop_Veg_Grass_01_Mall "
+            "Prop_Veg_Grass_01_NoWind Prop_fan_palm_leaf_im_01c Prop_fan_palm_leaf_im_05 RoseBush RoseBush_Leaves "
+            "YuccaTree YuccaTree_NoWind nxg_im_branches_30 nxg_im_branches_31 nxg_im_branches_43 "
+            "nxg_im_branches_44 nxg_im_branches_44_mall nxg_im_branches_44_nowind prop_plant_im_02 "
+            "prop_plant_im_02_NoWind woodyhedge woodyhedge_bush"))
+        + _paths("SanAndreas/Environment/Foliage/MI_", (
+            "CornPlant_Leaf_NoWind PalmFronds_Plant PineBranch Plant_Potted Plant_RedFlowers Plant_WhiteFlowers "
+            "Prop_Plant_01 Prop_fan_palm_leaf_im_01c_Nowind Prop_fan_palm_leaf_im_05_nowind "
+            "T_nxg_im_plants_06c_Des nxg_im_branches_30 nxg_im_plants_08 prop_plant_im_02"))
+        + ["GTA3/Environment/Foliage/MI_nxg_im_branches_27c_Fall", "SanAndreas/Environment/LA/LAe/MI_newtreeleaves128",
+           "ViceCity/Environment/Airport/MI_planta256"],
+        "dry": ["ViceCity/Environment/Foliage/MI_MonsteraStem", "ViceCity/Environment/Oceandn/MI_Hedge_dry"],
+        "water": ["ViceCity/Environment/MI_Water_VC"],
+    },
+    "sa": {
+        "ground": _paths("SanAndreas/Environment/Clutter/LA_Clutter/GT_", (
+            "Country_Desert_Dry Country_Desert_Grassy Country_FarmField Country_Grass_Dead Country_Grass_Dry "
+            "Country_Grass_DryBrown Country_Grass_Nice Country_Grass_Yard_DrkGreen Dirt_Lawn Grass_Dead "
+            "Grass_Dead_Brwn Grass_Dry Grass_Dry_Thin Grass_LghtGrn Grass_Nice Grass_Patchy Grass_Yard "
+            "Grass_Yard_DrkGreen Vegas_Desert_Dry Vegas_Desert_Grassy Weeds_Dry")),
+        "grass": ["Common/Materials/MI_Grass_Base", "Common/Materials/MI_Grass_Foliage_Base"],
+        "leaves": _paths("SanAndreas/Environment/Foliage/MI_", (
+            "Ash_Branches BambooPalm BlueSpruce CornPlant_Leaf CornPlant_Leaf_NoWind DragonTree_Leaf Elm_Leaves "
+            "Fern HangingFerns Hedge HedgeTile Hedge_03 Hedge_04 MarijuanaPlant Monstera PalmFronds "
+            "PalmFronds_Plant PalmFronds_nobend PineBranch Plant_Flowerbed Plant_Geranium Plant_GeraniumLeaves "
+            "Plant_PinkFlowers Plant_Potted Plant_Potted_Wind Plant_PurpleFlowers Plant_RedFlowers "
+            "Plant_RedFlowers_Wind Plant_WhiteFlowers Plant_YellowFlowers Plant_YellowFlowers_NoWind PottedPalm "
+            "Prop_Bush_Ivy_Vines_02 Prop_Bush_Ivy_Vines_04 Prop_Plant_01 Prop_Veg_Grass_01 Prop_Veg_Grass_01_Wind "
+            "Prop_fan_palm_leaf_im_01c Prop_fan_palm_leaf_im_01c_Bush Prop_fan_palm_leaf_im_01c_Nowind "
+            "Prop_fan_palm_leaf_im_05 Prop_fan_palm_leaf_im_05_nowind RSN_AM_Hedge_Leaf4_D Red_Elm_Leaves "
+            "Redwood_Branches ShortElm_Leaves Small_Elm_Leaves StarBush T_nxg_im_plants_06c_Des YuccaFlower "
+            "YuccaLeaf YuccaLeaf_Nowind hedgefence nxg_im_banana_palm_01 nxg_im_branches_20 nxg_im_branches_27c "
+            "nxg_im_branches_30 nxg_im_branches_30_NoWind nxg_im_branches_31 nxg_im_branches_35 "
+            "nxg_im_branches_36e nxg_im_branches_43 nxg_im_branches_44 nxg_im_branches_44_nowind nxg_im_joshua_01 "
+            "nxg_im_joshua_03 nxg_im_plants_08 nxg_prop_tree_cedar_leaves_new nxg_prop_tree_fallen_shard "
+            "nxg_prop_tree_pine_02_leaves1 nxg_prop_veg_tree_leaf_fir_03_new prop_plant_im_02 "
+            "prop_plant_im_02_Wind prop_veg_tree_leaf_olive_small2 woodyhedge woodyhedge_bush"))
+        + ["SanAndreas/Environment/Clutter/Meshes/MI_DandelionSeeds"],
+        "dry": _paths("SanAndreas/Environment/Foliage/MI_", (
+            "Hedge_dry MarijuanaPlant_burned MonsteraStem PalmFronds_Dead PalmFronds_Dry")),
+        "water": ["SanAndreas/Environment/MI_Water_SA"],
+    },
+}
+# leaves: how much of the light shines through. The game mostly uses 0.5 or less.
 THROUGH, THROUGH_DRY = 1.1, 0.5
-LEAVES = (
-    "Ash_Branches BambooPalm BlueSpruce CornPlant_Leaf CornPlant_Leaf_NoWind DragonTree_Leaf Elm_Leaves "
-    "Fern HangingFerns Hedge HedgeTile Hedge_03 Hedge_04 MarijuanaPlant Monstera PalmFronds "
-    "PalmFronds_Plant PalmFronds_nobend PineBranch Plant_Flowerbed Plant_Geranium Plant_GeraniumLeaves "
-    "Plant_PinkFlowers Plant_Potted Plant_Potted_Wind Plant_PurpleFlowers Plant_RedFlowers "
-    "Plant_RedFlowers_Wind Plant_WhiteFlowers Plant_YellowFlowers Plant_YellowFlowers_NoWind PottedPalm "
-    "Prop_Bush_Ivy_Vines_02 Prop_Bush_Ivy_Vines_04 Prop_Plant_01 Prop_Veg_Grass_01 Prop_Veg_Grass_01_Wind "
-    "Prop_fan_palm_leaf_im_01c Prop_fan_palm_leaf_im_01c_Bush Prop_fan_palm_leaf_im_01c_Nowind "
-    "Prop_fan_palm_leaf_im_05 Prop_fan_palm_leaf_im_05_nowind RSN_AM_Hedge_Leaf4_D Red_Elm_Leaves "
-    "Redwood_Branches ShortElm_Leaves Small_Elm_Leaves StarBush T_nxg_im_plants_06c_Des YuccaFlower "
-    "YuccaLeaf YuccaLeaf_Nowind hedgefence nxg_im_banana_palm_01 nxg_im_branches_20 nxg_im_branches_27c "
-    "nxg_im_branches_30 nxg_im_branches_30_NoWind nxg_im_branches_31 nxg_im_branches_35 "
-    "nxg_im_branches_36e nxg_im_branches_43 nxg_im_branches_44 nxg_im_branches_44_nowind nxg_im_joshua_01 "
-    "nxg_im_joshua_03 nxg_im_plants_08 nxg_prop_tree_cedar_leaves_new nxg_prop_tree_fallen_shard "
-    "nxg_prop_tree_pine_02_leaves1 nxg_prop_veg_tree_leaf_fir_03_new prop_plant_im_02 "
-    "prop_plant_im_02_Wind prop_veg_tree_leaf_olive_small2 woodyhedge woodyhedge_bush").split()
-DRY_LEAVES = "Hedge_dry MarijuanaPlant_burned MonsteraStem PalmFronds_Dead PalmFronds_Dry".split()
-WATER = "SanAndreas/Environment/MI_Water_SA"
-WATER_VALUES = {"Roughness": 0.09, "Metallic": 0.2}     # the game: 0.175 and 0.565
-WAVES = "Common/Textures/T_Water_N"                     # 256 x 256 in the game
+WATER_VALUES = {"Roughness": 0.09, "Metallic": 0.2}     # San Andreas: 0.175 and 0.565
+WAVES = "Common/Textures/T_Water_N"                     # 256 x 256 in the games, which share it
 WAVES_SIZE = 2048
 WAVES_SLOPE = 0.11                                      # average slope, a quarter more than in the game
 
@@ -123,7 +168,7 @@ def denser(files: tuple, times: float) -> tuple:
                     old = struct.unpack_from("<f", data, inner[5] - 4)[0]
                     if not 0 <= old < 10000:
                         raise ue4pkg.PackageError("onverwachte soorten gras")
-                    struct.pack_into("<f", out, inner[5] - 4, old * times)
+                    struct.pack_into("<f", out, inner[5] - 4, max(old, min(old * times, MOST)))
                     changed += 1
     if not changed:
         raise ue4pkg.PackageError("onverwachte soorten gras")
@@ -207,23 +252,22 @@ def water_relief(files: tuple) -> tuple:
     return ue4tex.rebuild(uasset, uexp, info, waves(), ubulk)
 
 
-def build(pak, density: str) -> dict:
+def build(pak, key: str, density: str) -> dict:
     """{path: bytes} of everything in the pak, from the base pak of the game."""
     def read(path, *extra):
         return tuple(pak.read(f"{CONTENT}{path}.{ext}") for ext in ("uasset", "uexp", *extra))
 
-    out = {}
+    game, out = GAMES[key], {}
     if density != "same":
-        for name in GROUND:
-            path = f"{CLUTTER}LA_Clutter/GT_{name}"
+        for path in game["ground"]:
             out[path] = denser(read(path), DENSITY[density])
-    for path in GRASS_MATERIALS:
+    for path in game["grass"]:
         out[path] = see_through(read(path))
-    leaves = {FOLIAGE + n: THROUGH for n in LEAVES} | {FOLIAGE + n: THROUGH_DRY for n in DRY_LEAVES}
-    leaves[CLUTTER + "Meshes/MI_DandelionSeeds"] = THROUGH
-    for path, value in leaves.items():
-        out[path] = with_scalars(read(path), {"Subsurface Intensity": value}, at_least=True)
-    out[WATER] = with_scalars(read(WATER), WATER_VALUES)
+    for kind, value in (("leaves", THROUGH), ("dry", THROUGH_DRY)):
+        for path in game[kind]:
+            out[path] = with_scalars(read(path), {"Subsurface Intensity": value}, at_least=True)
+    for path in game["water"]:
+        out[path] = with_scalars(read(path), WATER_VALUES)
     out[WAVES] = water_relief(read(WAVES, "ubulk"))
     return {f"{CONTENT}{path}.{ext}": data for path, parts in out.items()
             for ext, data in zip(("uasset", "uexp", "ubulk"), parts) if data}
@@ -249,17 +293,17 @@ def register(app, C):
             from plugins.fh6_cars import fs_error
             raise fs_error(e) from None
 
-    @app.get("/api/gta/nature/sa")
-    def info():
+    @app.get("/api/gta/nature/{key}")
+    def info(key: str):
         def go():
             f = api().fs()
-            game = api().game("sa", f)
+            game = api().game(T.game_key(key), f)
             return {"game": game["name"], "pak": PAK_NAME,
                     "installed": bool(game["mods"] and f.find(G.join(game["mods"], PAK_NAME)))}
         return wrap(go)
 
-    @app.post("/api/gta/nature/sa/install")
-    def install(body: dict):
+    @app.post("/api/gta/nature/{key}/install")
+    def install(key: str, body: dict):
         """Make the pak and put it in the game, or take it out with remove. density: full, light or same. dry_run is on by
         default. A backup is made first."""
         remove, density = bool(body.get("remove")), body.get("density", "full")
@@ -269,7 +313,7 @@ def register(app, C):
         def go():
             a = api()
             f = a.fs()
-            game = a.game("sa", f)
+            game = a.game(T.game_key(key), f)
             root = a.root(f)
             mods = game["mods"] or G.join(game["path"], T.MODS)
             target = f.find(G.join(mods, PAK_NAME))
@@ -285,7 +329,7 @@ def register(app, C):
                         raise HTTPException(404, "basis-pak niet gevonden")
                     oodle.available()
                     with closing(f.open(game["base_pak"])) as h:
-                        blob = ue4pak.write_pak(build(ue4pak.Pak(h, f.size(game["base_pak"])), density))
+                        blob = ue4pak.write_pak(build(ue4pak.Pak(h, f.size(game["base_pak"])), key, density))
                 a.refuse_if_running(f, game)
                 man = a.backup([G.join(mods, PAK_NAME)[len(root):].lstrip("/")], f"{game['name']}: nature")
                 if remove:

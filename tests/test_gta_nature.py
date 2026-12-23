@@ -1,4 +1,4 @@
-"""Grass, leaves and water for San Andreas (plugins/gta_nature.py, plugins/ue4shader.py): build, install, remove, restore,
+"""Grass, leaves and water for the GTA Trilogy (plugins/gta_nature.py, plugins/ue4shader.py): build, install, remove, restore,
 refuse.
 
     python tests/test_gta_nature.py
@@ -24,8 +24,8 @@ from plugins import gta_nature as N  # noqa: E402
 from plugins import gta_trilogy as T  # noqa: E402
 from plugins import ue4de, ue4pak, ue4pkg, ue4shader, ue4tex  # noqa: E402
 
-GAME = "Games/GTA - The Trilogy - DE/" + T.GAMES["sa"]["dir"]
-URL = "/api/gta/nature/sa"
+GAMES = "Games/GTA - The Trilogy - DE/"
+URL = "/api/gta/nature/"
 
 
 # ------------------------------------------------------------------ generated files
@@ -70,17 +70,17 @@ class Props:
         return self.tag(name, "ObjectProperty", struct.pack("<i", self.p.import_asset(path, "StaticMesh")))
 
 
-def ground(name, varieties):
+def ground(path, varieties):
     """Type of ground: [(model, or a material for cards that the game makes itself, density)]."""
-    p = package(f"{N.CLUTTER}LA_Clutter/GT_{name}", "GTAClutterGrassType")
+    p = package(path, "GTAClutterGrassType")
     w = Props(p)
     items = []
     for what, density in varieties:
-        path = f"/Game/{N.CLUTTER}Meshes/{what}"
+        model = f"/Game/Clutter/Meshes/{what}"
         cards = what.startswith("MI_")
-        meshes = [] if cards else [w.object("Mesh", path) + w.none]
+        meshes = [] if cards else [w.object("Mesh", model) + w.none]
         items.append(w.structs("Meshes", "GTAMeshVariation", meshes)
-                     + (w.struct("Procedural", "GTAGrassProcGeneration", w.object("Material", path) + w.none) if cards else b"")
+                     + (w.struct("Procedural", "GTAGrassProcGeneration", w.object("Material", model) + w.none) if cards else b"")
                      + w.struct("Place", "GTAGrassPlacement", w.struct("GrassDensity", "PerPlatformFloat", struct.pack("<if", 1, density)) + w.none)
                      + w.none)
     p.exports[0]["data"] = w.structs("Varieties", "GTAGrassVariety", items) + w.none + bytes(4)
@@ -175,33 +175,33 @@ def relief():
     return (*p.write(), ubulk)
 
 
-def game_files():
-    files = {}
+def game_files(key):
+    files, game = {}, N.GAMES[key]
 
     def add(path, parts):
         files.update({f"{N.CONTENT}{path}.{ext}": d for ext, d in zip(("uasset", "uexp", "ubulk"), parts)})
 
-    for i, name in enumerate(N.GROUND):
-        grass = "MI_Clutter_Grass_Drkgrn" if i % 2 else "SM_Clutter_Grass_Dry_01"
-        add(f"{N.CLUTTER}LA_Clutter/GT_{name}", ground(name, [("SM_rock5_LG", 50), (grass, 200), ("MI_Clutter_GrassWeeds", 5)]))
-    for path in N.GRASS_MATERIALS:
+    for i, path in enumerate(game["ground"]):
+        grass = ("MI_Clutter_Grass_Drkgrn", "SM_Clutter_Grass_Dry_01", "MI_Clutter_MessyGrass")[i % 3]
+        add(path, ground(path, [("SM_rock5_LG", 50), (grass, 200), ("MI_Clutter_GrassWeeds", 5), (grass, 500), (grass, 900)]))
+    for path in game["grass"]:
         add(path, material(path, {"Opacity": 1}, shader_map(GRASS)))
-    for i, name in enumerate((*N.LEAVES, *N.DRY_LEAVES)):
-        add(N.FOLIAGE + name, material(N.FOLIAGE + name, [{"Roughness": 1, "Subsurface Intensity": 0.4}, {"Roughness": 1}, {"Subsurface Intensity": 1.5}][i % 3]))
-    seeds = N.CLUTTER + "Meshes/MI_DandelionSeeds"
-    add(seeds, material(seeds, {"Subsurface Intensity": 0}))
-    add(N.WATER, material(N.WATER, {"Metallic": 0.565, "OpacityFactor": 2}))
+    for i, path in enumerate(game["leaves"] + game["dry"]):
+        add(path, material(path, [{"Roughness": 1, "Subsurface Intensity": 0.4}, {"Roughness": 1}, {"Subsurface Intensity": 1.5}][i % 3]))
+    for path in game["water"]:
+        add(path, material(path, {"Metallic": 0.565, "OpacityFactor": 2}))
     add(N.WAVES, relief())
     return files
 
 
 def make_share(tmp):
     share = Path(tmp) / "share"
-    d = share / GAME
-    (d / T.WIN64).mkdir(parents=True)
-    (d / T.WIN64 / T.GAMES["sa"]["exe"]).write_bytes(b"MZ")
-    (d / T.MODS).mkdir(parents=True)
-    (d / T.BASE_PAK).write_bytes(ue4pak.write_pak(game_files()))
+    for key, game in T.GAMES.items():
+        d = share / GAMES / game["dir"]
+        (d / T.WIN64).mkdir(parents=True)
+        (d / T.WIN64 / game["exe"]).write_bytes(b"MZ")
+        (d / T.MODS).mkdir(parents=True)
+        (d / T.BASE_PAK).write_bytes(ue4pak.write_pak(game_files(key)))
     return share
 
 
@@ -266,11 +266,11 @@ def test_waves():
     print("OK   waves without a seam")
 
 
-def check_pak(files, times):
+def check_pak(files, key, times):
+    game = N.GAMES[key]
     names = {p[len(N.CONTENT):-7] for p in files if p.endswith(".uasset")}
-    grounds = {f"{N.CLUTTER}LA_Clutter/GT_{n}" for n in N.GROUND} if times != 1 else set()
-    leaves = {N.FOLIAGE + n for n in (*N.LEAVES, *N.DRY_LEAVES)} | {N.CLUTTER + "Meshes/MI_DandelionSeeds"}
-    assert names == grounds | leaves | {*N.GRASS_MATERIALS, N.WATER, N.WAVES}, names
+    grounds = set(game["ground"]) if times != 1 else set()
+    assert names == grounds | {*game["leaves"], *game["dry"], *game["grass"], *game["water"], N.WAVES}, names
 
     def of(path):
         return files[f"{N.CONTENT}{path}.uasset"], files[f"{N.CONTENT}{path}.uexp"]
@@ -278,13 +278,14 @@ def check_pak(files, times):
     for path in names:
         assert ue4pkg.Package(*of(path)).write() == of(path), path
     for path in grounds:
-        assert densities(of(path)) == [50, 200 * times, 5], (path, "only grass gets denser")
-    for i, name in enumerate((*N.LEAVES, *N.DRY_LEAVES)):
-        want = N.THROUGH if name in N.LEAVES else N.THROUGH_DRY
-        got = values_of(of(N.FOLIAGE + name))
-        assert got == ({"Subsurface Intensity": 1.5} if i % 3 == 2 else {"Roughness": 1, "Subsurface Intensity": want}), (name, got)
-    assert values_of(of(N.WATER)) == {"Metallic": 0.2, "OpacityFactor": 2, "Roughness": 0.09}
-    for path in N.GRASS_MATERIALS:
+        assert densities(of(path)) == [50, 200 * times, 5, 750, 900], (path, "only grass gets denser, up to a limit")
+    for i, path in enumerate(game["leaves"] + game["dry"]):
+        want = N.THROUGH if path in game["leaves"] else N.THROUGH_DRY
+        got = values_of(of(path))
+        assert got == ({"Subsurface Intensity": 1.5} if i % 3 == 2 else {"Roughness": 1, "Subsurface Intensity": want}), (path, got)
+    for path in game["water"]:
+        assert values_of(of(path)) == {"Metallic": 0.2, "OpacityFactor": 2, "Roughness": 0.09}
+    for path in game["grass"]:
         d = ue4pkg.Package(*of(path)).exports[0]["data"]
         found = ue4shader.archives(d)
         codes = [[(ue4shader._code(d, e)[54:-5], e[3]) for e in group] for group in found]
@@ -297,31 +298,33 @@ def check_pak(files, times):
     assert (info["width"], info["height"], info["format"]) == (2048, 2048, "PF_BC5")
 
 
-def test_install(c, share):
-    mods = share / GAME / T.MODS
+def test_install(c, share, key):
+    mods, url = share / GAMES / T.GAMES[key]["dir"] / T.MODS, URL + key
     target = mods / N.PAK_NAME
-    assert c.get(URL).json() == {"game": T.GAMES["sa"]["name"], "pak": N.PAK_NAME, "installed": False}
-    plan = c.post(URL + "/install", json={}).json()
+    assert c.get(url).json() == {"game": T.GAMES[key]["name"], "pak": N.PAK_NAME, "installed": False}
+    plan = c.post(url + "/install", json={}).json()
     assert plan["dry_run"] and not list(mods.iterdir()), plan
     for bad in ("much", 2, None, ["full"]):
-        assert c.post(URL + "/install", json={"density": bad}).status_code == 400, bad
+        assert c.post(url + "/install", json={"density": bad}).status_code == 400, bad
     for body, times in (({}, 2.5), ({"density": "light"}, 1.5), ({"density": "same"}, 1)):
-        r = c.post(URL + "/install", json={"dry_run": False, **body})
+        r = c.post(url + "/install", json={"dry_run": False, **body})
         assert r.status_code == 200 and r.json()["backup"], r.text
-        assert c.get(URL).json()["installed"]
-        check_pak(pak_files(target), times)
-    gone = c.post(URL + "/install", json={"remove": True, "dry_run": False}).json()
-    assert gone["backup"] and not target.exists() and not c.get(URL).json()["installed"]
+        assert c.get(url).json()["installed"]
+        check_pak(pak_files(target), key, times)
+    gone = c.post(url + "/install", json={"remove": True, "dry_run": False}).json()
+    assert gone["backup"] and not target.exists() and not c.get(url).json()["installed"]
     assert c.post("/api/gta/restore", json={"id": gone["backup"], "dry_run": False}).status_code == 200
     assert target.exists(), "the backup holds the pak"
-    assert c.post(URL + "/install", json={"remove": True, "dry_run": False}).status_code == 200
-    assert c.post(URL + "/install", json={"remove": True}).status_code == 404
-    print("OK   install, remove and restore")
+    assert c.post(url + "/install", json={"remove": True, "dry_run": False}).status_code == 200
+    assert c.post(url + "/install", json={"remove": True}).status_code == 404
+    print(f"OK   install, remove and restore: {key}")
 
 
 def test_refused(c, share):
     """Nothing is written while the game runs, or when the game has other files than the recipe expects."""
-    mods, url = share / GAME / T.MODS, URL + "/install"
+    assert c.get(URL + "sa2").status_code == 400
+    folder, game = share / GAMES / T.GAMES["sa"]["dir"], N.GAMES["sa"]
+    mods, url = folder / T.MODS, URL + "sa/install"
     old = T.G.locked
     T.G.locked = lambda f, p: True
     try:
@@ -329,15 +332,15 @@ def test_refused(c, share):
     finally:
         T.G.locked = old
     assert r.status_code == 409 and not list(mods.iterdir()), r.text
-    base = share / GAME / T.BASE_PAK
+    base = folder / T.BASE_PAK
     good = pak_files(base)
 
     def other(path, parts):
         return good | {f"{N.CONTENT}{path}.{ext}": d for ext, d in zip(("uasset", "uexp"), parts)}
 
-    grass, dirt = N.GRASS_MATERIALS[0], f"{N.CLUTTER}LA_Clutter/GT_{N.GROUND[0]}"
-    for files in (other(dirt, ground(N.GROUND[0], [("SM_rock5_LG", 50)])), other(grass, material(grass, {}, shader_map([[(PLAIN, 3)]]))),
-                  other(grass, material(grass, {})), {k: v for k, v in good.items() if k != N.CONTENT + N.WATER + ".uexp"},
+    grass, dirt = game["grass"][0], game["ground"][0]
+    for files in (other(dirt, ground(dirt, [("SM_rock5_LG", 50)])), other(grass, material(grass, {}, shader_map([[(PLAIN, 3)]]))),
+                  other(grass, material(grass, {})), {k: v for k, v in good.items() if k != N.CONTENT + game["water"][0] + ".uexp"},
                   good | {N.CONTENT + N.WAVES + ".uexp": b"\0" * 200}):
         base.write_bytes(ue4pak.write_pak(files))
         r = c.post(url, json={"dry_run": False})
@@ -357,5 +360,6 @@ if __name__ == "__main__":
         from fastapi.testclient import TestClient
         import app as modlab
         client = TestClient(modlab.app)
-        test_install(client, share)
+        for key in N.GAMES:
+            test_install(client, share, key)
         test_refused(client, share)

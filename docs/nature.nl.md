@@ -1,14 +1,15 @@
-# Gras, bladeren en water (GTA San Andreas DE)
+# Gras, bladeren en water (GTA Trilogy DE)
 
 De Definitive Edition heeft dun gras dat de zon tegenhoudt, en wazige golven. *GTA Trilogy → Gras, bladeren en water*
 verandert dat. Een AI-worker is niet nodig.
 
 ## Gebruik
 
-1. Kies de hoeveelheid gras: 2,5 keer zoveel, 1,5 keer zoveel, of evenveel als in de game.
-2. Sluit de game en klik op *In de game zetten*. ModLab leest de planten en het water van je eigen game, bouwt de nieuwe en
+1. Kies de game: GTA III, Vice City of San Andreas. Elke game heeft een eigen pak en een eigen back-up.
+2. Kies de hoeveelheid gras: 2,5 keer zoveel, 1,5 keer zoveel, of evenveel als in de game.
+3. Sluit de game en klik op *In de game zetten*. ModLab leest de planten en het water van je eigen game, bouwt de nieuwe en
    maakt eerst een back-up. Dat duurt ongeveer een minuut.
-3. Start de game. Alles zit in één eigen pak, `984-ModLab-Nature_P.pak` in `~mods`.
+4. Start de game. Alles zit in één eigen pak, `984-ModLab-Nature_P.pak` in `~mods`.
 
 Wil je een andere hoeveelheid gras, kies die dan en klik op *Opnieuw maken*. *Originele planten en water terug* verwijdert de
 pak, met een back-up.
@@ -27,4 +28,6 @@ pak, met een back-up.
 - ModLab berekent de golven zelf. Het bevat geen bestanden uit de game, alleen het recept.
 - Als een update van de game de planten of het water verandert, zegt ModLab dat ze niet meer passen en schrijft het niets.
   Installeer opnieuw na een update.
-- Het werkt alleen voor San Andreas.
+- Een paar grasvelden in Vice City zijn in de originele game al dicht. Die krijgen hoogstens 1,5 keer zoveel gras, om de
+  fps op peil te houden.
+- Getest in San Andreas; nog niet in Vice City en GTA III.

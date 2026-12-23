@@ -44,6 +44,16 @@ const check = (name, ok, extra = '') => { console.log((ok ? 'OK   ' : 'FAIL ') +
   await p.waitForFunction(() => document.querySelector('#msg').textContent.includes('originele planten'));
   check('the original plants and water come back', (await text('#stat')) === 'Nog niet in de game.' && !(await p.isVisible('#btnRemove')));
 
+  await p.click('#games button[data-game="vc"]');
+  await p.waitForSelector('#btnInstall:enabled');
+  check('every game has its own state', (await text('#stat')) === 'Nog niet in de game.' && p.url().endsWith('?game=vc') && (await text('#msg')) === '');
+  await p.click('#btnInstall');
+  await p.waitForSelector('#msg.ok', { timeout: 120000 });
+  check('installs in Vice City', said.at(-1).includes('Vice City') && (await text('#stat')) === 'Staat in de game.');
+  await p.goto(BASE + '/gta-nature.html?game=gta3');
+  await p.waitForSelector('#btnInstall:enabled');
+  check('a link opens the right game', (await text('#games button[aria-pressed="true"]')) === 'GTA III' && (await text('#stat')) === 'Nog niet in de game.');
+
   const m = await open({ width: 390, height: 800 }, 'en');
   await m.goto(BASE + '/gta-nature.html');
   await m.waitForSelector('#btnInstall:enabled');

@@ -31,7 +31,7 @@ All notable changes to ModLab are listed here. Versions follow [Semantic Version
 - **Real skin and clothes for GTA San Andreas DE.** *GTA Trilogy › Real skin and clothes* makes CJ and the people in the
   street look less like plastic: light enters the skin, skin gets a soft shine and pores, and clothes shine less. ModLab
   makes it from the files of your own game, in one pak with a backup and a button that brings the originals back.
-- **Grass, leaves and water for GTA San Andreas DE.** *GTA Trilogy › Grass, leaves and water* puts 2.5 times as much grass
+- **Grass, leaves and water for the GTA Trilogy DE.** *GTA Trilogy › Grass, leaves and water* puts 2.5 times as much grass
   in the game (or 1.5 times, or as much as before), lets sunlight shine through grass and leaves, and gives the water finer
   waves and sharper reflections. ModLab makes it from the files of your own game, in one pak with a backup and a button that
   brings the originals back.
