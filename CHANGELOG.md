@@ -8,6 +8,10 @@ All notable changes to ModLab are listed here. Versions follow [Semantic Version
 - **Car crashes in the new effect sounds** (*GTA Trilogy › New effect sounds*) are now a heavy blow, metal and folding sheet
   metal instead of breaking glass. You hear glass only when a window really breaks. Install the sounds again to get them.
 
+### Removed
+- **GTA light** for San Andreas - The Definitive Edition. It could make the picture flicker. If you installed it, the GTA
+  Trilogy page still shows a *Light* card that removes it from the game, with a backup.
+
 ## [1.26.0] - 2026-12-23
 
 ### Added
