@@ -195,6 +195,21 @@ check("session cookie sent twice: signing out ends the session", out[9:13] == ["
 check("session cookie: a request is checked for a few values only, the same for every route",
       out[13:] == ["401", "None"], out)
 
+# ------------------------------------------------------------------ the counters of the login brake stay small
+code = ACCOUNT + """
+visitor = T(client=("198.51.100.7", 5000))
+long = [visitor.post('/api/auth/login', json={"username": "%d" % i + "a" * 50000, "password": "x", "totp": "1"}).status_code
+        for i in range(3)]
+print(long, len(store.fails), max(len(k) for k in store.fails) < 100)
+for name in ("Alex", "ALEX", "alex"):
+    visitor.post('/api/auth/login', json={"username": name, "password": "wrong wrong", "totp": "000000"})
+print(sorted(v[0] for v in store.fails.values()))
+"""
+out = probe({"MODLAB_AUTH": "local"}, code)
+check("login brake: a counter is as small for a very long name as for a short one",
+      "".join(out[:5]) == "[401,401,401]4True", out)
+check("login brake: one counter for a name in capitals and in small letters", "".join(out[5:]) == "[1,1,1,3,6]", out)
+
 # ------------------------------------------------------------------ signing in while the password is changed
 code = ACCOUNT + """
 real, reached, changed, got = store.new_session, threading.Event(), threading.Event(), []

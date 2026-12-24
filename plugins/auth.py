@@ -542,9 +542,11 @@ def setup(app, data_dir: Path):
         return "ip:" + client_address(peer, fwd, proxies)
 
     def pair_keys(user: str, request: Request):
-        """Brake per (user name, address) and per address: failures from elsewhere never lock out the owner."""
+        """Brake per (user name, address) and per address: failures from elsewhere never lock out the owner. The name
+        goes in as a digest, so a counter is as small for a long name as for a short one."""
         ip = client(request)
-        return ("pair:" + user.lower() + "|" + ip, ip)
+        name = hashlib.sha256(user.lower().encode("utf-8", "replace")).hexdigest()[:32]
+        return ("pair:" + name + "|" + ip, ip)
 
     def valid_user(u: str) -> bool:
         return 0 < len(u) <= 64 and all(ch.isalnum() or ch in "._-" for ch in u)
