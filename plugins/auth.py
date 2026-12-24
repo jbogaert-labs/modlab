@@ -62,6 +62,7 @@ MAX_FAILS = 5              # per user name + client address
 MAX_FAILS_ADDR = 25        # per client address, over all names
 FORGET_S = 180             # after the wait, one failure is forgotten every so many seconds
 FAIL_DELAY_S = 0.4         # fixed delay on every failed attempt
+MAX_COOKIES = 8            # values of the session cookie that one request is checked for
 PROXY_HEADER = b"x-modlab-proxy-secret"
 SCRYPT = {"n": 2 ** 15, "r": 8, "p": 1, "maxmem": 64 * 1024 * 1024, "dklen": 32}
 STATIC_EXT = (".js", ".css", ".png", ".svg", ".ico", ".woff", ".woff2", ".webmanifest")
@@ -320,6 +321,14 @@ class Store:
                         pass
         return s["user"]
 
+    def signed_in(self, tokens):
+        """User of the first value that is a live session."""
+        for token in tokens:
+            user = self.session_user(token)
+            if user:
+                return user
+        return None
+
     def end_session(self, token: str | None):
         if not token:
             return
@@ -358,14 +367,19 @@ class Store:
 
 
 # ------------------------------------------------------------------ ASGI gate
-def _cookie(scope, name=COOKIE):
+def _cookies(scope, name=COOKIE):
+    """Every value the request carries for the cookie, in its own order. A browser sends a name twice when it also
+    has one for another path or for the domain above; the gate and the routes below then read the same list."""
+    found = []
     for k, v in scope.get("headers") or []:
         if k == b"cookie":
             for part in v.decode("latin-1").split(";"):
                 n, _, val = part.strip().partition("=")
-                if n == name:
-                    return val
-    return None
+                if n == name and val and val not in found:
+                    found.append(val)
+                    if len(found) == MAX_COOKIES:
+                        return found
+    return found
 
 
 def _header(scope, name: bytes):
@@ -393,7 +407,7 @@ class AuthGate:
         if scope["type"] not in ("http", "websocket"):
             return await self.app(scope, receive, send)
         path = scope.get("path") or "/"
-        user = self.store.session_user(_cookie(scope))
+        user = self.store.signed_in(_cookies(scope))
         if user:
             scope.setdefault("state", {})["user"] = user
             return await self.app(scope, receive, send)
@@ -465,7 +479,7 @@ def setup(app, data_dir: Path):
     def status(request: Request):
         if not on:
             return {"enabled": False}
-        user = store.session_user(request.cookies.get(COOKIE))
+        user = store.signed_in(_cookies(request.scope))
         return {"enabled": True, "setup_needed": not store.has_user(), "user": user}
 
     if not on:
@@ -629,7 +643,8 @@ def setup(app, data_dir: Path):
 
     @app.post("/api/auth/logout")
     def logout(request: Request):
-        store.end_session(request.cookies.get(COOKIE))
+        for token in _cookies(request.scope):
+            store.end_session(token)
         resp = JSONResponse({"ok": True})
         resp.delete_cookie(COOKIE, path="/")
         return resp
@@ -637,7 +652,7 @@ def setup(app, data_dir: Path):
     @app.post("/api/auth/password")
     def change_password(body: dict, request: Request):
         """Signed in: new password, confirmed with the current password and a fresh code from the app."""
-        user = store.session_user(request.cookies.get(COOKIE))
+        user = store.signed_in(_cookies(request.scope))
         if not user:
             return answer(401, "login")
         keys = pair_keys(user, request)

@@ -163,5 +163,35 @@ check("login brake: no counter without an address", out[6:7] == ["True"], out)
 check("client address: proxies, networks, IPv6 per /64, ports and bad values",
       out[7:] == ["198.51.100.1", "2001:db8:1:2::/64", "198.51.100.1", "192.0.2.1", "192.0.2.1", "198.51.100.9"], out)
 
+# ------------------------------------------------------------------ the session cookie, sent more than once
+ACCOUNT = """
+from plugins import auth
+store = app.C.auth
+store.save({"users": {"alex": {"pw": auth.hash_password("a long pass phrase 1"), "totp": auth.new_totp_secret(),
+                                "last_step": -1, "created": 0}}, "sessions": {}})
+auth.FAIL_DELAY_S = 0
+"""
+code = ACCOUNT + """
+sent = lambda *values: {"Cookie": "; ".join("modlab_session=" + v for v in values)}
+c, tok = T(), store.new_session("alex")
+for values in ((tok,), ("other", tok), (tok, "other")):
+    h = sent(*values)
+    print(c.get('/api/jobs', headers=h).status_code, c.get('/api/auth/status', headers=h).json()["user"],
+          c.post('/api/auth/password', headers=h, json={"current": "x", "new": "short"}).status_code)
+for place in (0, 1):
+    values = ["other"]
+    values.insert(place, tok)
+    print(c.post('/api/auth/logout', headers=sent(*values)).status_code, c.get('/api/jobs', headers=sent(tok)).status_code)
+    tok = store.new_session("alex")
+h = sent(*["other%d" % i for i in range(auth.MAX_COOKIES)], tok)
+print(c.get('/api/jobs', headers=h).status_code, c.get('/api/auth/status', headers=h).json()["user"])
+"""
+out = probe({"MODLAB_AUTH": "local"}, code)
+check("session cookie sent twice: pages, status and password change see the same session",
+      out[:9] == ["200", "alex", "400"] * 3, out)
+check("session cookie sent twice: signing out ends the session", out[9:13] == ["200", "401"] * 2, out)
+check("session cookie: a request is checked for a few values only, the same for every route",
+      out[13:] == ["401", "None"], out)
+
 print("\n" + ("ALLES OK" if not fails else f"{len(fails)} FOUT(EN): " + ", ".join(fails)))
 sys.exit(1 if fails else 0)
