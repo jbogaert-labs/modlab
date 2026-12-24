@@ -210,6 +210,96 @@ check("login brake: a counter is as small for a very long name as for a short on
       "".join(out[:5]) == "[401,401,401]4True", out)
 check("login brake: one counter for a name in capitals and in small letters", "".join(out[5:]) == "[1,1,1,3,6]", out)
 
+# ------------------------------------------------------------------ wrong codes with the right password: per account
+code = ACCOUNT + """
+from concurrent.futures import ThreadPoolExecutor
+def wrong():
+    cur = int(time.time() // auth.STEP)
+    right = {auth.totp_at(sec, cur + off) for off in range(-3, 4)}
+    return next(c for c in ("%06d" % (i * 111111) for i in range(9)) if c not in right)
+def again():        # every code of the app counts as new
+    with store.lock:
+        st = store.load()
+        st["users"]["alex"]["last_step"] = -1
+        store.save(st)
+def over():         # the wait has passed
+    for k, v in store.fails.items():
+        if k.startswith("code:"):
+            v[1] = time.time() - 1
+def sign_in(ip, password=PW, totp=None, user="alex"):
+    return T(client=(ip, 5000)).post('/api/auth/login', json={"username": user, "password": password,
+                                                              "totp": totp or wrong()})
+def counters():
+    return [k for k in store.fails if k.startswith("code:")]
+def waiting():
+    return sorted(k.split(":")[1] for k in counters() if store.fails[k][1] > time.time())
+tries = lambda fn, net, n=10: [fn("%s.%d" % (net, i)).status_code for i in range(n)].count(401)
+
+tries(lambda ip: sign_in(ip, password="guess guess guess"), "198.51.100", 12)
+print(sign_in("192.0.2.10", totp=now()).status_code, waiting())
+again()
+print(tries(sign_in, "203.0.113"), waiting())
+used = now()
+r = sign_in("192.0.2.10", totp=used)
+print(sign_in("203.0.113.50").status_code, sign_in("203.0.113.51", password="guess guess guess").status_code,
+      r.status_code, "set-cookie" in r.headers, "seconds" in r.json()["detail_en"])
+over()
+print(sign_in("192.0.2.10", totp=used).status_code)
+over()
+print(sign_in("192.0.2.10", totp=now(1)).status_code, waiting(), counters())
+
+with ThreadPoolExecutor(16) as ex:
+    got = list(ex.map(lambda i: sign_in("203.0.114.%d" % i).status_code, range(16)))
+print(got.count(401), [store.fails[k][0] for k in counters()], waiting())
+store.fails.update({"pair:%d|ip:198.18.0.1" % i: [1, 0, time.time() + 5] for i in range(10001)})
+sign_in("192.0.2.30", password="x", user="other")
+print(len(store.fails) < 6000, waiting())
+for quiet in (2 * auth.FORGET_S + 1, 2 * auth.FORGET_CODE_S + 1):
+    store.fails["code:x"] = [12, time.time() - quiet, time.time() - quiet - 60]
+    store.attempt("code:x")
+    print(store.fails.pop("code:x")[0])
+
+store.fails.clear()
+again()
+session = {"Cookie": "modlab_session=" + store.new_session("alex")}
+def change(ip, totp=None):
+    return T(client=(ip, 5000)).post('/api/auth/password', headers=session,
+                                     json={"current": PW, "new": "another long phrase", "totp": totp or wrong()})
+print(tries(change, "203.0.115"), waiting(), change("192.0.2.40", totp=now()).status_code,
+      auth.check_password(PW, store.load()["users"]["alex"]["pw"]))
+store.fails.clear()
+again()
+tries(sign_in, "203.0.116")
+print(waiting(), change("192.0.2.41", totp=now()).status_code, waiting(), counters())
+
+tries(lambda ip: sign_in(ip, password="another long phrase"), "203.0.117")
+before = waiting()
+with store.lock:         # what the reset command does
+    store.save({"users": {}, "sessions": {}})
+fresh, setup_code = T(client=("192.0.2.50", 5000)), store.setup_code()
+sec = fresh.post('/api/auth/setup/begin', json={"code": setup_code, "username": "alex"}).json()["secret"]
+r = fresh.post('/api/auth/setup', json={"code": setup_code, "username": "alex", "password": "a new long pass phrase",
+                                        "totp": now()})
+print(before, r.status_code, waiting(), counters())
+"""
+out = probe({"MODLAB_AUTH": "local"}, code)
+check("sign-in: wrong passwords from many addresses never make the owner wait", out[:2] == ["200", "[]"], out)
+check("sign-in: after 10 wrong codes with the right password the account waits, whatever the address",
+      out[2:4] == ["10", "['login']"], out)
+check("sign-in while the account waits: like any wrong attempt, only the right code is told to wait, nobody gets in",
+      out[4:9] == ["401", "401", "429", "False", "True"], out)
+check("sign-in after the wait: a code that was used while waiting is used up, the next one works and clears the count",
+      out[9:13] == ["401", "200", "[]", "[]"], out)
+check("sign-in: wrong codes at the same time get no extra tries", out[13:16] == ["16", "[10]", "['login']"], out)
+check("sign-in: the count of an account stays when many other counters are forgotten",
+      out[16:18] == ["True", "['login']"], out)
+check("sign-in: the count of an account goes down by one an hour", out[18:20] == ["13", "11"], out)
+check("password change: wrong codes have a count of their own", out[20:24] == ["10", "['password']", "429", "True"], out)
+check("password change: goes on while signing in waits, and ends both waits",
+      out[24:28] == ["['login']", "200", "[]", "[]"], out)
+check("reset: a new account under the same name starts without the wait of the old one",
+      out[28:] == ["['login']", "200", "[]", "[]"], out)
+
 # ------------------------------------------------------------------ signing in while the password is changed
 code = ACCOUNT + """
 real, reached, changed, got = store.new_session, threading.Event(), threading.Event(), []

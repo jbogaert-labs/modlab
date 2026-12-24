@@ -22,9 +22,15 @@ Security choices:
 - brute force: every failure costs a short fixed delay, without holding up other requests; after 5 failed attempts for
   a user name from one client address that pair waits 1 minute, doubling up to 1 hour; a second limit per address (25
   failures) slows down guessing many names. An attempt counts from the moment it starts, so parallel attempts do not
-  get extra tries. Counters go down by one every 3 minutes after the wait, and nothing is counted per name alone, so
-  nobody can keep the owner locked out from another address. Unknown names cost the same work as known ones (no
-  user-name probing by timing).
+  get extra tries. Counters go down by one every 3 minutes after the wait. A wrong password is never counted per name
+  alone, so nobody who does not know the password can keep the owner locked out from another address. Unknown names
+  cost the same work as known ones (no user-name probing by timing).
+- the code from the app is the last step: wrong codes that come with the right password are also counted per account,
+  from whatever address. After 10 the account waits 1 minute, doubling up to 1 hour; that count goes down by one
+  every hour and starts again after a sign-in. While the account waits, a sign-in is answered like any other wrong
+  attempt; only a request with the right password and a right code is told to wait. Changing the password has a
+  counter of its own, so attempts to sign in never keep the owner from changing it. A new password ends both waits,
+  and so does a new account after a reset.
 - client address: behind a reverse proxy, MODLAB_TRUSTED_PROXIES (addresses or networks, comma-separated) says whose
   X-Forwarded-For header is believed. IPv6 clients count per /64, the smallest block one connection usually gets.
 - recovery: ``python -m plugins.auth reset`` removes the account and prints a new setup code.
@@ -60,7 +66,9 @@ STEP = 30
 SEEN_S = 300               # how often the last use of a session is written to disk
 MAX_FAILS = 5              # per user name + client address
 MAX_FAILS_ADDR = 25        # per client address, over all names
+MAX_FAILS_CODE = 10        # wrong codes that came with the right password: per account, from any address
 FORGET_S = 180             # after the wait, one failure is forgotten every so many seconds
+FORGET_CODE_S = 3600       # the same for the count of an account
 FAIL_DELAY_S = 0.4         # fixed delay on every failed attempt
 MAX_COOKIES = 8            # values of the session cookie that one request is checked for
 PROXY_HEADER = b"x-modlab-proxy-secret"
@@ -352,12 +360,14 @@ class Store:
     def _count(self, now, keys):
         for k in keys:
             n, until, last = self.fails.get(k) or [0, 0, 0]
-            n = max(0, n - int(max(0, now - max(until, last)) // FORGET_S)) + 1
-            limit = MAX_FAILS_ADDR if k.startswith("ip:") else MAX_FAILS
+            code = k.startswith("code:")
+            n = max(0, n - int(max(0, now - max(until, last)) // (FORGET_CODE_S if code else FORGET_S))) + 1
+            limit = MAX_FAILS_ADDR if k.startswith("ip:") else MAX_FAILS_CODE if code else MAX_FAILS
             wait = min(3600, 60 * 2 ** min(n - limit, 6)) if n >= limit else 0
             self.fails[k] = [n, now + wait, now]
-        if len(self.fails) > 10000:       # many addresses: forget the oldest
-            for k in sorted(self.fails, key=lambda x: self.fails[x][-1])[:5000]:
+        if len(self.fails) > 10000:       # many addresses: forget the oldest, but never a counter of an account
+            old = sorted((k for k in self.fails if not k.startswith("code:")), key=lambda x: self.fails[x][-1])
+            for k in old[:5000]:
                 self.fails.pop(k, None)
 
     def succeeded(self, *keys):
@@ -548,6 +558,10 @@ def setup(app, data_dir: Path):
         name = hashlib.sha256(user.lower().encode("utf-8", "replace")).hexdigest()[:32]
         return ("pair:" + name + "|" + ip, ip)
 
+    def code_key(user: str, what: str = "login") -> str:
+        """Counter of an account for wrong codes that came with the right password, whatever the address."""
+        return f"code:{what}:" + hashlib.sha256(user.encode("utf-8", "replace")).hexdigest()[:32]
+
     def valid_user(u: str) -> bool:
         return 0 < len(u) <= 64 and all(ch.isalnum() or ch in "._-" for ch in u)
 
@@ -611,7 +625,7 @@ def setup(app, data_dir: Path):
                 store.code_file.unlink(missing_ok=True)
         if used is None:
             return refuse(400, "totp_bad")
-        store.succeeded(*keys)
+        store.succeeded(code_key(user), code_key(user, "password"), *keys)     # a new account starts without a count
         return with_cookie(JSONResponse({"ok": True, "user": user}), request, store.new_session(user))
 
     @app.post("/api/auth/login")
@@ -627,6 +641,7 @@ def setup(app, data_dir: Path):
         ok = verify(body.get("password"), u["pw"] if u else DUMMY_HASH) and bool(u)      # slow: outside the lock
         if ok:
             ok = False
+            held = store.attempt(code_key(user))      # the password is right: the code also counts for the account
             with store.lock:
                 st = store.load()
                 now_u = st.get("users", {}).get(user)
@@ -634,14 +649,18 @@ def setup(app, data_dir: Path):
                     secret = user_totp(now_u)
                     step = totp_match(secret, body.get("totp"), after=now_u.get("last_step", -1)) if secret else None
                     if step is not None:
-                        ok, now_u["last_step"] = True, step
+                        ok, now_u["last_step"] = True, step      # a code works once, also while the account waits
                         if not sealed(now_u.get("totp")):
                             now_u["totp"] = box.seal(secret)     # account from an older version: encrypt the secret
                         store.save(st)
-                        token = store.new_session(user)   # in the same step: a password change comes before or after
+                        if not held:
+                            token = store.new_session(user)   # in the same step: a password change comes before or after
+            if ok and held:      # password and code are right: this request, and no other, is told to wait
+                store.succeeded(*keys)
+                return answer(429, "wait", held)
         if not ok:
             return refuse(401, "bad")
-        store.succeeded(*keys)
+        store.succeeded(code_key(user), *keys)
         return with_cookie(JSONResponse({"ok": True, "user": user}), request, token)
 
     @app.post("/api/auth/logout")
@@ -669,8 +688,10 @@ def setup(app, data_dir: Path):
         ok = verify(body.get("current"), stored)
         if ok:
             ok = False
-            with hashing:
-                hashed = hash_password(new)
+            held = store.attempt(code_key(user, "password"))     # its own counter: see the notes at the top
+            if not held:
+                with hashing:
+                    hashed = hash_password(new)
             with store.lock:
                 st = store.load()
                 u = st.get("users", {}).get(user)
@@ -678,12 +699,17 @@ def setup(app, data_dir: Path):
                     secret = user_totp(u)
                     step = totp_match(secret, body.get("totp"), after=u.get("last_step", -1)) if secret else None
                     if step is not None:
-                        ok, u["pw"], u["last_step"] = True, hashed, step
-                        st["sessions"] = {}     # sign out everywhere else
+                        ok, u["last_step"] = True, step
+                        if not held:
+                            u["pw"] = hashed
+                            st["sessions"] = {}     # sign out everywhere else
                         store.save(st)
+            if ok and held:
+                store.succeeded(*keys)
+                return answer(429, "wait", held)
         if not ok:
             return refuse(401, "bad")
-        store.succeeded(*keys)
+        store.succeeded(code_key(user), code_key(user, "password"), *keys)     # a new password ends both waits
         return with_cookie(JSONResponse({"ok": True}), request, store.new_session(user))
 
     return store
