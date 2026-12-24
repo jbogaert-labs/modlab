@@ -5,6 +5,21 @@ All notable changes to ModLab are listed here. Versions follow [Semantic Version
 ## [Unreleased]
 
 ### Added
+- **GTA film look for GTA III and Vice City** (experimental), next to San Andreas. The look was tuned in San Andreas; the
+  other two games get the same difference on top of their own colours, and it has not been tested in them yet. Choose the
+  game on the *GTA film look* page; each game has its own backup and restore.
+
+### Changed
+- **Car crashes in the new effect sounds** (*GTA Trilogy › New effect sounds*) are now a heavy blow, metal and folding sheet
+  metal instead of breaking glass. You hear glass only when a window really breaks. Install the sounds again to get them.
+
+### Removed
+- **GTA light** for San Andreas - The Definitive Edition. It could make the picture flicker. If you installed it, the GTA
+  Trilogy page still shows a *Light* card that removes it from the game, with a backup.
+
+## [1.26.0] - 2026-12-23
+
+### Added
 - **GTA weather for GTA III and Vice City** (experimental), next to San Andreas. Vice City has the climate and light of
   Miami, GTA III those of New York. Choose the game on the *GTA weather* page; each game has its own backup and restore.
 - **GTA light** (experimental): deeper shadows, a stronger sun, sunlight that bounces off walls and streets, and shadow
@@ -46,11 +61,10 @@ All notable changes to ModLab are listed here. Versions follow [Semantic Version
   and one button to restore. All sounds are computed by ModLab, without recordings.
 - **No more crash sound when you walk into a car in San Andreas.** The game plays nearly the whole crash at every touch.
   A small CLEO Redux script that comes with the new collision sounds stops that; crashes between cars stay the same.
-- **GTA film look** (experimental): contrast like a film, and colours and exposure that follow the hour of the day in GTA
-  III, Vice City and San Andreas: warmer at sunrise and sunset. The night stays that of the game, unless you choose
-  otherwise. A soft distance is included, off until you choose it. F4 and Shift+F4 switch them while playing, Ctrl+F4 saves
-  screenshots to compare. Installed as a ReShade add-on, with a backup, on/off and one button to restore. Tuned in San
-  Andreas; not yet tested in Vice City and GTA III, and neither is the soft distance.
+- **GTA film look** (experimental): contrast like a film, and colours and exposure that follow the hour of the day in San
+  Andreas - The Definitive Edition: warmer at sunrise and sunset. The night stays that of the game, unless you choose otherwise. A soft distance is included, off until
+  you choose it, and not yet tested in the game. F4 and Shift+F4 switch them while playing, Ctrl+F4 saves screenshots to
+  compare. Installed as a ReShade add-on, with a backup, on/off and one button to restore.
 - **GTA view distance.** One button on the *HD textures* page makes San Andreas, Vice City and GTA III load the full
   version of the world three times as far, so that things in the distance are no longer coarse and blurry. It can be
   undone per game or everywhere. Tested in San Andreas; not yet in Vice City and GTA III.
