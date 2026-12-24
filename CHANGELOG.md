@@ -13,6 +13,10 @@ All notable changes to ModLab are listed here. Versions follow [Semantic Version
   frame of the bar, and the game then drew a thick black edge with a thin red line inside. The frames of the bar and of
   dialog boxes are no longer in the pack. Install the pack again to get the normal bar back.
 
+### Removed
+- **GTA light** for San Andreas - The Definitive Edition. It could make the picture flicker. If you installed it, the GTA
+  Trilogy page still shows a *Light* card that removes it from the game, with a backup.
+
 ## [1.26.0] - 2026-12-23
 
 ### Added

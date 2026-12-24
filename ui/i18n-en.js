@@ -4392,8 +4392,6 @@ I18N.phrases({
 "ongeldig volume": "invalid volume",
 "ReShade ontbreekt in deze game: zet eerst ReShade in de game": "ReShade is missing in this game: install ReShade in the game first",
 "het ModLab-weer staat niet in de game": "the ModLab weather is not in the game",
-"modlab_gta_light.addon# of het CLEO-script ontbreekt op de server (addons/gta-light)": "modlab_gta_light.addon# or the CLEO script is missing on the server (addons/gta-light)",
-"het ModLab-licht staat niet in de game": "the ModLab light is not in the game",
 "modlab_gta_camera.addon# of het CLEO-script ontbreekt op de server (addons/gta-camera)": "modlab_gta_camera.addon# or the CLEO script is missing on the server (addons/gta-camera)",
 "de ModLab-filmkleur staat niet in de game": "the ModLab film look is not in the game",
 "film en soft moeten true of false zijn": "film and soft must be true or false",
