@@ -161,6 +161,11 @@ in de installatiemap en zoeken naar `Setup code`, of `data/auth/setup-code.txt` 
 zoals Aegis, Google Authenticator of 1Password. Wachtwoord of app kwijt? `docker compose exec modlab python -m
 plugins.auth reset` verwijdert het account en toont een nieuwe instelcode.
 
+Na een aantal foute pogingen laat ModLab je wachten voor de volgende: 5 foute aanmeldingen vanaf één adres, of 10 foute
+codes uit de app voor het account, geven een wachttijd van een minuut die verdubbelt tot een uur. Moet het account
+wachten terwijl je zelf geen fouten maakte, dan kent iemand anders je wachtwoord: draai het reset-commando hierboven en
+kies een nieuw wachtwoord.
+
 Staat er al een reverse proxy voor die de login doet (zoals Authentik)? Zet `MODLAB_AUTH=off` in `.env` om de ingebouwde
 login over te slaan, samen met `MODLAB_PROXY_SECRET=<lange willekeurige waarde>`, en laat de proxy bij elk verzoek de
 header `X-ModLab-Proxy-Secret: <dezelfde waarde>` meesturen (zie [de referentie](reference.nl.md#achter-nginx-proxy-manager-authentik)).
