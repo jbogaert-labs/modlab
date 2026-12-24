@@ -159,6 +159,10 @@ folder and look for `Setup code`, or read `data/auth/setup-code.txt`. Then you p
 Google Authenticator or 1Password. Lost the password or the app? `docker compose exec modlab python -m plugins.auth
 reset` removes the account and prints a new setup code.
 
+After several wrong tries ModLab makes you wait before the next one: 5 wrong sign-ins from one address, or 10 wrong
+codes from the app for the account, give a wait of a minute that doubles up to an hour. If the account has to wait
+while you made no mistakes yourself, someone else knows your password: run the reset command above and choose a new one.
+
 Already behind a reverse proxy that does the login (such as Authentik)? Set `MODLAB_AUTH=off` in `.env` to skip the
 built-in login, together with `MODLAB_PROXY_SECRET=<long random value>`, and let the proxy add the header
 `X-ModLab-Proxy-Secret: <same value>` to every request (see [the reference](reference.md#behind-nginx-proxy-manager-authentik)).

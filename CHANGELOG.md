@@ -7,10 +7,18 @@ All notable changes to ModLab are listed here. Versions follow [Semantic Version
 ### Changed
 - **Car crashes in the new effect sounds** (*GTA Trilogy › New effect sounds*) are now a heavy blow, metal and folding sheet
   metal instead of breaking glass. You hear glass only when a window really breaks. Install the sounds again to get them.
+- **Signing in**: after 10 wrong codes from the authenticator app, signing in to that account waits a minute, and longer
+  each time, whatever address the tries came from. Signing in with a right code clears the count.
+- **Game PC**: the key of the AI worker on the game PC is kept encrypted in ModLab's settings, like the other keys.
+  Nothing has to be installed again.
 
 ### Removed
 - **GTA light** for San Andreas - The Definitive Edition. It could make the picture flicker. If you installed it, the GTA
   Trilogy page still shows a *Light* card that removes it from the game, with a backup.
+
+### Fixed
+- **Login**: the pages and ModLab agree on who is signed in when the browser sends the session cookie twice, which
+  happens when another site on the same domain uses the same cookie name.
 
 ## [1.26.0] - 2026-12-23
 
