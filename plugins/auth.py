@@ -636,10 +636,11 @@ def setup(app, data_dir: Path):
                         if not sealed(now_u.get("totp")):
                             now_u["totp"] = box.seal(secret)     # account from an older version: encrypt the secret
                         store.save(st)
+                        token = store.new_session(user)   # in the same step: a password change comes before or after
         if not ok:
             return refuse(401, "bad")
         store.succeeded(*keys)
-        return with_cookie(JSONResponse({"ok": True, "user": user}), request, store.new_session(user))
+        return with_cookie(JSONResponse({"ok": True, "user": user}), request, token)
 
     @app.post("/api/auth/logout")
     def logout(request: Request):

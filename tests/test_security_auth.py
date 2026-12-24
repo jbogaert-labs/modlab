@@ -165,11 +165,13 @@ check("client address: proxies, networks, IPv6 per /64, ports and bad values",
 
 # ------------------------------------------------------------------ the session cookie, sent more than once
 ACCOUNT = """
+import threading, time
 from plugins import auth
 store = app.C.auth
-store.save({"users": {"alex": {"pw": auth.hash_password("a long pass phrase 1"), "totp": auth.new_totp_secret(),
-                                "last_step": -1, "created": 0}}, "sessions": {}})
+sec, PW = auth.new_totp_secret(), "a long pass phrase 1"
+store.save({"users": {"alex": {"pw": auth.hash_password(PW), "totp": sec, "last_step": -1, "created": 0}}, "sessions": {}})
 auth.FAIL_DELAY_S = 0
+now = lambda off=0: auth.totp_at(sec, int(time.time() // auth.STEP) + off)
 """
 code = ACCOUNT + """
 sent = lambda *values: {"Cookie": "; ".join("modlab_session=" + v for v in values)}
@@ -192,6 +194,32 @@ check("session cookie sent twice: pages, status and password change see the same
 check("session cookie sent twice: signing out ends the session", out[9:13] == ["200", "401"] * 2, out)
 check("session cookie: a request is checked for a few values only, the same for every route",
       out[13:] == ["401", "None"], out)
+
+# ------------------------------------------------------------------ signing in while the password is changed
+code = ACCOUNT + """
+real, reached, changed, got = store.new_session, threading.Event(), threading.Event(), []
+def new_session(user):
+    if not reached.is_set():      # the sign-in below has been accepted: give the password change time to go first
+        reached.set()
+        changed.wait(3)
+    return real(user)
+store.new_session = new_session
+owner = {"Cookie": "modlab_session=" + real("alex")}
+def change():
+    reached.wait(60)
+    got.append(T().post('/api/auth/password', headers=owner,
+                        json={"current": PW, "new": "another long phrase", "totp": now(1)}).status_code)
+    changed.set()
+t = threading.Thread(target=change)
+t.start()
+other = T()
+r = other.post('/api/auth/login', json={"username": "alex", "password": PW, "totp": now()})
+t.join()
+print(r.status_code, got[0], other.get('/api/jobs').status_code)
+"""
+out = probe({"MODLAB_AUTH": "local"}, code)
+check("password change: a sign-in with the old password at the same moment is signed out too",
+      out == ["200", "200", "401"], out)
 
 print("\n" + ("ALLES OK" if not fails else f"{len(fails)} FOUT(EN): " + ", ".join(fails)))
 sys.exit(1 if fails else 0)
