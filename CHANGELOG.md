@@ -8,6 +8,11 @@ All notable changes to ModLab are listed here. Versions follow [Semantic Version
 - **Car crashes in the new effect sounds** (*GTA Trilogy › New effect sounds*) are now a heavy blow, metal and folding sheet
   metal instead of breaking glass. You hear glass only when a window really breaks. Install the sounds again to get them.
 
+### Fixed
+- **The health bar of San Andreas keeps its normal thickness** with *San Andreas HD · part 1*. The pack also enlarged the
+  frame of the bar, and the game then drew a thick black edge with a thin red line inside. The frames of the bar and of
+  dialog boxes are no longer in the pack. Install the pack again to get the normal bar back.
+
 ## [1.26.0] - 2026-12-23
 
 ### Added
