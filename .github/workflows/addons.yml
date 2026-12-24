@@ -37,7 +37,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 30  # normally under 1 minute; a slow package mirror has taken 20
     steps:
-      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
       - name: MinGW-w64 and clang
@@ -50,7 +50,7 @@ jobs:
         run: |
           sum=$(sha256sum addons/fh6-menu/modlab_fh6_menu.addon64 | cut -d' ' -f1)
           echo "fh6-menu/modlab_fh6_menu.addon64: $sum" | tee -a "$GITHUB_STEP_SUMMARY"
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: modlab-fh6-menu
           path: addons/fh6-menu/modlab_fh6_menu.addon64
@@ -61,7 +61,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 30  # normally under 1 minute; a slow package mirror has taken 20
     steps:
-      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
       - name: MinGW-w64, clang and node
@@ -74,7 +74,7 @@ jobs:
         run: |
           sum=$(sha256sum addons/gta-menu/modlab_gta_menu.addon64 | cut -d' ' -f1)
           echo "gta-menu/modlab_gta_menu.addon64: $sum" | tee -a "$GITHUB_STEP_SUMMARY"
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: modlab-gta-menu
           path: addons/gta-menu/modlab_gta_menu.addon64
@@ -85,7 +85,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 30  # normally under 1 minute; a slow package mirror has taken 20
     steps:
-      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
       - name: MinGW-w64 and clang
@@ -98,7 +98,7 @@ jobs:
         run: |
           sum=$(sha256sum addons/gta-audio/modlab_gta_audio.dll | cut -d' ' -f1)
           echo "gta-audio/modlab_gta_audio.dll: $sum" | tee -a "$GITHUB_STEP_SUMMARY"
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: modlab-gta-audio
           path: addons/gta-audio/modlab_gta_audio.dll
@@ -109,7 +109,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 30  # normally under 1 minute; a slow package mirror has taken 20
     steps:
-      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
       - name: MinGW-w64 and clang
@@ -122,7 +122,7 @@ jobs:
         run: |
           sum=$(sha256sum addons/gta-engine/modlab_gta_engine.dll | cut -d' ' -f1)
           echo "gta-engine/modlab_gta_engine.dll: $sum" | tee -a "$GITHUB_STEP_SUMMARY"
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: modlab-gta-engine
           path: addons/gta-engine/modlab_gta_engine.dll
@@ -133,7 +133,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 30  # normally under 1 minute; a slow package mirror has taken 20
     steps:
-      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
       - name: MinGW-w64 and clang
@@ -146,7 +146,7 @@ jobs:
         run: |
           sum=$(sha256sum addons/gta-weather/modlab_gta_weather.addon64 | cut -d' ' -f1)
           echo "gta-weather/modlab_gta_weather.addon64: $sum" | tee -a "$GITHUB_STEP_SUMMARY"
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: modlab-gta-weather
           path: addons/gta-weather/modlab_gta_weather.addon64
@@ -157,7 +157,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 30  # normally under 1 minute; a slow package mirror has taken 20
     steps:
-      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
       - name: MinGW-w64
@@ -170,7 +170,7 @@ jobs:
         run: |
           sum=$(sha256sum addons/gta-wet/modlab_gta_wet.addon64 | cut -d' ' -f1)
           echo "gta-wet/modlab_gta_wet.addon64: $sum" | tee -a "$GITHUB_STEP_SUMMARY"
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: modlab-gta-wet
           path: addons/gta-wet/modlab_gta_wet.addon64
@@ -181,7 +181,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 30  # normally under 1 minute; a slow package mirror has taken 20
     steps:
-      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
       - name: MinGW-w64
@@ -194,7 +194,7 @@ jobs:
         run: |
           sum=$(sha256sum addons/gta-night/modlab_gta_night.addon64 | cut -d' ' -f1)
           echo "gta-night/modlab_gta_night.addon64: $sum" | tee -a "$GITHUB_STEP_SUMMARY"
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: modlab-gta-night
           path: addons/gta-night/modlab_gta_night.addon64
@@ -205,7 +205,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 30  # normally under 1 minute; a slow package mirror has taken 20
     steps:
-      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
       - name: MinGW-w64
@@ -218,7 +218,7 @@ jobs:
         run: |
           sum=$(sha256sum addons/gta-dlss/modlab_gta_dlss.addon64 | cut -d' ' -f1)
           echo "gta-dlss/modlab_gta_dlss.addon64: $sum" | tee -a "$GITHUB_STEP_SUMMARY"
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: modlab-gta-dlss
           path: addons/gta-dlss/modlab_gta_dlss.addon64
@@ -229,7 +229,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 30  # normally under 1 minute; a slow package mirror has taken 20
     steps:
-      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
       - name: MinGW-w64 and clang
@@ -242,7 +242,7 @@ jobs:
         run: |
           sum=$(sha256sum addons/gta-ambience/modlab_gta_ambience.dll | cut -d' ' -f1)
           echo "gta-ambience/modlab_gta_ambience.dll: $sum" | tee -a "$GITHUB_STEP_SUMMARY"
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: modlab-gta-ambience
           path: addons/gta-ambience/modlab_gta_ambience.dll
@@ -253,7 +253,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 30  # normally under 1 minute; a slow package mirror has taken 20
     steps:
-      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
       - name: MinGW-w64 and clang
@@ -266,7 +266,7 @@ jobs:
         run: |
           sum=$(sha256sum addons/gta-camera/modlab_gta_camera.addon64 | cut -d' ' -f1)
           echo "gta-camera/modlab_gta_camera.addon64: $sum" | tee -a "$GITHUB_STEP_SUMMARY"
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: modlab-gta-camera
           path: addons/gta-camera/modlab_gta_camera.addon64
