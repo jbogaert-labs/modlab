@@ -16,7 +16,7 @@
 #include <cstdlib>
 #include <string>
 
-#include "../gta-light/cvars.h"
+#include "cvars.h"
 #include "film.h"
 #include "find.h"
 

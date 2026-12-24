@@ -13,6 +13,10 @@ All notable changes to ModLab are listed here. Versions follow [Semantic Version
   that is still loading at once, which the engine does not always survive. The menu now waits until nothing has been
   loading for half a second. His body changes a moment later than before.
 
+### Removed
+- **GTA light** for San Andreas - The Definitive Edition. It could make the picture flicker. If you installed it, the GTA
+  Trilogy page still shows a *Light* card that removes it from the game, with a backup.
+
 ## [1.26.0] - 2026-12-23
 
 ### Added
