@@ -15,11 +15,14 @@ inline int32_t **find_cvar(const Image &x, const char *name, bool is_float) {
     uint16_t wide[64] = {};
     size_t n = strlen(name);
     if (n > 62) return nullptr;
-    for (size_t i = 0; i < n; ++i) wide[i + 1] = (uint8_t)name[i];     // starts with a zero, so not the end of another name
-    const size_t len = (n + 2) * 2;
+    for (size_t i = 0; i < n; ++i) wide[i] = (uint8_t)name[i];
+    const size_t len = (n + 1) * 2;
     const uint8_t *str = nullptr;
-    for (size_t o = 0; o + len <= x.size && !str; o += 2)
-        if (x.base[o + 2] == (uint8_t)name[0] && !memcmp(x.base + o, wide, len)) str = x.base + o + 2;
+    for (size_t o = 2; o + len <= x.size && !str; o += 2) {
+        if (x.base[o] != (uint8_t)name[0] || memcmp(x.base + o, wide, len)) continue;
+        // not the end of another name: that has a letter and a zero before it, the end of any text has a zero there
+        if (!x.base[o - 1] && (!x.base[o - 2] || o % 8 == 0)) str = x.base + o;
+    }
     if (!str) return nullptr;
     const auto target = [](const uint8_t *insn) { int32_t r; memcpy(&r, insn + 3, 4); return insn + 7 + r; };
     const uint8_t as_type[] = {0xFF, 0x52, (uint8_t)(is_float ? 0x60 : 0x58), 0x48, 0x8D, 0x0D};

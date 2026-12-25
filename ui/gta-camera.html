@@ -11,6 +11,7 @@ h1{font-size:23px;margin:0}h2{font-size:17px;margin:0 0 8px}
 button{font:inherit;color:inherit;background:var(--panel2);border:1px solid var(--line);border-radius:7px;padding:6px 10px;cursor:pointer}button:hover{border-color:var(--ac-ink,var(--ac))}button.pri{background:var(--ac);border-color:var(--ac-ink,var(--ac));color:var(--on-ac,#1a1010);font-weight:700}button.mini{padding:2px 8px;font-size:12px}button:disabled{opacity:.5;cursor:default}
 .section{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:16px;margin:12px 0}
 .muted{color:var(--muted)}.ok{color:var(--ok)}.warn{color:var(--warn)}.bad{color:var(--bad)}.hidden{display:none!important}
+.tabs button[aria-pressed=true]{border-color:var(--ac-ink,var(--ac));font-weight:700}
 .row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
 .note{border-left:3px solid var(--warn);padding:6px 10px;background:var(--note,#211e2b);border-radius:0 8px 8px 0;margin-top:10px}
 p{margin:0}li{margin:4px 0}ul{margin:0;padding-left:20px}
@@ -26,6 +27,7 @@ p{margin:0}li{margin:4px 0}ul{margin:0;padding-left:20px}
 
 <div class="section">
  <h2 data-i18n="gameT"></h2>
+ <div class="row tabs" id="games" role="group" aria-label="GTA Trilogy" style="margin-bottom:10px"></div>
  <div id="state" role="status">…</div>
  <div style="margin-top:10px"><label><input type="checkbox" id="film"> <span data-i18n="film"></span></label><div class="muted" data-i18n="filmI"></div></div>
  <div style="margin-top:6px"><label><input type="checkbox" id="soft"> <span data-i18n="soft"></span></label><div class="muted" data-i18n="softI"></div></div>
@@ -40,16 +42,17 @@ p{margin:0}li{margin:4px 0}ul{margin:0;padding-left:20px}
 </main>
 <script>
 I18N.add({
- title:{nl:'Filmkleur San Andreas',en:'San Andreas film look'},back:{nl:'← GTA Trilogy',en:'← GTA Trilogy'},
+ title:{nl:'Filmkleur GTA Trilogy',en:'GTA Trilogy film look'},back:{nl:'← GTA Trilogy',en:'← GTA Trilogy'},
  sub:{nl:'Contrast, kleur en belichting van dag tot nacht',en:'Contrast, colour and exposure from day to night'},
  what:{nl:'Overdag krijgt het beeld meer contrast en een rustigere kleur. Bij zonsopgang en zonsondergang wordt het licht warmer. De nacht blijft zoals in de game. De bestanden van de game veranderen niet.',en:'By day the picture gets more contrast and calmer colours. The light becomes warmer at sunrise and sunset. The night stays as it is in the game. The files of the game do not change.'},
  cost:{nl:'Een ReShade-preset verandert het beeld ook. Vind je het contrast samen met je preset te sterk, zet dan het schuifje lager.',en:'A ReShade preset changes the picture too. If the contrast is too strong together with your preset, lower the slider.'},
  gameT:{nl:'In de game',en:'In the game'},film:{nl:'Filmkleur',en:'Film look'},soft:{nl:'Zachte verte',en:'Soft distance'},
  filmI:{nl:'Contrast, kleur en belichting die meegaan met het uur van de dag.',en:'Contrast, colour and exposure that follow the hour of the day.'},
  softI:{nl:'Wat ver weg is, wordt licht onscherp. Staat uit tot je het kiest. Nog niet in de game getest.',en:'What is far away becomes slightly blurred. Off until you choose it. Not tested in the game yet.'},
+ untested:{nl:'De filmkleur is afgesteld in San Andreas. In {g} is ze nog niet in de game getest.',en:'The film look was tuned in San Andreas. In {g} it has not been tested in the game yet.'},
  stNone:{nl:'De filmkleur staat niet in de game.',en:'The film look is not in the game.'},stOn:{nl:'De filmkleur staat aan in de game.',en:'The film look is on in the game.'},stOff:{nl:'De filmkleur staat uit: de game gebruikt zijn eigen kleuren.',en:'The film look is off: the game uses its own colours.'},
  stOld:{nl:'Er is een nieuwere versie. Zet het opnieuw in de game; je instellingen blijven staan.',en:'There is a newer version. Put it in the game again; your settings stay.'},
- stRun:{nl:'San Andreas draait: sluit de game af voor je iets verandert.',en:'San Andreas is running: close the game before you change anything.'},
+ stRun:{nl:'{g} draait: sluit de game af voor je iets verandert.',en:'{g} is running: close the game before you change anything.'},
  stShade:{nl:'ReShade ontbreekt in de game. Zet ReShade eerst in de game via',en:'ReShade is missing in the game. First install ReShade through'},
  stCleo:{nl:'CLEO Redux ontbreekt in de game. Zet dat er eerst in via',en:'CLEO Redux is missing in the game. Install it first through'},
  last_never:{nl:'Het heeft nog niet gedraaid. Start de game en kijk hier daarna opnieuw.',en:'It has not run yet. Start the game and look here again afterwards.'},
@@ -59,7 +62,7 @@ I18N.add({
  last_missing:{nl:'Het werkt niet met deze versie van de game en doet dan niets.',en:'It does not work with this version of the game, and then does nothing.'},
  install:{nl:'In de game zetten',en:'Put in the game'},again:{nl:'Opnieuw in de game zetten',en:'Put in the game again'},off:{nl:'Uitzetten',en:'Switch off'},on:{nl:'Aanzetten',en:'Switch on'},restore:{nl:'Alles terugzetten',en:'Restore everything'},
  busy:{nl:'Bezig…',en:'Working…'},
- confirm:{nl:'ModLab maakt eerst een back-up en zet daarna de filmkleur in San Andreas. Doorgaan?',en:'ModLab first makes a backup and then puts the film look in San Andreas. Continue?'},
+ confirm:{nl:'ModLab maakt eerst een back-up en zet daarna de filmkleur in {g}. Doorgaan?',en:'ModLab first makes a backup and then puts the film look in {g}. Continue?'},
  done:{nl:'Klaar (back-up {b}). Start de game.',en:'Done (backup {b}). Start the game.'},
  fxSet:{nl:'Opgeslagen: de game start voortaan zo.',en:'Saved: from now on the game starts like this.'},
  restoreQ:{nl:'De filmkleur en de instellingen ervan uit de game halen? De game gebruikt daarna weer zijn eigen kleuren.',en:'Remove the film look and its settings from the game? The game then uses its own colours again.'},
@@ -69,26 +72,30 @@ I18N.add({
  use2:{nl:'Ctrl+F4 bewaart drie screenshots vanaf dezelfde plek om te vergelijken.',en:'Ctrl+F4 saves three screenshots from the same spot to compare.'},
  use3:{nl:'Home opent ReShade. Onder Add-ons > ModLab camera staan schuifjes voor de sterkte. Daar kies je ook filmkleur \'s nachts.',en:'Home opens ReShade. Add-ons > ModLab camera has sliders for the strength, and the film look by night.'},
 });
-const T=(k,v)=>I18N.t(k,v),$=id=>document.getElementById(id),BASE='/api/gta/camera/sa';
+const T=(k,v)=>I18N.t(k,v),$=id=>document.getElementById(id),GAMES={gta3:'GTA III',vc:'Vice City',sa:'San Andreas'};
+const asked=new URLSearchParams(location.search).get('game');let game=Object.keys(GAMES).find(k=>k===asked)||'sa';
 async function api(u,o){const r=await fetch(u,o);const t=await r.text();let j;try{j=JSON.parse(t)}catch{j=t}if(!r.ok)throw new Error(I18N.err((j&&j.detail)||t||r.status));return j}
-const post=(p,b)=>api(BASE+p,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(b||{})});
+const post=(p,b)=>api('/api/gta/camera/'+game+p,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(b||{})});
 const say=(id,t,c)=>{$(id).className=c||'muted';$(id).textContent=t};
 const FX=['film','soft'];
-let D=null,working=false,pick={film:true,soft:false};
+let D=null,working=false,want={film:true,soft:false};
 function render(){
- for(const k of FX)$(k).checked=pick[k];
+ $('games').innerHTML=Object.entries(GAMES).map(([k,n])=>`<button data-game="${k}" aria-pressed="${k===game}">${n}</button>`).join('');
+ for(const b of $('games').children){b.disabled=working;b.onclick=()=>pick(b.dataset.game)}
+ for(const k of FX)$(k).checked=want[k];
  $('btnInstall').textContent=T(D&&D.installed?'again':'install');$('btnToggle').textContent=T(D&&D.enabled?'off':'on');
  for(const b of ['btnToggle','btnRestore'])$(b).classList.toggle('hidden',!D||!D.installed);
  for(const b of ['btnInstall','btnToggle','btnRestore',...FX])$(b).disabled=working||!D||D.running;
  if(!D)return;
  if(!D.reshade||!D.cleo)$('btnInstall').disabled=true;
- const line=(c,k,x='')=>`<div class="${c}">${T(k)}${x}</div>`;$('state').className='';
+ const line=(c,k,x='')=>`<div class="${c}">${T(k,{g:GAMES[game]})}${x}</div>`;$('state').className='';
  $('state').innerHTML=line(D.enabled?'ok':'muted',!D.installed?'stNone':D.enabled?'stOn':'stOff')+(D.installed&&D.enabled?line(['working',''].includes(D.last_run)?'muted':'warn','last_'+(D.last_run||'never')):'')+
-  (D.installed&&!D.current?line('warn','stOld'):'')+(D.running?line('warn','stRun'):'')+(D.reshade?'':line('warn','stShade',' <a href="/reshade.html">ReShade</a>.'))+(D.cleo?'':line('warn','stCleo',' <a href="/gta-menu.html">GTA Menu</a>.'))}
-async function load(){try{D=await api(BASE);if(D.installed)pick={film:D.film,soft:D.soft}}catch(e){D=null;say('state',e.message,'bad')}render()}
+  (game!=='sa'?line('muted','untested'):'')+(D.installed&&!D.current?line('warn','stOld'):'')+(D.running?line('warn','stRun'):'')+(D.reshade?'':line('warn','stShade',' <a href="/reshade.html">ReShade</a>.'))+(D.cleo?'':line('warn','stCleo',' <a href="/gta-menu.html">GTA Menu</a>.'))}
+async function load(){const asked=game;let d=null,err='';try{d=await api('/api/gta/camera/'+asked)}catch(e){err=e.message}if(asked!==game)return;D=d;if(D&&D.installed)want={film:D.film,soft:D.soft};if(err)say('state',err,'bad');render()}
+function pick(k){if(k===game)return;game=k;D=null;want={film:true,soft:false};history.replaceState(null,'','?game='+k);say('state','…');say('msg','');render();load()}
 async function act(f){working=true;render();say('msg',T('busy'));try{const t=await f();await load();say('msg',t||'',t?'ok':'')}catch(e){say('msg',e.message,'bad')}finally{working=false;render()}}
-$('btnInstall').onclick=()=>act(async()=>confirm(T('confirm'))?T('done',{b:(await post('/install',{dry_run:false,lang:I18N.lang,...pick})).backup}):'');
-for(const k of FX)$(k).onchange=()=>{pick[k]=$(k).checked;if(!D||!D.installed)return;act(async()=>{await post('/settings',{[k]:pick[k]});return T('fxSet')})};
+$('btnInstall').onclick=()=>act(async()=>confirm(T('confirm',{g:GAMES[game]}))?T('done',{b:(await post('/install',{dry_run:false,lang:I18N.lang,...want})).backup}):'');
+for(const k of FX)$(k).onchange=()=>{want[k]=$(k).checked;if(!D||!D.installed)return;act(async()=>{await post('/settings',{[k]:want[k]});return T('fxSet')})};
 $('btnToggle').onclick=()=>act(async()=>{await post('/toggle',{enabled:!D.enabled});return ''});
 $('btnRestore').onclick=()=>act(async()=>confirm(T('restoreQ'))?T('restored',{b:(await post('/restore')).backup}):'');
 $('langsw').innerHTML=I18N.switcher();I18N.apply();I18N.onchange(render);render();load();

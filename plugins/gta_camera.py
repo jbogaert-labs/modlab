@@ -1,4 +1,4 @@
-"""GTA Trilogy sub-plugin: ModLab film look in San Andreas DE (page ui/gta-camera.html).
+"""GTA Trilogy sub-plugin: ModLab film look in GTA III, Vice City and San Andreas DE (page ui/gta-camera.html).
 
 The add-on (addons/gta-camera, a ReShade add-on next to dxgi.dll) sets the film curve, colours and exposure that Unreal Engine
 has in it, per hour of the day, and can soften the far distance. No file of the game changes. This plugin puts the add-on in
@@ -33,12 +33,12 @@ DEFAULTS = {"film": True, "soft": False}      # the film look, and a softer far 
 def register(app, C):
     lock = threading.Lock()
 
-    def place():
+    def place(game):
         a = getattr(C, "gta", None)
         if not a:
             raise HTTPException(503, "GTA Trilogy-plugin niet geladen")
         f = a.fs()
-        g = a.game("sa", f)
+        g = a.game(game, f)
         if not g.get("win64"):
             raise HTTPException(404, f"{g['name']}: map Gameface/Binaries/Win64 niet gevonden")
         return a, f, g
@@ -105,19 +105,19 @@ def register(app, C):
             raise HTTPException(400, "film en soft moeten true of false zijn")
         return values
 
-    @app.get("/api/gta/camera/sa")
-    def overview():
-        a, f, g = place()
+    @app.get("/api/gta/camera/{game}")
+    def overview(game: str):
+        a, f, g = place(game)
         return {"game": g["name"], **state(f, g), "running": a.running(f, g), "last_run": last_run(f, g)}
 
-    @app.post("/api/gta/camera/sa/install")
-    def install(body: dict):
+    @app.post("/api/gta/camera/{game}/install")
+    def install(game: str, body: dict):
         """Put the add-on in the game, after a backup. dry_run is the default. film and soft: the two effects; without them an update
         keeps what was chosen. lang: language of the messages in the game."""
         values = wanted(body)
         if not ADDON.is_file() or not SCRIPT_SRC.is_file():
             raise HTTPException(500, "modlab_gta_camera.addon64 of het CLEO-script ontbreekt op de server (addons/gta-camera)")
-        a, f, g = place()
+        a, f, g = place(game)
         st = state(f, g)
         if not st["reshade"]:
             raise HTTPException(409, "ReShade ontbreekt in deze game: zet eerst ReShade in de game")
@@ -142,13 +142,13 @@ def register(app, C):
                 raise
         return dict(plan, dry_run=False, backup=man["id"])
 
-    @app.post("/api/gta/camera/sa/settings")
-    def choose(body: dict):
+    @app.post("/api/gta/camera/{game}/settings")
+    def choose(game: str, body: dict):
         """Which effects are on when the game starts. F4 and Shift+F4 change them while playing."""
         values = wanted(body)
         if not values:
             raise HTTPException(400, "geef film of soft mee")
-        a, f, g = place()
+        a, f, g = place(game)
         if not state(f, g)["installed"]:
             raise HTTPException(404, "de ModLab-filmkleur staat niet in de game")
         a.refuse_if_running(f, g)
@@ -157,10 +157,10 @@ def register(app, C):
         st = state(f, g)
         return {k: st[k] for k in DEFAULTS}
 
-    @app.post("/api/gta/camera/sa/toggle")
-    def toggle(body: dict):
+    @app.post("/api/gta/camera/{game}/toggle")
+    def toggle(game: str, body: dict):
         """On and off: without the add-on the game uses its own colours."""
-        a, f, g = place()
+        a, f, g = place(game)
         st = state(f, g)
         if not st["installed"]:
             raise HTTPException(404, "de ModLab-filmkleur staat niet in de game")
@@ -174,10 +174,10 @@ def register(app, C):
                 f.rename(f.find(G.join(g["win64"], old)), G.join(g["win64"], new))
         return {"installed": True, "enabled": want}
 
-    @app.post("/api/gta/camera/sa/restore")
-    def restore():
+    @app.post("/api/gta/camera/{game}/restore")
+    def restore(game: str):
         """Remove the add-on, its settings and its log from the game, after a backup."""
-        a, f, g = place()
+        a, f, g = place(game)
         a.refuse_if_running(f, g)
         files = [p for n in (ADDON_NAME, OFF, INI_NAME, LOG_NAME, BUSY_NAME, SCRIPT_NAME) if (p := f.find(G.join(g["win64"], n)))]
         if not files:

@@ -429,18 +429,20 @@ De pagina's zijn NL/EN (`ui/i18n.js`).
   API: `GET /api/gta/rain/sa`, `POST .../install` (`dry_run`, `volume`), `.../volume`, `.../toggle`, `.../restore`. Tests:
   `python tests/test_gta_rain.py`, `python tests/test_ui_gta_rain.py`, `python tests/test_gta_ambience.py`.
 - **GTA Filmkleur** (`plugins/gta_camera.py`, `ui/gta-camera.html`, `addons/gta-camera`): filmcontrast, kleuren en
-  belichting per uur van de dag in San Andreas, en een zachte verte als je die kiest. De pagina zet de ReShade-add-on
+  belichting per uur van de dag in GTA III, Vice City en San Andreas, en een zachte verte als je die kiest. De pagina zet de ReShade-add-on
   `modlab_gta_camera.addon64` na een back-up in de game, kiest de twee effecten, zet hem uit en aan en haalt hem weg. Nodig:
   ReShade en CLEO Redux. Geen hooks, en geen enkel bestand van de game verandert.
   - De add-on schrijft de filmcurve, witbalans, gain, belichting en vignet in het post-process-volume van de game zelf, met
     eigen waarden voor dag en gouden uur. De nacht houdt de waarden van de game, behalve met `night=1`. Bij sterkte 0 staan de waarden van de game er weer.
+  - De filmkleur is afgesteld in San Andreas. De andere games krijgen hetzelfde verschil bovenop hun eigen waarden, binnen grenzen;
+    daar is ze nog niet in de game getest.
   - *Zachte verte* is de onscherpte op afstand van de engine. Ze staat uit na een nieuwe installatie.
   - *In de game*: F4 zet de filmkleur aan en uit, Shift+F4 de zachte verte, Ctrl+F4 bewaart drie screenshots om te
     vergelijken, en *Home > Add-ons > ModLab camera* heeft de schuifjes. Instellingen: `modlab-camera.ini`, logboek met de
     fps: `modlab-camera.log`.
   - De adressen worden gezocht op bytepatroon. Ontbreekt er een, dan doet de add-on niets en meldt dat. Na een crash vlak na
     het laden slaat de volgende start hem één keer over.
-  API: `GET /api/gta/camera/sa`, `POST .../install` (`dry_run`, `film`, `soft`, `lang`), `.../settings`, `.../toggle`,
+  API: `GET /api/gta/camera/{gta3|vc|sa}`, `POST .../install` (`dry_run`, `film`, `soft`, `lang`), `.../settings`, `.../toggle`,
   `.../restore`. Tests: `python tests/test_gta_camera.py`, `python tests/test_ui_gta_camera.py`,
   `addons/gta-camera/test.sh [SanAndreas.exe]`.
 - **GTA Geluidspakket** (`plugins/gta_soundpack.py`, `ui/gta-soundpack.html`): inventaris van alle geluiden van San
