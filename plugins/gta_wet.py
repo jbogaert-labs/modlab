@@ -1,4 +1,4 @@
-"""GTA Trilogy sub-plugin: ModLab wet roads in San Andreas DE (page ui/gta-wet.html).
+"""GTA Trilogy sub-plugin: ModLab wet roads in GTA III, Vice City and San Andreas DE (page ui/gta-wet.html).
 
 The add-on (addons/gta-wet, a ReShade add-on next to dxgi.dll) makes the wet layer that the game lays over the roads in the
 rain smoother and stronger, so streets reflect. No file of the game changes. This plugin puts the add-on in the game after a
@@ -33,12 +33,12 @@ MODES = {"game": 0, "wet": 1, "mirror": 2}       # the numbers of addons/gta-wet
 def register(app, C):
     lock = threading.Lock()
 
-    def place():
+    def place(game):
         a = getattr(C, "gta", None)
         if not a:
             raise HTTPException(503, "GTA Trilogy-plugin niet geladen")
         f = a.fs()
-        g = a.game("sa", f)
+        g = a.game(game, f)
         if not g.get("win64"):
             raise HTTPException(404, f"{g['name']}: map Gameface/Binaries/Win64 niet gevonden")
         return a, f, g
@@ -98,19 +98,19 @@ def register(app, C):
             raise HTTPException(400, "onbekende stand")
         return mode
 
-    @app.get("/api/gta/wet/sa")
-    def overview():
-        a, f, g = place()
+    @app.get("/api/gta/wet/{game}")
+    def overview(game: str):
+        a, f, g = place(game)
         return {"game": g["name"], **state(f, g), "running": a.running(f, g), "last_run": last_run(f, g)}
 
-    @app.post("/api/gta/wet/sa/install")
-    def install(body: dict):
+    @app.post("/api/gta/wet/{game}/install")
+    def install(game: str, body: dict):
         """Put the add-on in the game, after a backup. dry_run is the default. mode: wet or mirror; without it an update keeps
         the mode that was chosen. lang: language of the messages in the game."""
         mode = wanted(body)
         if not ADDON.is_file() or not SCRIPT_SRC.is_file():
             raise HTTPException(500, "modlab_gta_wet.addon64 of het CLEO-script ontbreekt op de server (addons/gta-wet)")
-        a, f, g = place()
+        a, f, g = place(game)
         st = state(f, g)
         if not st["reshade"]:
             raise HTTPException(409, "ReShade ontbreekt in deze game: zet eerst ReShade in de game")
@@ -135,11 +135,11 @@ def register(app, C):
                 raise
         return dict(plan, dry_run=False, backup=man["id"])
 
-    @app.post("/api/gta/wet/sa/mode")
-    def choose(body: dict):
+    @app.post("/api/gta/wet/{game}/mode")
+    def choose(game: str, body: dict):
         """How much the roads reflect when the game starts. F7 changes it while playing."""
         mode = wanted(body, "")
-        a, f, g = place()
+        a, f, g = place(game)
         if not state(f, g)["installed"]:
             raise HTTPException(404, "de natte straten staan niet in de game")
         a.refuse_if_running(f, g)
@@ -147,10 +147,10 @@ def register(app, C):
             write(f, g, INI_NAME, with_mode(read(f, g, INI_NAME), mode))
         return {"mode": mode}
 
-    @app.post("/api/gta/wet/sa/toggle")
-    def toggle(body: dict):
+    @app.post("/api/gta/wet/{game}/toggle")
+    def toggle(game: str, body: dict):
         """On and off: without the add-on the game uses its own wet roads."""
-        a, f, g = place()
+        a, f, g = place(game)
         st = state(f, g)
         if not st["installed"]:
             raise HTTPException(404, "de natte straten staan niet in de game")
@@ -164,10 +164,10 @@ def register(app, C):
                 f.rename(f.find(G.join(g["win64"], old)), G.join(g["win64"], new))
         return {"installed": True, "enabled": want}
 
-    @app.post("/api/gta/wet/sa/restore")
-    def restore():
+    @app.post("/api/gta/wet/{game}/restore")
+    def restore(game: str):
         """Remove the add-on, its settings and its log from the game, after a backup."""
-        a, f, g = place()
+        a, f, g = place(game)
         a.refuse_if_running(f, g)
         files = [p for n in (ADDON_NAME, OFF, INI_NAME, LOG_NAME, BUSY_NAME, SCRIPT_NAME) if (p := f.find(G.join(g["win64"], n)))]
         if not files:

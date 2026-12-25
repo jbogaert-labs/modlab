@@ -37,8 +37,8 @@ All notable changes to ModLab are listed here. Versions follow [Semantic Version
   page *Relief and shine* makes relief and roughness for some 1,500 textures of streets and buildings from the colour
   textures of your own game, without AI, and puts them in one pak in `~mods`. The strength of both is adjustable with a
   preview. It works next to the HD packs, with backup, on/off and removal.
-- **GTA wet roads** (experimental): streets in San Andreas - The Definitive Edition reflect cars, lamps and buildings in the
-  rain. The game already has a wet layer, but one that hardly reflects; ModLab makes it smoother. Two modes, *Wet* and
+- **GTA wet roads** (experimental): streets in GTA III, Vice City and San Andreas - The Definitive Edition reflect cars, lamps and
+  buildings in the rain. The game already has a wet layer, but one that hardly reflects; ModLab makes it smoother. Two modes, *Wet* and
   *Mirror*. F7 changes the mode while playing. Installed as a ReShade add-on, with a backup, on/off and one button to restore.
 - **GTA night** (experimental): lamps, neon and headlights in San Andreas - The Definitive Edition get a soft, wider glow at
   night. Beams of light in the air are an extra choice, in a lite and a full version. F5 changes the mode while playing.
@@ -58,8 +58,8 @@ All notable changes to ModLab are listed here. Versions follow [Semantic Version
   playing. DLAA is heavy: 42 to 45 fps on an RTX 3080 Ti in 4K. The same page replaces `nvngx_dlss.dll` by a newer version that
   you download from NVIDIA, after checking the signature, and puts the old one back. Only for game version 1.0.112.48699928;
   Vice City and GTA III are not supported.
-- **GTA rain and thunder**: new sound for showers and thunderstorms in San Andreas - The Definitive Edition. Light and heavy
-  rain follow the weather of the game, in a car you hear it on the roof, and thunder cracks nearby or rolls in the distance.
+- **GTA rain and thunder**: new sound for showers and thunderstorms in GTA III, Vice City and San Andreas - The Definitive
+  Edition. Light and heavy rain follow the weather of the game, in a car you hear it on the roof, and thunder cracks nearby or rolls in the distance.
   The game's own rain and thunder are silent meanwhile. Shift+F6 switches between the two. With a volume, a backup, on/off
   and one button to restore. All sounds are computed by ModLab, without recordings.
 - **No more crash sound when you walk into a car in San Andreas.** The game plays nearly the whole crash at every touch.

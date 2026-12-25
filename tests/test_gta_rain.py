@@ -80,6 +80,16 @@ def test_app():
     assert scene.read_text() == (L.SOUNDS / "scene.txt").read_text() + other + "\n" and c.get(url).json()["current"]
     print("OK   volume, on, off, update")
 
+    for key, folder in (("vc", "GTA Vice City"), ("gta3", "GTA III")):
+        there = tri / f"{folder} - The Definitive Edition/Gameface/Binaries/Win64"
+        there.mkdir(parents=True, exist_ok=True)
+        add_cleo(there)
+        other = f"/api/gta/rain/{key}"
+        assert c.post(other + "/install", json={"dry_run": False}).status_code == 200 and (there / "CLEO" / L.DLL_NAME).is_file(), key
+        assert c.post(other + "/restore").json()["removed"] == 15 and not (there / "CLEO" / L.DLL_NAME).exists() and dll.is_file(), key
+    assert c.get("/api/gta/rain/gta5").status_code == 400
+    print("OK   each game on its own")
+
     assert post("/restore").json()["removed"] == 16 and files() == before and not (cleo / L.FOLDER).exists()
     real = L.G.open_write
 

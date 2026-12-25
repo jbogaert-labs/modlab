@@ -72,6 +72,18 @@ def test_app():
     assert post("/mode", mode="mirror").status_code == 200 and sorted(ini.read_text().split()) == ["[wet]", "dutch=1", "mode=2"]
     print("OK   mode, on, off and update")
 
+    for key, folder in (("vc", "GTA Vice City"), ("gta3", "GTA III")):
+        there = tri / f"{folder} - The Definitive Edition/Gameface/Binaries/Win64"
+        there.mkdir(parents=True, exist_ok=True)
+        add_cleo(there)
+        for name in ("dxgi.dll", "ReShade.ini"):
+            (there / name).write_bytes(b"reshade")
+        other = f"/api/gta/wet/{key}"
+        assert c.post(other + "/install", json={"dry_run": False}).status_code == 200 and (there / L.ADDON_NAME).is_file(), key
+        assert c.post(other + "/restore").json()["removed"] == 3 and not (there / L.ADDON_NAME).exists() and addon.is_file(), key
+    assert c.get("/api/gta/wet/gta5").status_code == 400
+    print("OK   each game on its own")
+
     r = post("/restore").json()
     assert r["removed"] == 4 and files() == before, r
     real = L.G.open_write
