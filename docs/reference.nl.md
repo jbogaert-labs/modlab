@@ -364,9 +364,9 @@ De pagina's zijn NL/EN (`ui/i18n.js`).
   zolang de add-on nog in de game staat. API: `GET /api/gta/light/sa`, `POST .../restore`. Tests:
   `python tests/test_gta_light.py`, `python tests/test_ui_gta_light.py`.
 - **GTA Reliëf en glans** (`plugins/gta_relief.py`, `plugins/gta_relief_maps.py`, `ui/gta-relief.html`): maakt normal maps
-  (`_N`) en ruwheid (groen van `_P`) voor wegen en gebouwen van San Andreas uit de kleurtextures (`_BC`), en voegt de
-  parameters `Normal` en `PackedTexture` toe aan materialen die ze niet hebben. Werkbestanden staan in `gta/relief` in de
-  datamap, het resultaat is `964-ModLab-Relief_P.pak` in `~mods`. API: `GET /api/gta/relief/sa`, `.../job`,
+  (`_N`) en ruwheid (groen van `_P`) voor wegen en gebouwen van de drie games uit de kleurtextures (`_BC`), en voegt de
+  parameters `Normal` en `PackedTexture` toe aan materialen die ze niet hebben. Werkbestanden staan in `gta/relief`, `gta/relief_vc` en
+  `gta/relief_gta3` in de datamap, het resultaat is `964-ModLab-Relief_P.pak` in `~mods`. API: `GET /api/gta/relief/<game>` (`sa`, `vc`, `gta3`), `.../job`,
   `.../preview.jpg` (`relief`, `shine`, `after`), `POST .../make` (`relief`, `shine`: 0 tot 2), `.../stop`, `.../install`
   (`dry_run`), `.../toggle`, `.../restore`, `.../clear`. Tests: `python tests/test_gta_relief.py`,
   `python tests/test_ui_gta_relief.py`.
