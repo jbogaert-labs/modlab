@@ -46,6 +46,18 @@ const check = (name, ok, extra = '') => { console.log((ok ? 'OK   ' : 'FAIL ') +
   await p.click('#btnToggle');
   await shows(p, '#state', 'staat aan');
 
+  await p.click('#games button[data-game="vc"]');
+  await shows(p, '#state', 'staat niet in de game');
+  check('another game has its own state and mode', p.url().endsWith('?game=vc') && await p.inputValue('#mode') === 'glow' && await p.isHidden('#btnRestore'));
+  answer = false;
+  await p.click('#btnInstall');
+  await p.waitForFunction(() => !document.querySelector('#btnInstall').disabled);
+  check('the question names the game', asked.at(-1).includes('Vice City'));
+  answer = true;
+  await p.click('#games button[data-game="sa"]');
+  await shows(p, '#state', 'staat aan');
+  check('back in San Andreas', await p.inputValue('#mode') === 'beams');
+
   const m = await open({ width: 390, height: 844 }, 'en');
   await m.goto(BASE + '/gta-night.html');
   await shows(m, '#state', 'is on in the game');

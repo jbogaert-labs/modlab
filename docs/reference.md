@@ -339,7 +339,7 @@ Code: `plugins/ai_*.py`, `ui/ai.html`; test: `tests/test_ai_assistant.py`.
   API: `GET /api/gta/wet/sa`, `POST .../install` (`dry_run`, `mode`, `lang`), `.../mode`, `.../toggle`, `.../restore`. Tests:
   `python tests/test_gta_wet.py`, `python tests/test_ui_gta_wet.py`, `addons/gta-wet/test.sh [SanAndreas.exe]`.
 - **GTA night** (`plugins/gta_night.py`, `ui/gta-night.html`, `addons/gta-night`): a wider glow around lamps, neon and
-  headlights in San Andreas at night, and beams of light as a choice. The page installs the ReShade add-on
+  headlights at night in GTA III, Vice City and San Andreas, and beams of light as a choice. The page installs the ReShade add-on
   `modlab_gta_night.addon64` after a backup, chooses the mode, switches it off and on and removes it. Needs ReShade and CLEO
   Redux, like the weather. No file of the game changes.
   - *Glow*: the engine draws its bloom in six sizes; the wide ones weigh more at night. It works on everything bright, so also on
@@ -349,8 +349,8 @@ Code: `plugins/ai_*.py`, `ui/ai.html`; test: `tests/test_ai_assistant.py`.
     ModLab night* has a slider for the strength. Settings: `modlab-night.ini`; log with the frame rate per mode: `modlab-night.log`.
   - Functions are found by byte pattern. When one is not as expected, nothing changes. After a crash right after loading, the
     next start goes without the add-on once.
-  API: `GET /api/gta/night/sa`, `POST .../install` (`dry_run`, `mode`, `lang`), `.../mode`, `.../toggle`, `.../restore`. Tests:
-  `python tests/test_gta_night.py`, `python tests/test_ui_gta_night.py`, `addons/gta-night/test.sh [SanAndreas.exe]`.
+  API: `GET /api/gta/night/{gta3|vc|sa}`, `POST .../install` (`dry_run`, `mode`, `lang`), `.../mode`, `.../toggle`, `.../restore`. Tests:
+  `python tests/test_gta_night.py`, `python tests/test_ui_gta_night.py`, `addons/gta-night/test.sh [LibertyCity.exe ViceCity.exe SanAndreas.exe]`.
 - **GTA DLSS** (`plugins/gta_dlss.py`, `ui/gta-dlss.html`, `addons/gta-dlss`): the render size of DLSS in San Andreas, and the
   file of DLSS itself. Only for San Andreas 1.0.112.48699928, not for Vice City and GTA III.
   - *Add-on*: the game asks its built-in DLSS plugin in every frame how much of the screen to render. For *Quality* the answer is

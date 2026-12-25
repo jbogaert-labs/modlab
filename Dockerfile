@@ -33,7 +33,7 @@ COPY addons/gta-weather/cleo/ /app/addons/gta-weather/cleo/
 # Wet roads for San Andreas: ReShade add-on (built by addons/gta-wet/build.sh) and CLEO Redux script
 COPY vendor/gta-wet/ /app/vendor/gta-wet/
 COPY addons/gta-wet/cleo/ /app/addons/gta-wet/cleo/
-# Nights for San Andreas: ReShade add-on (built by addons/gta-night/build.sh) and CLEO Redux script
+# Nights for the GTA Trilogy: ReShade add-on (built by addons/gta-night/build.sh) and CLEO Redux script
 COPY vendor/gta-night/ /app/vendor/gta-night/
 COPY addons/gta-night/cleo/ /app/addons/gta-night/cleo/
 # DLSS render size for San Andreas: ReShade add-on (built by addons/gta-dlss/build.sh) and CLEO Redux script

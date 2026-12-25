@@ -19,11 +19,13 @@ if not shutil.which("node") or subprocess.run(["node", "-e", "require('playwrigh
     sys.exit(0)
 sys.path[:0] = [str(ROOT), str(ROOT / "tests")]
 from test_gta import make_share  # noqa: E402
+from test_gta_night import VC  # noqa: E402
 from test_gta_weather import SA, add_cleo  # noqa: E402
 
 TMP = Path(tempfile.mkdtemp(prefix="modlab_uinight_"))
 share, tri = make_share(TMP)
-add_cleo(tri / SA / "Gameface/Binaries/Win64")
+for game in (SA, VC):
+    add_cleo(tri / game / "Gameface/Binaries/Win64")
 with socket.socket() as s:
     s.bind(("127.0.0.1", 0))
     port = s.getsockname()[1]

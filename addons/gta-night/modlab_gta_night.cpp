@@ -1,4 +1,4 @@
-// ModLab night for GTA San Andreas - The Definitive Edition: a ReShade add-on for the hours when the lamps are on. It gives lamps
+// ModLab night for the GTA Trilogy - The Definitive Edition: a ReShade add-on for the hours when the lamps are on. It gives lamps
 // and neon a wider glow, and lets the engine light the air, so that headlights and street lamps draw a beam in fog and rain.
 //
 // Both are in the engine; the game leaves the lit air switched off (night_core.h). No file of the game changes, and mode "from the
@@ -26,7 +26,7 @@ __declspec(dllexport) extern const char *NAME;
 __declspec(dllexport) extern const char *DESCRIPTION;
 }
 const char *NAME = "ModLab night";
-const char *DESCRIPTION = "Glow around lamps and beams of light in the fog for GTA San Andreas DE. F5 = change, Shift+F5 = compare.";
+const char *DESCRIPTION = "Glow around lamps and beams of light in the fog for the GTA Trilogy DE. F5 = change, Shift+F5 = compare.";
 
 namespace {
 using namespace mln;

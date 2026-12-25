@@ -1,4 +1,4 @@
-"""Nights for San Andreas (plugins/gta_night.py): install with backup, mode, on/off, update, restore. No game and no internet.
+"""Nights for the GTA Trilogy (plugins/gta_night.py): install with backup, mode, on/off, update, restore. No game and no internet.
 
     python tests/test_gta_night.py"""
 import os
@@ -14,6 +14,8 @@ sys.path[:0] = [str(ROOT), str(ROOT / "tests")]
 from plugins import gta_night as L  # noqa: E402
 from test_gta import make_share  # noqa: E402
 from test_gta_weather import SA, add_cleo  # noqa: E402
+
+VC = "GTA Vice City - The Definitive Edition"
 
 
 def test_same_modes():
@@ -71,6 +73,17 @@ def test_app():
     ini.write_text("[night]\ndutch=1\n")
     assert post("/mode", mode="beams").status_code == 200 and sorted(ini.read_text().split()) == ["[night]", "dutch=1", "mode=3"]
     print("OK   mode, on, off and update")
+
+    vc = tri / VC / "Gameface/Binaries/Win64"
+    add_cleo(vc)
+    here, there = files(), sorted(vc.rglob("*"))
+    r = c.post("/api/gta/night/vc/install", json={"dry_run": False, "lang": "en"})
+    assert r.status_code == 200 and (vc / L.ADDON_NAME).read_bytes() == L.ADDON.read_bytes(), r.text
+    assert (vc / L.INI_NAME).read_text().split() == ["[night]", "dutch=0", "mode=1"] and files() == here
+    assert c.get("/api/gta/night/vc").json()["mode"] == "glow" and c.get(url).json()["mode"] == "beams"
+    assert c.post("/api/gta/night/vc/restore").json()["removed"] == 3 and sorted(vc.rglob("*")) == there and files() == here
+    assert c.get("/api/gta/night/gta3").status_code == 404 and c.get("/api/gta/night/gta4").status_code in (400, 404)
+    print("OK   each game on its own")
 
     r = post("/restore").json()
     assert r["removed"] == 4 and files() == before, r

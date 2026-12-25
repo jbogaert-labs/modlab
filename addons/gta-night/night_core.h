@@ -1,4 +1,5 @@
-// Nights with more glow and with visible beams of light, for GTA San Andreas - The Definitive Edition (Unreal Engine 4.26).
+// Nights with more glow and with visible beams of light, for the GTA Trilogy - The Definitive
+// Edition (Unreal Engine 4.26). The three games share this part of the engine and of the time of day; only the clock is elsewhere.
 //
 // Beams: the engine can light the fog itself ("volumetric fog"), so that headlights and street lamps draw a beam in the air. The
 // game has it switched off in its fog component; everything needed to switch it on is a number of that component.
@@ -6,6 +7,7 @@
 // Both only at night: by day the fog keeps the look of the game (or of the ModLab weather).
 // No Windows in this file, so test/core_test.cpp can run it on a made-up game.
 #pragma once
+#include <algorithm>
 #include <cmath>
 #include <cstdint>
 #include <cstdlib>
@@ -66,6 +68,31 @@ struct Found {
     int32_t *grid_pixels, *grid_depth;
 };
 
+// The clock, read by the code that mixes the colours of the hours, as in the ModLab weather. That code differs per game. In San
+// Andreas the first bytes of the function are left out, which the ModLab weather replaces.
+inline bool find_clock(const Image &x, Found &r) {
+    struct Load { int at; const char *op; };        // a movzx of a byte: 3 bytes and an address, or 4 with a prefix
+    static const struct { const char *pattern; Load hours, minutes; } GAMES[] = {
+        {"F6 05 ?? ?? ?? ?? 0F 44 0F 29 64 24 50 48 89 58 10 48 89 70 18 48 89 78 F8 4C 89 78 E8", {0x5C9, "\x0F\xB6\x35"}, {0x54, "\x0F\xB6\x05"}},
+        {"0F B6 05 ?? ?? ?? ?? F3 0F 10 3D ?? ?? ?? ?? F3 44 0F 10 3D ?? ?? ?? ?? 0F 28 EF 0F B6 3D ?? ?? ?? ?? F3 41 0F 5C EF",
+         {0x1B, "\x0F\xB6\x3D"}, {0x2F, "\x0F\xB6\x05"}},
+        {"0F B6 35 ?? ?? ?? ?? 44 0F 28 CF 48 8B 3D ?? ?? ?? ?? 44 0F 28 C7 44 0F B6 1D ?? ?? ?? ?? F3 44 0F 10 15",
+         {0x16, "\x44\x0F\xB6\x1D"}, {0, "\x0F\xB6\x35"}},
+    };
+    for (const auto &g : GAMES) {
+        const uint8_t *w = find_unique(x, g.pattern);
+        if (!w || w + std::max(g.hours.at, g.minutes.at) + 8 > x.text + x.text_size) continue;
+        const auto load = [&](const Load &l) -> const uint8_t * {
+            const size_t n = strlen(l.op);
+            return memcmp(w + l.at, l.op, n) ? nullptr : target(w + l.at + n - 3);
+        };
+        r.hours = load(g.hours);
+        r.minutes = load(g.minutes);
+        return r.hours && r.minutes;
+    }
+    return false;
+}
+
 // nullptr = everything found, otherwise what is missing
 inline const char *find(const Image &x, Found &r) {
     // The part of the time of day that runs in every frame; the first 16 bytes are left out.
@@ -74,13 +101,7 @@ inline const char *find(const Image &x, Found &r) {
     r.update = u - 0x10;
     r.mark_dirty = find_unique(x, "40 53 48 83 EC 20 48 8B D9 0F B6 89 88 00 00 00 0F B6 C1 24 03 3C 03 0F 85");
     if (!r.mark_dirty) return "mark dirty";
-    // The clock, as in the ModLab light: without the first bytes, which the ModLab weather replaces.
-    const uint8_t *w = find_unique(x, "F6 05 ?? ?? ?? ?? 0F 44 0F 29 64 24 50 48 89 58 10 48 89 70 18 48 89 78 F8 4C 89 78 E8");
-    if (!w) return "clock";
-    const uint8_t *m = w - 10 + 0x5E, *h = w - 10 + 0x5D3;
-    if (memcmp(m, "\x0F\xB6\x05", 3) || memcmp(h, "\x0F\xB6\x35", 3)) return "clock";
-    r.minutes = target(m);
-    r.hours = target(h);
+    if (!find_clock(x, r)) return "clock";
     r.grid_pixels = find_ref(x, "r.VolumetricFog.GridPixelSize");
     r.grid_depth = find_ref(x, "r.VolumetricFog.GridSizeZ");
     if (!r.grid_pixels || !r.grid_depth || r.grid_pixels == r.grid_depth) return "fog grid";

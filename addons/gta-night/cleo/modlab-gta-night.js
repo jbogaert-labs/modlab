@@ -1,4 +1,4 @@
-// ModLab night (San Andreas DE): loads modlab_gta_night.addon64. The standard version of ReShade skips add-ons that it
+// ModLab night (GTA Trilogy DE): loads modlab_gta_night.addon64. The standard version of ReShade skips add-ons that it
 // finds next to it, but works with one that is already in the game. ModLab installs this script as
 // CLEO/modlab-gta-night[mem][dll].js; the [mem] and [dll] tokens give CLEO Redux permission to load the add-on.
 // With the version of ReShade that has full add-on support the add-on is loaded already, and this changes nothing.
