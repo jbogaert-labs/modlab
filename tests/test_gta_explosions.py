@@ -1,4 +1,4 @@
-"""New explosions for San Andreas (plugins/gta_explosions.py, plugins/ue4fx.py): build, install, remove, restore, refuse.
+"""New explosions for the three games (plugins/gta_explosions.py, plugins/ue4fx.py): build, install, remove, restore, refuse.
 
     python tests/test_gta_explosions.py
 
@@ -22,7 +22,7 @@ from plugins import gta_explosions as E  # noqa: E402
 from plugins import gta_trilogy as T  # noqa: E402
 from plugins import ue4fx, ue4pak, ue4pkg, ue4tex  # noqa: E402
 
-GAME = "Games/GTA - The Trilogy - DE/" + T.GAMES["sa"]["dir"]
+TRILOGY = "Games/GTA - The Trilogy - DE"
 
 
 def package(path, objects):
@@ -125,11 +125,12 @@ def make_share(tmp):
     for name in ("MI_explosion_molotov_fireball6", "MI_tank_fire_smoke", "MI_carExhaust_distortion"):
         add(E.MATERIALS + name, material(name))
     add(E.SHEET, template())
-    d = share / GAME
-    (d / T.WIN64).mkdir(parents=True)
-    (d / T.WIN64 / T.GAMES["sa"]["exe"]).write_bytes(b"MZ")
-    (d / T.MODS).mkdir(parents=True)
-    (d / T.BASE_PAK).write_bytes(ue4pak.write_pak(files))
+    for game in T.GAMES.values():
+        d = share / TRILOGY / game["dir"]
+        (d / T.WIN64).mkdir(parents=True)
+        (d / T.WIN64 / game["exe"]).write_bytes(b"MZ")
+        (d / T.MODS).mkdir(parents=True)
+        (d / T.BASE_PAK).write_bytes(ue4pak.write_pak(files))
     return share
 
 
@@ -152,10 +153,10 @@ def test_assets():
     print("OK   the pictures are there, with empty edges between them")
 
 
-def test_install(c, share):
-    url, mods = "/api/gta/explosions/sa", share / GAME / T.MODS
+def test_install(c, share, k):
+    url, mods = "/api/gta/explosions/" + k, share / TRILOGY / T.GAMES[k]["dir"] / T.MODS
     target = mods / E.PAK_NAME
-    assert c.get(url).json() == {"game": T.GAMES["sa"]["name"], "pak": E.PAK_NAME, "installed": False}
+    assert c.get(url).json() == {"game": T.GAMES[k]["name"], "pak": E.PAK_NAME, "installed": False}
     plan = c.post(url + "/install", json={}).json()
     assert plan["dry_run"] and not list(mods.iterdir()), plan
     r = c.post(url + "/install", json={"dry_run": False})
@@ -169,7 +170,7 @@ def test_install(c, share):
     assert c.post(url + "/install", json={"remove": True, "dry_run": False}).status_code == 200
     assert c.post(url + "/install", json={"remove": True}).status_code == 404
     assert c.get(url + "/preview.jpg").headers["content-type"] == "image/jpeg"
-    print("OK   install, remove and restore")
+    print(f"OK   install, remove and restore in {T.GAMES[k]['name']}")
 
 
 def check_pak(files):
@@ -217,7 +218,8 @@ def check_pak(files):
 
 def test_refused(c, share):
     """Nothing is written while the game runs, or when the game has other explosions than the recipe expects."""
-    mods, url = share / GAME / T.MODS, "/api/gta/explosions/sa/install"
+    game = share / TRILOGY / T.GAMES["sa"]["dir"]
+    mods, url = game / T.MODS, "/api/gta/explosions/sa/install"
     old = T.G.locked
     T.G.locked = lambda f, p: True
     try:
@@ -225,7 +227,7 @@ def test_refused(c, share):
     finally:
         T.G.locked = old
     assert r.status_code == 409 and not list(mods.iterdir()), r.text
-    base = share / GAME / T.BASE_PAK
+    base = game / T.BASE_PAK
     good = pak_files(base)
     car = E.CONTENT + E.EFFECTS + "FX_splode_car"
     other = dict(zip((car + ".uasset", car + ".uexp"),
@@ -235,6 +237,8 @@ def test_refused(c, share):
         base.write_bytes(ue4pak.write_pak(files))
         r = c.post(url, json={"dry_run": False})
         assert r.status_code == 409 and "ontploffingen" in r.json()["detail"] and not list(mods.iterdir()), r.text
+    assert c.get("/api/gta/explosions/gta5").status_code == 400
+    assert c.post("/api/gta/explosions/gta5/install", json={}).status_code == 400
     print("OK   refused while the game runs or when its explosions are different")
 
 
@@ -247,5 +251,6 @@ if __name__ == "__main__":
         from fastapi.testclient import TestClient
         import app as modlab
         client = TestClient(modlab.app)
-        test_install(client, share)
+        for key in T.GAMES:
+            test_install(client, share, key)
         test_refused(client, share)

@@ -1,12 +1,12 @@
-# Nieuwe ontploffingen (GTA San Andreas DE)
+# Nieuwe ontploffingen (GTA Trilogy DE)
 
 Een ontploffing in de Definitive Edition is één plat plaatje van vuur met een paar stilstaande rookwolkjes. *GTA Trilogy →
 Nieuwe ontploffingen* vervangt dat door vuur en rook die echt bewegen. Een AI-worker is niet nodig.
 
 ## Gebruik
 
-1. Sluit de game en klik op *In de game zetten*. ModLab leest de ontploffingen van je eigen game, bouwt de nieuwe en maakt
-   eerst een back-up. Dat duurt ongeveer een minuut.
+1. Kies de game, sluit hem en klik op *In de game zetten*. ModLab leest de ontploffingen van je eigen game, bouwt de
+   nieuwe en maakt eerst een back-up. Dat duurt ongeveer een minuut.
 2. Start de game. Alles zit in één eigen pak, `983-ModLab-Explosions_P.pak` in `~mods`.
 
 *Originele ontploffingen terug* verwijdert de pak, met een back-up.
@@ -26,4 +26,5 @@ Nieuwe ontploffingen* vervangt dat door vuur en rook die echt bewegen. Een AI-wo
 - De pak is ongeveer 110 MB groot en zijn textures blijven in het videogeheugen, omdat een ontploffing onverwacht komt.
 - Als een update van de game de ontploffingen verandert, zegt ModLab dat ze niet meer passen en schrijft het niets. Installeer
   opnieuw na een update.
-- Het werkt alleen voor San Andreas.
+- De drie games hebben dezelfde bestanden voor ontploffingen, dus ze krijgen alle drie dezelfde nieuwe. Getest in San
+  Andreas; nog niet in Vice City en GTA III.

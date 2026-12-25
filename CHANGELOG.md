@@ -43,9 +43,10 @@ All notable changes to ModLab are listed here. Versions follow [Semantic Version
 - **GTA night** (experimental): lamps, neon and headlights in San Andreas - The Definitive Edition get a soft, wider glow at
   night. Beams of light in the air are an extra choice, in a lite and a full version. F5 changes the mode while playing.
   Installed as a ReShade add-on, with a backup, on/off and one button to restore.
-- **New explosions for GTA San Andreas DE.** *GTA Trilogy › New explosions* gives vehicle, small and large explosions a
+- **New explosions for the GTA Trilogy.** *GTA Trilogy › New explosions* gives vehicle, small and large explosions a
   fireball that really moves, sharp smoke that breaks up into shreds, a flash, a shock wave, more sparks and more debris.
   ModLab makes them from the files of your own game, in one pak with a backup and a button that brings the originals back.
+  For San Andreas, Vice City and GTA III. Tested in San Andreas; not yet in Vice City and GTA III.
 - **Real skin and clothes for GTA San Andreas DE.** *GTA Trilogy › Real skin and clothes* makes CJ and the people in the
   street look less like plastic: light enters the skin, skin gets a soft shine and pores, and clothes shine less. ModLab
   makes it from the files of your own game, in one pak with a backup and a button that brings the originals back.
