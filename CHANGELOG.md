@@ -12,6 +12,11 @@ All notable changes to ModLab are listed here. Versions follow [Semantic Version
 - **Game PC**: the key of the AI worker on the game PC is kept encrypted in ModLab's settings, like the other keys.
   Nothing has to be installed again.
 
+### Fixed
+- **The health bar of San Andreas keeps its normal thickness** with *San Andreas HD · part 1*. The pack also enlarged the
+  frame of the bar, and the game then drew a thick black edge with a thin red line inside. The frames of the bar and of
+  dialog boxes are no longer in the pack. Install the pack again to get the normal bar back.
+
 ### Removed
 - **GTA light** for San Andreas - The Definitive Edition. It could make the picture flicker. If you installed it, the GTA
   Trilogy page still shows a *Light* card that removes it from the game, with a backup.

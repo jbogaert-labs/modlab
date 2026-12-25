@@ -26,9 +26,11 @@ dicht zijn. *Uitzetten* hernoemt de pak naar `.off`; *Verwijderen* haalt hem weg
 
 ## Het eerste pakket
 
-*San Andreas HD · deel 1* bevat de 1.640 kleinste kleurtextures van San Andreas (256 px of kleiner), vier keer zo
+*San Andreas HD · deel 1* bevat de 1.638 kleinste kleurtextures van San Andreas (256 px of kleiner), vier keer zo
 groot. Maskers, normal maps en borden met tekst zitten er niet in: een AI-upscaler maakt vervormde letters niet
-leesbaar en kan de belichting van materialen verstoren.
+leesbaar en kan de belichting van materialen verstoren. Ook de randen van de levensbalk en van dialoogvensters blijven
+zoals ze zijn: de game haalt de breedte van die randen uit de grootte van de texture, dus een grotere geeft een dikke
+zwarte rand.
 
 ## Kijkafstand
 

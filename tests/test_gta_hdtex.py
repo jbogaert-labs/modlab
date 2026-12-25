@@ -126,6 +126,10 @@ def main():
         builtin = next((p for p in st["packs"] if p["id"] == "sa-hd-1"), None)
         check(builtin is not None and builtin["textures"] > 1000 and builtin["scale"] == 4,
               "built-in San Andreas pack (paths only) is listed")
+        # the game takes the width of these borders from the size of the texture: larger = a thick black health bar
+        frames = [x for pk in H.load_packs().values() for x in pk["textures"]
+                  if x.endswith(("/T_ProgressBar_back_BC", "/T_DialogBox_BC"))]
+        check(not frames, "no pack enlarges the frame of the health bar or of dialog boxes")
         recipe = json.loads((H.PACK_DIR / "sa-hd-1.json").read_text())
         check(all(H.PATH_RE.fullmatch(p) for p in recipe["textures"]) and "images" not in recipe,
               "built-in pack holds paths, no game images")
