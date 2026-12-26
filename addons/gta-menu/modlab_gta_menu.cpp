@@ -492,7 +492,16 @@ Item toggle(const char *nl, const char *en, int cmd, bool *flag)
     return i;
 }
 
-enum MenuId { M_MAIN = 0, M_CARS, M_MYCAR, M_PLAYER, M_WEAPONS, M_WORLD, M_TELEPORT, M_CHEATS, M_SATMAP, M_STATS, M_COUNT };
+enum MenuId { M_MAIN = 0, M_CARS, M_MYCAR, M_PLAYER, M_WEAPONS, M_WORLD, M_TELEPORT, M_CHEATS, M_SATMAP, M_STATS, M_DASH, M_COUNT };
+
+// Snelheidsmeter (addons/gta-dash, een eigen add-on): instelling key lezen (value = -1) of zetten. -1 = staat niet in de game.
+enum DashOption { DASH_ON, DASH_MPH, DASH_SIZE };   // zelfde volgorde als in modlab_gta_dash.cpp
+int dash_option(int key, int value = -1)
+{
+    HMODULE m = GetModuleHandleW(L"modlab_gta_dash.addon64");
+    auto f = m ? (int (*)(int, int))(void *)GetProcAddress(m, "modlab_dash_option") : nullptr;
+    return f ? f(key, value) : -1;
+}
 
 // Welke game (uit modlab-gta-menu.txt): sommige opdrachten bestaan alleen in San Andreas of Vice City.
 bool game_is(const char *word) { return g_game.find(word) != std::string::npos; }
@@ -766,6 +775,8 @@ void build_menus()
                sub("Speler", "Player", M_PLAYER), sub("Wapens", "Weapons", M_WEAPONS), sub("Wereld", "World", M_WORLD),
                sub("Teleport", "Teleport", M_TELEPORT), sub("Cheats (getypt)", "Cheats (typed)", M_CHEATS),
                sub("Satellietkaart opnemen", "Record satellite map", M_SATMAP)};
+    if (dash_option(DASH_ON) >= 0)
+        m.items.push_back(sub("Snelheidsmeter", "Speedometer", M_DASH));
 
     auto &c = g_menus[M_CARS];
     c.title = tr("Auto spawnen", "Spawn vehicle");
@@ -826,6 +837,15 @@ void build_menus()
         v.items.push_back(act(tr("Kofferbak open", "Open trunk"), C_CAR_DOORS));
     v.items.push_back(act(tr("Opblazen", "Explode"), C_CAR_EXPLODE));
     v.items.push_back(act(tr("Verwijderen (je stapt uit)", "Delete (you get out)"), C_CAR_DELETE));
+
+    auto &d = g_menus[M_DASH];
+    d.title = tr("Snelheidsmeter", "Speedometer");
+    const int size = dash_option(DASH_SIZE);
+    d.items = {act(std::string(tr("Tonen", "Show")) + (dash_option(DASH_ON) == 1 ? tr("  [aan]", "  [on]") : tr("  [uit]", "  [off]")), -6, DASH_ON,
+                   dash_option(DASH_ON) != 1),
+               act(std::string(tr("Eenheid: ", "Unit: ")) + (dash_option(DASH_MPH) == 1 ? "mph" : tr("km/u", "km/h")), -6, DASH_MPH, dash_option(DASH_MPH) != 1),
+               act(tr("Groter", "Larger"), -6, DASH_SIZE, size + 10), act(tr("Kleiner", "Smaller"), -6, DASH_SIZE, size - 10)};
+    d.items[2].hint = d.items[3].hint = std::string(tr("nu ", "now ")) + std::to_string(size) + "%";
 
     auto &p = g_menus[M_PLAYER];
     p.title = tr("Speler", "Player");
@@ -1052,6 +1072,11 @@ void activate(reshade::api::effect_runtime *runtime)
             if (!bridge_ok())
                 return toast(tr("De CLEO Redux-brug is niet actief", "The CLEO Redux bridge is not active"));
             return sat_start(runtime, it.cmd == -3, it.cmd == -4);
+        }
+        if (it.cmd == -6)  // snelheidsmeter
+        {
+            dash_option(it.a[0], it.a[1]);
+            return build_menus();   // 'it' bestaat hierna niet meer
         }
         if (!it.cmd)
             return;

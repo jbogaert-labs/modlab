@@ -30,9 +30,11 @@ HANDLE CreateThread(void *, SIZE_T, LPTHREAD_START_ROUTINE f, LPVOID p, DWORD, L
 void Sleep(DWORD) {}
 HANDLE GetCurrentProcess() { return 0; }
 extern "C" BOOL K32EnumProcessModules(HANDLE, HMODULE *, DWORD, LPDWORD n) { *n = 0; return 0; }
-HMODULE GetModuleHandleW(LPCWSTR) { return 0; }
+static int DASH[3] = {-1, 0, 100};     // de nagebootste snelheidsmeter; DASH[0] = -1: staat niet in de game
+static int dash_stub(int key, int value) { if (value >= 0) DASH[key] = value; return DASH[key]; }
+HMODULE GetModuleHandleW(LPCWSTR p) { return p && DASH[0] >= 0 && n(p) == "modlab_gta_dash.addon64" ? (HMODULE)1 : 0; }
 BOOL GetModuleHandleExW(DWORD, LPCWSTR, HMODULE *h) { *h = 0; return 0; }
-void *GetProcAddress(HMODULE, LPCSTR) { return nullptr; }
+void *GetProcAddress(HMODULE, LPCSTR f) { return !strcmp(f, "modlab_dash_option") ? (void *)dash_stub : nullptr; }
 HMODULE LoadLibraryW(LPCWSTR) { return 0; }
 #include <sys/stat.h>
 #include <unistd.h>
@@ -297,6 +299,24 @@ int main()
         g_stat[S_IN_CAR] = 0;
         CHECK(pedal(0, 0x1F, VK_DOWN) == 0, "te voet: geen gas of rem");
         KEYS[VK_DOWN] = false;
+    }
+
+    // snelheidsmeter: submenu alleen als de add-on in de game zit
+    {
+        DASH[0] = 1;
+        build_menus();
+        CHECK(g_menus[M_MAIN].items.size() == 9 && g_menus[M_MAIN].items[8].target == M_DASH, "snelheidsmeter: submenu als de add-on er is");
+        g_stack = {{M_MAIN, 8}, {M_DASH, 0}};
+        activate(nullptr);
+        CHECK(DASH[0] == 0 && cur().label.find("[uit]") != std::string::npos, "snelheidsmeter: uitzetten");
+        activate(nullptr);
+        g_stack.back().second = 1; activate(nullptr);
+        CHECK(DASH[0] == 1 && DASH[1] == 1 && cur().label.find("mph") != std::string::npos, "snelheidsmeter: aan, en in mph");
+        g_stack.back().second = 2; activate(nullptr); activate(nullptr);
+        CHECK(DASH[2] == 120 && cur().hint == "nu 120%", "snelheidsmeter: groter");
+        CHECK(modlab_cmd_next() == 0, "snelheidsmeter: geen opdracht voor de game");
+        DASH[0] = -1;
+        build_menus();
     }
 
     printf("\n%s\n", fails ? "FOUTEN" : "ALLES OK");
