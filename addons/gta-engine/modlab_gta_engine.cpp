@@ -1,4 +1,4 @@
-// ModLab engine sound for GTA San Andreas DE: plays the engine of the player's car and of cars nearby
+// ModLab engine sound for the GTA Trilogy DE: plays the engine of the player's car and of cars nearby
 // itself (engine_core.h), and the tyres of every car the player drives (tyres.h).
 //
 // Loaded by the CLEO Redux script CLEO/modlab-gta-engine[mem][dll].js, which reports the cars once per frame:
@@ -17,6 +17,8 @@
 // the key (F10), the table gets its old banks back: cars that appear from then on have the sound of the game again. A car
 // only gets the synth once its own sound is off, so the two never play together. If the game ends within seconds after this
 // DLL starts working (modlab-gta-engine.busy is left behind), the next start skips it once, so the game can always start.
+// GTA III and Vice City have another table (old_table.h), which the game reads all the time: there a car model gets the silent
+// engine only while the synth plays a car of that model.
 // No file of the game is changed. Build: ./build.sh   Test: python tests/test_gta_engine.py
 #include <windows.h>
 #include <audioclient.h>
@@ -84,7 +86,9 @@ std::atomic<bool> g_started{false};
 std::atomic<bool> g_open{false};     // the sound output works
 std::atomic<bool> g_broken{false};   // the synth failed: off until the next start
 std::atomic<bool> g_loaded{false};   // a pack was opened: the moment at which something new can go wrong
-std::atomic<int> g_muted[audio_table::ENTRIES];     // cars whose own engine sound is off
+constexpr int MODELS = 1024;
+std::atomic<int> g_muted[MODELS];    // cars whose own engine sound is off
+std::atomic<int> g_listed[MODELS];   // cars that the synth can take over; in San Andreas the same as g_muted
 std::atomic<bool> g_on{true};        // not switched off with the key
 float g_volume = 1, g_traffic = .7f, g_tyres = 1;
 int g_gas[2] = {'W', VK_UP}, g_brake[2] = {'S', VK_DOWN}, g_toggle = VK_F10;
@@ -157,6 +161,18 @@ bool load_pack(int model, mle::Pack &p)
     return true;
 }
 
+std::string read_list()
+{
+    std::string text;
+    if (FILE *f = _wfopen(beside(L"modlab-engine-mute.txt").c_str(), L"rb")) {
+        char b[4096];
+        size_t n;
+        while ((n = fread(b, 1, sizeof b, f)) > 0) text.append(b, n);
+        fclose(f);
+    }
+    return text;
+}
+
 // Switches the game's own engine sound of the listed cars off and on. Used from the script's thread only.
 struct Mute {
     std::vector<audio_table::Slot> cars;
@@ -164,17 +180,10 @@ struct Mute {
     bool on = false, said = false;
     ULONGLONG tried = 0;
 
-    void start()
+    void start(const std::string &text)
     {
-        std::string text;
-        if (FILE *f = _wfopen(beside(L"modlab-engine-mute.txt").c_str(), L"rb")) {
-            char b[4096];
-            size_t n;
-            while ((n = fread(b, 1, sizeof b, f)) > 0) text.append(b, n);
-            fclose(f);
-        }
         cars = audio_table::parse(text);
-        if (!cars.empty()) table = audio_image::find_in_image(nullptr);
+        if (!cars.empty()) table = audio_image::search(audio_table::find);
         if (table.size() != 1) { note("sound table of the game: found %zu times, nothing is changed", table.size()); cars.clear(); }
     }
 
@@ -189,7 +198,7 @@ struct Mute {
             auto r = audio_table::apply(table[0], s, [&](unsigned char *p, int16_t v) { ok &= audio_image::write16(p, v); });
             ok = ok && r != audio_table::Result::Mismatch;
             all = all && ok;
-            g_muted[s.model - audio_table::FIRST_MODEL] = want && ok;
+            g_listed[s.model] = g_muted[s.model] = want && ok;
             if (ok) note("car %d: sound of the game %s", s.model, want ? "off" : "back on for cars that appear from now on");
         }
         // The other script sets the banks of its cars at the start too: wait for it.
@@ -198,11 +207,51 @@ struct Mute {
     }
 } g_mute;
 
-bool muted(int model)
-{
-    int i = model - audio_table::FIRST_MODEL;
-    return i >= 0 && i < audio_table::ENTRIES && g_muted[i];
-}
+// The same for GTA III and Vice City, per model and only while the script reports a car of that model.
+struct OldMute {
+    struct Car { old_table::Slot slot; bool silent = false; ULONGLONG seen = 0; };
+    std::vector<Car> cars;
+    old_table::Found table;
+    bool on = false;
+
+    bool start(const std::string &text)
+    {
+        auto found = audio_image::search(old_table::find);
+        if (found.size() != 1) return false;
+        table = found[0];
+        for (auto &s : old_table::parse(text, *table.game)) cars.push_back({s});
+        note("%s: %zu car(s) in the list", table.game->name, cars.size());
+        return true;
+    }
+
+    void set(bool want, const int (&f)[SLOTS][KEYS])
+    {
+        ULONGLONG now = GetTickCount64();
+        for (size_t i = 0; i < cars.size(); ++i) {
+            Car &c = cars[i];
+            int m = c.slot.model;
+            for (auto &car : f) if (car[IN_CAR] && car[MODEL] == m) c.seen = now;
+            bool silent = want && c.seen && now - c.seen < 700, ok = true;      // a little longer: a stop between two frames is no reason
+            if (silent != c.silent) {
+                ok = old_table::apply(table, c.slot, silent, [&](unsigned char *p, int16_t v) { ok &= audio_image::write16(p, v); }) && ok;
+                if (ok) c.silent = silent;
+                else {
+                    note("car %d: the game has other sounds for it than expected, it keeps those", m);
+                    g_listed[m] = g_muted[m] = 0;
+                    cars.erase(cars.begin() + i--);
+                    continue;
+                }
+            }
+            g_listed[m] = want;
+            g_muted[m] = c.silent;
+        }
+        if (want != on) { on = want; note("the synth is %s", want ? "ready" : "off: the game plays its own engines"); }
+    }
+} g_old;
+bool g_is_old = false;
+
+bool has(const std::atomic<int> (&list)[MODELS], int model) { return model >= 0 && model < MODELS && list[model]; }
+bool muted(int model) { return has(g_muted, model); }
 
 void busy(bool on)
 {
@@ -462,7 +511,9 @@ __declspec(dllexport) long long modlab_engine_hello(int version)
         busy(true);
         read_ini();
         note("ModLab engine sound %d, %d car(s), volume %.0f%%", VERSION, cars, g_volume * 100);
-        g_mute.start();
+        std::string list = read_list();
+        g_is_old = g_old.start(list);
+        if (!g_is_old) g_mute.start(list);
         HMODULE self;           // the audio thread runs in this DLL: keep it loaded, also when scripts are reloaded
         GetModuleHandleExW(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_PIN, (LPCWSTR)&audio_thread, &self);
         for (auto job : {pack_thread, audio_thread}) {
@@ -483,7 +534,7 @@ __declspec(dllexport) long long modlab_engine_set(int key, int value)
     return 0;
 }
 
-__declspec(dllexport) long long modlab_engine_has(int model) { return muted(model); }
+__declspec(dllexport) long long modlab_engine_has(int model) { return has(g_listed, model); }
 
 __declspec(dllexport) long long modlab_engine_commit()
 {
@@ -503,7 +554,13 @@ __declspec(dllexport) long long modlab_engine_commit()
     g_on = !user_off;
     if (g_open) worked = now;
     // A short gap (other headphones) is no reason to switch; a longer one gives the car its own sound back.
-    g_mute.set(!user_off && !g_broken && (g_open || (g_mute.on && now - worked < 5000)));
+    bool want = !user_off && !g_broken && (g_open || ((g_is_old ? g_old.on : g_mute.on) && now - worked < 5000));
+    if (!g_is_old) g_mute.set(want);
+    else {
+        int f[SLOTS][KEYS];
+        for (int s = 0; s < SLOTS; ++s) for (int i = 0; i < KEYS; ++i) f[s][i] = g_next[s][i];
+        g_old.set(want, f);
+    }
     return g_playing;
 }
 }

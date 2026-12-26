@@ -70,8 +70,51 @@ assert.deepStrictEqual(slots(), before.map((c) => (c === 102 ? 106 : c)));
 own.length = 0;                             // switched off with the key
 for (let i = 0; i < 130; i++) frame2(dll);
 assert(seen.size === 0 && slots().every((c) => c === 0));
+// GTA III and Vice City: only commands of that game, the slide comes from the way the car went, Vice City has traffic
+const OLD = ["IS_PLAYER_PLAYING", "GET_PLAYER_CHAR", "IS_CHAR_IN_ANY_CAR", "STORE_CAR_CHAR_IS_IN_NO_SAVE", "GET_CAR_HEALTH", "GET_CAR_MODEL",
+  "GET_CAR_SPEED", "IS_CAR_IN_AIR_PROPER", "IS_CAR_IN_WATER", "GET_CAR_COORDINATES", "GET_CHAR_COORDINATES", "GET_CAR_HEADING", "GET_DRIVER_OF_CAR",
+  "IS_CAR_DEAD", "IS_BUTTON_PRESSED"];
+for (const [host, model, boat] of [["gta3_unreal", 95, 120], ["vc_unreal", 135, 160]]) {
+  const out = {}, me = { x: 0, y: 0, model, inCar: true }, other = { x: 12, y: 0, model, here: true }, said = [];
+  const car = (c) => { const v = c === 9 ? me : c === 50 && other.here ? other : null; assert(v, "asked about a car that is gone"); return v; };
+  const api = {
+    IS_PLAYER_PLAYING: () => true, GET_PLAYER_CHAR: () => 7, IS_CHAR_IN_ANY_CAR: () => me.inCar, STORE_CAR_CHAR_IS_IN_NO_SAVE: () => 9,
+    GET_CAR_HEALTH: (c) => car(c) && 1000, GET_CAR_MODEL: (c) => car(c).model, GET_CAR_SPEED: (c) => car(c) && 20, IS_CAR_IN_AIR_PROPER: () => false,
+    IS_CAR_IN_WATER: () => false, GET_CAR_COORDINATES: (c) => ({ x: car(c).x, y: car(c).y, z: 0 }), GET_CHAR_COORDINATES: () => ({ x: me.x, y: me.y, z: 0 }),
+    GET_CAR_HEADING: (c) => car(c) && 0, GET_DRIVER_OF_CAR: (c) => car(c) && 5, IS_CAR_DEAD: (c) => c === 50 && !other.here,
+    IS_BUTTON_PRESSED: (p, b) => b === 16,
+    GET_RANDOM_CAR_OF_TYPE_IN_AREA_NO_SAVE: (x1, y1, x2, y2, m) => (other.here && m === model && x1 < other.x && other.x < x2 && y1 < other.y && other.y < y2 ? 50 : -1),
+  };
+  const known = host === "vc_unreal" ? [...OLD, "GET_RANDOM_CAR_OF_TYPE_IN_AREA_NO_SAVE"] : OLD;
+  const c = { MODLAB_TEST: true, HOST: host, console, Math, log: (t) => said.push(t),
+    native: (n, ...a) => { assert(known.includes(n), host + " has no " + n); return api[n](...a); } };
+  c.globalThis = c;
+  vm.runInNewContext(src, c);
+  const old = c.MODLAB_ENGINE, d = { set: (k, v) => { assert(Number.isInteger(v)); out[k] = v; }, commit: () => 0, has: (m) => (m === model ? 1 : 0) };
+  const drive = (n, dx, dy) => { for (let i = 0; i < n; i++) { me.x += dx; me.y += dy; old.frame(d); } };
+  drive(20, 0, .33);                        // heading 0 is north: straight on
+  assert.strictEqual(out[KEY.SLIDE], 0);
+  assert(out[KEY.MODEL] === model && out[KEY.SPEED] === 20000 && out[KEY.THROTTLE] === 255 && out[KEY.BRAKE] === 0 && out[KEY.DISTANCE] === 600);
+  drive(20, .2, .2);                        // and 45 degrees off
+  assert(Math.abs(out[KEY.SLIDE] - 14142) < 5, out[KEY.SLIDE]);
+  me.x += 500; other.x = me.x + 12; other.y = me.y; old.frame(d);
+  assert.strictEqual(out[KEY.SLIDE], 0);    // put somewhere else is not a slide
+  drive(400, 0, 0);
+  assert.strictEqual(out[KEY.SLIDE], 0);
+  const heard = () => Array.from({ length: old.OTHERS }, (_, i) => i + 1).find((s) => out[s * old.SLOT]);
+  if (host === "vc_unreal") {
+    const s = heard();
+    assert(s && out[s * old.SLOT + KEY.ID] === 50 && out[s * old.SLOT + KEY.DISTANCE] === 1200 && out[s * old.SLOT + KEY.PAN] > 900);
+    other.here = false; old.frame(d);
+  }
+  assert(!heard());
+  me.model = boat; old.frame(d);
+  assert.strictEqual(out[KEY.SLIDE], -1);
+  me.inCar = false; old.frame(d);
+  assert(out[KEY.IN_CAR] === 0 && said.length === 0, said.join());
+}
 // the keys of the script and the DLL are the same
 const cpp = fs.readFileSync(path.join(__dirname, "../modlab_gta_engine.cpp"), "utf8");
 const order = cpp.match(/enum Key \{ (.*?), KEYS \}/)[1].split(", ");
 assert.deepStrictEqual(order.map((n) => KEY[n]), order.map((_, i) => i));
-console.log("OK   engine script: values per frame, missing commands, leaving the car, traffic, same keys as the DLL");
+console.log("OK   engine script: values per frame, missing commands, leaving the car, traffic, GTA III and Vice City, same keys as the DLL");

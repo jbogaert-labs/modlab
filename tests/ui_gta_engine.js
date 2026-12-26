@@ -75,6 +75,24 @@ const check = (name, ok, extra = '') => { console.log((ok ? 'OK   ' : 'FAIL ') +
   await shows('#msg', 'Teruggezet');
   check('restored, the sound stays in ModLab', (await text('#state')).includes('staat niet in de game') && await p.locator('.car').count() === 1);
 
+  await p.selectOption('#game', 'vc');
+  await p.waitForURL(/game=vc/);
+  await shows('#state', 'staat niet in de game');
+  check('Vice City has its own list and says what is different', await p.locator('.car').count() === 0 && (await text('#warnGame')).includes('Vice City'));
+  await p.selectOption('#car', { label: 'Admiral' });
+  await p.selectOption('#src', 'copy');
+  check('copying a sound asks for nothing else', await p.isVisible('#copy') && await p.isHidden('#name') && await p.isHidden('#cyl'));
+  await p.click('#btnMake');
+  await shows('#makeMsg', 'Kies eerst een geluid');
+  await p.selectOption('#copy', 'sa/445');
+  await p.click('#btnMake');
+  await shows('#makeMsg', 'Klaar');
+  check('the sound of San Andreas is now in Vice City', /Admiral[\s\S]*Test <b>car<\/b>/.test(await text('.car')));
+  await p.click('#btnInstall');
+  await shows('#msg', 'Klaar (back-up');
+  check('installed in Vice City, with its own warning', asked.at(-1).includes('Vice City') && (await text('#state')).includes('staat aan'));
+  await shot(p, 'engine-vice-city-nl');
+
   const m = await open({ width: 390, height: 844 }, 'en');
   await m.goto(BASE + '/gta-engine.html');
   await m.waitForSelector('.car');

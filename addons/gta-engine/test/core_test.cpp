@@ -1,4 +1,5 @@
 // Tests of engine_core.h on Linux: core_test <pack.mle>
+#include "../old_table.h"
 #include "../tyres.h"
 #include <cassert>
 #include <cstdio>
@@ -18,6 +19,34 @@ static float run(Synth &s, const Input &in, float seconds)     // returns the RM
         for (float v : buf) { assert(std::isfinite(v) && std::fabs(v) <= .9f); e += v * v; ++n; }
     }
     return (float)std::sqrt(e / n);
+}
+
+// The sound tables of GTA III and Vice City: found once, a car silenced and given back, anything unexpected left alone.
+static void old_games()
+{
+    using namespace old_table;
+    for (auto &g : GAMES) {
+        std::vector<unsigned char> b(4096 + STRIDE * g.entries + 512, 1);
+        unsigned char *t = b.data() + 4096;
+        auto put = [&](int car, int at, int32_t v) { std::memcpy(t + car * STRIDE + at * 4, &v, 4); };
+        bool iii = g.first == 90;
+        for (int c = 0; c < g.entries; ++c) for (int k = 0; k < 7; ++k) put(c, k, c + k);
+        const int one[7] = {g.sound0, g.bank0, 0, 26513, g.alarm0, 9935, 1}, two[7] = {iii ? 285 : 279, iii ? 1 : 14, 4, 11487, g.alarm0, g.alarm1, 0};
+        for (int k = 0; k < 7; ++k) { put(0, k, one[k]); put(1, k, two[k]); }
+        auto f = find(b.data(), b.size());
+        assert(f.size() == 1 && f[0].table == t && f[0].game == &g);
+        assert(find(b.data(), 4096 + STRIDE * 2).empty());                      // cut off: not the whole table
+        char text[200];
+        std::snprintf(text, sizeof text, "# list\n%d 293 9 %d %d\n%d 293 9 500 1\n445 43 42 87 86\nwrong\n", g.first + 1, two[0], two[1], g.first + 2);
+        auto cars = parse(text, g);
+        assert(cars.size() == 2 && cars[0].model == g.first + 1);
+        auto before = b;
+        auto write = [](unsigned char *p, int16_t v) { std::memcpy(p, &v, 2); };
+        assert(apply(f[0], cars[0], true, write) && i32(t + STRIDE) == 293 && i32(t + STRIDE + 4) == 9 && i32(t + STRIDE + 8) == 4);
+        assert(apply(f[0], cars[0], true, write) && apply(f[0], cars[0], false, write) && b == before);
+        assert(!apply(f[0], cars[1], true, write) && b == before);
+    }
+    puts("OK   sound tables of GTA III and Vice City: found, silenced, given back, unexpected values left alone");
 }
 
 // Two takes that sound very different (order 3 and order 30) over the same revs, as one layer on and one off throttle.
@@ -85,6 +114,7 @@ static void test_tyres()
 
 int main(int, char **argv)
 {
+    old_games();
     std::ifstream f(argv[1], std::ios::binary);
     std::vector<uint8_t> b((std::istreambuf_iterator<char>(f)), {});
     std::string err;
