@@ -76,3 +76,9 @@ DWORD GetCurrentProcessId(); BOOL CloseHandle(HANDLE); LONG InterlockedIncrement
 // --- satellietkaart
 #define VK_ESCAPE 0x1B
 BOOL CreateDirectoryW(LPCWSTR, void*);
+
+#ifndef VK_F3
+#define VK_F3 0x72
+#define VK_F4 0x73
+#define VK_MENU 0x12
+#endif

@@ -7,6 +7,7 @@
 #   gh run download --repo jbogaert-labs/modlab -n modlab-gta-engine -D vendor/gta-engine
 #   gh run download --repo jbogaert-labs/modlab -n modlab-gta-weather -D vendor/gta-weather
 #   gh run download --repo jbogaert-labs/modlab -n modlab-gta-wet -D vendor/gta-wet
+#   gh run download --repo jbogaert-labs/modlab -n modlab-gta-mods -D vendor/gta-mods
 #   gh run download --repo jbogaert-labs/modlab -n modlab-gta-night -D vendor/gta-night
 #   gh run download --repo jbogaert-labs/modlab -n modlab-gta-dash -D vendor/gta-dash
 #   gh run download --repo jbogaert-labs/modlab -n modlab-gta-dlss -D vendor/gta-dlss
@@ -175,6 +176,29 @@ jobs:
         with:
           name: modlab-gta-wet
           path: addons/gta-wet/modlab_gta_wet.addon64
+          if-no-files-found: error
+
+  gta-mods:
+    if: github.event.action != 'closed'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30  # normally under 1 minute; a slow package mirror has taken 20
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          persist-credentials: false
+      - name: MinGW-w64
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends g++-mingw-w64-x86-64
+      - name: The scripts play a fake game, the core of the cracks gets blows
+        run: addons/gta-mods/test.sh
+      - name: Build
+        run: addons/gta-mods/build.sh
+      - name: Checksum (compare with vendor/SHA256SUMS before committing the binary)
+        run: |
+          (cd addons && sha256sum gta-mods/*.dll) | tee -a "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: modlab-gta-mods
+          path: addons/gta-mods/modlab_gta_*.dll
           if-no-files-found: error
 
   gta-night:

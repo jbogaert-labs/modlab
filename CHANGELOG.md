@@ -4,7 +4,30 @@ All notable changes to ModLab are listed here. Versions follow [Semantic Version
 
 ## [Unreleased]
 
+## [1.27.0] - 2026-12-27
+
+### Added
+- **More mods for San Andreas** (experimental): *GTA Trilogy › More mods* puts seven mods in San Andreas - The Definitive
+  Edition, all in one go or one by one, with a backup, on/off and removal for each. The files of the game do not change.
+  - *Build mode*: walls, floors, stairs and roofs while you play, with windows and doors where you want them.
+  - *Tougher police*: faster police, more units and roadblocks, more gun damage, and the army after half a minute with
+    six stars. Missions keep the original numbers.
+  - *Fighting styles*: K chooses boxing, kickboxing, karate, taekwondo or MMA with bare fists.
+  - *Cracks in walls*: walls crack where you drive into them, with dust and sparks.
+  - *Dry under bridges*: no more rain under bridges, in tunnels and under roofs.
+  - *New blood*: darker pools and footprints instead of a bright red spot.
+  - *Clean screen*: Shift+H hides the HUD and the map for photos.
+- **Picture menu in San Andreas (F3)**: weather, DLSS, film look, night and wet roads in one menu, for the mods that you put
+  in the game with ModLab. The keys of those mods keep working, except F3 of DLSS, which now opens this menu.
+- **GTA speedometer** (experimental): a round dial with speed, engine speed and gear at the bottom right while you drive in
+  San Andreas - The Definitive Edition. For a car with a sound of the engine synth the needle follows what you hear; for
+  other vehicles ModLab works it out from the speed. km/h or mph, with the size to choose, also in the F2 menu. Installed as a ReShade add-on,
+  with a backup, on/off and one button to remove it. Install the engine sounds and the GTA Menu again to link them.
+
 ### Changed
+- **GTA weather**: clear nights without clouds, a slider for the stars, mist in the morning, lightning that lights up the
+  street, and smoother changes of the sky. Install the weather again to get it.
+- **GTA mod menu (F2)**: lines for build mode, fighting styles, police and cracks in walls appear when those mods run.
 - **Car crashes in the new effect sounds** (*GTA Trilogy › New effect sounds*) are now a heavy blow, metal and folding sheet
   metal instead of breaking glass. You hear glass only when a window really breaks. Install the sounds again to get them.
 - **Signing in**: after 10 wrong codes from the authenticator app, signing in to that account waits a minute, and longer
@@ -16,19 +39,15 @@ All notable changes to ModLab are listed here. Versions follow [Semantic Version
 - **GTA mod menu: changing CJ's muscle and fat could crash San Andreas.** Building his body makes the game finish everything
   that is still loading at once, which the engine does not always survive. The menu now waits until nothing has been
   loading for half a second. His body changes a moment later than before.
-
-### Fixed
 - **The health bar of San Andreas keeps its normal thickness** with *San Andreas HD · part 1*. The pack also enlarged the
   frame of the bar, and the game then drew a thick black edge with a thin red line inside. The frames of the bar and of
   dialog boxes are no longer in the pack. Install the pack again to get the normal bar back.
+- **Login**: the pages and ModLab agree on who is signed in when the browser sends the session cookie twice, which
+  happens when another site on the same domain uses the same cookie name.
 
 ### Removed
 - **GTA light** for San Andreas - The Definitive Edition. It could make the picture flicker. If you installed it, the GTA
   Trilogy page still shows a *Light* card that removes it from the game, with a backup.
-
-### Fixed
-- **Login**: the pages and ModLab agree on who is signed in when the browser sends the session cookie twice, which
-  happens when another site on the same domain uses the same cookie name.
 
 ## [1.26.0] - 2026-12-23
 
@@ -78,10 +97,6 @@ All notable changes to ModLab are listed here. Versions follow [Semantic Version
   Andreas - The Definitive Edition: warmer at sunrise and sunset. The night stays that of the game, unless you choose otherwise. A soft distance is included, off until
   you choose it, and not yet tested in the game. F4 and Shift+F4 switch them while playing, Ctrl+F4 saves screenshots to
   compare. Installed as a ReShade add-on, with a backup, on/off and one button to restore.
-- **GTA speedometer** (experimental): a round dial with speed, engine speed and gear at the bottom right while you drive in
-  San Andreas - The Definitive Edition. For a car with a sound of the engine synth the needle follows what you hear; for
-  other vehicles ModLab works it out from the speed. km/h or mph, with the size to choose, also in the F2 menu. Installed as a ReShade add-on,
-  with a backup, on/off and one button to remove it. Install the engine sounds and the GTA Menu again to link them.
 - **GTA view distance.** One button on the *HD textures* page makes San Andreas, Vice City and GTA III load the full
   version of the world three times as far, so that things in the distance are no longer coarse and blurry. It can be
   undone per game or everywhere. Tested in San Andreas; not yet in Vice City and GTA III.
