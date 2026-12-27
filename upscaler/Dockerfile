@@ -1,7 +1,7 @@
 # ModLab-AI-worker: AI-opschaling van texturen (Real-ESRGAN) en opschonen van opnames (Demucs + ruisonderdrukking).
 # Publieke image: ghcr.io/jbogaert-labs/modlab-ai-worker:<versie> (zie PUBLISH.md). Geen geheimen of adressen in de image:
 # alles via env-variabelen (zie compose.yml).
-FROM pytorch/pytorch:2.5.1-cuda12.4-cudnn9-runtime@sha256:c8268a92a69bd500f8be0e665b2630ee006dadaf7bfbc24249141b15ff622755
+FROM pytorch/pytorch:2.6.0-cuda12.4-cudnn9-runtime@sha256:77f17f843507062875ce8be2a6f76aa6aa3df7f9ef1e31d9d7432f4b0f563dee
 ARG VERSION=dev
 LABEL org.opencontainers.image.title="modlab-ai-worker" \
       org.opencontainers.image.description="ModLab AI worker: Real-ESRGAN texture upscaling and engine-recording cleanup (Demucs) on an NVIDIA GPU" \
