@@ -1,13 +1,15 @@
 """GTA Trilogy sub-plugin: more mods for San Andreas DE on one page (ui/gta-mods.html).
 
-Build mode, a driving model, tougher police, fighting styles, cracks in walls, dry under bridges, blood on the ground, a clean
+Build mode, a driving model, police with cameras, fines, a prison, bounty hunters and a corrupt officer, fighting styles, cracks in walls, dry under bridges, blood on the ground, a clean
 screen, tyre smoke, water behind the wheels and muzzle flashes. Some are a script for CLEO Redux (addons/gta-mods/cleo), with
 or without a DLL next to it. Others are a pak, made on the spot from the files of the user's own game: with the pictures in
-assets/gta-mods, which are calculated by addons/gta-mods/pictures.py, or with other numbers in an effect of the game. ModLab contains no files of the game and changes none: every mod comes with a backup, can be
+assets/gta-mods, which are calculated by addons/gta-mods/pictures.py, or with other numbers in an effect of the game. The cameras get a list of places, worked out from the roads of that game (gta_roads.py).
+ModLab contains no files of the game and changes none: every mod comes with a backup, can be
 switched off (.off behind its name) and can be removed.
 """
 from __future__ import annotations
 
+import json
 import re
 import struct
 import threading
@@ -19,7 +21,7 @@ from fastapi import HTTPException
 from PIL import Image
 
 from plugins import fh6_gamefiles as G
-from plugins import gta_people, oodle, ue4asset, ue4de, ue4fx, ue4pak, ue4pkg, ue4tex
+from plugins import gta_people, gta_roads, oodle, ue4asset, ue4de, ue4fx, ue4pak, ue4pkg, ue4tex
 from plugins import gta_trilogy as T
 
 ID = "gta_mods"
@@ -35,12 +37,18 @@ MENU_ADDON = ROOT / "vendor" / "gta-menu" / "modlab_gta_menu.addon64"
 MENU_NAME = "modlab_gta_menu.addon64"
 CONTENT = "Gameface/Content/"
 
-# menu: needs = only the F2 menu can switch it on, uses = the menu adds a line for it
+# menu: needs = does nothing without the F2 menu, uses = the menu adds a line for it; data: a file for the script, made from the game;
+# addon: a ReShade add-on next to the game
 MODS = {
     "build": {"menu": "needs"},
     "handling": {"menu": "uses", "dll": "modlab_gta_handling.dll",
                  "settings": ("grip", "steering", "brakes", "springs", "drift", "power")},
     "police": {"menu": "uses"},
+    "wanted": {"menu": "needs"},
+    "cameras": {"menu": "needs", "data": "modlab-gta-cameras.json", "addon": "modlab_gta_flash.addon64"},
+    "prison": {"menu": "needs"},
+    "officer": {"menu": "needs"},
+    "hunters": {"menu": "needs"},
     "fight": {"menu": "uses"},
     "impact": {"menu": "uses", "dll": "modlab_gta_impact.dll", "pak": "956-ModLab-Impact_P.pak"},
     "shelter": {"dll": "modlab_gta_shelter.dll"},
@@ -59,7 +67,7 @@ CRACKS = ("1a", "1b", "2a", "2b", "3a", "3b")                   # light, medium 
 OWN = "ModLab/Impact/"
 TXD = "SanAndreas/Textures/txd/"
 POOL = EFFECTS + "Materials/MI_bloodpool_64"
-ERRORS = (ue4pak.PakError, ue4pkg.PackageError, ue4de.DEError, ue4tex.TexError, ue4asset.AssetError, gta_people.PeopleError,
+ERRORS = (gta_roads.RoadError, ue4pak.PakError, ue4pkg.PackageError, ue4de.DEError, ue4tex.TexError, ue4asset.AssetError, gta_people.PeopleError,
           struct.error, KeyError, IndexError)
 
 
@@ -196,13 +204,20 @@ def build(mod: str, pak) -> dict:
     return PAKS[mod](read)
 
 
+def data_of(mod: str, pak) -> bytes:
+    """The file that the script of this mod reads."""
+    return {"cameras": lambda: json.dumps(gta_roads.places(gta_roads.read(pak)), separators=(",", ":")).encode()}[mod]()
+
+
 # ------------------------------------------------------------------ plugin
 def script_of(mod: str) -> str | None:
     return None if MODS[mod].get("script") is False else f"CLEO/modlab-gta-{mod}[mem][dll].js"
 
 
 def leftovers(mod: str) -> list:
-    """What a DLL writes next to itself."""
+    """What a DLL or an add-on writes next to itself."""
+    if "addon" in MODS[mod]:
+        return ["modlab-flash.log"]
     return [f"CLEO/modlab-gta-{mod}.{ext}" for ext in ("log", "busy", "skipped", "ini")] if "dll" in MODS[mod] else []
 
 
@@ -250,14 +265,19 @@ def register(app, C):
         out = {}
         if "dll" in MODS[mod]:
             out[G.join(g["win64"], "CLEO", MODS[mod]["dll"])] = DLLS / MODS[mod]["dll"]
+        if "addon" in MODS[mod]:
+            out[G.join(g["win64"], MODS[mod]["addon"])] = DLLS / MODS[mod]["addon"]
         if script_of(mod):
             out[switch(g, mod)] = SCRIPTS / f"modlab-gta-{mod}.js"
         return out
 
+    def made(g, mod) -> list:
+        """What ModLab makes from the user's own game: a pak, or a file for the script."""
+        out = [G.join(mods_dir(g), MODS[mod]["pak"])] if "pak" in MODS[mod] else []
+        return out + ([G.join(g["win64"], "CLEO", MODS[mod]["data"])] if "data" in MODS[mod] else [])
+
     def every_file(f, g, mod) -> list:
-        paths = [switch(g, mod), switch(g, mod) + ".off", *sources(g, mod), *(G.join(g["win64"], n) for n in leftovers(mod))]
-        if "pak" in MODS[mod]:
-            paths.append(G.join(mods_dir(g), MODS[mod]["pak"]))
+        paths = [switch(g, mod), switch(g, mod) + ".off", *sources(g, mod), *(G.join(g["win64"], n) for n in leftovers(mod)), *made(g, mod)]
         return [p for path in dict.fromkeys(paths) if (p := f.find(path))]
 
     def same(f, path, source) -> bool:
@@ -270,8 +290,8 @@ def register(app, C):
         current = on or off
         if current:
             current = all(same(f, p + ("" if on or p != key else ".off"), src) for p, src in sources(g, mod).items())
-            if script_of(mod) and "pak" in MODS[mod]:
-                current = current and bool(f.find(G.join(mods_dir(g), MODS[mod]["pak"])))
+            if script_of(mod):
+                current = current and all(f.find(p) for p in made(g, mod))
         out = {"id": mod, "installed": on or off, "enabled": on, "current": current, "menu": MODS[mod].get("menu"),
                "cleo": bool(script_of(mod)), "pak": "pak" in MODS[mod]}
         if "settings" in MODS[mod]:
@@ -333,21 +353,21 @@ def register(app, C):
             if not has["cleo"] and any(script_of(m) for m in ids):
                 raise HTTPException(409, "CLEO Redux ontbreekt in deze game: zet het erin via GTA Menu")
             if not has["menu_current"] and any(MODS[m].get("menu") == "needs" for m in ids):
-                raise HTTPException(409, "de bouwmodus heeft het nieuwste ModLab-menu nodig: zet het in de game via GTA Menu")
+                raise HTTPException(409, "het nieuwste ModLab-menu ontbreekt: zet het in de game via GTA Menu")
             if body.get("dry_run", True):
                 return {"dry_run": True, "ids": ids}
             a.refuse_if_running(f, g)
             with lock:
                 todo = {}
-                paks = [m for m in ids if "pak" in MODS[m]]
-                if paks:
+                own = [m for m in ids if made(g, m)]
+                if own:
                     if not g["base_pak"]:
                         raise HTTPException(404, "basis-pak niet gevonden")
                     oodle.available()
                     with closing(f.open(g["base_pak"])) as h:
                         base = ue4pak.Pak(h, f.size(g["base_pak"]))
-                        for m in paks:
-                            todo[G.join(mods_dir(g), MODS[m]["pak"])] = ue4pak.write_pak(build(m, base))
+                        for m in own:
+                            todo |= {p: ue4pak.write_pak(build(m, base)) if "pak" in MODS[m] else data_of(m, base) for p in made(g, m)}
                 for m in ids:           # the scripts last: without the rest they would only complain
                     todo |= {p: src.read_bytes() for p, src in sources(g, m).items()}
                 old = [switch(g, m) + ".off" for m in ids]

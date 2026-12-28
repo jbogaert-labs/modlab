@@ -326,9 +326,10 @@ Code: `plugins/ai_*.py`, `ui/ai.html`; test: `tests/test_ai_assistant.py`.
   `.../preview.jpg` (`relief`, `shine`, `after`), `POST .../make` (`relief`, `shine`: 0 to 2), `.../stop`, `.../install`
   (`dry_run`), `.../toggle`, `.../restore`, `.../clear`. Tests: `python tests/test_gta_relief.py`,
   `python tests/test_ui_gta_relief.py`.
-- **More mods for San Andreas** (experimental; `plugins/gta_mods.py`, `ui/gta-mods.html`, `addons/gta-mods`): eleven mods on one
+- **More mods for San Andreas** (experimental; `plugins/gta_mods.py`, `ui/gta-mods.html`, `addons/gta-mods`): sixteen mods on one
   page, to install, update, switch off (`.off` behind the name) and remove together or one by one, always after a backup.
-  No file of the game changes. Blood, smoke, spray and flame work without CLEO Redux, the rest needs it; build mode also needs the mod menu (F2).
+  No file of the game changes. Blood, smoke, spray and flame work without CLEO Redux, the rest needs it;
+  build mode and the five police mods with stars, fines, prison and hunters also need the mod menu (F2).
   - *Build mode* (`modlab-gta-build.js`): walls, floors, stairs and roofs on a grid, made of fence panels that the game has.
     Switched on in F2, where the keys can be changed too. Everything is cleared in missions and before a save is loaded.
   - *Driving model* (`modlab-gta-handling.js`, `modlab_gta_handling.dll`): works out the player's car or lorry in steps of 2 ms,
@@ -337,6 +338,19 @@ Code: `plugins/ai_*.py`, `ui/ai.html`; test: `tests/test_ai_assistant.py`.
     5) are kept in `CLEO/modlab-gta-handling.ini`, which the DLL reads when the game starts.
   - *Tougher police* (`modlab-gta-police.js`): faster police, more units and roadblocks, 30% more gun damage and an army after
     half a minute with six stars. Every number is the original one while a mission runs.
+  - *Police difficulty* (`modlab-gta-wanted.js`): a bar under the stars, officers on the map while the player is wanted, and three
+    levels for how much a crime counts and how long hiding takes. The game keeps the stars; the script only moves the points behind them.
+  - *Speed cameras and fines* (`modlab-gta-cameras.js`, `modlab-gta-cameras.json`): `plugins/gta_roads.py` works out the places from the
+    road network in the user's own game (`data/paths/NODES*.DAT`) and writes them to the JSON file: seven crossings with traffic lights
+    and up to six straight roads per city, and eight roads outside. A fine is paid in F2 within a day of the game. After that
+    it is half as much again, and an officer, a wheel clamp and a tow truck follow; the car is bought back at the police station.
+    The photo next to the fine comes from a ReShade add-on (`modlab_gta_flash.addon64`): the camera of the game stands at the roadside for a
+    few frames while the last picture stays on the screen. Without room for a camera it is what the player sees; F2 switches it off.
+  - *Prison* (`modlab-gta-prison.js`): who is arrested with four stars or more goes to the cell of that city's police station, in a film of
+    about ten seconds. Then the bail (4,000 to 15,000) is paid, or twelve hours go by when there is too little money.
+  - *Corrupt officer* (`modlab-gta-officer.js`): lets the fines of the cameras disappear for a monthly payment, asks for more and can betray
+    the player. *Bounty hunters* (`modlab-gta-hunters.js`): come more often the more money and stars the player has or had.
+    These five do nothing in missions, put nothing in a save and keep their numbers in `modlab-gta-keep.ini` next to the mod menu.
   - *Fighting styles* (`modlab-gta-fight.js`): K chooses boxing, kickboxing, karate, taekwondo or MMA, in combinations of moves that
     the game has. The own style is kept in the save and put back inside buildings, so save in a house before removing the mod.
   - *Cracks in walls* (`modlab-gta-impact.js`, `modlab_gta_impact.dll`, `956-ModLab-Impact_P.pak`): a crack, dust and sparks where a
@@ -350,7 +364,7 @@ Code: `plugins/ai_*.py`, `ui/ai.html`; test: `tests/test_ai_assistant.py`.
     `addons/gta-mods/pictures.py` calculates. ModLab holds no files of the game.
   - *Safety*: scripts and DLLs check the version of the game first and do nothing with another one.
   API: `GET /api/gta/mods/sa`, `POST .../install` (`ids`, `dry_run`), `.../toggle` (`ids`, `enabled`), `.../settings` (`id`,
-  `values`), `.../remove` (`ids`). Tests: `python tests/test_gta_mods.py`, `python tests/test_ui_gta_mods.py`, `addons/gta-mods/test.sh`.
+  `values`), `.../remove` (`ids`). Tests: `python tests/test_gta_mods.py`, `python tests/test_gta_roads.py`, `python tests/test_ui_gta_mods.py`, `addons/gta-mods/test.sh`.
 - **GTA wet roads** (`plugins/gta_wet.py`, `ui/gta-wet.html`, `addons/gta-wet`): makes streets in San Andreas reflect in the
   rain. The page installs the ReShade add-on `modlab_gta_wet.addon64` after a backup, chooses the mode, switches it off and on
   and removes it. Needs ReShade and CLEO Redux, like the weather. No file of the game changes.

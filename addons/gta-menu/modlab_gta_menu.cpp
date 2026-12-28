@@ -543,7 +543,11 @@ enum Channel { CH_NONE, CH_DRIVE, CH_POLICE, CH_ALIENS, CH_FIGHT, CH_TRAVEL, CH_
                CH_STORY_LISTS, CH_STORY2, CH_STORY2_LISTS,   // namen van de missielijsten; een tweede missiescript met zijn lijsten
                CH_BUILD, CH_WEAPONS,                         // F2: bouwmodus en wapens in de steden
                CH_STORY3, CH_STORY3_LISTS,                  // F4: ModLab Story, een derde missiescript met zijn lijsten
-               CH_IMPACT, CHANNELS };                       // F2: barsten in muren
+               CH_IMPACT,                                   // F2: barsten in muren
+               CH_WANTED = 20,                              // F2: politiebalk, kaart en moeilijkheid
+               CH_CAMERA = 23, CH_IMPOUND, CH_PRISON,       // F2: flitsers en boetes, gevangenis; IMPOUND bewaart alleen getallen
+               CH_DEAL, CH_HUNTERS,                         // F2: corrupte agent en premiejagers
+               CHANNELS };
 const DWORD STALE = 3000;
 struct Box
 {
@@ -586,6 +590,14 @@ Item with(Item i, const char *nl, const char *en)
     i.hint = tr(nl, en);
     return i;
 }
+std::string money(int v)
+{
+    std::string n = std::to_string(v < 0 ? -v : v);
+    for (int i = (int)n.size() - 3; i > 0; i -= 3)
+        n.insert(i, ".");
+    return "$ " + n;
+}
+const char *const CITY[] = {"Los Santos", "San Fierro", "Las Venturas"};
 std::string on_off(int v) { return v > 0 ? tr("  [aan]", "  [on]") : tr("  [uit]", "  [off]"); }
 Item note(const char *nl, const char *en) { return act(tr(nl, en), -9); }
 Item choice(const std::string &label, bool chosen, int cmd, int a0, int a1, int a2, int a3 = 0)
@@ -971,6 +983,15 @@ void story_menus(const std::string &who)
     m.items.push_back(stop);
 }
 
+// Een van de scripts van het menu Politie heeft zich gemeld.
+bool police_seen()
+{
+    for (int channel : {CH_POLICE, CH_ALIENS, CH_WANTED, CH_CAMERA, CH_PRISON, CH_DEAL, CH_HUNTERS})
+        if (box(channel).seen)
+            return true;
+    return false;
+}
+
 // Rijmodel, vechtstijl, politie en aliens (F2) en alles van F4: opdrachten aan scripts. De stand komt van het script zelf.
 void script_menus()
 {
@@ -1014,10 +1035,73 @@ void script_menus()
             add(M_FIGHT, order(tr("Camera bij worpen", "Camera for throws") + on_off(b.state / 100), CH_FIGHT, 100));
     }
 
-    b = fill(M_POLICE, box(CH_ALIENS).seen ? "Politie en aliens" : "Politie", box(CH_ALIENS).seen ? "Police and aliens" : "Police", CH_POLICE);
+    b = box(CH_POLICE);
+    g_menus[M_POLICE].title = box(CH_ALIENS).seen ? tr("Politie en aliens", "Police and aliens") : tr("Politie", "Police");
+    if (!police_seen())
+        g_menus[M_POLICE].items = {off};
     if (b.seen)
         add(M_POLICE, with(order(tr("Strengere politie en gevechten", "Tougher police and combat") + on_off(b.state), CH_POLICE, 1),
                            "in missies altijd zoals het origineel", "in missions always as the original"));
+    b = box(CH_WANTED);                                        // stand = balk + 2 * kaart + 10 * moeilijkheid
+    if (b.seen)
+    {
+        static const char *hard[][2] = {{"zoals in de game", "as in the game"}, {"makkelijk", "easy"}, {"normaal", "normal"}, {"realistisch", "realistic"}};
+        const int h = b.state / 10 >= 0 && b.state / 10 < 4 ? b.state / 10 : 0;
+        add(M_POLICE, with(order(std::string(tr("Moeilijkheid van de politie: ", "Police difficulty: ")) + tr(hard[h][0], hard[h][1]), CH_WANTED, 3),
+                           "Enter = volgende; niet in missies", "Enter = next; not in missions"));
+        add(M_POLICE, with(order(tr("Politiebalk onder de sterren", "Police bar under the stars") + on_off(b.state % 10 & 1), CH_WANTED, 1),
+                           "stijgt vanaf je eerste misdaad", "rises from your first crime"));
+        add(M_POLICE, with(order(tr("Politie op de kaart", "Police on the map") + on_off(b.state % 10 & 2), CH_WANTED, 2),
+                           "alleen als je sterren hebt", "only when you have stars"));
+    }
+    b = box(CH_CAMERA);                                        // stand: 1 flitsers, 2 deurbezoek, 4 foto, 8 foto kan; merken = open boete per stad, onder nul = auto bij de politie
+    if (b.seen)
+    {
+        add(M_POLICE, with(order(tr("Flitsers voor snelheid en rood licht", "Speed and red-light cameras") + on_off(b.state & 1), CH_CAMERA, 1),
+                           "in de drie steden, niet in missies", "in the three cities, not in missions"));
+        if (b.state & 8)
+            add(M_POLICE, order(tr("Foto bij de boete", "Photo with the fine") + on_off(b.state & 4), CH_CAMERA, 9));
+        add(M_POLICE, with(order(tr("Politie aan de deur bij open boetes", "Police at the door for unpaid fines") + on_off(b.state & 2), CH_CAMERA, 5),
+                           "wielklem, daarna wordt je auto weggesleept", "wheel clamp, then your car is towed"));
+        for (int i = 0; i < 3 && i < (int)b.marks.size(); ++i)
+            if (b.marks[i] > 0)
+                add(M_POLICE, with(order(std::string(tr("Boete betalen in ", "Pay the fine of ")) + CITY[i] + ": " + money(b.marks[i]), CH_CAMERA, 2 + i),
+                                   "te laat = anderhalf keer zo duur", "overdue = half as much again"));
+            else if (b.marks[i] < 0)
+                add(M_POLICE, with(order(std::string(tr("Je auto staat bij de politie van ", "Your car is with the police of ")) + CITY[i] + ": " + money(b.marks[i]), CH_CAMERA, 2 + i),
+                                   "terugkopen in de cirkel voor het bureau", "buy it back in the circle at the station"));
+    }
+    b = box(CH_PRISON);
+    if (b.seen)
+        add(M_POLICE, with(order(tr("Gevangenis vanaf 4 sterren", "Prison from 4 stars") + on_off(b.state), CH_PRISON, 1),
+                           "borg betalen, of je straf uitzitten", "pay bail, or serve your time"));
+    b = box(CH_DEAL);                                          // merken: 0 stand, 1 prijs, 2 minuten, 3 hoe gulzig
+    if (b.seen)
+    {
+        add(M_POLICE, with(order(tr("Corrupte agent", "Corrupt officer") + on_off(b.state), CH_DEAL, 1),
+                           "voor geld laat hij je boetes verdwijnen", "for money he makes your fines disappear"));
+        const int s = b.marks.size() > 3 && b.state ? b.marks[0] : 0;
+        const std::string minutes = s ? std::to_string(b.marks[2]) + " min" : "";
+        if (s == 1 || s == 3)
+            add(M_POLICE, with(order(std::string(s == 1 ? tr("Ga in zee met de agent: ", "Make a deal with the officer: ") : tr("Betaal de agent: ", "Pay the officer: ")) + money(b.marks[1]), CH_DEAL, 2),
+                               s == 1 ? "daarna wil hij elke twee speldagen geld" : "niet betalen kan verraad worden", s == 1 ? "after that he wants money every two days in the game" : "not paying may end in betrayal"));
+        if (s == 2)
+            add(M_POLICE, act(tr("De agent is betaald, nog ", "The officer is paid, ") + minutes + tr("", " left"), -9));
+        if (s == 3)
+            add(M_POLICE, act(tr("Hij wacht nog ", "He waits another ") + minutes, -9));
+        if (s >= 1 && s <= 3)
+            add(M_POLICE, with(order(tr("Stop met de agent", "Stop with the officer"), CH_DEAL, 3), b.marks[3] >= 2 ? "hij is gulzig en kan je verraden" : "hij verdwijnt en je boetes blijven weer staan", b.marks[3] >= 2 ? "he is greedy and may betray you" : "he disappears and fines stay again"));
+        if (s == 4)
+            add(M_POLICE, act(tr("De agent is ondergedoken", "The officer is in hiding"), -9));
+    }
+    b = box(CH_HUNTERS);                                       // merken: 0 premie, 1 gevaar 0-100
+    if (b.seen)
+    {
+        add(M_POLICE, with(order(tr("Premiejagers", "Bounty hunters") + on_off(b.state), CH_HUNTERS, 1),
+                           "hoe rijker en beruchter, hoe vaker ze komen", "the richer and more notorious, the more often they come"));
+        if (b.state && b.marks.size() > 1 && b.marks[0] > 0)
+            add(M_POLICE, act(tr("Premie op je hoofd: ", "Reward on your head: ") + money(b.marks[0]) + tr(", gevaar ", ", danger ") + std::to_string(b.marks[1]) + "%", -9));
+    }
     b = box(CH_ALIENS);
     if (b.seen)
         add(M_POLICE, with(order(b.state ? tr("Aliens stoppen", "Stop the aliens") : tr("Aliens laten komen", "Let the aliens come"), CH_ALIENS, 1, true),
@@ -1285,7 +1369,7 @@ void build_menus()
     if (const Box b = box(CH_WEAPONS); sa && b.seen)       // pas als het script er is
         m.items.push_back(with(order(tr("Wapens in de steden", "Weapons in the cities") + on_off(b.state), CH_WEAPONS, 1),
                                "winkels en losse wapens in Vice City en Liberty City", "shops and loose weapons in Vice City and Liberty City"));
-    if (sa && (box(CH_POLICE).seen || box(CH_ALIENS).seen))
+    if (sa && police_seen())
         m.items.push_back(box(CH_ALIENS).seen ? sub("Politie en aliens", "Police and aliens", M_POLICE) : sub("Politie", "Police", M_POLICE));
     if (sa && box(CH_BUILD).seen)
         m.items.push_back(sub("Bouwmodus", "Build mode", M_BUILD));
@@ -1795,6 +1879,7 @@ void mod_keys(reshade::api::effect_runtime *runtime)
 // ------------------------------------------------------------------------------------------------ geluid opnemen
 // Gedeeld met het FH6-menu: ../common/modlab_audio_rec.h. De telemetrie komt van de CLEO Redux-brug (g_stat).
 #include "../common/modlab_audio_rec.h"
+#include "modlab_ticket.h"
 
 // Gas en rem 0-255. De brug leest alleen controllerknoppen; met het toetsenbord blijven die 0. Dan de standaardtoetsen
 // van de game: de plaats van W en S (scancode, dus ook goed op AZERTY) en de pijlen omhoog en omlaag.
@@ -2012,6 +2097,7 @@ bool on_open_overlay(reshade::api::effect_runtime *, bool open, reshade::api::in
 
 void on_overlay(reshade::api::effect_runtime *runtime)
 {
+    draw_ticket();
     draw_menu(runtime);
     draw_mod_menu(runtime);
 }
@@ -2221,6 +2307,16 @@ __declspec(dllexport) int modlab_save(int channel, int slot, int value)
     return ok;
 }
 
+// Een kaartje bovenaan het scherm (modlab_ticket.h): soort, stad, bedrag en twee getallen.
+__declspec(dllexport) int modlab_ticket(int kind, int city, int amount, int a, int b)
+{
+    if (kind < 1 || kind > TICKET_KINDS || city < 0 || city > 2)
+        return 0;
+    AcquireSRWLockExclusive(&g_ticket_lock);
+    g_ticket = {kind, city, amount, a, b, GetTickCount()};
+    ReleaseSRWLockExclusive(&g_ticket_lock);
+    return 1;
+}
 // Staat er een menu open? Dan zijn de letters voor het menu en niet voor een script.
 __declspec(dllexport) int modlab_menu_open() { return g_mod_open || g_open; }
 

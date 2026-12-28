@@ -1,6 +1,7 @@
 """More mods for San Andreas (plugins/gta_mods.py): paks, install, on/off, update, remove, refuse. No game files, no internet.
 
     python tests/test_gta_mods.py"""
+import json
 import os
 import re
 import shutil
@@ -19,6 +20,7 @@ from plugins import gta_people, ue4fx, ue4pak, ue4pkg, ue4tex  # noqa: E402
 from test_gta import make_share  # noqa: E402
 from test_gta_explosions import package  # noqa: E402
 from test_gta_map import cooked_texture  # noqa: E402
+from test_gta_roads import nodes  # noqa: E402
 from test_gta_weather import SA, add_cleo  # noqa: E402
 
 SHOE = (40, 12, 9, 200)
@@ -81,7 +83,7 @@ def game_files():
              M.TXD + "T_bloodpool_64_N": texture(M.TXD + "T_bloodpool_64_N", 128, (128, 128, 255, 255)),
              M.TXD + "T_bloodshoe_BC": texture(M.TXD + "T_bloodshoe_BC", 128, SHOE)}
     parts |= {f"{M.EFFECTS}Cascade/{name}": effect(name, modules) for name, modules in EFFECTS.values()}
-    return {path: data for p, files in parts.items() for path, data in M.packed(p, files).items()}
+    return nodes() | {path: data for p, files in parts.items() for path, data in M.packed(p, files).items()}
 
 
 def pak_of(path):
@@ -186,8 +188,9 @@ def test_app():
     assert not c.get(url).json()["cleo"] and post("/install", ids=["hud"], dry_run=False).status_code == 409      # nothing would load it
     add_cleo(win)
     before = files()
-    r = post("/install", ids=["build"], dry_run=False)
-    assert r.status_code == 409 and "GTA Menu" in r.json()["detail"], r.text
+    for mod in ("build", "wanted", "cameras", "prison", "officer", "hunters"):
+        r = post("/install", ids=[mod], dry_run=False)
+        assert r.status_code == 409 and "GTA Menu" in r.json()["detail"], r.text
     for wrong in (None, [], "hud", ["../x"], [1], ["hud", {}]):
         assert all(post(p, ids=wrong, dry_run=False).status_code == 400 for p in ("/install", "/toggle", "/remove")), wrong
     assert post("/toggle", ids=["hud"], enabled=True).status_code == 404 and post("/remove", ids=everything).json() == {"removed": 0, "backup": None}
@@ -203,6 +206,8 @@ def test_app():
     for mod in filter(M.script_of, everything):
         assert (win / M.script_of(mod)).read_bytes() == (M.SCRIPTS / f"modlab-gta-{mod}.js").read_bytes()
     assert {k: v for k, v in files().items() if k in before} == before, "a file of the game changed"
+    places = json.loads((cleo / "modlab-gta-cameras.json").read_text())
+    assert places == M.gta_roads.places(dict(enumerate(nodes().values()))) and './modlab-gta-cameras.json"' in (M.SCRIPTS / "modlab-gta-cameras.js").read_text()
     print("OK   everything in the game in one go, with a backup")
     paks = {m: pak_of(mods / M.MODS[m]["pak"]) for m in M.PAKS}
     test_paks(paks)
@@ -220,6 +225,15 @@ def test_app():
     assert all(s["current"] and s["enabled"] for s in states().values()) and not (mods / (M.MODS["blood"]["pak"] + ".off")).exists()
     print("OK   on and off, and an update")
 
+    (win / "modlab-flash.log").write_text("log")
+    assert (win / "modlab_gta_flash.addon64").read_bytes()[:2] == b"MZ"
+    (cleo / "modlab-gta-cameras.json").unlink()
+    assert not states()["cameras"]["current"] and states()["officer"]["current"]
+    assert post("/install", ids=["cameras"], dry_run=False).status_code == 200 and states()["cameras"]["current"]
+    assert post("/remove", ids=["cameras"]).json()["removed"] == 4 and not (cleo / "modlab-gta-cameras.json").exists()
+    assert post("/install", ids=["cameras"], dry_run=False).status_code == 200
+    print("OK   the places of the cameras come and go with the script")
+
     (cleo / "modlab-gta-impact.log").write_text("log")
     assert post("/remove", ids=["impact"]).json()["removed"] == 4 and not states()["impact"]["installed"] and states()["police"]["installed"]
     r = post("/remove", ids=everything)
@@ -230,8 +244,11 @@ def test_app():
 
     (game / M.T.BASE_PAK).write_bytes(ue4pak.write_pak({"Gameface/Content/other.txt": b"another version"}))
     before = files()
-    r = post("/install", ids=["hud", "blood"], dry_run=False)
-    assert r.status_code == 409 and "gameversie" in r.json()["detail"] and files() == before, r.text
+    (win / M.MENU_NAME).write_bytes(M.MENU_ADDON.read_bytes())
+    before = files()
+    for ids in (["hud", "blood"], ["cameras"]):
+        r = post("/install", ids=ids, dry_run=False)
+        assert r.status_code == 409 and "gameversie" in r.json()["detail"] and files() == before, r.text
     print("OK   another game version: refused, nothing written")
     shutil.rmtree(tmp, ignore_errors=True)
 
