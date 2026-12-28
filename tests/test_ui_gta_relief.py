@@ -18,10 +18,11 @@ if not shutil.which("node") or subprocess.run(["node", "-e", "require('playwrigh
     print("SKIPPED: node + playwright not found")
     sys.exit(0)
 sys.path[:0] = [str(ROOT), str(ROOT / "tests")]
-from test_gta_relief import make_share  # noqa: E402
+from test_gta_relief import VC, add_game, make_share  # noqa: E402
 
 TMP = Path(tempfile.mkdtemp(prefix="modlab_uirelief_"))
 share, _ = make_share(TMP)
+add_game(share, "GTA Vice City - The Definitive Edition", "ViceCity.exe", [VC + "T_newall10_seamless128", VC + "T_new_road"])
 with socket.socket() as s:
     s.bind(("127.0.0.1", 0))
     port = s.getsockname()[1]

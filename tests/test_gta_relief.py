@@ -1,4 +1,4 @@
-"""Test for plugins/gta_relief.py and gta_relief_maps.py (relief and shine for San Andreas): choice of textures, the maps,
+"""Test for plugins/gta_relief.py and gta_relief_maps.py (relief and shine for the three games): choice of textures, the maps,
 materials that get a new slot, making with stop and go on, installing with backup, on/off and removal. All game files are
 generated here.
 
@@ -29,6 +29,7 @@ fails = []
 SA = "GTA San Andreas - The Definitive Edition"
 PAKS = f"Games/GTA - The Trilogy - DE/{SA}/Gameface/Content/Paks"
 TILES, MATS = "/Game/SanAndreas/Textures/gta3/Tilables/", "/Game/SanAndreas/Materials/"
+VC, III = "/Game/ViceCity/Textures/Tilables/", "/Game/GTA3/Textures/Tileables/"
 WALL, ROAD, SMALL, WINDOW = (TILES + n for n in ("T_brickred2", "T_craproad6_LAe", "T_newall10_seamless", "T_gangwindow1"))
 
 
@@ -71,6 +72,23 @@ def bricks(size=64, seed=1):
     yy, xx = np.mgrid[0:size, 0:size]
     light = np.where((yy % 16 < 3) | ((xx + (yy // 16) * 16) % 32 < 3), 60, 170) + np.random.default_rng(seed).integers(-12, 12, (size, size))
     return Image.fromarray(np.dstack([light, light * .7, light * .6, np.full_like(light, 255)]).astype(np.uint8))
+
+
+def add_game(share, name, exe, textures):
+    """Another game of the trilogy with these colour textures; the first one has all maps, the others only colour."""
+    paks = share / PAKS.replace(SA, name)
+    win = paks.parents[1] / "Binaries/Win64"
+    win.mkdir(parents=True)
+    (win / exe).write_bytes(b"MZgame")
+    (paks / "~mods").mkdir(parents=True)
+    files = {**texture(textures[0] + "_N", flat(64, (128, 128, 255, 255)), "PF_BC5"),
+             **texture(textures[0] + "_P", flat(64, (255, 204, 255, 255)), "PF_DXT1")}
+    for i, t in enumerate(textures):
+        files.update(texture(t + "_BC", bricks(seed=i), "PF_DXT1"))
+        m = material(f"MI_{i}", t + "_BC", parent="MI_Env_P_Base")
+        files.update({k.replace("/SanAndreas/", "/" + t.split("/")[2] + "/"): v for k, v in m.items()})
+    (paks / "pakchunk0-WindowsNoEditor.pak").write_bytes(ue4pak.write_pak(files))
+    return paks
 
 
 def flat(size, colour):
@@ -143,11 +161,17 @@ def choice():
     check(set(k for k, _ in R.NAMES) | {"facade"} == set(M.KINDS), "every kind has its settings")
     check(R.kind_of("/Game/SanAndreas/Textures/gta3/Buildings/T_shop_BC") == "facade" and
           R.kind_of("/Game/SanAndreas/Textures/gta3/Vehicles/T_metalcar_BC") is None, "other buildings yes, vehicles no")
+    other = {VC + "T_new_road": "road", VC + "T_patio_64": "pavement", VC + "T_CJ_WOOD6": None, III + "T_brckwht128": "brick",
+             III + "T_tarmac_128H": None, III + "T_tarmac_64HV": "road",
+             "/Game/ViceCity/Textures/Misc/T_recordwall_01": None, "/Game/GTA3/Textures/Misc/T_curb_64H": "pavement",
+             "/Game/GTA3/Textures/Buildings/Doors/T_shop": None, "/Game/GTA3/Textures/Buildings/T_bank1_64": "facade"}
+    got = {n: R.kind_of(n + "_BC") for n in other}
+    check(got == other, f"Vice City and GTA III: kind by name ({ {n: got[n] for n in other if got[n] != other[n]} })")
 
 
-def wait(c):
+def wait(c, game="sa"):
     for _ in range(2400):
-        j = c.get("/api/gta/relief/sa/job").json()
+        j = c.get(f"/api/gta/relief/{game}/job").json()
         if not j["running"]:
             return j
         time.sleep(.05)
@@ -249,6 +273,31 @@ def main():
           and low + "t_brickred2_p.uexp" in have, "what another mod replaces is left to that mod")
     check(c.get("/api/gta/hdtex/tex/search", params={"game": "sa"}).json()["mods"] == ["500-other_P.pak"],
           "HD textures: our own pak does not count as another mod")
+
+    # Vice City and GTA III: their own files, next to San Andreas
+    check(c.get("/api/gta/relief/vc").status_code == 404 and c.get("/api/gta/relief/x").status_code == 404, "a game that is not there: 404")
+    before = c.get(U).json()
+    for game, name, exe, folder in (("vc", "GTA Vice City - The Definitive Edition", "ViceCity.exe", VC),
+                                    ("gta3", "GTA III - The Definitive Edition", "LibertyCity.exe", III)):
+        V, tex = f"/api/gta/relief/{game}", [folder + n for n in ("T_airbrick", "T_newall10_seamless128", "T_Road_1line256HV", "T_new_road")]
+        other_paks = add_game(share, name, exe, tex)
+        img = Image.open(io.BytesIO(c.get(V + "/preview.jpg").content))
+        check(img.size == (720, 405), f"{game}: preview")
+        c.post(V + "/make", json={})
+        j = wait(c, game)
+        c.post(V + "/install", json={"dry_run": False})
+        i = wait(c, game)
+        st = c.get(V).json()
+        check(j["error"] is None and j["game"] == game and i["error"] is None and st["enabled"] and st["in_game"]["textures"] == 8
+              and st["in_game"]["materials"] == 4, f"{game}: made and in the game ({j}, {i})")
+        with open(other_paks / "~mods" / R.PAK, "rb") as h:
+            p = ue4pak.Pak(h)
+            low = f"gameface/content{folder[5:].lower()}t_new_road_n"
+            q = ue4pkg.Package(p.read(p.entries[low + ".uasset"].path), p.read(p.entries[low + ".uexp"].path))
+            check(folder + "T_new_road_N" in q.names and not any("airbrick" in n for n in q.names),
+                  f"{game}: a new texture is laid out like one of this game")
+    check({**c.get(U).json(), "job": 0} == {**before, "job": 0}, "San Andreas is untouched by the other games")
+    low = "gameface/content/sanandreas/textures/gta3/tilables/"
 
     # the game runs
     from plugins import fh6_gamefiles as G
