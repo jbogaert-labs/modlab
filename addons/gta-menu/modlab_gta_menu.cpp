@@ -500,7 +500,7 @@ Item toggle(const char *nl, const char *en, int cmd, bool *flag)
 }
 
 enum MenuId { M_MAIN = 0, M_CARS, M_MYCAR, M_PLAYER, M_WEAPONS, M_WORLD, M_TELEPORT, M_CHEATS, M_SATMAP, M_STATS, M_DASH,
-              M_DRIVE, M_FIGHT, M_POLICE, M_BUILD, M_BUILD_KEYS,                                                         // F2, alleen San Andreas
+              M_DRIVE, M_FIGHT, M_POLICE, M_MONEY, M_BUILD, M_BUILD_KEYS,                                                         // F2, alleen San Andreas
               M_PICTURE, M_DLSS, M_FILM, M_LIGHT, M_WEATHER, M_WNOW, M_WGAME, M_WFINE, M_CLOUDS, M_AURORA, M_NIGHT, M_WET, M_COMPARE,   // F3
               M_GAMES, M_TRAVEL, M_WHO, M_CITY, M_STORY, M_SAVETEST,                                       // F4
               M_LIST, M_LIST_LAST = M_LIST + 23,                                                           // F4 > Missies: een menu per lijst
@@ -547,6 +547,7 @@ enum Channel { CH_NONE, CH_DRIVE, CH_POLICE, CH_ALIENS, CH_FIGHT, CH_TRAVEL, CH_
                CH_WANTED = 20,                              // F2: politiebalk, kaart en moeilijkheid
                CH_CAMERA = 23, CH_IMPOUND, CH_PRISON,       // F2: flitsers en boetes, gevangenis; IMPOUND bewaart alleen getallen
                CH_DEAL, CH_HUNTERS,                         // F2: corrupte agent en premiejagers
+               CH_MONEY = 29,                               // F2: labs, overvallen, smokkel en race
                CHANNELS };
 const DWORD STALE = 3000;
 struct Box
@@ -992,6 +993,49 @@ bool police_seen()
     return false;
 }
 
+// Geld: vier onderdelen die elk aan of uit kunnen, en waar ze te vinden zijn (modlab-gta-business.js).
+//   stand = een bit per onderdeel; merken: 0-3 labs (onder nul = te koop, anders dozen + 100 * voorraad), 4-6 planners (minuten rust, + 1000 = grote klus kan),
+//   7 = plek op de kaart + 1, 8 = wat er loopt + 1; opdrachten: 1-4 schakelen, 5 stoppen, 10 + n = plek n op de kaart
+void money_menu()
+{
+    static const char *part[][2] = {{"Drugslabs", "Drug labs"}, {"Overvallen", "Heists"}, {"Smokkel", "Smuggling"}, {"Race", "Race"}};
+    static const char *about[][2] = {{"kopen, voorraad halen en verkopen", "buy, fetch supplies and sell"}, {"betaal een planner en blaas geldwagens open", "pay a planner and blow armoured trucks open"},
+                                     {"goedkoop kopen, duur verkopen in een andere stad", "buy cheap, sell dear in another city"}, {"van Los Santos over San Fierro naar Las Venturas", "from Los Santos through San Fierro to Las Venturas"}};
+    static const char *running[][2] = {{"Stop de rit van het lab", "Call off the ride of the lab"}, {"Stop de overval", "Call off the heist"}, {"", ""}, {"Stop de race", "Call off the race"}};
+    const Box b = box(CH_MONEY);
+    Menu &m = g_menus[M_MONEY];
+    m = {tr("Geld", "Money"), {}};
+    if (!b.seen || b.marks.size() < 9)
+        return;
+    const auto mark = [&](int i) { return b.marks[i]; };
+    if (const int j = mark(8); j >= 1 && j <= 4)
+        m.items.push_back(with(order(tr(running[j - 1][0], running[j - 1][1]), CH_MONEY, 5), j == 2 ? "je inleg komt terug zolang er geen wagen open is" : "", j == 2 ? "your stake comes back until a truck is open" : ""));
+    const auto place = [&](int n, const std::string &label) {
+        m.items.push_back(with(order(label + (mark(7) == n + 1 ? tr("  [op de kaart]", "  [on the map]") : ""), CH_MONEY, 10 + n), "Enter = tonen op de kaart; ga er in de cirkel staan", "Enter = show on the map; stand in the circle there"));
+    };
+    for (int p = 0; p < 4; ++p)
+    {
+        const bool on = b.state >> p & 1;
+        m.items.push_back(with(order(tr(part[p][0], part[p][1]) + on_off(on), CH_MONEY, 1 + p), about[p][0], about[p][1]));
+        if (!on)
+            continue;
+        if (p == 0)
+            for (int i = 0; i < 4; ++i)
+            {
+                const std::string name = i < 3 ? std::string(tr("Lab in ", "Lab in ")) + CITY[i] : std::string(tr("Wietkwekerij in Leafy Hollow", "Weed farm at Leafy Hollow"));
+                place(i, "   " + name + ": " + (mark(i) < 0 ? tr("te koop, ", "for sale, ") + money(mark(i)) : std::to_string(mark(i) % 100) + tr(" van 20 dozen, voorraad ", " of 20 boxes, supplies ") + std::to_string(mark(i) / 100)));
+            }
+        if (p == 1)
+            for (int i = 0; i < 3; ++i)
+                place(4 + i, std::string(tr("   Planner in ", "   Planner in ")) + CITY[i] + ": " + (mark(4 + i) % 1000 ? tr("nog ", "wait ") + std::to_string(mark(4 + i) % 1000) + tr(" min wachten", " min") : mark(4 + i) >= 1000 ? tr("kleine of grote overval", "small or big heist") : tr("kleine overval", "small heist")));
+        if (p == 2)
+            for (int i = 0; i < 3; ++i)
+                place(7 + i, std::string(tr("   Dealer in ", "   Dealer in ")) + CITY[i]);
+        if (p == 3)
+            place(10, tr("   Start aan het strand van Santa Maria", "   Start at Santa Maria Beach"));
+    }
+}
+
 // Rijmodel, vechtstijl, politie en aliens (F2) en alles van F4: opdrachten aan scripts. De stand komt van het script zelf.
 void script_menus()
 {
@@ -1371,6 +1415,8 @@ void build_menus()
                                "winkels en losse wapens in Vice City en Liberty City", "shops and loose weapons in Vice City and Liberty City"));
     if (sa && police_seen())
         m.items.push_back(box(CH_ALIENS).seen ? sub("Politie en aliens", "Police and aliens", M_POLICE) : sub("Politie", "Police", M_POLICE));
+    if (money_menu(); sa && box(CH_MONEY).seen)
+        m.items.push_back(sub("Geld", "Money", M_MONEY));
     if (sa && box(CH_BUILD).seen)
         m.items.push_back(sub("Bouwmodus", "Build mode", M_BUILD));
     if (const Box b = box(CH_IMPACT); sa && b.seen)

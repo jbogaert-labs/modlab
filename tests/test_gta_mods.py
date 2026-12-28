@@ -188,7 +188,7 @@ def test_app():
     assert not c.get(url).json()["cleo"] and post("/install", ids=["hud"], dry_run=False).status_code == 409      # nothing would load it
     add_cleo(win)
     before = files()
-    for mod in ("build", "wanted", "cameras", "prison", "officer", "hunters"):
+    for mod in ("build", "wanted", "cameras", "prison", "officer", "hunters", "business"):
         r = post("/install", ids=[mod], dry_run=False)
         assert r.status_code == 409 and "GTA Menu" in r.json()["detail"], r.text
     for wrong in (None, [], "hud", ["../x"], [1], ["hud", {}]):

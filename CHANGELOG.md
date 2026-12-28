@@ -5,7 +5,7 @@ All notable changes to ModLab are listed here. Versions follow [Semantic Version
 ## [Unreleased]
 
 ### Added
-- **More mods for San Andreas** (experimental): nine new mods on *GTA Trilogy › More mods*. Paks are made from your own game.
+- **More mods for San Andreas** (experimental): ten new mods on *GTA Trilogy › More mods*. Paks are made from your own game.
   - *Driving model*: your car gets weight, with tyres that slip, springs that move and an engine with gears, for 133 cars and
     lorries like their real examples. Six sliders on the page set grip, steering, brakes, springs, drifting and engine.
   - *Thicker tyre smoke*: more smoke behind tyres that spin or slide, and it hangs in the air longer.
@@ -18,7 +18,9 @@ All notable changes to ModLab are listed here. Versions follow [Semantic Version
   - *Prison*: arrested with four stars or more, CJ goes behind bars in a short film, and pays bail or serves his time.
   - *Corrupt officer*: makes fines disappear for money, gets greedier and may betray you.
   - *Bounty hunters*: the richer and more notorious you are, the more often they come.
-- **GTA mod menu (F2)**: the *Police* menu shows fines, difficulty, the officer and the bounty, and messages appear at the top of
+  - *Shady business*: drug labs and a weed farm, heists on armoured trucks, smuggling between the three cities, and a race through
+    San Andreas. The F2 menu shows every place on the map.
+- **GTA mod menu (F2)**: the *Police* menu shows fines, difficulty, the officer and the bounty, the *Money* menu shows labs, planners and dealers, and messages appear at the top of
   the screen. Put the newest menu in the game for these mods.
 
 ### Changed
