@@ -7,15 +7,16 @@
 // It writes one number in memory, only in the known game version and only when the table is as expected. The game's
 // files stay untouched: removing this script brings the original behaviour back on the next start.
 const TIME_STAMP = 0x66fc70b2, IMAGE_SIZE = 0x5ca4400;      // SanAndreas.exe this was measured in
-const TABLE = 0x42fdaa0;                                     // rows of 4 int32: first sound, last sound, latest start, weight
+const EPIC_STAMP = 0x66fc8849;                               // the same version from the Epic Games Store, another build
 const PERSON = 62, CAR = 63, ORIGINAL = 20, NEW = 2;
 
 const read = (at) => Memory.ReadI32(at, false, true);
+const pe = read(0x3c), stamp = read(pe + 8);
+const TABLE = stamp === EPIC_STAMP ? 0x42fda70 : 0x42fdaa0;    // rows of 4 int32: first sound, last sound, latest start, weight
 const row = (n) => [0, 4, 8, 12].map((o) => read(TABLE + n * 16 + o)).join();
 const at = TABLE + PERSON * 16 + 12;
 
-const pe = read(0x3c);
-if (read(pe + 8) !== TIME_STAMP || read(pe + 0x50) !== IMAGE_SIZE) {
+if (![TIME_STAMP, EPIC_STAMP].includes(stamp) || read(pe + 0x50) !== IMAGE_SIZE) {
   log("ModLab bumps: unknown game version, nothing changed");
 } else if (row(CAR) !== "20,28,90,100" || row(PERSON) !== "-1,-1,0," + ORIGINAL) {
   log("ModLab bumps: collision table is " + row(PERSON) + " / " + row(CAR) + ", nothing changed");

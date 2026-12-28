@@ -155,7 +155,12 @@ int main(int argc, char **argv) {
     Game code;
     code.parts[BASE + 0xDCF000].resize(0x2000);
     for (const Code &c : CODE) code.write(BASE + c.at, c.bytes, c.size);
-    CHECK(code_fits(code, BASE));
+    CHECK(code_fits(code, BASE) && shift_of(code, BASE) == 0);
+    Game epic;
+    epic.parts[BASE + 0xDCF000].resize(0x3000);
+    CHECK(shift_of(epic, BASE) == -1);
+    for (const Code &c : CODE_EPIC) epic.write(BASE + c.at, c.bytes, c.size);
+    CHECK(shift_of(epic, BASE) == EPIC);
     for (const Code &c : CODE) {
         Game other = code;
         *other.find(BASE + c.at + c.size - 1, 1) ^= 1;

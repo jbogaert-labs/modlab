@@ -427,7 +427,7 @@ De pagina's zijn NL/EN (`ui/i18n.js`).
   API: `GET /api/gta/dash/sa`, `POST .../install` (`dry_run`, `mph`, `size`, `lang`), `.../settings` (`mph`, `size` 60 tot 160),
   `.../toggle`, `.../restore`. Tests: `python tests/test_gta_dash.py`, `python tests/test_ui_gta_dash.py`, `addons/gta-dash/test.sh`.
 - **GTA DLSS** (`plugins/gta_dlss.py`, `ui/gta-dlss.html`, `addons/gta-dlss`): de rendergrootte van DLSS in San Andreas, en het
-  DLSS-bestand zelf. Alleen voor San Andreas 1.0.112.48699928, niet voor Vice City en GTA III.
+  DLSS-bestand zelf. Alleen voor San Andreas 1.0.112.48699928 (beide bouwen, ook die van de Epic Games Store), niet voor Vice City en GTA III.
   - *Add-on*: de game vraagt elk beeld aan de ingebouwde DLSS-plugin welk deel van het scherm hij moet berekenen. Voor *Quality*
     is dat 67% van de breedte en hoogte. De ReShade-add-on `modlab_gta_dlss.addon64` verandert dat ene getal in het geheugen in
     80% of 100% (DLAA). Geen hooks, en geen enkel bestand van de game verandert. Nodig: ReShade en CLEO Redux, zoals bij het weer.

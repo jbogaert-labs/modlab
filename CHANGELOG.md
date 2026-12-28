@@ -4,6 +4,12 @@ All notable changes to ModLab are listed here. Versions follow [Semantic Version
 
 ## [Unreleased]
 
+### Fixed
+- **San Andreas from the Epic Games Store**: that store has another build of version 1.0.112.48699928, with the same code at
+  other places. Build mode, tougher police, fighting styles, cracks in walls, DLSS quality, the film look, the silent bumps
+  and the menu step that updates CJ's body did nothing there; now they know both builds. The other mods find
+  their places by themselves and already worked. Install the mods again to get it.
+
 ## [1.27.0] - 2026-12-27
 
 ### Added

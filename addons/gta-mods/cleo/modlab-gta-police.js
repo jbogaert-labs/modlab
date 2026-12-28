@@ -11,6 +11,21 @@
 // Nothing is written unless the game version and every original number are as expected. Game files stay untouched:
 // removing this script brings the original behaviour back on the next start.
 const TIME_STAMP = 0x66fc70b2, IMAGE_SIZE = 0x5ca4400;      // SanAndreas.exe this was measured in
+// The Epic Games Store has another build of the same version, with the same code and data at other places: [from, how far, there].
+const EPIC_STAMP = 0x66fc8849, EPIC = [[0x51beae0, 0x5c000, 0x51beae0], [0x521c91c, 4, 0x521af80], [0x5685100, 80 * 0x70, 0x5685130], [0x53eb720, 16, 0x53eb740],
+  [0x572b598, 8, 0x572b5c0], [0x1053900, 0x400, 0x10531e0], [0x1069b00, 0x200, 0x10693e0], [0x1187400, 0x180, 0x1186ce0], [0x1218300, 0x200, 0x1217be0]];
+function placed(mem) {            // the memory of the game with the addresses of this file, whichever build runs
+  if (mem.ReadI32(mem.ReadI32(0x3c, false, true) + 8, false, true) !== EPIC_STAMP) return mem;
+  const to = (a) => {
+    const b = a < 0x1000 ? [0, 0, 0] : EPIC.find((q) => a >= q[0] && a < q[0] + q[1]);
+    if (!b) throw new Error("no place for " + a.toString(16) + " in this build");
+    return a - b[0] + b[2];
+  };
+  const out = { epic: true };
+  for (const n of ["ReadU8", "ReadU16", "ReadI32"]) out[n] = (a, protect, image) => mem[n](image ? to(a) : a, protect, image);
+  for (const n of ["WriteU8", "WriteU16", "WriteI32"]) out[n] = (a, v, protect, image) => mem[n](image ? to(a) : a, v, protect, image);
+  return out;
+}
 const SCRIPT_SPACE = 0x51beae0, MISSION_FLAG = 0x521c91c;   // the flag holds an offset into the script space
 const WEAPONS = 0x5685100, WEAPON_SIZE = 0x70, WEAPON_COUNT = 80, DAMAGE = 0x22, INSTANT_HIT = 1;
 const DAMAGE_FACTOR = 1.3;
@@ -53,6 +68,8 @@ const PATCHES = [
   [0x1069be5, "488bd3", 2, [0xd1]], [0x1069c0c, "488b98c8070000", 2, [0x80]], [0x1069c13, "488bd3", 2, [0xd0]],
 ];
 
+const SPEED = [0x105394e, "f30f59058a66b703", 4, [0x6a, 0x6c, 0x16, 0x03]];     // points at its number, so it differs in the Epic build
+
 const OFF = 0, TOUGH = 1, CALM = 2;                        // CALM: the seventh star
 const COPS = 0x19, CROWD = [5, 2];                         // in the wanted data: officers and cars at most, as in PATCHES
 const bytesOf = (hex) => hex.match(/../g).map((x) => parseInt(x, 16));
@@ -63,6 +80,7 @@ const changed = ([, hex, at, tough, calm], mode = TOUGH) => {
 };
 
 function makeTuning(mem) {
+  const patches = PATCHES.map((p) => (mem.epic && p[0] === SPEED[0] ? SPEED : p));
   const code = (p) => bytesOf(p[1]).map((_, i) => mem.ReadU8(p[0] + i, false, true));
   const damage = {};            // weapon -> [original, ours]
   let on = OFF;
@@ -70,8 +88,8 @@ function makeTuning(mem) {
   // "original", "ours" (this script was reloaded while it was active) or null
   function state() {
     const pe = mem.ReadI32(0x3c, false, true);
-    if (mem.ReadI32(pe + 8, false, true) !== TIME_STAMP || mem.ReadI32(pe + 0x50, false, true) !== IMAGE_SIZE) return null;
-    const is = (mode) => PATCHES.every((p) => same(code(p), changed(p, mode)));
+    if (![TIME_STAMP, EPIC_STAMP].includes(mem.ReadI32(pe + 8, false, true)) || mem.ReadI32(pe + 0x50, false, true) !== IMAGE_SIZE) return null;
+    const is = (mode) => patches.every((p) => same(code(p), changed(p, mode)));
     return is(OFF) ? "original" : is(TOUGH) || is(CALM) ? "ours" : null;
   }
   function eachGun(f) {
@@ -84,12 +102,12 @@ function makeTuning(mem) {
   }
   const boost = (v) => Math.round(v * DAMAGE_FACTOR);
   function adopt() {            // reloaded: work out the originals from our own numbers
-    on = PATCHES.every((p) => same(code(p), changed(p))) ? TOUGH : CALM;
+    on = patches.every((p) => same(code(p), changed(p))) ? TOUGH : CALM;
     if (on === TOUGH) eachGun((i, now) => { damage[i] = [Math.round(now / DAMAGE_FACTOR), now]; });
   }
   function set(want) {
     if (want !== on) {
-      for (const p of PATCHES) {
+      for (const p of patches) {
         const to = changed(p, want);
         for (let i = p[2]; i < p[2] + p[3].length; i++) mem.WriteU8(p[0] + i, to[i], true, true);
       }
@@ -362,12 +380,12 @@ function menuLink(channel) {
 }
 
 function main() {
-  const game = makeTuning(Memory);
+  const memory = placed(Memory), game = makeTuning(memory);
   const state = game.state();
   if (!state) { log("ModLab police: unknown game version or other numbers than expected, nothing changed"); return; }
   if (state === "ours") game.adopt();
   const menu = menuLink(2);
-  const drawStar = starInView(), forces = makeForces(Memory), army = makeArmy(native, Math.random, makeJetGuns(Memory));
+  const drawStar = starInView(), forces = makeForces(memory), army = makeArmy(native, Math.random, makeJetGuns(memory));
   let seventh = makeSeventh(), enabled = true, last = "", lastSecond = -1, star = false, broken = false, seen = -1, lastStars = 0;
   log("ModLab police: ready (" + state + ")");
   while (true) {
@@ -410,5 +428,5 @@ function main() {
   }
 }
 
-if (typeof globalThis !== "undefined" && globalThis.MODLAB_TEST) globalThis.MODLAB = { PATCHES, makeTuning, changed, bytesOf, makeForces, makeArmy, makeSeventh, makeJetGuns, OFF, TOUGH, CALM };
+if (typeof globalThis !== "undefined" && globalThis.MODLAB_TEST) globalThis.MODLAB = { placed, SPEED, PATCHES, makeTuning, changed, bytesOf, makeForces, makeArmy, makeSeventh, makeJetGuns, OFF, TOUGH, CALM };
 else main();
