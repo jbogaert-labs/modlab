@@ -37,7 +37,7 @@ MENU_ADDON = ROOT / "vendor" / "gta-menu" / "modlab_gta_menu.addon64"
 MENU_NAME = "modlab_gta_menu.addon64"
 CONTENT = "Gameface/Content/"
 
-# menu: needs = does nothing without the F2 menu, uses = the menu adds a line for it; data: a file for the script, made from the game;
+# menu: needs = does nothing without the F2 menu, uses = the menu adds a line for it; data: a file for the script or the add-on, made here;
 # addon: a ReShade add-on next to the game
 MODS = {
     "build": {"menu": "needs"},
@@ -50,6 +50,7 @@ MODS = {
     "officer": {"menu": "needs"},
     "hunters": {"menu": "needs"},
     "business": {"menu": "needs"},
+    "phone": {"menu": "needs", "data": "modlab-gta-phone.rgba", "addon": "modlab_gta_phone.addon64"},
     "fight": {"menu": "uses"},
     "impact": {"menu": "uses", "dll": "modlab_gta_impact.dll", "pak": "956-ModLab-Impact_P.pak"},
     "shelter": {"dll": "modlab_gta_shelter.dll"},
@@ -233,9 +234,16 @@ def build(mod: str, pak, mods=()) -> dict:
     return PAKS[mod](Files(pak, mods))
 
 
+def bare_picture(name: str) -> bytes:
+    """Width, height and the pixels, as the add-ons read a picture."""
+    im = picture(name)
+    return struct.pack("<II", *im.size) + im.tobytes()
+
+
 def data_of(mod: str, pak) -> bytes:
-    """The file that the script of this mod reads."""
-    return {"cameras": lambda: json.dumps(gta_roads.places(gta_roads.read(pak)), separators=(",", ":")).encode()}[mod]()
+    """The file that the script or the add-on of this mod reads."""
+    return {"cameras": lambda: json.dumps(gta_roads.places(gta_roads.read(pak)), separators=(",", ":")).encode(),
+            "phone": lambda: bare_picture("phone")}[mod]()
 
 
 # ------------------------------------------------------------------ plugin
@@ -246,7 +254,7 @@ def script_of(mod: str) -> str | None:
 def leftovers(mod: str) -> list:
     """What a DLL or an add-on writes next to itself."""
     if "addon" in MODS[mod]:
-        return ["modlab-flash.log"]
+        return [f"{MODS[mod]['addon'].split('.')[0].replace('_gta_', '-')}.log"]
     return [f"CLEO/modlab-gta-{mod}.{ext}" for ext in ("log", "busy", "skipped", "ini")] if "dll" in MODS[mod] else []
 
 

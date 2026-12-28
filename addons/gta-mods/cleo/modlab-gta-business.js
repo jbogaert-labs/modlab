@@ -44,7 +44,7 @@ const library = () => functions("modlab_gta_menu.addon64", ["modlab_order", "mod
 
 const CHANNEL = 29;                                         // of the menu; the state is a bit for every part that is on
 const PARTS = ["labs", "heists", "smuggling", "race"], CITIES = ["Los Santos", "San Fierro", "Las Venturas"];
-const ORDER = { stop: 5, show: 10 };                        // 1 to 4 switch a part, 10 + n shows place n on the map
+const ORDER = { stop: 5, show: 10, bring: 100 };            // 1 to 4 switch a part, 10 + n shows place n on the map, 100 + n brings supplies to lab n (the phone)
 const MARK = { plans: 4, shown: 7, job: 8 };                // 0-3 the labs: minus the price, or boxes + 100 x supplies
 const KEEP = { off: 0, labs: 1, heists: 21, owed: 30, best: 31 };      // slots of the keep file: five for every lab, three for every city
 
@@ -274,6 +274,10 @@ function makeLabs(kit) {
 
   // ---- the ring at the lab
   const paid = (price) => { if (kit.money() < price) { say("Not enough money. You need " + dollars(price)); return false; } kit.pay(-price); return true; };
+  function bring(i) {
+    const l = LABS[i], b = books[i]; if (!l || !b.own || b.sup >= FULL || (job && job.i === i) || (attack && attack.i === i) || !paid(l.supplies)) return;
+    b.sup = FULL; keep(i); note("supplies bought in " + l.name); say("Supplies are in. The " + house(l) + " is running");
+  }
   function offers(i) {
     const l = LABS[i], b = books[i], out = [], h = house(l), at = b.goods + " boxes ready, supplies for " + b.sup + " more. ";
     if (attack) return [{ text: "Get rid of the attackers first" }];
@@ -290,14 +294,14 @@ function makeLabs(kit) {
     }
     if (b.sup < FULL) {
       out.push({ text: at + "Stay here to go and steal supplies, step off and on for more", go: () => begin(i, false, l.city) });
-      out.push({ text: at + "Stay here to have supplies brought for " + dollars(l.supplies), go: () => { if (paid(l.supplies)) { b.sup = FULL; keep(i); note("supplies bought in " + l.name); say("Supplies are in. The " + h + " is running"); } } });
+      out.push({ text: at + "Stay here to have supplies brought for " + dollars(l.supplies), go: () => bring(i) });
     }
     if (!b.men) out.push({ text: "Stay here to hire guards for " + dollars(l.guards) + ". They beat off the next " + SHIFTS + " attacks", go: () => { if (paid(l.guards)) { b.men = SHIFTS; keep(i); note("guards for " + l.name); say("The guards are at the " + h); } } });
     return out.length ? out : [{ text: at + "The " + h + " is running" }];
   }
   const ring = makeRing(kit, LABS.map((l) => l.ring), offers);
   return {
-    books, job: () => job, attack: () => attack, places: LABS.map((l) => l.ring),
+    books, bring, job: () => job, attack: () => attack, places: LABS.map((l) => l.ring),
     marks: () => books.map((b, i) => (b.own ? b.goods + 100 * b.sup : -LABS[i].price)),
     always: cook,                                           // the labs go on in missions and buildings too
     pause: () => { unblip(); if (attack) { kit.unblip(attack.blip); attack.blip = 0; } ring.reset(); },
@@ -571,6 +575,7 @@ function makeBusiness(io, on = [true, true, true, true]) {
         const i = o - 1; on[i] = !on[i]; kit.save(KEEP.off, on.reduce((a, v, n) => a + (v ? 0 : 1 << n), 0)); kit.note(PARTS[i] + (on[i] ? " on" : " off"));
         if (!on[i]) { parts[i].stop("switched off"); kit.sign(PARTS[i], null); if (shown >= 0 && partOf(shown) === i) { shown = -1; unmark(); } }
       } else if (o === ORDER.stop && kit.job) parts[PARTS.indexOf(kit.job)].stop("called off");
+      else if (o >= ORDER.bring) { if (on[0]) parts[0].bring(o - ORDER.bring); }
       else if (o >= ORDER.show && o < ORDER.show + places.length) { unmark(); shown = shown === o - ORDER.show || !on[partOf(o - ORDER.show)] ? -1 : o - ORDER.show; }
     },
     state: () => on.reduce((a, v, n) => a + (v ? 1 << n : 0), 0),

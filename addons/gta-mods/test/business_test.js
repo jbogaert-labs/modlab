@@ -58,6 +58,11 @@ console.log("OK   labs: buying, cooking, selling and fetching supplies in every 
   const l = LABS[0], g = town({ money: 2000 }); g.ring(l.ring); assert(!g.labs.books[0].own && g.money === 2000 && g.heard("Not enough money"));
   g.money = 5000; g.ring(l.ring); g.run(500); g.ring(l.ring); const n = g.labs.job().boxes; g.start(); assert.equal(g.labs.books[0].goods, n); g.start(); assert.equal(g.labs.books[0].goods, n); console.log("OK   the game closed on the way: the boxes are back once");
 }
+{
+  const l = LABS[1], g = town(); g.all.order(M.ORDER.bring + 1); assert.equal(g.money, 1e6); g.ring(l.ring); g.run(500); const had = g.money, b = g.labs.books[1]; assert(b.sup < 15);
+  g.all.order(M.ORDER.bring + 1); assert(b.sup === M.FULL && g.money === had - l.supplies && g.keep[KEEP.labs + 6] === M.FULL); g.all.order(M.ORDER.bring + 1); g.all.order(M.ORDER.bring + 9); assert.equal(g.money, had - l.supplies);
+  b.sup = 3; g.money = 10; g.all.order(M.ORDER.bring + 1); assert(b.sup === 3 && g.money === 10); g.money = 1e5; g.all.order(1); g.all.order(M.ORDER.bring + 1); assert(b.sup === 3 && g.money === 1e5); console.log("OK   supplies ordered by phone");
+}
 for (const [name, act, back] of [["a mission", (g) => { g.mission = true; }, true], ["dead", (g) => { g.playing = false; }, false], ["wrecked", (g) => { g.cars.get(g.labs.job().van).dead = true; g.inside = 0; }, false],
   ["travelled", (g) => { g.me = { x: 2000, y: 2000, z: 5 }; }, true], ["called off", (g) => g.all.order(5), true], ["switched off", (g) => g.all.order(1), true], ["left behind", (g) => { g.inside = 0; g.go([0, 0, 0]); g.run(70); }, false]]) {
   const g = town(), l = LABS[0]; g.ring(l.ring); g.run(500); g.ring(l.ring); const n = g.labs.job().boxes; g.go(l.yard); g.run(1); g.inside = g.labs.job().van; g.run(0.3);

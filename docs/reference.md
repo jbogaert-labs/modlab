@@ -343,10 +343,10 @@ Code: `plugins/ai_*.py`, `ui/ai.html`; test: `tests/test_ai_assistant.py`.
   `.../preview.jpg` (`relief`, `shine`, `after`), `POST .../make` (`relief`, `shine`: 0 to 2), `.../stop`, `.../install`
   (`dry_run`), `.../toggle`, `.../restore`, `.../clear`. Tests: `python tests/test_gta_relief.py`,
   `python tests/test_ui_gta_relief.py`.
-- **More mods for San Andreas** (experimental; `plugins/gta_mods.py`, `ui/gta-mods.html`, `addons/gta-mods`): twenty-two mods on one
+- **More mods for San Andreas** (experimental; `plugins/gta_mods.py`, `ui/gta-mods.html`, `addons/gta-mods`): twenty-three mods on one
   page, to install, update, switch off (`.off` behind the name) and remove together or one by one, always after a backup.
   No file of the game changes. Blood, smoke, spray, flame, shore, ground, mirrors and engines work without CLEO Redux, the rest needs it;
-  build mode, the five police mods with stars, fines, prison and hunters, and shady business also need the mod menu (F2).
+  build mode, the five police mods with stars, fines, prison and hunters, shady business and the phone also need the mod menu (F2).
   - *Build mode* (`modlab-gta-build.js`): walls, floors, stairs and roofs on a grid, made of fence panels that the game has.
     Switched on in F2, where the keys can be changed too. Everything is cleared in missions and before a save is loaded.
   - *Driving model* (`modlab-gta-handling.js`, `modlab_gta_handling.dll`): works out the player's car or lorry in steps of 2 ms,
@@ -374,6 +374,11 @@ Code: `plugins/ai_*.py`, `ui/ai.html`; test: `tests/test_ai_assistant.py`.
     more in another city, and a gang may attack a full lab. A heist costs a stake (10,000 or 100,000) and pays five times as much; the
     stake comes back when a mission starts before the first truck is open. Prices change every day of the game. What the player owns is in
     `modlab-gta-keep.ini`, not in the save.
+  - *Mobile phone* (`modlab-gta-phone.js`, `modlab_gta_phone.addon64`): P takes it out. The ReShade add-on draws the phone, makes the beeps and hears
+    the keys; the script does everything in the game. *Call*: two friends come from out of sight, walk along, get in the car, shoot back at who
+    hurts CJ or them, and are gone before a mission starts or the game can save. *Police* and *Supplies* show what the cameras, the officer and the
+    labs keep in the mod menu, and send them the same orders as F2; supplies cost what they cost on the ring. *Weapons* cost more than in the shop.
+    The picture (`assets/gta-mods/phone.png`, drawn by `addons/gta-mods/phone/picture.py`) goes along as `CLEO/modlab-gta-phone.rgba`.
   - *Fighting styles* (`modlab-gta-fight.js`): K chooses boxing, kickboxing, karate, taekwondo or MMA, in combinations of moves that
     the game has. The own style is kept in the save and put back inside buildings, so save in a house before removing the mod.
   - *Cracks in walls* (`modlab-gta-impact.js`, `modlab_gta_impact.dll`, `956-ModLab-Impact_P.pak`): a crack, dust and sparks where a
