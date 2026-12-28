@@ -155,10 +155,10 @@ static void jump(uint32_t at, void *to) { uint8_t c[12] = {0x48, 0xb8, 0, 0, 0, 
 static void make_game()
 {
     g_image = (uint8_t *)mmap(nullptr, IMAGE, PROT_READ | PROT_WRITE | PROT_EXEC, MAP_PRIVATE | MAP_ANONYMOUS | MAP_NORESERVE, -1, 0);
-    g<int>(g_image, 0x3c) = 0x100; g<uint32_t>(g_image, 0x100) = 0x4550; g<uint32_t>(g_image, 0x108) = STAMP; g<uint32_t>(g_image, 0x150) = IMAGE;
-    g<uint8_t *>(g_image, SLOT) = g_image + SUSPENSION;
-    for (uint32_t c : CALLS) { g_image[c] = 0xe8; g<int32_t>(g_image, c + 1) = (int32_t)PAIR - (int32_t)(c + 5); }
-    jump(SUSPENSION, (void *)their_suspension); jump(PAIR, (void *)their_pair); jump(STEERING, (void *)their_steering); jump(SPEED_AT, (void *)their_speed);
+    g<int>(g_image, 0x3c) = 0x100; g<uint32_t>(g_image, 0x100) = 0x4550; g<uint32_t>(g_image, 0x108) = g_at.stamp; g<uint32_t>(g_image, 0x150) = IMAGE;
+    g<uint8_t *>(g_image, g_at.slot) = g_image + g_at.suspension;
+    for (uint32_t c : g_at.calls) { g_image[c] = 0xe8; g<int32_t>(g_image, c + 1) = (int32_t)g_at.pair - (int32_t)(c + 5); }
+    jump(g_at.suspension, (void *)their_suspension); jump(g_at.pair, (void *)their_pair); jump(g_at.steering, (void *)their_steering); jump(g_at.speed_at, (void *)their_speed);
 }
 
 struct Ride {               // the game around one car, in its own units
@@ -172,7 +172,7 @@ struct Ride {               // the game around one car, in its own units
         g<float>(hand, 0xac) = w.s.level; g<float>(hand, 0xc0) = w.s.bias; g<float>(hand, 0xa0) = 32;
         w.m.car.lock = clamp(32 * PI / 180, .5f, .62f);
         for (int i = 0; i < 4; ++i) { g<float>(car, 0xbe0 + i * 4) = w.s.spring; g<float>(car, 0xbf0 + i * 4) = w.s.spring + w.s.radius; }
-        g<uint8_t *>(g_image, PLAYERS) = ped; g_image[FOCUS] = 0; g<uint8_t *>(ped, 0x7c8) = car; ped[0x635] = 1;
+        g<uint8_t *>(g_image, g_at.players) = ped; g_image[g_at.focus] = 0; g<uint8_t *>(ped, 0x7c8) = car; ped[0x635] = 1;
     }
     static const Row &row(int id) { for (const Row &r : ROWS) if (r.id == id) return r; abort(); }
     static void put(size_t o, V v, float k = 1) { v = v * k; memcpy(car + o, &v, 12); }
@@ -181,7 +181,7 @@ struct Ride {               // the game around one car, in its own units
         Body &b = w.b; const float ts = w.dt * 50;
         g_clock += (ULONGLONG)std::lround(w.dt * 1000);
         if (script) modlab_drive(1, 0, 0, 0);
-        g<float>(g_image, STEP) = ts;
+        g<float>(g_image, g_at.step) = ts;
         memcpy(mat, &b.right, 12); memcpy(mat + 16, &b.fwd, 12); memcpy(mat + 32, &b.up, 12); memcpy(mat + 48, &w.pos, 12);
         V v = b.vel * .02f; v.z -= .008f * ts; put(0x7c, v, std::pow(1 - g<float>(car, 0xd0) * len(v), ts));
         b.spin = b.spin * std::pow(.99f, ts); put(0x88, b.spin, .02f);
@@ -192,10 +192,10 @@ struct Ride {               // the game around one car, in its own units
         }
         key = in.steer; g<float>(car, 0x710) = in.gas; g<float>(car, 0x714) = in.brake; car[0x670] = 0x10 | (in.hand ? 0x20 : 0);
         const int before = theirs, p = pairs; float z[4] = {};
-        g<void (*)(uint8_t *)>(g_image, SLOT)(car);
+        g<void (*)(uint8_t *)>(g_image, g_at.slot)(car);
         ours = theirs == before;
         for (int k = 0; k < 2; ++k)
-            ((void (*)(uint8_t *, int, int, float, void *, void *, float, float, float, uint32_t, float))target(CALLS[k]))(car, k, k + 2, 0, z, z, 0, 0, 0, k == 0, 0);
+            ((void (*)(uint8_t *, int, int, float, void *, void *, float, float, float, uint32_t, float))target(g_at.calls[k]))(car, k, k + 2, 0, z, z, 0, 0, 0, k == 0, 0);
         passed = pairs - p;
         memcpy(&v, car + 0x7c, 12); b.vel = v * 50; memcpy(&v, car + 0x88, 12); b.spin = v * 50;
         w.move();
@@ -206,9 +206,9 @@ static void in_the_game()
 {
     make_game();
     if (FILE *f = fopen((g_folder + "/modlab-gta-handling.ini").c_str(), "w")) { fputs("[handling]\ngrip=900\nsteering=x\n\xff\xfe junk\nbrakes = -3\nother=4\ndrift", f); fclose(f); }
-    const std::vector<uint8_t> code(g_image + CALLS[0] - 16, g_image + CALLS[2] + 16);
-    g<uint32_t>(g_image, 0x108) = 1; OK(modlab_drive(1, 0, 0, 0) == -1, "another version of the game: nothing changes"); g<uint32_t>(g_image, 0x108) = STAMP;
-    g_image[CALLS[1]] = 0x90; OK(modlab_drive(1, 0, 0, 0) == -1 && g<uint8_t *>(g_image, SLOT) == g_image + SUSPENSION, "someone else's code: nothing changes"); g_image[CALLS[1]] = 0xe8;
+    const std::vector<uint8_t> code(g_image + g_at.calls[0] - 16, g_image + g_at.calls[2] + 16);
+    g<uint32_t>(g_image, 0x108) = 1; OK(modlab_drive(1, 0, 0, 0) == -1, "another version of the game: nothing changes"); g<uint32_t>(g_image, 0x108) = g_at.stamp;
+    g_image[g_at.calls[1]] = 0x90; OK(modlab_drive(1, 0, 0, 0) == -1 && g<uint8_t *>(g_image, g_at.slot) == g_image + g_at.suspension, "someone else's code: nothing changes"); g_image[g_at.calls[1]] = 0xe8;
     OK(g_knob[physics::GRIP] == 5 && g_knob[STEER] == 0 && g_knob[BRAKES] == -3 && g_knob[DRIFT] == 0, "settings are read, junk is not");
     for (int &k : g_knob) k = 0;
     OK(modlab_drive(1, 0, 0, 0) == 1 && modlab_drive(1, 0, 0, 0) == 1, "on");
@@ -246,7 +246,7 @@ static void in_the_game()
     {
         Ride r(411); r.step(half); g_clock += 3200; r.step(half, false); const bool silent = !r.ours; r.step(half); OK(silent && r.ours, "script silent for 3 s: the game drives, until it is back");
         OK(modlab_keep(7, 1234, 1) == 1234 && modlab_keep(7, 0, 0) == 1234 && modlab_keep(5000, 1, 1) == 0, "numbers kept for the script");
-        OK(modlab_drive(0, 0, 0, 0) == 0 && g<uint8_t *>(g_image, SLOT) == g_image + SUSPENSION && !memcmp(code.data(), g_image + CALLS[0] - 16, code.size()), "off: the memory of the game is as it was");
+        OK(modlab_drive(0, 0, 0, 0) == 0 && g<uint8_t *>(g_image, g_at.slot) == g_image + g_at.suspension && !memcmp(code.data(), g_image + g_at.calls[0] - 16, code.size()), "off: the memory of the game is as it was");
         r.step(half, false); OK(!r.ours && r.passed == 2 && !modlab_drive_live(live, 5), "off: the game drives");
         r.step(half); OK(r.ours, "on again");
     }
@@ -255,6 +255,7 @@ static void in_the_game()
 int main(int argc, char **argv)
 {
     if (argc > 1) g_folder = argv[1];
+    if (argc > 2) g_at = BUILDS[1];          // the build of the Epic Games Store
     int n = 0; const int was = bad;
     for (const Row &r : ROWS) { behaviour(r, .05f); if (n++ % 4 == 0) behaviour(r, 1 / 60.f); if (n % 8 == 0) ends(r, .05f); }
     OK(bad == was, "%d cars: stand still, reach their speed, brake, turn, drift and jump without tipping over", n);

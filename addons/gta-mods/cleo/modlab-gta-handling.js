@@ -13,8 +13,8 @@
 // The numbers live in the game's memory, in the table that was filled from handling.cfg. Nothing is written unless the
 // game version and the table are as expected. Game files stay untouched: removing this script brings everything back on
 // the next start.
-const TIME_STAMP = 0x66fc70b2, IMAGE_SIZE = 0x5ca4400;      // SanAndreas.exe this was measured in
-const TABLE = 0x5649794, ROW = 0xe0, ROWS = 162;            // cars, vans, lorries; bikes, boats and aircraft come after
+const IMAGE_SIZE = 0x5ca4400;
+const ROW = 0xe0, ROWS = 162;            // cars, vans, lorries; bikes, boats and aircraft come after
 const MASS = 0x04, TURN_MASS = 0x0c, GRIP = 0x28, BRAKE = 0x94, LOCK = 0xa0, SLIDE = 0xa4, BALANCE = 0xa8, SPRING = 0xac,
   DAMPING = 0xb0, MODEL_FLAGS = 0xcc;
 const FIELDS = [TURN_MASS, GRIP, BRAKE, LOCK, SLIDE, BALANCE, SPRING, DAMPING];
@@ -23,10 +23,16 @@ const SENTINEL = 5;                                         // its grip shows wh
 
 // Keyboard steering per 1/50 s: position -= (position * rate + key * rate / 128) * time. Both numbers are constants that
 // other code shares, so the two instructions are pointed at other constants of the game instead.
-const STEER = [[0x138b1ea, 0x4bc84b4], [0x138b1fc, 0x4bc7e90]];
-const RATES = { 0.14: 0x41b0fec, 0.1: 0x41b0798, 0.08: 0x41b027c }, TO_KEY = -0x7000;    // rate / 128 lies 0x7000 lower
+const TO_KEY = -0x7000;                                     // rate / 128 lies 0x7000 lower
 
-const PLAYERS = 0x53eb720, PLAYER_SIZE = 0x1c0, FOCUS = 0x522bcf6, CAR_VTABLE = 0x4322b78;
+// The places in SanAndreas.exe, by its time stamp: two builds of the same version, the second one from the Epic Games Store.
+const BUILDS = {
+  0x66fc70b2: { TABLE: 0x5649794, STEER: [[0x138b1ea, 0x4bc84b4], [0x138b1fc, 0x4bc7e90]], RATES: { 0.14: 0x41b0fec, 0.1: 0x41b0798, 0.08: 0x41b027c },
+    PLAYERS: 0x53eb720, FOCUS: 0x522bcf6, CAR_VTABLE: 0x4322b78 },
+  0x66fc8849: { TABLE: 0x56497c4, STEER: [[0x138ab1a, 0x4bc84dc], [0x138ab2c, 0x4bc7eb8]], RATES: { 0.14: 0x41b100c, 0.1: 0x41b07b8, 0.08: 0x41b029c },
+    PLAYERS: 0x53eb740, FOCUS: 0x521f79a, CAR_VTABLE: 0x4322b70 },
+};
+const PLAYER_SIZE = 0x1c0;
 const PED_FLAGS = 0x634, IN_CAR = 0x100, PED_CAR = 0x7c8, CAR_HANDLING = 0x5b0, CAR_TURN_MASS = 0xc8;
 
 const MODES = [
@@ -59,6 +65,8 @@ const word = new Int32Array(1), real = new Float32Array(word.buffer);
 // store(place, bits, 1) keeps a number, store(place, 0, 0) gives it back; without the DLL there is none.
 function makeHandling(mem, store) {
   const f32 = Math.fround;
+  const stamp = mem.ReadI32(mem.ReadI32(0x3c, false, true) + 8, false, true);
+  const { TABLE, STEER, RATES, PLAYERS, FOCUS, CAR_VTABLE } = BUILDS[stamp] || Object.values(BUILDS)[0];    // known() refuses another build
   const int = (at) => mem.ReadI32(at, false, true), float = (at) => mem.ReadFloat(at, false, true);
   const pointer = (at, ib) => mem.ReadU32(at, false, ib) + mem.ReadU32(at + 4, false, ib) * 0x100000000;
   const target = (at) => at + 8 + int(at + 4);              // of mulss xmm, [rip + n]
@@ -73,7 +81,7 @@ function makeHandling(mem, store) {
   const kept = () => (store ? store(KEPT_MODE, 0, 0) - 1 : -1);                // the last setting, -1 = nothing kept
   function known() {
     const pe = int(0x3c);
-    if (int(pe + 8) !== TIME_STAMP || int(pe + 0x50) !== IMAGE_SIZE) return false;
+    if (!BUILDS[int(pe + 8)] || int(pe + 0x50) !== IMAGE_SIZE) return false;
     const m = left();
     return m === 0 || (m > 0 && kept() === m);
   }
@@ -240,5 +248,5 @@ function main() {
   }
 }
 
-if (typeof globalThis !== "undefined" && globalThis.MODLAB_TEST) globalThis.MODLAB = { MODES, FIELDS, STEER, RATES, TO_KEY, TABLE, ROW, makeHandling };
+if (typeof globalThis !== "undefined" && globalThis.MODLAB_TEST) globalThis.MODLAB = { MODES, FIELDS, BUILDS, TO_KEY, ROW, makeHandling };
 else main();

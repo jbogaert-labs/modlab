@@ -2,7 +2,11 @@
 const fs = require("fs"), assert = require("assert"), path = require("path");
 globalThis.MODLAB_TEST = true; globalThis.log = () => {};
 (0, eval)(fs.readFileSync(path.join(__dirname, "../cleo/modlab-gta-handling.js"), "utf8"));
-const { MODES, STEER, TABLE, ROW, makeHandling } = globalThis.MODLAB;
+const { MODES, BUILDS, ROW, makeHandling } = globalThis.MODLAB;
+
+for (const [key, { TABLE, STEER, PLAYERS, CAR_VTABLE }] of Object.entries(BUILDS)) {
+const STAMP = Number(key);
+console.log("build " + STAMP.toString(16));
 
 const IMAGE = 0x5ca4400, view = new DataView(new ArrayBuffer(IMAGE)), BASE = 0x140000000, CAR = 0x1000000, PED = 0x1100000;
 const at = (p, ib) => (ib ? p : p >= BASE ? p - BASE : p);
@@ -21,13 +25,13 @@ function table(change = {}) {
 const field = (i, f) => view.getFloat32(TABLE + i * ROW + f, true), near = (a, b) => Math.abs(a - b) < 1e-3 * Math.abs(b);
 const code = () => STEER.map(([p]) => view.getInt32(p + 4, true));
 
-view.setInt32(0x3c, 0x100, true); view.setUint32(0x108, 0x66fc70b2, true); view.setUint32(0x150, IMAGE, true);
+view.setInt32(0x3c, 0x100, true); view.setUint32(0x108, STAMP, true); view.setUint32(0x150, IMAGE, true);
 for (const [p, to] of STEER) { view.setUint8(p, 0xf3); view.setInt32(p + 4, to - p - 8, true); }
 const kept = new Int32Array(2048), store = (k, bits, set) => (set ? (kept[k] = bits) : kept[k]);
 
 let game = makeHandling(mem, store);
 assert(!game.loaded()); table(); assert(game.known() && game.loaded());
-view.setUint32(0x108, 1, true); assert(!game.known()); view.setUint32(0x108, 0x66fc70b2, true);
+view.setUint32(0x108, 1, true); assert(!game.known()); view.setUint32(0x108, STAMP, true);
 view.setUint8(STEER[0][0], 0x90); assert(!game.known()); view.setUint8(STEER[0][0], 0xf3);
 console.log("OK   another version of the game or changed code is refused");
 
@@ -49,9 +53,10 @@ console.log("OK   the game filled its table again: the setting stays");
 
 const pointer = (p, v) => { view.setUint32(p, v % 2 ** 32, true); view.setUint32(p + 4, Math.floor(v / 2 ** 32), true); };
 assert.deepStrictEqual(game.numbers(), [0, 0, 0]);
-pointer(0x53eb720, BASE + PED); view.setUint32(PED + 0x634, 0x100, true); pointer(PED + 0x7c8, BASE + CAR);
-pointer(CAR, BASE + 0x4322b78); pointer(CAR + 0x5b0, BASE + TABLE + 9 * ROW); view.setFloat32(CAR + 0xc8, 3000, true);
+pointer(PLAYERS, BASE + PED); view.setUint32(PED + 0x634, 0x100, true); pointer(PED + 0x7c8, BASE + CAR);
+pointer(CAR, BASE + CAR_VTABLE); pointer(CAR + 0x5b0, BASE + TABLE + 9 * ROW); view.setFloat32(CAR + 0xc8, 3000, true);
 game.set(3); assert.deepStrictEqual(game.numbers(), [7000, 300000, 10000]);
 assert(game.ownCar() && near(view.getFloat32(CAR + 0xc8, true), 4200) && !game.ownCar());
 console.log("OK   the own model gets the numbers without a setting, the player's car its turning resistance");
+}
 console.log("all passed");

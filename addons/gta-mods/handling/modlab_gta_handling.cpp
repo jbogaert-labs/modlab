@@ -21,10 +21,15 @@
 #include "cars.h"
 
 namespace {
-constexpr uint32_t STAMP = 0x66fc70b2, IMAGE = 0x5ca4400;
-constexpr uint32_t SUSPENSION = 0x1392c20, SLOT = 0x4322df0, PAIR = 0x13937a0, CALLS[3] = {0x1382b09, 0x1382b75, 0x1382bce};
-constexpr uint32_t SPEED_AT = 0x115dc30, STEERING = 0x1156e00, PAD = 0x53e8810, STEP = 0x523a2d8, FOCUS = 0x522bcf6, PLAYERS = 0x53eb720;
-constexpr uint32_t GRIP = 0x53ea610, GRIP_ROAD = 0x53ea640, SURFACE = 0x53ea6a1, WHEEL_KIND = 0x53ea974, WET = 0x5300ff4;
+constexpr uint32_t IMAGE = 0x5ca4400;
+// Two builds of the same version, by the time stamp of the exe: the second one is from the Epic Games Store.
+struct Places { uint32_t stamp, suspension, slot, pair, calls[3], speed_at, steering, pad, step, focus, players, grip, grip_road, surface, wheel_kind, wet; };
+constexpr Places BUILDS[] = {
+    {0x66fc70b2, 0x1392c20, 0x4322df0, 0x13937a0, {0x1382b09, 0x1382b75, 0x1382bce}, 0x115dc30, 0x1156e00, 0x53e8810, 0x523a2d8, 0x522bcf6, 0x53eb720,
+     0x53ea610, 0x53ea640, 0x53ea6a1, 0x53ea974, 0x5300ff4},
+    {0x66fc8849, 0x1392550, 0x4322de8, 0x13930d0, {0x1382439, 0x13824a5, 0x13824fe}, 0x115d510, 0x11566e0, 0x53e8830, 0x523a2dc, 0x521f79a, 0x53eb740,
+     0x53ea630, 0x53ea660, 0x53ea6c1, 0x53ea994, 0x5301004}};
+Places g_at = BUILDS[0];
 constexpr float PACE = 50;              // the game counts in steps of 1/50 s
 
 uint8_t *g_game = nullptr;
@@ -50,11 +55,11 @@ bool good(physics::V v) { return std::isfinite(v.x) && std::isfinite(v.y) && std
 
 float ground_grip(uint8_t *car, int i, uint8_t *point)
 {
-    const uint32_t kind = at<uint32_t>(g_game, WHEEL_KIND) & 7, row = point[0x23] * 12u;
-    const uint32_t group = at<uint32_t>(g_game, SURFACE + 3 + row) & 7, flags = at<uint32_t>(car, 0x5c0);
-    const float road = at<float>(g_game, GRIP_ROAD + kind * 4);
-    float g = road > 0 ? at<float>(g_game, GRIP + (kind + group * 6) * 4) / road : 1;
-    g *= 1 + (int8_t)g_game[SURFACE + row] * .006f * at<float>(g_game, WET);
+    const uint32_t kind = at<uint32_t>(g_game, g_at.wheel_kind) & 7, row = point[0x23] * 12u;
+    const uint32_t group = at<uint32_t>(g_game, g_at.surface + 3 + row) & 7, flags = at<uint32_t>(car, 0x5c0);
+    const float road = at<float>(g_game, g_at.grip_road + kind * 4);
+    float g = road > 0 ? at<float>(g_game, g_at.grip + (kind + group * 6) * 4) / road : 1;
+    g *= 1 + (int8_t)g_game[g_at.surface + row] * .006f * at<float>(g_game, g_at.wet);
     if (group > 2) g *= flags & 0x200000 ? 1.4f : flags & 0x100000 ? 1.15f : 1;
     if (car[0x8ad + i] == 1) g *= .55f;         // flat tyre
     return std::isfinite(g) ? physics::clamp(g, .15f, 1.5f) : 1;
@@ -84,7 +89,7 @@ void begin()
 bool drive(uint8_t *car)
 {
     if (!g_on || GetTickCount64() - g_called > 3000) return false;
-    uint8_t *ped = at<uint8_t *>(g_game, PLAYERS + g_game[FOCUS] * 0x1c0u);
+    uint8_t *ped = at<uint8_t *>(g_game, g_at.players + g_game[g_at.focus] * 0x1c0u);
     if (!ped || !(ped[0x635] & 1) || at<uint8_t *>(ped, 0x7c8) != car || at<uint8_t *>(car, 0x6a8) != ped) return false;
     if (car[0x6a] >> 3 || at<uint32_t>(car, 0x5c0) & 0x20020) return false;
     uint8_t *hand = at<uint8_t *>(car, 0x5b0), *mat = at<uint8_t *>(car, 0x18);
@@ -95,7 +100,7 @@ bool drive(uint8_t *car)
     const uint32_t how = at<uint32_t>(car, 0x78);
     // the game has already added its gravity and its drag to the speed: only then it can be taken out again
     if ((how & 0x162) != 2 || !(car[0x30] & 1)) return false;
-    const float step = at<float>(g_game, STEP), dt = step / PACE, drag = at<float>(car, 0xd0);
+    const float step = at<float>(g_game, g_at.step), dt = step / PACE, drag = at<float>(car, 0xd0);
     if (!(dt > 0) || dt > .2f || !(drag >= 0) || drag > .1f) return false;
 
     physics::Body b;
@@ -131,13 +136,13 @@ bool drive(uint8_t *car)
         t[i].grip = ground_grip(car, i, point);
         if (void *under = at<void *>(car, 0xc50 + i * 8)) {        // stands on something that moves
             float out[3] = {}, from[3]; std::memcpy(from, car + 0xc70 + i * 12, 12);
-            ((SpeedAt)(g_game + SPEED_AT))(under, out, from);
+            ((SpeedAt)(g_game + g_at.speed_at))(under, out, from);
             const physics::V v{out[0] * PACE, out[1] * PACE, out[2] * PACE};
             if (good(v) && len(v) < 150) t[i].ground = v;
         }
     }
     physics::Input in;
-    in.steer = physics::clamp((float)((int16_t(*)(void *))(g_game + STEERING))(g_game + PAD) / 128.f, -1, 1);
+    in.steer = physics::clamp((float)((int16_t(*)(void *))(g_game + g_at.steering))(g_game + g_at.pad) / 128.f, -1, 1);
     in.gas = at<float>(car, 0x710); in.brake = at<float>(car, 0x714);
     if (!std::isfinite(in.gas) || !std::isfinite(in.brake)) return false;
     in.hand = car[0x670] & 0x20; in.engine = car[0x670] & 0x10; in.burnout = at<uint16_t>(car, 0xbd2) != 0;
@@ -174,7 +179,7 @@ void on_suspension(uint8_t *car)
     if (g_active && g_car == car) g_active = false;
     if (drive(car)) { g_active = true; return; }
     if (g_car == car) g_car = nullptr;
-    ((void (*)(uint8_t *))(g_game + SUSPENSION))(car);
+    ((void (*)(uint8_t *))(g_game + g_at.suspension))(car);
 }
 
 void on_pair(uint8_t *car, int a, int b, float steer, void *speed, void *place, float x, float y, float z, uint32_t front, float w)
@@ -185,7 +190,7 @@ void on_pair(uint8_t *car, int a, int b, float steer, void *speed, void *place, 
         return;
     }
     using Pair = void (*)(uint8_t *, int, int, float, void *, void *, float, float, float, uint32_t, float);
-    ((Pair)(g_game + PAIR))(car, a, b, steer, speed, place, x, y, z, front & 255, w);
+    ((Pair)(g_game + g_at.pair))(car, a, b, steer, speed, place, x, y, z, front & 255, w);
 }
 
 bool poke(void *to, const void *from, size_t n)
@@ -204,12 +209,13 @@ bool attach()
 {
     if (!g_game) {
         uint8_t *p = (uint8_t *)GetModuleHandleW(nullptr), *pe = p + at<int32_t>(p, 0x3c);
-        if (at<uint32_t>(pe, 0) != 0x4550 || at<uint32_t>(pe, 8) != STAMP || at<uint32_t>(pe, 0x50) != IMAGE) return false;
-        g_game = p;
+        if (at<uint32_t>(pe, 0) != 0x4550 || at<uint32_t>(pe, 0x50) != IMAGE) return false;
+        for (const Places &b : BUILDS) if (at<uint32_t>(pe, 8) == b.stamp) { g_at = b; g_game = p; }
+        if (!g_game) return false;
     }
     void *own = (void *)on_suspension;
-    if (at<uint8_t *>(g_game, SLOT) != g_game + SUSPENSION) return false;       // someone else is here
-    for (uint32_t c : CALLS) if (target(c) != g_game + PAIR) return false;
+    if (at<uint8_t *>(g_game, g_at.slot) != g_game + g_at.suspension) return false;       // someone else is here
+    for (uint32_t c : g_at.calls) if (target(c) != g_game + g_at.pair) return false;
     if (!g_jump) {
         for (uint8_t *q = g_game - 0x10000; q > g_game - 0x70000000 && q < g_game; q -= 0x10000)
             if ((g_jump = VirtualAlloc(q, 0x1000, MEM_COMMIT | MEM_RESERVE, PAGE_EXECUTE_READWRITE))) break;        // within reach of a call
@@ -220,8 +226,8 @@ bool attach()
         FlushInstructionCache(GetCurrentProcess(), g_jump, 14);
     }
     g_active = false; g_car = nullptr; g_strange = 0;
-    if (!poke(g_game + SLOT, &own, 8)) return false;
-    for (uint32_t c : CALLS) aim(c, (uint8_t *)g_jump);
+    if (!poke(g_game + g_at.slot, &own, 8)) return false;
+    for (uint32_t c : g_at.calls) aim(c, (uint8_t *)g_jump);
     g_on = true;
     return true;
 }
@@ -229,9 +235,9 @@ void detach()
 {
     g_on = false; g_active = false; g_car = nullptr;
     if (!g_game) return;
-    void *back = g_game + SUSPENSION;
-    if (at<void *>(g_game, SLOT) == (void *)on_suspension) poke(g_game + SLOT, &back, 8);
-    for (uint32_t c : CALLS) if (g_jump && target(c) == (uint8_t *)g_jump) aim(c, g_game + PAIR);
+    void *back = g_game + g_at.suspension;
+    if (at<void *>(g_game, g_at.slot) == (void *)on_suspension) poke(g_game + g_at.slot, &back, 8);
+    for (uint32_t c : g_at.calls) if (g_jump && target(c) == (uint8_t *)g_jump) aim(c, g_game + g_at.pair);
 }
 }  // namespace
 
