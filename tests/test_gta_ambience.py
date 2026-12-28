@@ -1,4 +1,4 @@
-"""Surroundings for San Andreas (addons/gta-ambience): signals per place and hour, mixer, script and DLL. No game needed.
+"""Rain, thunder and surroundings for the GTA Trilogy (addons/gta-ambience): signals per place and hour, mixer, script and DLL. No game needed.
 
     python tests/test_gta_ambience.py"""
 import hashlib
@@ -17,11 +17,12 @@ def test_core():
         print("SKIP mixer: no C++ compiler")
         return
     with tempfile.TemporaryDirectory() as t:
-        exe, sky, ogg = Path(t) / "core_test", Path(t) / "sky_test", Path(t) / "noise.ogg"
-        for out in (exe, sky):
+        exe, sky, classic, ogg = (Path(t) / n for n in ("core_test", "sky_test", "classic_test", "noise.ogg"))
+        for out in (exe, sky, classic):
             subprocess.run([cxx, "-std=c++17", "-O1", "-Wall", "-Wextra", "-fsanitize=address,undefined", "-fno-sanitize=alignment",
                             "-fno-sanitize-recover=all", "-o", out, ADDON / "test" / f"{out.name}.cpp"], check=True)
         subprocess.run([sky], check=True)
+        subprocess.run([classic], check=True)
         args = []
         if shutil.which("ffmpeg"):
             subprocess.run(["ffmpeg", "-v", "error", "-y", "-f", "lavfi", "-i", "anoisesrc=d=3:r=48000:a=.2:seed=1", "-ac", "2",

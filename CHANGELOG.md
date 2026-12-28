@@ -4,6 +4,10 @@ All notable changes to ModLab are listed here. Versions follow [Semantic Version
 
 ## [Unreleased]
 
+### Added
+- **GTA wet roads, rain and thunder for GTA III and Vice City** (experimental), next to San Andreas. Choose the game on the page;
+  each game has its own backup and restore. In tunnels, where these games are dry, there is no rain to hear either.
+
 ## [1.27.0] - 2026-12-27
 
 ### Added

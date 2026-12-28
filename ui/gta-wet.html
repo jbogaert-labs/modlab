@@ -16,6 +16,7 @@ button{font:inherit;color:inherit;background:var(--panel2);border:1px solid var(
 .note{border-left:3px solid var(--warn);padding:6px 10px;background:var(--note,#211e2b);border-radius:0 8px 8px 0;margin-top:10px}
 p{margin:0}li{margin:4px 0}ul{margin:0;padding-left:20px}
 @media(max-width:760px){main{padding:12px}}
+.tabs button[aria-pressed=true]{border-color:var(--ac-ink,var(--ac));background:var(--note,#3a2620)}
 </style></head><body><main>
 <div class="top"><div><h1>💧 <span data-i18n="title"></span></h1><div class="muted" data-i18n="sub"></div></div>
 <div class="row"><span id="langsw"></span><a href="/reshade.html">ReShade</a><a href="/gta.html" data-i18n="back"></a></div></div>
@@ -27,6 +28,7 @@ p{margin:0}li{margin:4px 0}ul{margin:0;padding-left:20px}
 
 <div class="section">
  <h2 data-i18n="gameT"></h2>
+ <div class="row tabs" id="games" role="group" aria-label="GTA Trilogy" style="margin-bottom:10px"></div>
  <div id="state" role="status">…</div>
  <div class="row" style="margin-top:10px"><label for="mode" data-i18n="modeL"></label><select id="mode"></select></div>
  <div class="muted" id="modeInfo" style="margin-top:6px"></div>
@@ -41,7 +43,7 @@ p{margin:0}li{margin:4px 0}ul{margin:0;padding-left:20px}
 </main>
 <script>
 I18N.add({
- title:{nl:'Natte straten San Andreas',en:'San Andreas wet roads'},back:{nl:'← GTA Trilogy',en:'← GTA Trilogy'},
+ title:{nl:'Natte straten in de GTA Trilogy',en:'Wet roads in the GTA Trilogy'},back:{nl:'← GTA Trilogy',en:'← GTA Trilogy'},
  sub:{nl:'Straten die spiegelen als het regent',en:'Streets that reflect in the rain'},
  what:{nl:'Als het regent legt de game zelf een natte laag over de straten, maar die spiegelt nauwelijks. ModLab maakt die laag gladder, zodat je auto\'s, lampen en gebouwen erin ziet. De bestanden van de game veranderen niet.',
   en:'In the rain the game lays a wet layer over the streets, but it hardly reflects. ModLab makes that layer smoother, so that you see cars, lamps and buildings in it. The files of the game do not change.'},
@@ -53,7 +55,7 @@ I18N.add({
  i_game:{nl:'De add-on laat alles zoals het is, tot je in de game op F7 drukt.',en:'The add-on leaves everything as it is, until you press F7 in the game.'},
  stNone:{nl:'De natte straten van ModLab staan niet in de game.',en:'The ModLab wet roads are not in the game.'},stOn:{nl:'De natte straten van ModLab staan aan in de game.',en:'The ModLab wet roads are on in the game.'},stOff:{nl:'De natte straten van ModLab staan uit: de game gebruikt zijn eigen natte laag.',en:'The ModLab wet roads are off: the game uses its own wet layer.'},
  stOld:{nl:'Er is een nieuwere versie. Zet die opnieuw in de game; je instellingen blijven staan.',en:'There is a newer version. Put it in the game again; your settings stay.'},
- stRun:{nl:'San Andreas draait: sluit de game af voor je iets verandert.',en:'San Andreas is running: close the game before you change anything.'},
+ stRun:{nl:'{g} draait: sluit de game af voor je iets verandert.',en:'{g} is running: close the game before you change anything.'},
  stShade:{nl:'ReShade ontbreekt in de game. Zet ReShade eerst in de game via',en:'ReShade is missing in the game. First install ReShade through'},
  stCleo:{nl:'CLEO Redux ontbreekt in de game. Zet dat er eerst in via',en:'CLEO Redux is missing in the game. Install it first through'},
  last_never:{nl:'Ze hebben nog niet gedraaid. Start de game en kijk hier daarna opnieuw.',en:'They have not run yet. Start the game and look here again afterwards.'},
@@ -62,7 +64,7 @@ I18N.add({
  last_missing:{nl:'Ze werken niet met deze versie van de game en doen dan niets.',en:'They do not work with this version of the game, and then do nothing.'},
  install:{nl:'In de game zetten',en:'Put in the game'},again:{nl:'Opnieuw in de game zetten',en:'Put in the game again'},off:{nl:'Uitzetten',en:'Switch off'},on:{nl:'Aanzetten',en:'Switch on'},restore:{nl:'Alles terugzetten',en:'Restore everything'},
  busy:{nl:'Bezig…',en:'Working…'},
- confirm:{nl:'ModLab maakt eerst een back-up en zet daarna de natte straten in San Andreas. Doorgaan?',en:'ModLab first makes a backup and then puts the wet roads in San Andreas. Continue?'},
+ confirm:{nl:'ModLab maakt eerst een back-up en zet daarna de natte straten in {g}. Doorgaan?',en:'ModLab first makes a backup and then puts the wet roads in {g}. Continue?'},
  done:{nl:'Klaar (back-up {b}). Start de game.',en:'Done (backup {b}). Start the game.'},
  modeSet:{nl:'Opgeslagen: de game start voortaan in deze stand.',en:'Saved: from now on the game starts in this mode.'},
  restoreQ:{nl:'De natte straten van ModLab en hun instellingen uit de game halen? De game gebruikt daarna weer zijn eigen natte laag.',en:'Remove the ModLab wet roads and their settings from the game? The game then uses its own wet layer again.'},
@@ -72,25 +74,29 @@ I18N.add({
  use2:{nl:'Shift+F7 bewaart van elke stand een screenshot vanaf dezelfde plek.',en:'Shift+F7 saves a screenshot of every mode from the same spot.'},
  use3:{nl:'Home opent ReShade. Onder Add-ons > ModLab wet roads staat een schuifje voor de sterkte.',en:'Home opens ReShade. Add-ons > ModLab wet roads has a slider for the strength.'},
 });
-const T=(k,v)=>I18N.t(k,v),$=id=>document.getElementById(id),BASE='/api/gta/wet/sa';
+const T=(k,v)=>I18N.t(k,v),$=id=>document.getElementById(id),GAMES={gta3:'GTA III',vc:'Vice City',sa:'San Andreas'};
+const asked=new URLSearchParams(location.search).get('game');let game=Object.keys(GAMES).find(k=>k===asked)||'sa';
 async function api(u,o){const r=await fetch(u,o);const t=await r.text();let j;try{j=JSON.parse(t)}catch{j=t}if(!r.ok)throw new Error(I18N.err((j&&j.detail)||t||r.status));return j}
-const post=(p,b)=>api(BASE+p,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(b||{})});
+const post=(p,b)=>api('/api/gta/wet/'+game+p,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(b||{})});
 const say=(id,t,c)=>{$(id).className=c||'muted';$(id).textContent=t};
 const MODES=['wet','mirror'];
 let D=null,working=false,pick='wet';
 function render(){
+ $('games').innerHTML=Object.entries(GAMES).map(([k,n])=>`<button data-game="${k}" aria-pressed="${k===game}">${n}</button>`).join('');
+ for(const b of $('games').children){b.disabled=working;b.onclick=()=>choose(b.dataset.game)}
  const modes=pick==='game'?['game',...MODES]:MODES;$('mode').innerHTML=modes.map(m=>`<option value="${m}"${m===pick?' selected':''}>${T('m_'+m)}</option>`).join('');$('modeInfo').textContent=T('i_'+pick);
  $('btnInstall').textContent=T(D&&D.installed?'again':'install');$('btnToggle').textContent=T(D&&D.enabled?'off':'on');
  for(const b of ['btnToggle','btnRestore'])$(b).classList.toggle('hidden',!D||!D.installed);
  for(const b of ['btnInstall','btnToggle','btnRestore','mode'])$(b).disabled=working||!D||D.running;
  if(!D)return;
  if(!D.reshade||!D.cleo)$('btnInstall').disabled=true;
- const line=(c,k,x='')=>`<div class="${c}">${T(k)}${x}</div>`;$('state').className='';
+ const line=(c,k,x='')=>`<div class="${c}">${T(k,{g:GAMES[game]})}${x}</div>`;$('state').className='';
  $('state').innerHTML=line(D.enabled?'ok':'muted',!D.installed?'stNone':D.enabled?'stOn':'stOff')+(D.installed&&D.enabled?line(['working',''].includes(D.last_run)?'muted':'warn','last_'+(D.last_run||'never')):'')+
   (D.installed&&!D.current?line('warn','stOld'):'')+(D.running?line('warn','stRun'):'')+(D.reshade?'':line('warn','stShade',' <a href="/reshade.html">ReShade</a>.'))+(D.cleo?'':line('warn','stCleo',' <a href="/gta-menu.html">GTA Menu</a>.'))}
-async function load(){try{D=await api(BASE);if(D.installed)pick=D.mode}catch(e){D=null;say('state',e.message,'bad')}render()}
+async function load(){const of=game;let d=null,err='';try{d=await api('/api/gta/wet/'+of)}catch(e){err=e.message}if(of!==game)return;D=d;if(d&&d.installed){pick=d.mode}if(err)say('state',err,'bad');render()}
+function choose(k){if(k===game)return;game=k;D=null;pick='wet';history.replaceState(null,'','?game='+k);say('state','…');say('msg','');render();load()}
 async function act(f){working=true;render();say('msg',T('busy'));try{const t=await f();await load();say('msg',t||'',t?'ok':'')}catch(e){say('msg',e.message,'bad')}finally{working=false;render()}}
-$('btnInstall').onclick=()=>act(async()=>confirm(T('confirm'))?T('done',{b:(await post('/install',{dry_run:false,lang:I18N.lang,mode:pick})).backup}):'');
+$('btnInstall').onclick=()=>act(async()=>confirm(T('confirm',{g:GAMES[game]}))?T('done',{b:(await post('/install',{dry_run:false,lang:I18N.lang,mode:pick})).backup}):'');
 $('mode').onchange=()=>{pick=$('mode').value;if(!D||!D.installed)return render();act(async()=>{await post('/mode',{mode:pick});return T('modeSet')})};
 $('btnToggle').onclick=()=>act(async()=>{await post('/toggle',{enabled:!D.enabled});return ''});
 $('btnRestore').onclick=()=>act(async()=>confirm(T('restoreQ'))?T('restored',{b:(await post('/restore')).backup}):'');
