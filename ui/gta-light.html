@@ -22,78 +22,33 @@ p{margin:0}li{margin:4px 0}ul{margin:0;padding-left:20px}
 
 <div class="section">
  <p data-i18n="what"></p>
- <div class="note" data-i18n="cost"></div>
-</div>
-
-<div class="section">
- <h2 data-i18n="gameT"></h2>
- <div id="state" role="status">…</div>
- <div class="row" style="margin-top:10px"><label for="mode" data-i18n="modeL"></label><select id="mode"></select></div>
- <div class="muted" id="modeInfo" style="margin-top:6px"></div>
- <div class="row" style="margin-top:10px"><button class="pri" id="btnInstall"></button><button id="btnToggle" class="hidden"></button><button id="btnRestore" class="hidden" data-i18n="restore"></button></div>
+ <div id="state" role="status" style="margin-top:10px">…</div>
+ <div class="row" style="margin-top:10px"><button class="pri hidden" id="btnRestore" data-i18n="restore"></button></div>
  <div id="msg" role="status" style="margin-top:8px"></div>
-</div>
-
-<div class="section">
- <h2 data-i18n="useT"></h2>
- <ul><li data-i18n="use1"></li><li data-i18n="use2"></li><li data-i18n="use3"></li></ul>
 </div>
 </main>
 <script>
 I18N.add({
  title:{nl:'Licht San Andreas',en:'San Andreas light'},back:{nl:'← GTA Trilogy',en:'← GTA Trilogy'},
- sub:{nl:'Licht dat in de engine zit, maar dat de game uit laat staan',en:'Light that is in the engine, but that the game leaves off'},
- what:{nl:'Schaduwen worden dieper en de zon feller. Zonlicht kaatst met zijn kleur terug van muren en straten, en auto\'s, voeten en planten krijgen schaduw waar ze de grond raken. De bestanden van de game veranderen niet.',
-  en:'Shadows get deeper and the sun stronger. Sunlight bounces off walls and streets with their colour, and cars, feet and plants get shadow where they touch the ground. The files of the game do not change.'},
- cost:{nl:'Het licht wordt berekend uit wat op het scherm staat. Het is geen hardware-raytracing: daar is de game niet voor gemaakt.',en:'The light is calculated from what is on the screen. It is not hardware ray tracing: the game was not built for that.'},
- gameT:{nl:'In de game',en:'In the game'},modeL:{nl:'Stand',en:'Mode'},
- m_lite:{nl:'Zuinig (tragere pc)',en:'Lite (slower PC)'},m_normal:{nl:'Normaal',en:'Normal'},m_full:{nl:'Vol (snelle videokaart)',en:'Full (fast graphics card)'},m_game:{nl:'Licht van de game',en:'Light of the game'},
- i_lite:{nl:'Diepere schaduwen, fellere zon en schaduw waar dingen de grond raken. Zonder weerkaatst licht, en dus het minste werk voor de videokaart.',en:'Deeper shadows, a stronger sun and shadow where things touch the ground. Without bounced light, so the least work for the graphics card.'},
- i_normal:{nl:'Alles van Zuinig, en weerkaatst licht op halve resolutie. Op een RTX 3080 Ti in 4K met DLSS gaf dit 46 tot 59 fps.',en:'Everything of Lite, and bounced light at half resolution. On an RTX 3080 Ti in 4K with DLSS this gave 46 to 59 fps.'},
- i_full:{nl:'Weerkaatst licht op volle resolutie, meer spiegelingen en scherpere zonschaduwen. Op een RTX 3080 Ti in 4K met DLSS zakte dit tot 40 fps.',en:'Bounced light at full resolution, more reflections and sharper sun shadows. On an RTX 3080 Ti in 4K with DLSS this dropped to 40 fps.'},
- i_game:{nl:'De add-on laat alles zoals het is, tot je in de game op F8 drukt.',en:'The add-on leaves everything as it is, until you press F8 in the game.'},
- stNone:{nl:'Het ModLab-licht staat niet in de game.',en:'The ModLab light is not in the game.'},stOn:{nl:'Het ModLab-licht staat aan in de game.',en:'The ModLab light is on in the game.'},stOff:{nl:'Het ModLab-licht staat uit: de game gebruikt zijn eigen licht.',en:'The ModLab light is off: the game uses its own light.'},
- stOld:{nl:'Er is een nieuwere versie. Zet het opnieuw in de game; je instellingen blijven staan.',en:'There is a newer version. Put it in the game again; your settings stay.'},
+ sub:{nl:'Niet meer in ModLab',en:'No longer in ModLab'},
+ what:{nl:'Het extra licht van ModLab 1.26.0 kon het beeld doen flikkeren en is daarom uit ModLab gehaald. Hier haal je het uit je game.',
+  en:'The extra light of ModLab 1.26.0 could make the picture flicker, so it was taken out of ModLab. Here you remove it from your game.'},
+ stNone:{nl:'Het ModLab-licht staat niet in de game.',en:'The ModLab light is not in the game.'},
+ stOn:{nl:'Het ModLab-licht staat nog in de game.',en:'The ModLab light is still in the game.'},
  stRun:{nl:'San Andreas draait: sluit de game af voor je iets verandert.',en:'San Andreas is running: close the game before you change anything.'},
- stShade:{nl:'ReShade ontbreekt in de game. Zet ReShade eerst in de game via',en:'ReShade is missing in the game. First install ReShade through'},
- stCleo:{nl:'CLEO Redux ontbreekt in de game. Zet dat er eerst in via',en:'CLEO Redux is missing in the game. Install it first through'},
- last_never:{nl:'Het heeft nog niet gedraaid. Start de game en kijk hier daarna opnieuw.',en:'It has not run yet. Start the game and look here again afterwards.'},
- last_working:{nl:'De laatste keer in de game werkte het.',en:'It worked the last time in the game.'},
- last_skipped:{nl:'De laatste keer is het overgeslagen, omdat de game daarvoor vlak na het starten stopte. Bij de volgende start doet het licht weer mee.',en:'It was skipped the last time, because the game had ended right after a start. It takes part again at the next start.'},
- last_missing:{nl:'Het werkt niet met deze versie van de game en doet dan niets.',en:'It does not work with this version of the game, and then does nothing.'},
- install:{nl:'In de game zetten',en:'Put in the game'},again:{nl:'Opnieuw in de game zetten',en:'Put in the game again'},off:{nl:'Uitzetten',en:'Switch off'},on:{nl:'Aanzetten',en:'Switch on'},restore:{nl:'Alles terugzetten',en:'Restore everything'},
- busy:{nl:'Bezig…',en:'Working…'},
- confirm:{nl:'ModLab maakt eerst een back-up en zet daarna het licht in San Andreas. Doorgaan?',en:'ModLab first makes a backup and then puts the light in San Andreas. Continue?'},
- done:{nl:'Klaar (back-up {b}). Start de game.',en:'Done (backup {b}). Start the game.'},
- modeSet:{nl:'Opgeslagen: de game start voortaan in deze stand.',en:'Saved: from now on the game starts in this mode.'},
- restoreQ:{nl:'Het ModLab-licht en de instellingen ervan uit de game halen? De game gebruikt daarna weer zijn eigen licht.',en:'Remove the ModLab light and its settings from the game? The game then uses its own light again.'},
- restored:{nl:'Teruggezet: de game gebruikt weer zijn eigen licht (back-up {b}).',en:'Restored: the game uses its own light again (backup {b}).'},
- useT:{nl:'Tijdens het spelen',en:'While playing'},
- use1:{nl:'F8 wisselt tussen het licht van de game, Zuinig, Normaal en Vol. De game onthoudt je keuze.',en:'F8 goes from the light of the game to Lite, Normal and Full. The game remembers your choice.'},
- use2:{nl:'Home opent ReShade. Onder Add-ons > ModLab light staat een schuifje voor de schaduwen en de zon.',en:'Home opens ReShade. Add-ons > ModLab light has a slider for the shadows and the sun.'},
- use3:{nl:'Loopt de game niet vlot genoeg? Kies dan Zuinig.',en:'Is the game not smooth enough? Then choose Lite.'},
+ restore:{nl:'Uit de game halen',en:'Remove from the game'},busy:{nl:'Bezig…',en:'Working…'},
+ restoreQ:{nl:'Het ModLab-licht en de instellingen ervan uit de game halen? ModLab maakt eerst een back-up.',en:'Remove the ModLab light and its settings from the game? ModLab first makes a backup.'},
+ restored:{nl:'Weggehaald: de game gebruikt weer zijn eigen licht (back-up {b}).',en:'Removed: the game uses its own light again (backup {b}).'},
 });
 const T=(k,v)=>I18N.t(k,v),$=id=>document.getElementById(id),BASE='/api/gta/light/sa';
 async function api(u,o){const r=await fetch(u,o);const t=await r.text();let j;try{j=JSON.parse(t)}catch{j=t}if(!r.ok)throw new Error(I18N.err((j&&j.detail)||t||r.status));return j}
-const post=(p,b)=>api(BASE+p,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(b||{})});
 const say=(id,t,c)=>{$(id).className=c||'muted';$(id).textContent=t};
-const MODES=['lite','normal','full'];
-let D=null,working=false,pick='normal';
+let D=null,working=false;
 function render(){
- const modes=pick==='game'?['game',...MODES]:MODES;$('mode').innerHTML=modes.map(m=>`<option value="${m}"${m===pick?' selected':''}>${T('m_'+m)}</option>`).join('');$('modeInfo').textContent=T('i_'+pick);
- $('btnInstall').textContent=T(D&&D.installed?'again':'install');$('btnToggle').textContent=T(D&&D.enabled?'off':'on');
- for(const b of ['btnToggle','btnRestore'])$(b).classList.toggle('hidden',!D||!D.installed);
- for(const b of ['btnInstall','btnToggle','btnRestore','mode'])$(b).disabled=working||!D||D.running;
- if(!D)return;
- if(!D.reshade||!D.cleo)$('btnInstall').disabled=true;
- const line=(c,k,x='')=>`<div class="${c}">${T(k)}${x}</div>`;$('state').className='';
- $('state').innerHTML=line(D.enabled?'ok':'muted',!D.installed?'stNone':D.enabled?'stOn':'stOff')+(D.installed&&D.enabled?line(['working',''].includes(D.last_run)?'muted':'warn','last_'+(D.last_run||'never')):'')+
-  (D.installed&&!D.current?line('warn','stOld'):'')+(D.running?line('warn','stRun'):'')+(D.reshade?'':line('warn','stShade',' <a href="/reshade.html">ReShade</a>.'))+(D.cleo?'':line('warn','stCleo',' <a href="/gta-menu.html">GTA Menu</a>.'))}
-async function load(){try{D=await api(BASE);if(D.installed)pick=D.mode}catch(e){D=null;say('state',e.message,'bad')}render()}
-async function act(f){working=true;render();say('msg',T('busy'));try{const t=await f();await load();say('msg',t||'',t?'ok':'')}catch(e){say('msg',e.message,'bad')}finally{working=false;render()}}
-$('btnInstall').onclick=()=>act(async()=>confirm(T('confirm'))?T('done',{b:(await post('/install',{dry_run:false,lang:I18N.lang,mode:pick})).backup}):'');
-$('mode').onchange=()=>{pick=$('mode').value;if(!D||!D.installed)return render();act(async()=>{await post('/mode',{mode:pick});return T('modeSet')})};
-$('btnToggle').onclick=()=>act(async()=>{await post('/toggle',{enabled:!D.enabled});return ''});
-$('btnRestore').onclick=()=>act(async()=>confirm(T('restoreQ'))?T('restored',{b:(await post('/restore')).backup}):'');
-$('langsw').innerHTML=I18N.switcher();I18N.apply();I18N.onchange(render);render();load();
+ $('btnRestore').classList.toggle('hidden',!D||!D.installed);$('btnRestore').disabled=working||!D||D.running;
+ if(D)say('state',T(D.installed?'stOn':'stNone')+(D.installed&&D.running?' '+T('stRun'):''),D.installed?'warn':'muted')}
+async function load(){try{D=await api(BASE)}catch(e){D=null;say('state',e.message,'bad')}render()}
+$('btnRestore').onclick=async()=>{if(!confirm(T('restoreQ')))return;working=true;render();say('msg',T('busy'));
+ try{const r=await api(BASE+'/restore',{method:'POST'});await load();say('msg',T('restored',{b:r.backup}),'ok')}catch(e){say('msg',e.message,'bad')}finally{working=false;render()}};
+$('langsw').innerHTML=I18N.switcher();I18N.apply();I18N.onchange(render);load();
 </script></body></html>

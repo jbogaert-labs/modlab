@@ -45,9 +45,12 @@ const check = (name, ok, extra = '') => { console.log((ok ? 'OK   ' : 'FAIL ') +
   await p.reload();
   await p.waitForSelector('[data-g=weapons]');
   check('the choice is still there after a reload', await p.locator('[data-g]:checked').count() === 3 && !(await p.isChecked('[data-g=bullets]')));
+  // a slow answer: the message may only appear when the state on the page is right as well
+  await p.route('**/api/gta/effects/sa', async r => { await new Promise(f => setTimeout(f, 400)); await r.continue(); });
   await p.click('#btnRemove');
   await p.waitForSelector('#msg.ok');
   check('the original sounds come back', (await text('#msg')).includes('originele geluiden zijn terug') && (await text('#stat')) === 'Nog niet in de game.' && !(await p.isVisible('#btnRemove')));
+  await p.unroute('**/api/gta/effects/sa');
   for (const g of ['weapons', 'explosions', 'collisions', 'bullets']) await p.uncheck(`[data-g=${g}]`);
   check('nothing ticked: no install', await p.isDisabled('#btnInstall'));
 

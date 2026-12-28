@@ -5,6 +5,57 @@ All notable changes to ModLab are listed here. Versions follow [Semantic Version
 ## [Unreleased]
 
 ### Added
+- **GTA wet roads, rain and thunder for GTA III and Vice City** (experimental), next to San Andreas. Choose the game on the page;
+  each game has its own backup and restore. In tunnels, where these games are dry, there is no rain to hear either.
+
+## [1.27.0] - 2026-12-27
+
+### Added
+- **More mods for San Andreas** (experimental): *GTA Trilogy › More mods* puts seven mods in San Andreas - The Definitive
+  Edition, all in one go or one by one, with a backup, on/off and removal for each. The files of the game do not change.
+  - *Build mode*: walls, floors, stairs and roofs while you play, with windows and doors where you want them.
+  - *Tougher police*: faster police, more units and roadblocks, more gun damage, and the army after half a minute with
+    six stars. Missions keep the original numbers.
+  - *Fighting styles*: K chooses boxing, kickboxing, karate, taekwondo or MMA with bare fists.
+  - *Cracks in walls*: walls crack where you drive into them, with dust and sparks.
+  - *Dry under bridges*: no more rain under bridges, in tunnels and under roofs.
+  - *New blood*: darker pools and footprints instead of a bright red spot.
+  - *Clean screen*: Shift+H hides the HUD and the map for photos.
+- **Picture menu in San Andreas (F3)**: weather, DLSS, film look, night and wet roads in one menu, for the mods that you put
+  in the game with ModLab. The keys of those mods keep working, except F3 of DLSS, which now opens this menu.
+- **GTA speedometer** (experimental): a round dial with speed, engine speed and gear at the bottom right while you drive in
+  San Andreas - The Definitive Edition. For a car with a sound of the engine synth the needle follows what you hear; for
+  other vehicles ModLab works it out from the speed. km/h or mph, with the size to choose, also in the F2 menu. Installed as a ReShade add-on,
+  with a backup, on/off and one button to remove it. Install the engine sounds and the GTA Menu again to link them.
+
+### Changed
+- **GTA weather**: clear nights without clouds, a slider for the stars, mist in the morning, lightning that lights up the
+  street, and smoother changes of the sky. Install the weather again to get it.
+- **GTA mod menu (F2)**: lines for build mode, fighting styles, police and cracks in walls appear when those mods run.
+- **Car crashes in the new effect sounds** (*GTA Trilogy › New effect sounds*) are now a heavy blow, metal and folding sheet
+  metal instead of breaking glass. You hear glass only when a window really breaks. Install the sounds again to get them.
+- **Signing in**: after 10 wrong codes from the authenticator app, signing in to that account waits a minute, and longer
+  each time, whatever address the tries came from. Signing in with a right code clears the count.
+- **Game PC**: the key of the AI worker on the game PC is kept encrypted in ModLab's settings, like the other keys.
+  Nothing has to be installed again.
+
+### Fixed
+- **GTA mod menu: changing CJ's muscle and fat could crash San Andreas.** Building his body makes the game finish everything
+  that is still loading at once, which the engine does not always survive. The menu now waits until nothing has been
+  loading for half a second. His body changes a moment later than before.
+- **The health bar of San Andreas keeps its normal thickness** with *San Andreas HD · part 1*. The pack also enlarged the
+  frame of the bar, and the game then drew a thick black edge with a thin red line inside. The frames of the bar and of
+  dialog boxes are no longer in the pack. Install the pack again to get the normal bar back.
+- **Login**: the pages and ModLab agree on who is signed in when the browser sends the session cookie twice, which
+  happens when another site on the same domain uses the same cookie name.
+
+### Removed
+- **GTA light** for San Andreas - The Definitive Edition. It could make the picture flicker. If you installed it, the GTA
+  Trilogy page still shows a *Light* card that removes it from the game, with a backup.
+
+## [1.26.0] - 2026-12-23
+
+### Added
 - **GTA weather for GTA III and Vice City** (experimental), next to San Andreas. Vice City has the climate and light of
   Miami, GTA III those of New York. Choose the game on the *GTA weather* page; each game has its own backup and restore.
 - **GTA light** (experimental): deeper shadows, a stronger sun, sunlight that bounces off walls and streets, and shadow
@@ -19,8 +70,8 @@ All notable changes to ModLab are listed here. Versions follow [Semantic Version
   page *Relief and shine* makes relief and roughness for some 1,500 textures of streets and buildings from the colour
   textures of your own game, without AI, and puts them in one pak in `~mods`. The strength of both is adjustable with a
   preview. It works next to the HD packs, with backup, on/off and removal.
-- **GTA wet roads** (experimental): streets in GTA III, Vice City and San Andreas - The Definitive Edition reflect cars, lamps and
-  buildings in the rain. The game already has a wet layer, but one that hardly reflects; ModLab makes it smoother. Two modes, *Wet* and
+- **GTA wet roads** (experimental): streets in San Andreas - The Definitive Edition reflect cars, lamps and buildings in the
+  rain. The game already has a wet layer, but one that hardly reflects; ModLab makes it smoother. Two modes, *Wet* and
   *Mirror*. F7 changes the mode while playing. Installed as a ReShade add-on, with a backup, on/off and one button to restore.
 - **GTA night** (experimental): lamps, neon and headlights in San Andreas - The Definitive Edition get a soft, wider glow at
   night. Beams of light in the air are an extra choice, in a lite and a full version. F5 changes the mode while playing.
@@ -40,8 +91,8 @@ All notable changes to ModLab are listed here. Versions follow [Semantic Version
   playing. DLAA is heavy: 42 to 45 fps on an RTX 3080 Ti in 4K. The same page replaces `nvngx_dlss.dll` by a newer version that
   you download from NVIDIA, after checking the signature, and puts the old one back. Only for game version 1.0.112.48699928;
   Vice City and GTA III are not supported.
-- **GTA rain and thunder**: new sound for showers and thunderstorms in GTA III, Vice City and San Andreas - The Definitive
-  Edition. Light and heavy rain follow the weather of the game, in a car you hear it on the roof, and thunder cracks nearby or rolls in the distance.
+- **GTA rain and thunder**: new sound for showers and thunderstorms in San Andreas - The Definitive Edition. Light and heavy
+  rain follow the weather of the game, in a car you hear it on the roof, and thunder cracks nearby or rolls in the distance.
   The game's own rain and thunder are silent meanwhile. Shift+F6 switches between the two. With a volume, a backup, on/off
   and one button to restore. All sounds are computed by ModLab, without recordings.
 - **No more crash sound when you walk into a car in San Andreas.** The game plays nearly the whole crash at every touch.

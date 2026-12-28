@@ -43,6 +43,7 @@ function sandbox(state) {
         case "IS_BUTTON_PRESSED": return true;
         case "GET_GROUND_Z_FOR_3D_COORD": return 12;
         case "GET_CHAR_HEALTH": return 87;
+        case "GET_CHAR_MODEL": return state.model || 0;
         case "IS_PLAYER_PLAYING": return !state.dead;
         default: return undefined;
       }
@@ -193,8 +194,59 @@ for (const [game, host] of [["gta3", 1], ["vc", 2], ["sa", 3]]) {
         game + ": nitro alleen SA, meer max. gezondheid niet in GTA III");
   for (const s of [1, 2, 3, 4, 5]) run(C.STATS, s);
   check((t.calls.some((c) => c[0] === "SET_FLOAT_STAT" && c[1] === 23 && c[2] === 1000) &&
-         t.calls.some((c) => c[0] === "SET_INT_STAT" && c[1] === 160 && c[2] === 1000) &&
-         t.calls.some((c) => c[0] === "BUILD_PLAYER_MODEL")) === (game === "sa"), game + ": statistieken alleen in SA");
+         t.calls.some((c) => c[0] === "SET_INT_STAT" && c[1] === 160 && c[2] === 1000)) === (game === "sa"),
+        game + ": statistieken alleen in SA");
+  check(!t.calls.some((c) => c[0] === "BUILD_PLAYER_MODEL"), game + ": lichaam niet meteen opgebouwd");
+}
+{
+  // spieren en vet: het lichaam pas opbouwen als de game even niets laadt (anders crasht de engine)
+  const start = (extra) => {
+    const t = fresh("sa", Object.assign({ loading: 0 }, extra));
+    const L = 0x1f0f0000000;
+    const mem = { 0x3c: 0x100, 0x108: t.state.stamp || 0x66fc70b2, 0x150: 0x5ca4400, 0x56b0a08: -0x10000000, 0x56b0a0c: 0x1f0 };
+    t.ctx.Memory = { ReadI32: (a, vp, ib) => {
+      if (ib && a in mem) return mem[a];
+      if (!ib && a === L) return t.state.kind || 0x3a4853f0;
+      if (!ib && (a === L + 0x2b0 || a === L + 0x2b4)) return a === L + 0x2b0 ? t.state.loading : 0;
+      throw new Error("onverwacht adres " + a.toString(16));
+    } };
+    const g = t.M.makeGame(3);
+    let tick = 0;
+    const rounds = (n) => { while (n--) g.report({ status: () => {} }, ++tick); };
+    const built = () => t.calls.filter((c) => c[0] === "BUILD_PLAYER_MODEL").length;
+    g.execute(t.M.CMD.STATS, [1, 0, 0, 0]);
+    return { t, g, rounds, built };
+  };
+  let b = start();
+  b.rounds(9);
+  const early = b.built();
+  b.rounds(50);
+  check(early === 0 && b.built() === 1, "lichaam: na een halve seconde zonder laden, en maar een keer");
+  b = start({ loading: 3 });
+  b.rounds(300);
+  const busy = b.built();
+  b.t.state.loading = 0;
+  b.rounds(1);
+  check(busy === 0 && b.built() === 1, "lichaam: nooit tijdens het laden; na 12 s op het eerste vrije moment");
+  b = start();
+  b.rounds(8); b.t.state.loading = 1; b.rounds(1); b.t.state.loading = 0; b.rounds(9);
+  const again = b.built();
+  b.rounds(1);
+  check(again === 0 && b.built() === 1, "lichaam: laadt er tussendoor iets, dan begint het wachten opnieuw");
+  b = start({ dead: true });
+  b.rounds(300);
+  const dead = b.built();
+  b.t.state.dead = false;
+  b.rounds(1);
+  check(dead === 0 && b.built() === 1, "lichaam: niet terwijl de speler dood of gearresteerd is");
+  b = start({ model: 248 });
+  b.rounds(300);
+  check(b.built() === 0, "lichaam: alleen voor CJ, niet voor een ander personage");
+  for (const extra of [{ stamp: 1 }, { kind: 0x1234 }]) {
+    b = start(extra);
+    b.rounds(300);
+    check(b.built() === 0, "lichaam: onbekende game-versie of lader -> nooit opbouwen " + JSON.stringify(extra));
+  }
 }
 {
   // opruimen: tot 30 gespawnde auto's, de oudste gaat weg, de auto waarin je zit blijft

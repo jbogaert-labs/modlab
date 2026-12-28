@@ -16,7 +16,7 @@
 #include <cstdlib>
 #include <string>
 
-#include "../gta-light/cvars.h"
+#include "cvars.h"
 #include "film.h"
 #include "find.h"
 
@@ -194,12 +194,19 @@ void compare(reshade::api::effect_runtime *rt) {
     log("compared");
 }
 
+// The menu of ModLab (modlab_gta_menu.addon64) opens with F3 and F4: a key that it uses is not ours.
+bool menu_has(int key) {
+    HMODULE m = GetModuleHandleW(L"modlab_gta_menu.addon64");
+    auto f = m ? (int (*)(int))(void *)GetProcAddress(m, "modlab_menu_key") : nullptr;
+    return f && f(key);
+}
+
 void on_present(reshade::api::effect_runtime *rt) {
     if (!g_problem.empty()) return;
     static DWORD first = 0;
     if (!first) first = g_notice = GetTickCount();
     if (GetTickCount() - first > 60000) running_well();
-    if (g_shot < 0 && rt->is_key_pressed(VK_F4) && !rt->is_key_down(VK_MENU)) {
+    if (g_shot < 0 && rt->is_key_pressed(VK_F4) && !menu_has(VK_F4) && !rt->is_key_down(VK_MENU)) {
         if (rt->is_key_down(VK_CONTROL)) {
             g_before[0] = g_film;
             g_before[1] = g_soft;
@@ -252,7 +259,24 @@ const char *find_all() {
     return mlf::find_game(x, g_found);
 }
 
+// For the F3 menu (modlab_gta_menu.addon64): value -1 reads, 0 and up writes. The answer is what holds now, or -1 when this
+// add-on does nothing or does not know the key. The menu draws in the same thread as this add-on.
+int option(int key, int value) {
+    if (!g_problem.empty()) return -1;
+    if (key == 0 || key == 1) {
+        if (value >= 0 && g_shot < 0) { set(key == 0 ? value > 0 : g_film, key == 1 ? value > 0 : g_soft); keep(); g_notice = 0; }
+        return key == 0 ? g_film : g_soft;
+    }
+    if (key == 2) { if (value >= 0) { g_night = value > 0; save(L"night", g_night); } return g_night; }
+    if (key == 3) { if (value >= 0) { g_strength = std::min(150, std::max(0, value)) / 100.0f; save(L"strength", (int)(g_strength * 100 + 0.5f)); } return (int)(g_strength * 100 + 0.5f); }
+    if (key == 4) { if (value >= 0) { g_softness = std::min(150, std::max(0, value)) / 100.0f; save(L"softness", (int)(g_softness * 100 + 0.5f)); } return (int)(g_softness * 100 + 0.5f); }
+    if (key == 5) { if (value > 0 && g_shot < 0) { g_before[0] = g_film; g_before[1] = g_soft; g_notice = 0; start_shot(0); } return g_shot >= 0; }
+    return -1;
+}
+
 }  // namespace
+
+extern "C" __declspec(dllexport) int modlab_camera_option(int key, int value) { return option(key, value); }
 
 BOOL APIENTRY DllMain(HMODULE module, DWORD reason, LPVOID) {
     if (reason == DLL_PROCESS_ATTACH) {

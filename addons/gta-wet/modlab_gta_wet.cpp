@@ -212,7 +212,19 @@ void draw(reshade::api::effect_runtime *) {
                                 "The game only shows wet roads with Visuals in its menu on the third or fourth setting."));
 }
 
+// For the F3 menu (modlab_gta_menu.addon64): value -1 reads, 0 and up writes. The answer is what holds now, or -1 when this
+// add-on does nothing or does not know the key. The menu draws in the same thread as this add-on.
+int option(int key, int value) {
+    if (!g_problem.empty()) return -1;
+    if (key == 0) { if (value >= 0 && value < MODES && g_shot < 0) { g_mode = value; save(); } return g_mode; }
+    if (key == 1) { if (value >= 0) { g_strength = std::min(150, std::max(0, value)) / 100.0f; save(); } return (int)(g_strength * 100 + 0.5f); }
+    if (key == 2) { if (value > 0 && g_shot < 0) { g_before = g_mode; g_notice = 0; g_mode = g_shot = GAME; g_wait = 90; } return g_shot >= 0; }
+    return -1;
+}
+
 }  // namespace
+
+extern "C" __declspec(dllexport) int modlab_wet_option(int key, int value) { return option(key, value); }
 
 BOOL APIENTRY DllMain(HMODULE module, DWORD reason, LPVOID) {
     if (reason == DLL_PROCESS_ATTACH) {

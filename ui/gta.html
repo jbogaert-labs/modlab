@@ -30,9 +30,11 @@ code{background:var(--sunken,#0d0b12);padding:1px 5px;border-radius:4px}
  <a class="card" href="/gta-trainer.html"><h3>🎮 <span data-i18n="tT"></span><span class="new" data-i18n="new"></span></h3><p data-i18n="tD"></p></a>
  <a class="card" href="/gta-audio.html"><h3>🔊 <span data-i18n="aT"></span><span class="new" data-i18n="new"></span></h3><p data-i18n="aD"></p></a>
  <a class="card" href="/gta-engine.html"><h3>🏁 <span data-i18n="eT"></span><span class="new" data-i18n="new"></span></h3><p data-i18n="eD"></p></a>
+ <a class="card" href="/gta-dash.html"><h3>⏱️ <span data-i18n="dmT"></span><span class="new" data-i18n="new"></span></h3><p data-i18n="dmD"></p></a>
  <a class="card" href="/gta-weather.html"><h3>🌦️ <span data-i18n="wT"></span><span class="new" data-i18n="new"></span></h3><p data-i18n="wD"></p></a>
- <a class="card" href="/gta-light.html"><h3>💡 <span data-i18n="liT"></span><span class="new" data-i18n="new"></span></h3><p data-i18n="liD"></p></a>
+ <a class="card" id="lightCard" href="/gta-light.html" hidden style="display:none"><h3>💡 <span data-i18n="liT"></span></h3><p data-i18n="liD"></p></a>
  <a class="card" href="/gta-effects.html"><h3>💥 <span data-i18n="efT"></span><span class="new" data-i18n="new"></span></h3><p data-i18n="efD"></p></a>
+ <a class="card" href="/gta-mods.html"><h3>🧰 <span data-i18n="mmT"></span><span class="new" data-i18n="new"></span></h3><p data-i18n="mmD"></p></a>
  <a class="card" href="/gta-wet.html"><h3>💧 <span data-i18n="nsT"></span><span class="new" data-i18n="new"></span></h3><p data-i18n="nsD"></p></a>
  <a class="card" href="/gta-night.html"><h3>🌃 <span data-i18n="naT"></span><span class="new" data-i18n="new"></span></h3><p data-i18n="naD"></p></a>
  <a class="card" href="/gta-dlss.html"><h3>🔍 <span data-i18n="dlT"></span><span class="new" data-i18n="new"></span></h3><p data-i18n="dlD"></p></a>
@@ -74,15 +76,18 @@ I18N.add({
  back:{nl:'← ModLab',en:'← ModLab'},new:{nl:'nieuw',en:'new'},
  sub:{nl:'GTA III, Vice City en San Andreas · The Definitive Edition (Unreal Engine 4)',en:'GTA III, Vice City and San Andreas · The Definitive Edition (Unreal Engine 4)'},
  liT:{nl:'Licht',en:'Light'},
- liD:{nl:'Diepere schaduwen, weerkaatst licht en schaduw waar dingen de grond raken in San Andreas, met een zuinige stand voor tragere pc\'s.',en:'Deeper shadows, bounced light and shadow where things touch the ground in San Andreas, with a light mode for slower PCs.'},
+ liD:{nl:'Dit licht kon het beeld doen flikkeren en zit niet meer in ModLab. Haal het hier uit je game.',en:'This light could make the picture flicker and is no longer in ModLab. Remove it from your game here.'},
  dlT:{nl:'DLSS en DLAA',en:'DLSS and DLAA'},
  dlD:{nl:'Scherper beeld in San Andreas: DLSS op 80% of 100% van je scherm (DLAA), en een nieuwer DLSS-bestand van NVIDIA plaatsen of terugzetten.',en:'A sharper picture in San Andreas: DLSS at 80% or 100% of your screen (DLAA), and install or undo a newer DLSS file from NVIDIA.'},
  fiT:{nl:'Filmkleur',en:'Film look'},
  fiD:{nl:'Filmischer contrast en andere kleuren per uur van de dag in San Andreas, met een zachte verte als je dat wilt.',en:'Contrast like a film and other colours per hour of the day in San Andreas, with a soft distance if you like.'},
  wT:{nl:'Weer',en:'Weather'},
  wD:{nl:'Realistische lucht, zon en nevel in GTA III, Vice City en San Andreas, zonder groene of oranje schijn, met back-up, aan/uit en één herstelknop.',en:'Realistic sky, sun and haze in GTA III, Vice City and San Andreas, without a green or orange glow, with backup, on/off and one restore button.'},
+ mmT:{nl:'Meer mods',en:'More mods'},mmD:{nl:'San Andreas: bouwen, strengere politie, vechtstijlen, barsten in muren, droog onder bruggen, nieuw bloed en een schoon scherm voor foto\'s.',en:'San Andreas: building, tougher police, fighting styles, cracks in walls, dry under bridges, new blood and a clean screen for photos.'},
  nsT:{nl:'Natte straten',en:'Wet roads'},
  nsD:{nl:'Straten die spiegelen als het regent, in GTA III, Vice City en San Andreas, met back-up, aan/uit en één herstelknop.',en:'Streets that reflect in the rain, in GTA III, Vice City and San Andreas, with backup, on/off and one restore button.'},
+ dmT:{nl:'Snelheidsmeter',en:'Speedometer'},
+ dmD:{nl:'Ronde meter met snelheid, toeren en versnelling in San Andreas. De naald volgt het geluid van de geluidsmotor.',en:'Round dial with speed, engine speed and gear in San Andreas. The needle follows the sound of the engine synth.'},
  naT:{nl:'Nacht',en:'Night'},
  naD:{nl:'Gloed rond lampen en neon in San Andreas, en als je wilt lichtbundels, met back-up, aan/uit en één herstelknop.',en:'A glow around lamps and neon in San Andreas, and beams of light if you like, with backup, on/off and one restore button.'},
  rdT:{nl:'Regen en donder',en:'Rain and thunder'},
@@ -142,6 +147,7 @@ async function load(){
  const st=await api('/api/gta/status');$('path').value=st.path;
  if(st.error){$('stat').innerHTML=`<span class="bad">${esc(I18N.err(st.error))}</span> <a href="/?bron=1">${T('setSrc')}</a>`;$('games').innerHTML='';return}
  const keys=Object.keys(st.games);
+ if(st.games.sa)api('/api/gta/light/sa').then(d=>{const c=$('lightCard');c.hidden=!d.installed;c.style.display=d.installed?'':'none'}).catch(()=>{});     // only to remove it
  $('stat').innerHTML=keys.length?`<span class="ok">${esc(st.source)}/${esc(st.root)}</span>`:`<span class="warn">${T('notFound')}</span>`;
  $('games').innerHTML=keys.map(k=>{const g=st.games[k];
   const run=g.running===true?`<span class="warn">${T('running')}</span>`:g.running===false?`<span class="ok">${T('closed')}</span>`:`<span class="muted">${T('unknown')}</span>`;

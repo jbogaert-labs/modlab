@@ -2,7 +2,7 @@
 #pragma once
 #include <cstdlib>
 #include <string>
-#include "../gta-light/cvars.h"
+#include "cvars.h"
 
 namespace mlf {
 

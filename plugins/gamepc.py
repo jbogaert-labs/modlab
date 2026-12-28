@@ -99,19 +99,33 @@ class GamePCError(Exception):
 # ==================================================================== settings and key
 class Store:
     def __init__(self, data: Path):
-        self.dir = Path(data) / "gamepc"
+        self.data = Path(data)
+        self.dir = self.data / "gamepc"
         self.cfg_file = self.dir / "config.json"
         self.key_file = self.dir / "id_ed25519"
         self.hist_file = self.dir / "history.jsonl"
         self.dumps = self.dir / "dumps"
 
     # ---------------------------------------------------------------- config
-    def config(self):
-        c = {}
+    def _read(self):
         try:
             c = json.loads(self.cfg_file.read_text())
         except (OSError, ValueError):
-            pass
+            return {}
+        return c if isinstance(c, dict) else {}
+
+    def _write(self, c):
+        """For the owner only, like ModLab's other files with a key in them. Call it with _lock held."""
+        self.dir.mkdir(parents=True, exist_ok=True)
+        tmp = self.cfg_file.with_suffix(".tmp")
+        tmp.unlink(missing_ok=True)      # a file an older version left behind would keep its own mode
+        fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+        with os.fdopen(fd, "w") as f:
+            json.dump(c, f, indent=1)
+        tmp.replace(self.cfg_file)
+
+    def config(self):
+        c = self._read()
         env = os.environ
         port = c.get("port") or env.get("MODLAB_GAMEPC_PORT") or 22
         try:
@@ -128,32 +142,45 @@ class Store:
         }
 
     def aiworker_token(self):
-        """Key the game PC's AI worker asks for; made once, goes to the game PC in the installer zip."""
+        """Key the game PC's AI worker asks for; made once, goes to the game PC in the installer zip. It is stored
+        encrypted, like the copy in the AI settings (plugins/secretstore.py). A key that an older version stored as
+        it is stays the same key and is encrypted here; one that cannot be read any more is replaced by a new one."""
+        from plugins.secretstore import Box, sealed
+        box = Box(self.data)
         with _lock:
-            c = {}
-            try:
-                c = json.loads(self.cfg_file.read_text())
-            except (OSError, ValueError):
-                pass
-            t = c.get("aiworker_token") or ""
-            if AIWORKER_TOKEN_RE.fullmatch(t):
-                return t
-        t = secrets.token_urlsafe(32)
-        self.save(aiworker_token=t)
-        return t
+            c = self._read()
+            stored = c.get("aiworker_token")
+            t = box.open(stored) or ""
+            fresh = not AIWORKER_TOKEN_RE.fullmatch(t)
+            if fresh:
+                t = secrets.token_urlsafe(32)
+            if fresh or not sealed(stored):
+                c["aiworker_token"] = box.seal(t)
+                try:
+                    self._write(c)
+                except OSError:
+                    if fresh:       # a new key that is not kept would be another one the next time
+                        raise
+            return t
+
+    def protect(self):
+        """Settings an older version wrote: for the owner only, and the AI worker key encrypted. Never in the way of
+        the start: on a data folder that cannot be written everything stays as it was."""
+        try:
+            if not self.cfg_file.is_file():
+                return
+            t = self._read().get("aiworker_token")
+            if isinstance(t, str) and AIWORKER_TOKEN_RE.fullmatch(t):
+                self.aiworker_token()
+            os.chmod(self.cfg_file, 0o600)
+        except (OSError, RuntimeError) as e:
+            print(f"[modlab] game PC settings left as they are: {e}", flush=True)
 
     def save(self, **kw):
         with _lock:
-            c = {}
-            try:
-                c = json.loads(self.cfg_file.read_text())
-            except (OSError, ValueError):
-                pass
+            c = self._read()
             c.update(kw)
-            self.dir.mkdir(parents=True, exist_ok=True)
-            tmp = self.cfg_file.with_suffix(".tmp")
-            tmp.write_text(json.dumps(c, indent=1))
-            tmp.replace(self.cfg_file)
+            self._write(c)
 
     # ---------------------------------------------------------------- key
     def key(self):
@@ -424,6 +451,7 @@ def installer_zip(store: Store, lang="en"):
 def register(app, C):
     from plugins import i18n_server as T
     store = Store(C.DATA)
+    store.protect()
 
     def call(fn):
         try:

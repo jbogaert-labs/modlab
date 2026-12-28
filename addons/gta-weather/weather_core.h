@@ -9,7 +9,7 @@
 
 namespace mlw {
 
-enum Class { EXTRASUNNY, SUNNY, SMOG, CLOUDY, RAIN, FOG, SAND, CLASSES, NONE = -1 };
+enum Class { EXTRASUNNY, SUNNY, SMOG, CLOUDY, RAIN, FOG, SAND, CLASSES, SNOW = CLASSES, NONE = -1 };        // SNOW: the rain of the game, shown as snow
 enum Field { ZENITH, HORIZON, AMBIENT, SUN, CLOUD, FIELDS };
 enum Region { COUNTRY, LA, SF, VEGAS, DESERT, SA_REGIONS, VICE = SA_REGIONS, LIBERTY, REGIONS };   // San Andreas: the order of the game
 enum Title { SAN_ANDREAS, VICE_CITY, GTA3 };
@@ -88,6 +88,14 @@ inline void no_purple(float *c) {
     set_luma(c, 1);
 }
 
+inline float sun_height(float hours, float lamp);
+// 1 while the sun goes under, and a little after; 0 in the morning.
+inline float dusk_of(float hours) {
+    if (hours < 15) return 0;
+    const float h = sun_height(hours, 30), x = h > 4 ? clampf((22 - h) / 18, 0, 1) : clampf((h + 7.5f) / 5, 0, 1);
+    return x * x * (3 - 2 * x);
+}
+
 // The colour for a place in the game, luminance 1.
 inline void place_colour(Title title, int cls, int field, float hours, const Tuning &t, float *out) {
     static const float white[3] = {1, 1, 1}, moon[3] = {0.82f, 1.02f, 1.33f}, cool[3] = {0.94f, 1.01f, 1.08f};
@@ -124,9 +132,45 @@ inline void place_colour(Title title, int cls, int field, float hours, const Tun
         const float day = clampf(sky_colour(EXTRASUNNY, ZENITH, hours, t).level / 0.2f, 0, 1);
         if (field == SUN) mix(out, warm, 0.35f * day);
         if (field == HORIZON) mix(out, turquoise, 0.25f * day);
+        // The evenings on the postcards: pink low in the sky and on the clouds, violet above.
+        static const float pink[FIELDS][3] = {{1.02f, 0.93f, 1.28f}, {1.42f, 0.82f, 0.98f}, {1.16f, 0.93f, 1.06f}, {1.45f, 0.86f, 0.66f}, {1.45f, 0.84f, 0.92f}};
+        static const float part[FIELDS] = {0.45f, 0.65f, 0.40f, 0.45f, 0.65f};
+        mix(out, pink[field], part[field] * dusk_of(hours));
+        set_luma(out, 1);
     }
-    if (title == GTA3 && field != SUN) mix(out, cool, 0.3f);
+    if (title == GTA3) {         // grey and chilly, and never quite dry
+        static const float grey[3] = {0.95f, 1.00f, 1.07f};
+        if (field == SUN) mix(out, white, 0.35f);
+        else { mix(out, cool, 0.3f); mix(out, grey, 0.35f); }
+        set_luma(out, 1);
+    }
 }
+
+// Snow: a light, even deck. The ground is white, so more light comes back up than in rain.
+inline void snow_colour(int field, float *out) {
+    static const float pale[3] = {0.96f, 1.00f, 1.05f};
+    mix(out, pale, 0.7f);
+    set_luma(out, 1);
+}
+inline float snow_light(int field) { return field == ZENITH ? 1.7f : field == HORIZON ? 1.6f : field == AMBIENT ? 1.25f : field == SUN ? 0.8f : 1.3f; }
+
+// Mist in the morning: from half past four, thickest around six, gone by nine. Not every day the same: day counts the mornings.
+inline float mist_of(float hours) {
+    const float in = clampf((hours - 4.5f) / 1.25f, 0, 1), out = clampf((9 - hours) / 2, 0, 1);
+    return in * in * (3 - 2 * in) * out * out * (3 - 2 * out);
+}
+inline float day_chance(uint32_t day, uint32_t salt) {
+    uint32_t x = day * 0x9e3779b1u ^ salt * 0x85ebca77u;
+    x = (x ^ (x >> 15)) * 0x2c1b3c6du; x = (x ^ (x >> 12)) * 0x297a2d39u; x ^= x >> 15;
+    return (x >> 8) / 16777216.0f;
+}
+inline float misty(int cls) {
+    static const float h[CLASSES + 1] = {0.8f, 1, 0.6f, 0.9f, 0, 1, 0, 0};
+    return cls < 0 ? 0.0f : h[cls];
+}
+
+// The cities of ModLab lie in the sea east of San Andreas: Vice City in the south, Liberty City in the north.
+inline Title city_at(float x, float y) { return !(x > 3255) ? SAN_ANDREAS : y < 400 ? VICE_CITY : GTA3; }
 
 // ---- the sky of the engine itself ---------------------------------------------------------------------------------------
 
@@ -164,7 +208,7 @@ inline float lamp_fade_height(float elevation) { return std::sin(elevation * 3.1
 inline bool real_sky(bool now, int cls, float hours) {
     if (cls < 0 || cls == SAND) return false;
     const float day = sky_colour(EXTRASUNNY, ZENITH, hours, Tuning()).level;
-    return day > (now ? 0.07f : 0.12f);
+    return day > (now ? 0.022f : 0.032f);       // late: then the lamp of the sun is nearly out, and little changes at once
 }
 
 // The night slider: 1 by day, t.night at night.
@@ -185,6 +229,36 @@ inline float reshade_fog_of(int cls) {
 inline float stars_of(int cls) {
     static const float h[CLASSES] = {1, 0.9f, 0.5f, 0.1f, 0, 0, 0};
     return cls < 0 ? 1.0f : h[cls];
+}
+
+// Clear nights: which weather has no clouds after dark. Rain, fog and a sandstorm keep them.
+inline float bare_of(int cls) {
+    static const float h[CLASSES] = {1, 1, 1, 1, 0, 0, 0};
+    return cls < 0 ? 0.0f : h[cls];
+}
+inline float bare_stars_of(int cls) {
+    static const float h[CLASSES] = {1, 1, 0.8f, 0.9f, 0, 0, 0};
+    return cls < 0 ? 1.0f : h[cls];
+}
+
+// 0 by day and at sunset (the clouds may still glow), 1 when the sun is 6.5 degrees down.
+inline float dark_of(float hours) {
+    const float x = clampf((-1.5f - sun_height(hours, 30)) / 5, 0, 1);
+    return x * x * (3 - 2 * x);
+}
+
+// The sky of the game gets darker until eight, lights up again until nine and loses nearly everything in the minutes around
+// eleven. Night falls evenly here: every hour 0.4 of what was left. 19:00 and midnight stay as bright as they were.
+inline float dusk_limit(int field, float hours) {
+    if ((field != ZENITH && field != HORIZON) || hours < 19) return 1e9f;
+    return (field == ZENITH ? 0.055f : 0.35f) * std::exp(-0.92f * (hours - 19));
+}
+
+// Brightness as the eye counts it: equal steps are equal parts. dark: below this level all is black.
+// One step of dt seconds from v to target, in tau seconds, but never faster than rate (0.06 = twice as bright in 11 seconds).
+inline float glide(float v, float target, float dt, float tau, float rate, float dark = 0.02f) {
+    const float a = std::log(std::max(v, 0.0f) + dark), b = std::log(std::max(target, 0.0f) + dark), most = rate * dt;
+    return std::max(std::exp(a + clampf((b - a) * (1 - std::exp(-dt / tau)), -most, most)) - dark, 0.0f);
 }
 
 // Next weather: a walk between neighbours (rain comes from clouds and goes back to clouds), with odds per region and

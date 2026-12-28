@@ -315,21 +315,10 @@ Code: `plugins/ai_*.py`, `ui/ai.html`; test: `tests/test_ai_assistant.py`.
   API: `GET /api/gta/weather/{gta3|vc|sa}`, `POST .../install` (`dry_run`, `lang`), `.../toggle`, `.../restore`. Tests:
   `python tests/test_gta_weather.py`, `python tests/test_ui_gta_weather.py`, `addons/gta-weather/test.sh [LibertyCity.exe ViceCity.exe SanAndreas.exe]`.
   Byte patterns and the layout of the colours come from [SkyGfxDE](https://github.com/RAZORRZR0/SkyGfxDE) (MIT).
-- **GTA light** (`plugins/gta_light.py`, `ui/gta-light.html`, `addons/gta-light`): switches on light that Unreal Engine 4
-  has but San Andreas leaves off. The page installs the ReShade add-on `modlab_gta_light.addon64` after a backup, chooses
-  the mode, switches it off and on and removes it. Needs ReShade and CLEO Redux, like the weather. No hooks, and no file
-  of the game changes. Hardware ray tracing is not possible: the game was built with `r.RayTracing=False`.
-  - *Lite*: the sun 25% stronger and the sky light, which fills every shadow evenly, 45% weaker by day, plus contact shadows of
-    50 cm for sun and moon. *Normal* adds indirect light from what is on the screen (`r.SSGI.*`, half resolution). *Full*
-    has that at full resolution, more reflections (`r.SSR.*`) and larger shadow maps for the sun.
-  - *In the game*: F8 changes the mode, F11 saves a screenshot of every mode from the same spot, and *Home > Add-ons >
-    ModLab light* has a slider for the shadows and the sun. Settings: `modlab-light.ini`. The log `modlab-light.log` has the
-    frame rate and the load of the graphics card per mode.
-  - The console variables are found through the code that registers them, the rest by byte pattern. When one is missing, the
-    add-on does nothing and says so. After a crash right after loading, the next start goes without it once.
-  API: `GET /api/gta/light/sa`, `POST .../install` (`dry_run`, `mode`, `lang`), `.../mode`, `.../toggle`, `.../restore`. Tests:
-  `python tests/test_gta_light.py`, `python tests/test_ui_gta_light.py`, `addons/gta-light/test.sh [SanAndreas.exe]`.
-  The method for the variables and the layout of the time of day come from [SkyGfxDE](https://github.com/RAZORRZR0/SkyGfxDE) (MIT).
+- **GTA light** (`plugins/gta_light.py`, `ui/gta-light.html`): no longer offered, because it could make the picture flicker. The
+  page only takes the add-on of ModLab 1.26.0 out of San Andreas, after a backup. The GTA page shows its card only while the
+  add-on is still in the game. API: `GET /api/gta/light/sa`, `POST .../restore`. Tests: `python tests/test_gta_light.py`,
+  `python tests/test_ui_gta_light.py`.
 - **GTA relief and shine** (`plugins/gta_relief.py`, `plugins/gta_relief_maps.py`, `ui/gta-relief.html`): makes normal maps
   (`_N`) and roughness (green of `_P`) for roads and buildings of San Andreas from the colour textures (`_BC`), and adds the
   parameters `Normal` and `PackedTexture` to material instances without them. Work files are in `gta/relief` in the data
@@ -337,6 +326,25 @@ Code: `plugins/ai_*.py`, `ui/ai.html`; test: `tests/test_ai_assistant.py`.
   `.../preview.jpg` (`relief`, `shine`, `after`), `POST .../make` (`relief`, `shine`: 0 to 2), `.../stop`, `.../install`
   (`dry_run`), `.../toggle`, `.../restore`, `.../clear`. Tests: `python tests/test_gta_relief.py`,
   `python tests/test_ui_gta_relief.py`.
+- **More mods for San Andreas** (experimental; `plugins/gta_mods.py`, `ui/gta-mods.html`, `addons/gta-mods`): seven mods on one
+  page, to install, update, switch off (`.off` behind the name) and remove together or one by one, always after a backup.
+  No file of the game changes. All but the blood need CLEO Redux; build mode also needs the mod menu (F2).
+  - *Build mode* (`modlab-gta-build.js`): walls, floors, stairs and roofs on a grid, made of fence panels that the game has.
+    Switched on in F2, where the keys can be changed too. Everything is cleared in missions and before a save is loaded.
+  - *Tougher police* (`modlab-gta-police.js`): faster police, more units and roadblocks, 30% more gun damage and an army after
+    half a minute with six stars. Every number is the original one while a mission runs.
+  - *Fighting styles* (`modlab-gta-fight.js`): K chooses boxing, kickboxing, karate, taekwondo or MMA, in combinations of moves that
+    the game has. The own style is kept in the save and put back inside buildings, so save in a house before removing the mod.
+  - *Cracks in walls* (`modlab-gta-impact.js`, `modlab_gta_impact.dll`, `956-ModLab-Impact_P.pak`): a crack, dust and sparks where a
+    vehicle hits a wall. `CLEO/modlab-gta-impact.ini` sets how many, how long and from which speed.
+  - *Dry under bridges* (`modlab-gta-shelter.js`, `modlab_gta_shelter.dll`): the script looks for a roof above and around the camera
+    and the DLL tells the rain of the game where it ends.
+  - *New blood* (`993-ModLab-Blood_P.pak`): darker pools and footprints. *Clean screen* (`modlab-gta-hud.js`): Shift+H hides the HUD.
+  - *Paks*: made on the spot from the materials and textures of the user's own game and the pictures in `assets/gta-mods`, which
+    `addons/gta-mods/pictures.py` calculates. ModLab holds no files of the game.
+  - *Safety*: scripts and DLLs check the version of the game first and do nothing with another one.
+  API: `GET /api/gta/mods/sa`, `POST .../install` (`ids`, `dry_run`), `.../toggle` (`ids`, `enabled`), `.../remove` (`ids`). Tests:
+  `python tests/test_gta_mods.py`, `python tests/test_ui_gta_mods.py`, `addons/gta-mods/test.sh`.
 - **GTA wet roads** (`plugins/gta_wet.py`, `ui/gta-wet.html`, `addons/gta-wet`): makes streets in GTA III, Vice City and San Andreas reflect in the
   rain. The page installs the ReShade add-on `modlab_gta_wet.addon64` after a backup, chooses the mode, switches it off and on
   and removes it. Needs ReShade and CLEO Redux, like the weather. No file of the game changes.
@@ -362,6 +370,16 @@ Code: `plugins/ai_*.py`, `ui/ai.html`; test: `tests/test_ai_assistant.py`.
     next start goes without the add-on once.
   API: `GET /api/gta/night/sa`, `POST .../install` (`dry_run`, `mode`, `lang`), `.../mode`, `.../toggle`, `.../restore`. Tests:
   `python tests/test_gta_night.py`, `python tests/test_ui_gta_night.py`, `addons/gta-night/test.sh [SanAndreas.exe]`.
+- **GTA speedometer** (`plugins/gta_dash.py`, `ui/gta-dash.html`, `addons/gta-dash`): a round dial with speed, engine speed and
+  gear in San Andreas. The page installs the ReShade add-on `modlab_gta_dash.addon64` after a backup, sets unit and size,
+  switches it off and on and removes it. Needs ReShade and CLEO Redux, like the weather. No file of the game changes.
+  - *Engine speed and gear*: from the engine synth when it plays the car (`modlab_engine_dash` in `modlab_gta_engine.dll`).
+    Otherwise the same drivetrain model works them out from the road speed, with one set of numbers each for cars, motorbikes and
+    trucks. Boats, aircraft, trains and bicycles only show the speed.
+  - *In the game*: *F2 > Speedometer* and *Home > Add-ons > ModLab speedometer*. The dial fades out on foot, in cutscenes and in
+    the pause menu. Settings: `modlab-dash.ini`; log: `modlab-dash.log`.
+  API: `GET /api/gta/dash/sa`, `POST .../install` (`dry_run`, `mph`, `size`, `lang`), `.../settings` (`mph`, `size` 60 to 160),
+  `.../toggle`, `.../restore`. Tests: `python tests/test_gta_dash.py`, `python tests/test_ui_gta_dash.py`, `addons/gta-dash/test.sh`.
 - **GTA DLSS** (`plugins/gta_dlss.py`, `ui/gta-dlss.html`, `addons/gta-dlss`): the render size of DLSS in San Andreas, and the
   file of DLSS itself. Only for San Andreas 1.0.112.48699928, not for Vice City and GTA III.
   - *Add-on*: the game asks its built-in DLSS plugin in every frame how much of the screen to render. For *Quality* the answer is
@@ -369,7 +387,7 @@ Code: `plugins/ai_*.py`, `ui/ai.html`; test: `tests/test_ai_assistant.py`.
     100% (DLAA). No hooks, and no file of the game changes. It needs ReShade and CLEO Redux, like the weather.
   - *In the menu of the game* DLSS must be on *Quality*. With another mode, or with DLSS off, the add-on does nothing.
   - *Speed*: DLAA renders 2.2 times as many pixels as Quality, 80% renders 1.4 times as many. New installs start with Quality.
-    F3 changes the mode while playing, and the last choice is kept in `modlab-dlss.ini`. The log `modlab-dlss.log` has the
+    F3 opens the picture menu of ModLab for the mode (without that menu it changes the mode), and the last choice is kept in `modlab-dlss.ini`. The log `modlab-dlss.log` has the
   - *Safety*: the add-on compares the code of the game first, and stops when something else changes the same number. After
     a crash right after loading, the next start goes without it once.
   - *`nvngx_dlss.dll`*: ModLab does not include or download this file, because the
@@ -446,7 +464,8 @@ Code: `plugins/ai_*.py`, `ui/ai.html`; test: `tests/test_ai_assistant.py`.
 - **GTA mod menu** (experimental; `plugins/gta_menu.py`, add-on in `addons/gta-menu/`): F2 opens a mod menu used with
   the arrow keys (spawn any vehicle, player, weapons, world, teleport); F1 the cheat menu. The add-on queues commands
   and a CLEO Redux script (`CLEO/modlab-menu[mem][dll].js`) runs them with the game's script commands. Needs the ASI
-  loader and CLEO Redux (`plugins/gta_prereq.py` installs both). Single player only.
+  loader and CLEO Redux (`plugins/gta_prereq.py` installs both). In San Andreas F3 opens the picture menu with the weather, DLSS,
+  film look, night and wet roads that ModLab put in the game. Lines for other mods show only when those run. Single player only.
 
 ### Admin
 

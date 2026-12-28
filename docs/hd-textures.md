@@ -25,9 +25,10 @@ closed. *Turn off* renames the pak to `.off`; *Remove* deletes it (with a backup
 
 ## The first pack
 
-*San Andreas HD · part 1* covers the 1,640 smallest colour textures of San Andreas (256 px or less), upscaled four
+*San Andreas HD · part 1* covers the 1,638 smallest colour textures of San Andreas (256 px or less), upscaled four
 times. Masks, normal maps and signs with text are left out: an AI upscaler does not make distorted letters readable
-and can upset material lighting.
+and can upset material lighting. The frames of the health bar and of dialog boxes stay as they are too: the game takes
+the width of those borders from the size of the texture, so a larger one gives a thick black edge.
 
 ## View distance
 
