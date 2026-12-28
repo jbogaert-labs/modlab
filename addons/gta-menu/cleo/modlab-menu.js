@@ -37,6 +37,11 @@ const STAT = {
 };
 const BTN_CROSS = 16, BTN_SQUARE = 14;   // in een auto: gas geven en remmen/achteruit
 const ERR = { OK: 0, UNSUPPORTED: 1, FAILED: 2, NO_CAR: 3, MODEL: 4, DEAD: 5 };
+// BUILD_PLAYER_MODEL werkt alles af wat de game nog aan het laden is, buiten de game-thread; dan crasht de engine
+// (AssembleReferenceTokenStream). Daarom pas als de lader van de SanAndreas.exe waarin dit gemeten is stilstaat: LOADER
+// wijst naar de lader, KIND is het einde van zijn vtable-adres, COUNTERS zijn 0 als er niets laadt.
+const SA_EXE = { STAMP: 0x66fc70b2, SIZE: 0x5ca4400, LOADER: 0x56b0a08, KIND: 0x53f0, COUNTERS: [0x2b0, 0x2b4] };
+const BODY_QUIET = 10, BODY_LATEST = 240;   // rondes van 50 ms: zo lang niets laden, of na 12 s het eerste vrije moment
 const NO_Z = -100000000;   // teleport zonder hoogte: de grond zoeken
 
 function hostCode(h) {
@@ -96,6 +101,7 @@ function makeGame(host) {
   const run = {};
   const spawned = [];       // auto's die het menu gespawnd heeft (om op te ruimen)
   let frozen = null;        // tijd stilzetten: {h, m}
+  let body = null;          // het lichaam moet nog opgebouwd worden: {rounds, quiet}
   function deleteCar(v) {
     try { native("DELETE_CAR", v); } catch (e) { /* al weg */ }
   }
@@ -257,7 +263,7 @@ function makeGame(host) {
     else if (a[0] === 4) STAT_WEAPONS.forEach((id) => setF(id, 1000));
     else if (a[0] === 5) { setF(STAT_MUSCLE, 0); setF(STAT_FAT, 200); setF(STAT_STAMINA, 0); }
     else return ERR.UNSUPPORTED;
-    if (a[0] === 1 || a[0] === 5) native("BUILD_PLAYER_MODEL", P);   // lichaam meteen bijwerken
+    if (a[0] === 1 || a[0] === 5) body = { rounds: 0, quiet: 0 };   // lichaam bijwerken zodra het veilig is: buildBody()
     return ERR.OK;
   });
   run[CMD.NO_WEAPONS] = only(host !== 1, () => { native("REMOVE_ALL_CHAR_WEAPONS", char()); return ERR.OK; });
@@ -373,7 +379,28 @@ function makeGame(host) {
     return ERR.OK;
   };
 
+  // Laadt de game nu niets? Onbekende game-versie of lader: nee. Het lichaam verandert dan niet meteen, de waarden wel.
+  function loaderIdle() {
+    const at = (a) => Memory.ReadI32(a, false, true);          // vanaf het begin van de exe
+    const pe = at(0x3c);
+    if (at(pe + 8) !== SA_EXE.STAMP || at(pe + 0x50) !== SA_EXE.SIZE) return false;
+    const loader = (at(SA_EXE.LOADER) >>> 0) + at(SA_EXE.LOADER + 4) * 2 ** 32;
+    if (loader < 0x10000) return false;
+    return (Memory.ReadI32(loader, false, false) & 0xffff) === SA_EXE.KIND &&
+           SA_EXE.COUNTERS.every((n) => Memory.ReadI32(loader + n, false, false) === 0);
+  }
+  function buildBody() {
+    if (!body) return;
+    body.rounds++;
+    if (!loaderIdle()) { body.quiet = 0; return; }
+    body.quiet++;
+    if ((body.quiet < BODY_QUIET && body.rounds < BODY_LATEST) || !native("IS_PLAYER_PLAYING", P)) return;
+    body = null;
+    if (native("GET_CHAR_MODEL", char()) === 0) native("BUILD_PLAYER_MODEL", P);   // alleen CJ heeft een lichaam om op te bouwen
+  }
+
   function execute(cmd, args) {
+    if (body) body.quiet = 0;          // een opdracht kan wachten of iets laden: opnieuw tellen
     const f = run[cmd];
     if (!f) return ERR.UNSUPPORTED;
     try {
@@ -395,6 +422,7 @@ function makeGame(host) {
     if (frozen && tick % 20 === 0) {    // tijd stil: elke seconde terugzetten
       try { native("SET_TIME_OF_DAY", frozen.h, frozen.m); } catch (e) { frozen = null; }
     }
+    try { buildBody(); } catch (e) { body = null; log("ModLab menu: lichaam niet bijgewerkt: " + e); }
     try {
       const c = char();
       if (native("IS_PLAYER_PLAYING", P)) holdPlayer();

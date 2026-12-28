@@ -181,6 +181,13 @@ void tell_change() {
         log("nothing changed: %s", state_name(g_mode, g_size.state));
 }
 
+// The menu of ModLab (modlab_gta_menu.addon64) opens with F3 and F4: a key that it uses is not ours.
+bool menu_has(int key) {
+    HMODULE m = GetModuleHandleW(L"modlab_gta_menu.addon64");
+    auto f = m ? (int (*)(int))(void *)GetProcAddress(m, "modlab_menu_key") : nullptr;
+    return f && f(key);
+}
+
 void on_present(reshade::api::effect_runtime *rt) {
     static bool started = false;
     static DWORD first = 0;
@@ -199,7 +206,7 @@ void on_present(reshade::api::effect_runtime *rt) {
     if (GetTickCount() - first > 60000) running_well();
     if (!g_ready) return;
     rt->get_screenshot_width_and_height(&g_width, &g_height);
-    if (rt->is_key_pressed(VK_F3)) set_mode((g_mode + 1) % MODES);
+    if (rt->is_key_pressed(VK_F3) && !menu_has(VK_F3)) set_mode((g_mode + 1) % MODES);
     g_size.step(g_memory, g_mode);
     tell_change();
     count_frame();
@@ -238,7 +245,18 @@ void draw(reshade::api::effect_runtime *) {
     ImGui::Text("%u%%, %u MHz", g_load.load(), g_clock.load());
 }
 
+// For the F3 menu (modlab_gta_menu.addon64): value -1 reads, 0 and up writes. The answer is what holds now, or -1 when this
+// add-on does nothing or does not know the key. The menu draws in the same thread as this add-on.
+int option(int key, int value) {
+    if (!g_problem.empty()) return -1;
+    if (key == 0) { if (value >= 0 && value < MODES && value != g_mode) { set_mode(value); g_notice = GetTickCount() - 5000; } return g_mode; }
+    if (key == 1) return g_size.state == ACTIVE ? 0 : g_size.state == OFF ? 1 : g_size.state == OTHER_MODE ? 2 : g_size.state == WAITING ? 3 : 4;
+    return -1;
+}
+
 }  // namespace
+
+extern "C" __declspec(dllexport) int modlab_dlss_option(int key, int value) { return option(key, value); }
 
 BOOL APIENTRY DllMain(HMODULE module, DWORD reason, LPVOID) {
     if (reason == DLL_PROCESS_ATTACH) {

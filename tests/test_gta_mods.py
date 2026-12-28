@@ -1,0 +1,176 @@
+"""More mods for San Andreas (plugins/gta_mods.py): paks, install, on/off, update, remove, refuse. No game files, no internet.
+
+    python tests/test_gta_mods.py"""
+import os
+import re
+import shutil
+import struct
+import sys
+import tempfile
+from pathlib import Path
+
+from PIL import Image
+
+ROOT = Path(__file__).resolve().parent.parent
+sys.path[:0] = [str(ROOT), str(ROOT / "tests")]
+
+from plugins import gta_mods as M  # noqa: E402
+from plugins import gta_people, ue4fx, ue4pak, ue4pkg, ue4tex  # noqa: E402
+from test_gta import make_share  # noqa: E402
+from test_gta_explosions import package  # noqa: E402
+from test_gta_map import cooked_texture  # noqa: E402
+from test_gta_weather import SA, add_cleo  # noqa: E402
+
+SHOE = (40, 12, 9, 200)
+
+
+def texture(path, size, colour, fmt="PF_DXT5"):
+    """A generated texture with its larger sizes in the .ubulk."""
+    p = package(path, [("Texture2D", path.rsplit("/", 1)[1], 0)])
+    none, im = ue4fx.Props(p).name("None"), Image.new("RGBA", (size, size), colour)
+    for head in (0, None):          # the second time with the real size of the header
+        uexp, ubulk = cooked_texture(im, fmt, inline_max=64, uasset_size=len(p.write()[0]) if head is None else 0)
+        p.exports[0]["data"] = none + uexp[8:-4]
+    return (*p.write(), ubulk)
+
+
+def material(path, scalars):
+    p = package(path, [("MaterialInstanceConstant", path.rsplit("/", 1)[1], 0)])
+    w, old = ue4fx.Props(p), p.import_asset("/Game/Common/Textures/T_old", "Texture2D")
+    head = lambda n: w.name(n) + b"\x02" + struct.pack("<i", -1)      # noqa: E731
+    p.exports[0]["data"] = (
+        w.structs("ScalarParameterValues", "ScalarParameterValue", [head(n) + struct.pack("<f", v) + bytes(16) for n, v in scalars.items()])
+        + w.structs("TextureParameterValues", "TextureParameterValue", [head("BaseColor") + struct.pack("<i", old) + bytes(16)])
+        + w.name("None") + bytes(4))
+    p.exports[0]["deps"][1] = [old]
+    return p.write()
+
+
+def game_files():
+    parts = {M.HOLES["BC"]: texture(M.HOLES["BC"], 128, (90, 80, 70, 255)), M.HOLES["N"]: texture(M.HOLES["N"], 128, (128, 128, 255, 255)),
+             M.HOLE: material(M.HOLE, {"MaxOffset": 12.0}), M.POOL: material(M.POOL, {"Roughness": 0.1, "Specular": 0.9}),
+             M.TXD + "T_bloodpool_64_BC": texture(M.TXD + "T_bloodpool_64_BC", 128, (150, 0, 0, 255)),
+             M.TXD + "T_bloodpool_64_N": texture(M.TXD + "T_bloodpool_64_N", 128, (128, 128, 255, 255)),
+             M.TXD + "T_bloodshoe_BC": texture(M.TXD + "T_bloodshoe_BC", 128, SHOE)}
+    return {path: data for p, files in parts.items() for path, data in M.packed(p, files).items()}
+
+
+def pak_of(path):
+    with path.open("rb") as h:
+        pak = ue4pak.Pak(h, path.stat().st_size)
+        return {e.path: pak.read(e.path) for e in pak.entries.values()}
+
+
+def middle(files, path):
+    uexp, ubulk = files[f"{M.CONTENT}{path}.uexp"], files.get(f"{M.CONTENT}{path}.ubulk")
+    im = ue4tex.decode(uexp, ue4tex.parse(uexp, len(ubulk or b"")), ubulk)
+    return im.size, im.getpixel((im.width // 2, im.height // 2))
+
+
+def test_scripts():
+    """Every mod has its files, the image holds them, and the scripts say what the page says."""
+    docker = (ROOT / "Dockerfile").read_text()
+    assert all(f"COPY {d}/ " in docker for d in ("vendor/gta-mods", "addons/gta-mods/cleo", "assets/gta-mods"))
+    for mod, about in M.MODS.items():
+        assert not M.script_of(mod) or (M.SCRIPTS / f"modlab-gta-{mod}.js").is_file(), mod
+        assert "dll" not in about or (M.DLLS / about["dll"]).read_bytes()[:2] == b"MZ", mod
+    assert {p.stem for p in M.SCRIPTS.glob("*.js")} == {f"modlab-gta-{m}" for m in M.MODS if M.script_of(m)}
+    page = (ROOT / "ui/gta-mods.html").read_text()
+    assert all(f"n_{m}:" in page and f"d_{m}:" in page and f"h_{m}:" in page for m in M.MODS)
+    print("OK   every mod has its files and its text")
+
+
+def test_paks(files):
+    cracks = files["impact"]
+    assert len(cracks) >= 6 * 6 and all(p.startswith(M.CONTENT + M.OWN) for p in cracks), sorted(cracks)
+    for n in M.CRACKS:
+        m = gta_people.Material(*(cracks[f"{M.CONTENT}{M.OWN}MI_ModLab_Crack{n}.{e}"] for e in ("uasset", "uexp")))
+        assert m.scalar("MaxOffset", 0) == 100000 and m.texture("BaseColor") == f"/Game/{M.OWN}T_ModLab_Crack{n}_BC", n
+        assert m.texture("Normal") == f"/Game/{M.OWN}T_ModLab_Crack{n}_N"
+        for kind in ("BC", "N"):
+            uasset = cracks[f"{M.CONTENT}{M.OWN}T_ModLab_Crack{n}_{kind}.uasset"]
+            assert re.search(rb"T_ModLab_Crack" + n.encode(), uasset) and b"BulletHole" not in uasset
+            assert middle(cracks, f"{M.OWN}T_ModLab_Crack{n}_{kind}")[0] == (512, 512)
+    blood = files["blood"]
+    assert {p.rsplit("/", 1)[1].split(".")[0] for p in blood} == {"T_bloodpool_64_BC", "T_bloodpool_64_N", "T_bloodshoe_BC", "MI_bloodpool_64"}
+    size, (r, g, b, a) = middle(blood, M.TXD + "T_bloodpool_64_BC")
+    assert size[0] == Image.open(M.ASSETS / "pool_BC.png").width and 30 < r < 90 and g < 15 and b < 15 and a > 200, (size, r, g, b, a)
+    size, (r, g, b, a) = middle(blood, M.TXD + "T_bloodshoe_BC")
+    assert size == (128, 128) and 40 <= r <= 54 and g < 15 and abs(a - SHOE[3]) < 4, (r, g, b, a)
+    m = gta_people.Material(*(blood[f"{M.CONTENT}{M.POOL}.{e}"] for e in ("uasset", "uexp")))
+    assert abs(m.scalar("Roughness", 0) - 0.4) < 1e-6 and abs(m.scalar("Specular", 0) - 0.18) < 1e-6
+    assert ue4pkg.Package(blood[f"{M.CONTENT}{M.POOL}.uasset"], blood[f"{M.CONTENT}{M.POOL}.uexp"])
+    print("OK   cracks and blood are made from the files of the game")
+
+
+def test_app():
+    tmp = Path(tempfile.mkdtemp(prefix="modlab_gtamods_"))
+    share, tri = make_share(tmp)
+    game = tri / SA
+    win, mods, cleo = game / "Gameface/Binaries/Win64", game / M.T.MODS, game / "Gameface/Binaries/Win64/CLEO"
+    (game / M.T.BASE_PAK).write_bytes(ue4pak.write_pak(game_files()))
+    os.environ.update(MODLAB_DATA=str(tmp / "data"), MODLAB_GAME_REF=str(share), MODLAB_TELEMETRY_PORT="0",
+                      MODLAB_TOOL=str(ROOT / "vendor" / "fh6synth"))
+    from fastapi.testclient import TestClient
+    import app as modlab
+    c = TestClient(modlab.app)
+    url = "/api/gta/mods/sa"
+    post = lambda path, **b: c.post(url + path, json=b)     # noqa: E731
+    files = lambda: {p.relative_to(game): p.read_bytes() for p in game.rglob("*") if p.is_file()}      # noqa: E731
+    states = lambda: {m["id"]: m for m in c.get(url).json()["mods"]}      # noqa: E731
+    everything = list(M.MODS)
+
+    assert not c.get(url).json()["cleo"] and post("/install", ids=["hud"], dry_run=False).status_code == 409      # nothing would load it
+    add_cleo(win)
+    before = files()
+    r = post("/install", ids=["build"], dry_run=False)
+    assert r.status_code == 409 and "GTA Menu" in r.json()["detail"], r.text
+    for wrong in (None, [], "hud", ["../x"], [1], ["hud", {}]):
+        assert all(post(p, ids=wrong, dry_run=False).status_code == 400 for p in ("/install", "/toggle", "/remove")), wrong
+    assert post("/toggle", ids=["hud"], enabled=True).status_code == 404 and post("/remove", ids=everything).json() == {"removed": 0, "backup": None}
+    assert post("/install", ids=["hud"]).json() == {"dry_run": True, "ids": ["hud"]} and files() == before
+
+    (win / M.MENU_NAME).write_bytes(M.MENU_ADDON.read_bytes())      # the F2 menu, as the menu page puts it there
+    (cleo / "modlab-menu[mem][dll].js").write_text("menu")
+    before = files()
+    r = post("/install", ids=everything, dry_run=False)
+    assert r.status_code == 200, r.text
+    assert (share / "Games/ModLab-backups/gta-trilogy" / r.json()["backup"] / "manifest.json").is_file()
+    assert all(s["installed"] and s["enabled"] and s["current"] for s in states().values()), states()
+    for mod in filter(M.script_of, everything):
+        assert (win / M.script_of(mod)).read_bytes() == (M.SCRIPTS / f"modlab-gta-{mod}.js").read_bytes()
+    assert {k: v for k, v in files().items() if k in before} == before, "a file of the game changed"
+    print("OK   everything in the game in one go, with a backup")
+    test_paks({m: pak_of(mods / M.MODS[m]["pak"]) for m in M.PAKS})
+
+    assert post("/toggle", ids=["blood", "hud"], enabled=False).status_code == 200
+    assert not (mods / M.MODS["blood"]["pak"]).exists() and (mods / (M.MODS["blood"]["pak"] + ".off")).is_file()
+    assert not (win / M.script_of("hud")).exists() and not states()["hud"]["enabled"] and states()["hud"]["current"]
+    assert post("/toggle", ids=["hud"], enabled=True).status_code == 200 and states()["hud"]["enabled"]
+    (win / M.script_of("police")).write_text("older")
+    (cleo / M.MODS["impact"]["dll"]).write_bytes(b"older")
+    assert not states()["police"]["current"] and not states()["impact"]["current"] and states()["fight"]["current"]
+    assert post("/install", ids=["police", "impact", "blood"], dry_run=False).status_code == 200
+    assert all(s["current"] and s["enabled"] for s in states().values()) and not (mods / (M.MODS["blood"]["pak"] + ".off")).exists()
+    print("OK   on and off, and an update")
+
+    (cleo / "modlab-gta-impact.log").write_text("log")
+    assert post("/remove", ids=["impact"]).json()["removed"] == 4 and not states()["impact"]["installed"] and states()["police"]["installed"]
+    r = post("/remove", ids=everything)
+    assert r.status_code == 200 and files() == before, sorted(map(str, set(files()) ^ set(before)))
+    assert c.post("/api/gta/restore", json={"id": r.json()["backup"], "dry_run": False}).status_code == 200 and states()["blood"]["installed"]
+    post("/remove", ids=everything)
+    print("OK   removed without a trace, and back from the backup")
+
+    (game / M.T.BASE_PAK).write_bytes(ue4pak.write_pak({"Gameface/Content/other.txt": b"another version"}))
+    before = files()
+    r = post("/install", ids=["hud", "blood"], dry_run=False)
+    assert r.status_code == 409 and "gameversie" in r.json()["detail"] and files() == before, r.text
+    print("OK   another game version: refused, nothing written")
+    shutil.rmtree(tmp, ignore_errors=True)
+
+
+if __name__ == "__main__":
+    test_scripts()
+    test_app()
+    print("all passed")

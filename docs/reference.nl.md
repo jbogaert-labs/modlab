@@ -370,6 +370,25 @@ De pagina's zijn NL/EN (`ui/i18n.js`).
   `.../preview.jpg` (`relief`, `shine`, `after`), `POST .../make` (`relief`, `shine`: 0 tot 2), `.../stop`, `.../install`
   (`dry_run`), `.../toggle`, `.../restore`, `.../clear`. Tests: `python tests/test_gta_relief.py`,
   `python tests/test_ui_gta_relief.py`.
+- **Meer mods voor San Andreas** (experimenteel; `plugins/gta_mods.py`, `ui/gta-mods.html`, `addons/gta-mods`): zeven mods op één
+  pagina, samen of apart te installeren, bij te werken, uit te zetten (`.off` achter de naam) en te verwijderen, altijd na een
+  back-up. Geen enkel bestand van de game verandert. Alles behalve het bloed heeft CLEO Redux nodig; de bouwmodus ook het modmenu (F2).
+  - *Bouwmodus* (`modlab-gta-build.js`): muren, vloeren, trappen en daken op een raster, gemaakt van schuttingpanelen die de game al
+    heeft. Aan te zetten in F2, waar je ook de toetsen kiest. In missies en voor het laden van een save wordt alles opgeruimd.
+  - *Strengere politie* (`modlab-gta-police.js`): snellere politie, meer eenheden en wegversperringen, 30% meer wapenschade en het leger
+    na een halve minuut met zes sterren. Tijdens een missie gelden de cijfers van de game.
+  - *Vechtstijlen* (`modlab-gta-fight.js`): K kiest boksen, kickboksen, karate, taekwondo of MMA, in combinaties van bewegingen die de
+    game heeft. De eigen stijl blijft in de save bewaard en komt binnen terug; sla dus op in een huis voor je de mod verwijdert.
+  - *Barsten in muren* (`modlab-gta-impact.js`, `modlab_gta_impact.dll`, `956-ModLab-Impact_P.pak`): een barst, stof en vonken waar een
+    voertuig een muur raakt. In `CLEO/modlab-gta-impact.ini` staat hoeveel, hoe lang en vanaf welke snelheid.
+  - *Droog onder bruggen* (`modlab-gta-shelter.js`, `modlab_gta_shelter.dll`): het script zoekt een dak boven en rond de camera, de DLL
+    vertelt de regen van de game waar het ophoudt.
+  - *Nieuw bloed* (`993-ModLab-Blood_P.pak`): donkerdere plassen en voetafdrukken. *Schoon scherm* (`modlab-gta-hud.js`): Shift+H verbergt de HUD.
+  - *Paks*: ter plaatse gemaakt van materialen en textures van de eigen game van de gebruiker en de beelden in `assets/gta-mods`, die
+    `addons/gta-mods/pictures.py` berekent. ModLab bevat geen bestanden van de game.
+  - *Veiligheid*: scripts en DLL's kijken eerst naar de versie van de game en doen niets bij een andere.
+  API: `GET /api/gta/mods/sa`, `POST .../install` (`ids`, `dry_run`), `.../toggle` (`ids`, `enabled`), `.../remove` (`ids`). Tests:
+  `python tests/test_gta_mods.py`, `python tests/test_ui_gta_mods.py`, `addons/gta-mods/test.sh`.
 - **GTA Natte straten** (`plugins/gta_wet.py`, `ui/gta-wet.html`, `addons/gta-wet`): laat straten in San Andreas spiegelen als
   het regent. De pagina zet de ReShade-add-on `modlab_gta_wet.addon64` na een back-up in de game, kiest de stand, zet hem uit
   en aan en haalt hem weg. Nodig: ReShade en CLEO Redux, zoals bij het weer. Geen enkel bestand van de game verandert.
@@ -396,6 +415,17 @@ De pagina's zijn NL/EN (`ui/i18n.js`).
     volgende start de add-on één keer over.
   API: `GET /api/gta/night/sa`, `POST .../install` (`dry_run`, `mode`, `lang`), `.../mode`, `.../toggle`, `.../restore`. Tests:
   `python tests/test_gta_night.py`, `python tests/test_ui_gta_night.py`, `addons/gta-night/test.sh [SanAndreas.exe]`.
+- **GTA Snelheidsmeter** (`plugins/gta_dash.py`, `ui/gta-dash.html`, `addons/gta-dash`): een ronde meter met snelheid, toerental
+  en versnelling in San Andreas. De pagina zet de ReShade-add-on `modlab_gta_dash.addon64` na een back-up in de game, stelt
+  eenheid en grootte in, zet hem uit en aan en haalt hem weg. Nodig: ReShade en CLEO Redux, zoals bij het weer. Geen enkel
+  bestand van de game verandert.
+  - *Toerental en versnelling*: van de geluidsmotor als die de auto speelt (`modlab_engine_dash` in `modlab_gta_engine.dll`).
+    Anders berekent hetzelfde aandrijfmodel ze uit de snelheid, met eigen getallen voor auto's, motoren en vrachtwagens.
+    Boten, vliegtuigen, treinen en fietsen tonen alleen de snelheid.
+  - *In de game*: *F2 > Snelheidsmeter* en *Home > Add-ons > ModLab speedometer*. De meter verdwijnt te voet, in filmpjes en
+    in het pauzemenu. Instellingen: `modlab-dash.ini`; logboek: `modlab-dash.log`.
+  API: `GET /api/gta/dash/sa`, `POST .../install` (`dry_run`, `mph`, `size`, `lang`), `.../settings` (`mph`, `size` 60 tot 160),
+  `.../toggle`, `.../restore`. Tests: `python tests/test_gta_dash.py`, `python tests/test_ui_gta_dash.py`, `addons/gta-dash/test.sh`.
 - **GTA DLSS** (`plugins/gta_dlss.py`, `ui/gta-dlss.html`, `addons/gta-dlss`): de rendergrootte van DLSS in San Andreas, en het
   DLSS-bestand zelf. Alleen voor San Andreas 1.0.112.48699928, niet voor Vice City en GTA III.
   - *Add-on*: de game vraagt elk beeld aan de ingebouwde DLSS-plugin welk deel van het scherm hij moet berekenen. Voor *Quality*
@@ -403,7 +433,7 @@ De pagina's zijn NL/EN (`ui/i18n.js`).
     80% of 100% (DLAA). Geen hooks, en geen enkel bestand van de game verandert. Nodig: ReShade en CLEO Redux, zoals bij het weer.
   - *In het menu van de game* moet DLSS op *Quality* staan. In een andere stand, of met DLSS uit, doet de add-on niets.
   - *Snelheid*: DLAA berekent 2,2 keer zoveel pixels als Quality, 80% berekent er 1,4 keer zoveel. Een nieuwe installatie begint
-    met Quality. F3 wisselt de stand tijdens het spelen en de laatste keuze staat in `modlab-dlss.ini`. Het logboek
+    met Quality. F3 opent het beeldmenu van ModLab met de stand (zonder dat menu wisselt F3 meteen) en de laatste keuze staat in `modlab-dlss.ini`. Het logboek
     `modlab-dlss.log` geeft per stand de fps en de belasting van de videokaart.
   - *Veiligheid*: de add-on vergelijkt eerst de code van de game, en stopt als iets anders hetzelfde getal verandert. Na een
     crash vlak na het laden slaat de volgende start hem één keer over.
@@ -509,7 +539,8 @@ De pagina's zijn NL/EN (`ui/i18n.js`).
   `modlab-gta-menu-locs.txt`) en de cheats; F1 blijft het cheatmenu. De add-on zet opdrachten in een wachtrij; het CLEO
   Redux-script `CLEO/modlab-menu[mem][dll].js` (`addons/gta-menu/cleo/modlab-menu.js`) haalt ze op via de
   Dylib-plugin en voert ze uit met de scriptcommando's van de game. ASI-loader en CLEO Redux installeert
-  `plugins/gta_prereq.py`. Alleen singleplayer. Tests: `python tests/test_gta_modmenu.py`, `python tests/test_gta.py`,
+  `plugins/gta_prereq.py`. In San Andreas opent F3 het beeldmenu met het weer, DLSS, de filmkleur, de nacht en de natte straten
+  die ModLab in de game zette. Regels voor andere mods staan er alleen als die draaien. Alleen singleplayer. Tests: `python tests/test_gta_modmenu.py`, `python tests/test_gta.py`,
   `addons/gta-menu/test.sh`.
 - **AI-assistent** (`plugins/ai_assistant.py`, `ai_core.py`, `ai_reshade.py`, `ai_audio.py`, `ui/ai.html`), derde kaart
   op de startpagina. Beheer: per plugin (ReShade, motorgeluid, textures) aan/uit, provider (lokaal **Ollama** op

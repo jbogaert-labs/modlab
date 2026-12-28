@@ -33,9 +33,15 @@ COPY addons/gta-weather/cleo/ /app/addons/gta-weather/cleo/
 # Wet roads for San Andreas: ReShade add-on (built by addons/gta-wet/build.sh) and CLEO Redux script
 COPY vendor/gta-wet/ /app/vendor/gta-wet/
 COPY addons/gta-wet/cleo/ /app/addons/gta-wet/cleo/
+# More mods for San Andreas: CLEO Redux scripts and their DLLs (built by addons/gta-mods/build.sh)
+COPY vendor/gta-mods/ /app/vendor/gta-mods/
+COPY addons/gta-mods/cleo/ /app/addons/gta-mods/cleo/
 # Nights for San Andreas: ReShade add-on (built by addons/gta-night/build.sh) and CLEO Redux script
 COPY vendor/gta-night/ /app/vendor/gta-night/
 COPY addons/gta-night/cleo/ /app/addons/gta-night/cleo/
+# Speedometer for San Andreas: ReShade add-on (built by addons/gta-dash/build.sh) and CLEO Redux script
+COPY vendor/gta-dash/ /app/vendor/gta-dash/
+COPY addons/gta-dash/cleo/ /app/addons/gta-dash/cleo/
 # DLSS render size for San Andreas: ReShade add-on (built by addons/gta-dlss/build.sh) and CLEO Redux script
 COPY vendor/gta-dlss/ /app/vendor/gta-dlss/
 COPY addons/gta-dlss/cleo/ /app/addons/gta-dlss/cleo/
@@ -58,6 +64,8 @@ COPY assets/gta-maps/ /app/assets/gta-maps/
 COPY assets/gta-effects/ /app/assets/gta-effects/
 # fire and smoke pictures for GTA Explosions (plugins/gta_explosions.py)
 COPY assets/gta-explosions/ /app/assets/gta-explosions/
+# Cracks in walls and blood, calculated by addons/gta-mods/pictures.py (own work)
+COPY assets/gta-mods/ /app/assets/gta-mods/
 # the code stays owned by root and read-only for the runtime user: a bug that writes a file cannot change the UI or
 # the Python code. The app only writes to /data, /tmp and its home folder.
 RUN useradd -m -u 10001 app && chmod -R a+rX,go-w /app

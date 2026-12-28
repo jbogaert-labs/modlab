@@ -45,6 +45,11 @@ struct Config {
     std::atomic<bool> on{true}, plan{true}, effects{true};
     std::atomic<float> strength{1.0f}, night{1.0f}, haze{1.0f}, sun{1.0f}, rain{1.0f}, bright{1.0f};
     std::atomic<float> cloud_size{0.65f}, cloud_height{1.5f}, cloud_detail{1.3f};       // 1 = as the game has them
+    std::atomic<bool> bare{true};                 // no clouds in a clear night
+    std::atomic<float> stars{1.0f}, milky{1.0f}, mist{1.0f};
+    std::atomic<bool> clear_sunny{true};        // sunny in the cities by day: see ClearSunny
+    std::atomic<bool> cities{true}, flashes{true};      // a mood per city; lightning lights the street
+    std::atomic<int> aurora{1};                   // northern lights: 0 = never, 1 = now and then, 2 = every clear night
     std::atomic<bool> sky{true};                  // the sky of the engine instead of the painted dome of the game
     std::atomic<int> key{VK_F9}, clouds{1};       // clouds: 0 = drawn as the game does, 1 = sharper, 2 = sharpest
 } g_cfg;
@@ -87,6 +92,11 @@ void running_well() {
     g_busy = false;
 }
 
+// The milky way and the northern lights are drawn by a sky of their own, 989-ModLab-Sky_P.pak. Without it the game has its own stars.
+bool own_sky() {
+    static const bool there = GetFileAttributesW((g_dir + L"..\\..\\Content\\Paks\\~mods\\989-ModLab-Sky_P.pak").c_str()) != INVALID_FILE_ATTRIBUTES;
+    return there;
+}
 float ini_float(const wchar_t *key, float def, float lo, float hi) {
     wchar_t b[32];
     GetPrivateProfileStringW(L"weather", key, L"", b, 32, ini().c_str());
@@ -101,6 +111,15 @@ void load_config() {
     g_cfg.plan = flag(L"plan", 1);
     g_cfg.effects = flag(L"effects", 1);
     g_cfg.sky = flag(L"sky", 1);
+    g_cfg.bare = flag(L"clear_nights", 1);
+    g_cfg.key = GetPrivateProfileIntW(L"weather", L"key_toggle", VK_F9, ini().c_str()) & 255;
+    g_cfg.stars = ini_float(L"stars", 1, 0, 3);
+    g_cfg.milky = ini_float(L"milky_way", 1, 0, 3);
+    g_cfg.mist = ini_float(L"morning_mist", 1, 0, 3);
+    g_cfg.cities = flag(L"city_mood", 1);
+    g_cfg.flashes = flag(L"lightning", 1);
+    g_cfg.clear_sunny = flag(L"clear_sunny", 1);
+    g_cfg.aurora = std::min((int)GetPrivateProfileIntW(L"weather", L"northern_lights", 1, ini().c_str()), 2);
     g_dutch = flag(L"dutch", 0);
     g_cfg.bright = ini_float(L"bright", 1, 0, 3);
     g_cfg.cloud_size = ini_float(L"cloud_size", 0.65f, 0.2f, 3);
@@ -112,7 +131,6 @@ void load_config() {
     g_cfg.sun = ini_float(L"sun", 1, 0, 3);
     g_cfg.rain = ini_float(L"rain", 1, 0, 3);
     g_cfg.clouds = std::min((int)GetPrivateProfileIntW(L"weather", L"clouds", 1, ini().c_str()), 2);
-    g_cfg.key = GetPrivateProfileIntW(L"weather", L"key_toggle", VK_F9, ini().c_str()) & 255;
 }
 
 void save_config() {
@@ -122,6 +140,8 @@ void save_config() {
         WritePrivateProfileStringW(L"weather", k, b, ini().c_str());
     };
     put(L"on", g_cfg.on); put(L"plan", g_cfg.plan); put(L"effects", g_cfg.effects);
+    put(L"clear_nights", g_cfg.bare); put(L"stars", g_cfg.stars); put(L"milky_way", g_cfg.milky);
+    put(L"morning_mist", g_cfg.mist); put(L"city_mood", g_cfg.cities); put(L"lightning", g_cfg.flashes); put(L"clear_sunny", g_cfg.clear_sunny); put(L"northern_lights", (float)g_cfg.aurora);
     put(L"sky", g_cfg.sky); put(L"bright", g_cfg.bright);
     put(L"cloud_size", g_cfg.cloud_size); put(L"cloud_height", g_cfg.cloud_height); put(L"cloud_detail", g_cfg.cloud_detail);
     put(L"strength", g_cfg.strength); put(L"night", g_cfg.night); put(L"haze", g_cfg.haze);
@@ -141,6 +161,9 @@ struct Game {
     uint8_t **engine = nullptr, *classic = nullptr, *minutes = nullptr, *hours = nullptr;
     int16_t *new_type = nullptr, *old_type = nullptr, *forced = nullptr, *region = nullptr;
     float *blend = nullptr;
+    // San Andreas only, and only for extras: where the camera is, and the lightning. Null when not found.
+    uint8_t **camera = nullptr, *camera_plain = nullptr, *burst = nullptr, *flash = nullptr;
+    uint32_t *thunder = nullptr;
     void **console = nullptr;       // the console manager of the engine
 } g;
 
@@ -193,6 +216,11 @@ const char *resolve_sa(Game &x) {
     x.old_type = (int16_t *)target(w + 0xC1, {0x66, 0x89, 0x15}, 7);
     x.blend = (float *)target(w + 0x169, {0xF3, 0x0F, 0x11, 0x3D}, 8);
     x.region = (int16_t *)target(region, {0x0F, 0xBF, 0x0D}, 7);
+    x.camera = (uint8_t **)target(w + 0xCD, {0x48, 0x8B, 0x05}, 7);
+    x.camera_plain = target(w + 0xDF, {0x48, 0x8D, 0x05}, 7);
+    x.burst = target(w + 0x1CC, {0x80, 0x3D}, 7);
+    x.flash = target(w + 0x25A, {0x0F, 0xB6, 0x1D}, 7);
+    x.thunder = (uint32_t *)target(w + 0x242, {0x89, 0x0D}, 6);
     static const uint8_t tod[] = {0x48, 0x8B, 0xB9, 0x88, 0x06, 0x00, 0x00};
     return memcmp(update + 0x2F4, tod, sizeof tod) ? "layout" : !x.region ? "addresses" : nullptr;
 }
@@ -288,18 +316,24 @@ const Place PLACES[] = {{C_UPPER, ZENITH, true, false}, {C_LOWER, HORIZON, true,
                         {C_CLOUD, CLOUD, false, false}, {C_CLOUD_GLOW, AMBIENT, false, false}};
 constexpr int PLACE_COUNT = sizeof PLACES / sizeof *PLACES;
 
-// Weather can also jump (F2 menu, missions, the buttons in the overlay): everything shown follows within a few seconds.
+// Everything shown glides. The tables of the game let the light of a rainy evening fall to a fourteenth in half a minute, so
+// besides the delay there is a highest speed. After a jump of the clock (menu, mission, loaded game) or a weather that was asked
+// for, nobody wants to wait: then it goes in a few seconds.
 struct Smooth {
-    float v[PLACE_COUNT][3] = {}, stars = 1, haze = 1;
+    float v[PLACE_COUNT][3] = {}, stars = 1, haze = 1, bare = 0, dark = 0, lamp = -1, mist = 0, aurora = 0, pink = 0, dust = 1, grey = 0;
     bool started = false;
-    DWORD at = 0;
+    DWORD at = 0, hurry = 0;
+    float dt = 0, tau = 6, rate = 0.06f;
     float step() {      // the part of the way to go this frame
         const DWORD now = GetTickCount();
-        const float dt = started ? std::min((now - at) / 1000.0f, 1.0f) : 1e9f;
+        dt = started ? std::min((now - at) / 1000.0f, 0.25f) : 1e9f;        // a pause or a hitch is not seen as time
+        const bool fast = !started || (int32_t)(hurry - now) > 0;
+        tau = fast ? 1.5f : 6; rate = fast ? 1e9f : 0.06f;
         at = now;
         started = true;
-        return 1 - std::exp(-dt / 2.5f);
+        return 1 - std::exp(-dt / tau);
     }
+    void quick(DWORD ms) { hurry = GetTickCount() + ms; }
 } g_smooth;
 
 float blended(float (*of)(int)) {
@@ -307,13 +341,41 @@ float blended(float (*of)(int)) {
     return of(class_now(g_old)) * (1 - t) + of(class_now(g_new)) * t;
 }
 
+// Snow lies over the rain of the game: only then the game runs the shader that can show it, and roads, people and cars do what they
+// do in bad weather. It stays until another weather is asked for.
+std::atomic<bool> g_snow{false};
+Title g_city = SAN_ANDREAS;                 // where the camera is; the title itself for the older games
+uint32_t g_day = 0;                         // counts midnights, so that no two mornings are the same
+
+bool g_leapt = false;                       // the camera was somewhere else a moment ago: a loaded game, a mission or a teleport
+void find_city() {
+    g_leapt = false;
+    if (g.title != SAN_ANDREAS) { g_city = g.title; return; }
+    if (!g.camera || !g.camera_plain) return;
+    const float *at = *g.camera ? (const float *)(*g.camera + 0x30) : (const float *)g.camera_plain;
+    static float before[2] = {};
+    if (std::isfinite(at[0]) && std::isfinite(at[1])) {
+        g_leapt = std::fabs(at[0] - before[0]) + std::fabs(at[1] - before[1]) > 150;
+        before[0] = at[0]; before[1] = at[1];
+    }
+    const Title city = std::isfinite(at[0]) && std::isfinite(at[1]) ? city_at(at[0], at[1]) : SAN_ANDREAS;
+    if (city != g_city) log("mood of %s", city == VICE_CITY ? "Vice City" : city == GTA3 ? "Liberty City" : "San Andreas");
+    g_city = city;
+}
+Title mood() { return g.title == SAN_ANDREAS && !g_cfg.cities ? SAN_ANDREAS : g_city; }
+
 std::atomic<bool> g_real_sky{false};        // the sky of the engine is on the screen
 float g_sky_share = 0;                      // the part of the lamp colour that is that of a sun outside the air
 const float SUN_OUTSIDE[3] = {1.03f, 0.995f, 0.96f};     // the engine lets it turn gold and red in the air by itself
 
+// At night the clouds only have their own glow, and on its long way low through the air it loses its blue: a grey deck looks
+// rust red. So it starts out bluer. By day the sun and the sky light them, and nothing has to be done.
+const float THROUGH_AIR[3] = {0.80f, 1.05f, 1.50f};
+
 void apply_colours(uint8_t *tod) {
     const float step = g_smooth.step();
-    g_smooth.haze += (blended(haze_of) - g_smooth.haze) * step;
+    const Title look = mood();
+    g_smooth.haze += (blended(haze_of) * (g_snow ? 2.0f : 1.0f) * (look == GTA3 && g.title == SAN_ANDREAS ? 1.5f : 1.0f) - g_smooth.haze) * step;
     const int types[2] = {g_old, g_new};
     const float t = clampf(g_blend_now, 0, 1), hours = g_hours_now, strength = g_cfg.strength;
     const float share[2] = {1 - t, t};
@@ -334,18 +396,25 @@ void apply_colours(uint8_t *tod) {
         const float w = strength * ours, a = p.alpha ? c[3] : 1.0f, now = luma(c) * a;
         if (!(now >= 0 && now < 1e4f)) continue;
         float sum[3] = {};
+        const float calm = p.offset == C_UPPER || p.offset == C_LOWER ? std::min(1.0f, dusk_limit(p.field, hours) / std::max(now, 1e-6f)) : 1;
         for (int k = 0; k < 2; ++k) {
             const int c = class_now(types[k]);
             if (c < 0 || share[k] <= 0) continue;
             float col[3];
-            place_colour(g.title, c, p.field, hours, tune, col);
-            const float level = now * day_of(c, p.field) * night * (p.field == SUN ? g_cfg.sun.load() : 1.0f);
+            place_colour(look, c, p.field, hours, tune, col);
+            const bool snow = g_snow && c == RAIN;
+            if (snow) snow_colour(p.field, col);
+            else if (p.offset == C_CLOUD_GLOW) {       // see THROUGH_AIR
+                const float bluer[3] = {col[0] * THROUGH_AIR[0], col[1] * THROUGH_AIR[1], col[2] * THROUGH_AIR[2]};
+                mix(col, bluer, g_smooth.dark);
+            }
+            const float level = (snow ? snow_light(p.field) : 1.0f) * now * calm * day_of(c, p.field) * night * (p.field == SUN ? g_cfg.sun.load() : 1.0f);
             if (p.field == SUN && !overcast(c)) mix(col, SUN_OUTSIDE, g_sky_share);
             for (int n = 0; n < 3; ++n) sum[n] += col[n] * level * share[k] / ours;
         }
         for (int n = 0; n < 3; ++n) {
             float &v = g_smooth.v[i][n];
-            v += (sum[n] - v) * step;
+            v = g_smooth.dt > 1e8f ? sum[n] : glide(v, sum[n], g_smooth.dt, g_smooth.tau, g_smooth.rate);
             c[n] = clampf(c[n] * a * (1 - w) + v * w, 0, 64);
         }
         const float top = std::max({c[0], c[1], c[2], 1e-6f});
@@ -356,9 +425,58 @@ void apply_colours(uint8_t *tod) {
         if (p.alpha) c[3] = alpha;
     }
     // no stars or moon through clouds
-    g_smooth.stars += (blended(stars_of) - g_smooth.stars) * step;
+    g_smooth.stars += (blended(g_cfg.bare ? bare_stars_of : stars_of) - g_smooth.stars) * step;
+    g_smooth.dark += (dark_of(hours) - g_smooth.dark) * step;
+    g_smooth.bare += ((g_cfg.bare ? dark_of(hours) * blended(bare_of) * strength : 0.0f) - g_smooth.bare) * step;
     const float clear = 1 - strength * (1 - g_smooth.stars);
+    // The game has its stars dim until eleven, when its clouds leave. Without clouds they come out with the dark.
+    static const float full[3] = {1.6f, 1.6f, 2.0f};
+    float *stars = live + C_STARS / 4;
+    for (int n = 0; n < 3; ++n) stars[n] += (std::max(stars[n], full[n] * g_smooth.dark) - stars[n]) * g_smooth.bare;
     for (size_t o : {C_MOON, C_STARS}) for (int n = 0; n < 4; ++n) live[o / 4 + n] *= clear;
+    for (int n = 0; n < 3; ++n) stars[n] *= 1 + (g_cfg.stars - 1) * strength;
+    // Northern lights: in a clear night of Liberty City one in three, elsewhere one in ten.
+    const bool lights = own_sky() && (g_cfg.aurora == 2 || (g_cfg.aurora == 1 && day_chance(g_day, 7) < (look == GTA3 ? 0.34f : 0.1f)));
+    const float aurora = lights ? strength * g_smooth.bare * g_smooth.dark : 0;
+    g_smooth.aurora += clampf(aurora - g_smooth.aurora, -0.1f * std::min(g_smooth.dt, 0.25f), 0.1f * std::min(g_smooth.dt, 0.25f));
+    // Only the sky of 989-ModLab-Sky_P.pak looks at this number: the milky way, and in steps of 16 the northern lights.
+    stars[3] = 2.983f * std::max(g_cfg.milky.load(), 0.001f) + 16 * std::floor(g_smooth.aurora * 63 + 0.5f);
+    // Mist over the water in the morning.
+    const float some = 0.35f + 0.65f * day_chance(g_day, 3);
+    g_smooth.mist += (mist_of(hours) * some * blended([](int c) { return misty(g_snow && c == RAIN ? SNOW : c); }) * g_cfg.mist * strength - g_smooth.mist) * step;
+    // A cloudy or rainy night: how much of it there is. Snow and starry nights keep their colours.
+    const float covered = g_snow ? 0 : blended([](int c) { return overcast(c) ? 1 - (g_cfg.bare ? bare_of(c) : 0.0f) : 0.0f; });
+    // After a jump of the clock at once: a story film jumps from noon to a rainy night and has a face on the screen a second later.
+    g_smooth.grey += (covered * dark_of(hours) * strength - g_smooth.grey) * (g_smooth.rate > 1 ? 1 - std::exp(-g_smooth.dt / 0.2f) : step);
+    g_smooth.pink += ((look == VICE_CITY ? strength : 0.0f) * dusk_of(hours) - g_smooth.pink) * step;
+    g_smooth.dust += ((look == GTA3 && g.title == SAN_ANDREAS ? 1.8f : 1.0f) - g_smooth.dust) * step;
+}
+
+// The lightning of the game is only in its clouds. Here it falls on everything for a moment, as strong by day as by night, so it is
+// night that it lights. The game itself decides when, and flickers; the light dies out in a tenth of a second.
+void lightning(uint8_t *tod) {
+    static float light = 0;
+    static DWORD at = 0;
+    const DWORD now = GetTickCount();
+    light *= std::exp(-(float)std::min<DWORD>(now - at, 1000) / 100);
+    at = now;
+    if (g.flash && *g.flash && !g_snow && g_active && g_cfg.flashes) light = 1;
+    if (light < 0.01f || !g_active) return;
+    static const float blue[3] = {0.82f, 0.92f, 1.0f};
+    float *live = (float *)(tod + TOD_LIVE);
+    // By night the dome of the sky only shows through the holes in the clouds. As bright as by day it made white rags of them, on
+    // a deck that stayed dark. So there the clouds light up themselves, and the holes about as much.
+    const float f = light * g_cfg.strength, dark = g_smooth.dark, dome = 0.3f + (0.03f - 0.3f) * dark, ground = 0.55f + (0.30f - 0.55f) * dark;
+    for (const Place &p : PLACES) {
+        const float more = f * (p.offset == C_SKYLIGHT ? ground : p.offset == C_SUN ? 0.6f : p.offset == C_CLOUD ? 1.2f : p.offset == C_REFLECTION ? 0.35f : p.offset == C_FOG ? 0.05f : p.offset == C_CLOUD_GLOW ? 0.075f * dark : dome);
+        float *c = live + p.offset / 4;
+        const float a = p.alpha ? c[3] : 1.0f;
+        for (int n = 0; n < 3; ++n) c[n] = c[n] * a + blue[n] * (p.offset == C_CLOUD_GLOW ? THROUGH_AIR[n] : 1) * more;
+        const float top = std::max({c[0], c[1], c[2], 1e-6f});
+        const float scale = p.light && (p.alpha || top > 1) ? 1 / top : 1;
+        for (int n = 0; n < 3; ++n) c[n] *= scale;
+        if (p.alpha) c[3] = p.light ? top : 1;
+    }
 }
 
 uint8_t *current_tod() {
@@ -391,6 +509,12 @@ void hook_tod_colours(uint8_t *tod) {
     o_tod_colours(tod);
     g_classic = *g.classic != 0;
     g_active = g_cfg.on && !g_classic && tod == current_tod() && g_new >= 0;
+    static float seen[2][3] = {};           // for the log: does anything still go fast, and is that the game or this add-on?
+    static DWORD looked = 0;
+    static int lines = 0;
+    float raw[3];
+    const auto look = [&](float *to) { const float *l = (const float *)(tod + TOD_LIVE); to[0] = luma(l + C_SKYLIGHT / 4) * l[C_SKYLIGHT / 4 + 3]; to[1] = luma(l + C_LOWER / 4) * l[C_LOWER / 4 + 3]; to[2] = luma(l + C_SUN / 4); };
+    look(raw);
     static int logged = -1;     // once per hour of the game: what the game wanted and what became of it
     const int hour = (int)g_hours_now;
     const bool tell = g_active && hour != logged;
@@ -399,6 +523,21 @@ void hook_tod_colours(uint8_t *tod) {
     if (tell) for (int i = 0; i < PLACE_COUNT; ++i) memcpy(before[i], live + PLACES[i].offset / 4, sizeof before[i]);
     if (g_active) apply_colours(tod);
     else g_smooth.started = false;
+    if (const DWORD now = GetTickCount(); g_active && now - looked >= 1000) {
+        float ours[3];
+        look(ours);
+        const char *const what[3] = {"ambient", "sky", "sun"};
+        for (int n = 0; n < 3; ++n) {
+            const float a = std::fabs(std::log((raw[n] + 0.02f) / (seen[0][n] + 0.02f))), b = std::fabs(std::log((ours[n] + 0.02f) / (seen[1][n] + 0.02f)));
+            if (looked && now - looked < 1500 && lines < 200 && (a > 0.12f || b > 0.12f)) {
+                ++lines;
+                log("fast: %02d:%02d %s in a second: game %.3f -> %.3f, shown %.3f -> %.3f", (int)g_hours_now, (int)(g_hours_now * 60) % 60, what[n], seen[0][n], raw[n], seen[1][n], ours[n]);
+            }
+            seen[0][n] = raw[n]; seen[1][n] = ours[n];
+        }
+        looked = now;
+    }
+    lightning(tod);
     if (!tell) return;
     logged = hour;
     static const char *const names[PLACE_COUNT] = {"upper", "lower", "reflection", "fog", "ambient", "sun", "cloud", "cloud glow"};
@@ -411,29 +550,49 @@ void hook_tod_colours(uint8_t *tod) {
 
 // ---- haze -------------------------------------------------------------------------------------------------------------
 
-constexpr size_t FOG_COMPONENT = 0x2A8, FOG_DENSITY = 0x1F8, FOG_SECOND = 0x200;    // FOG_SECOND: a fixed layer near the ground
+constexpr size_t FOG_COMPONENT = 0x2A8, FOG_DENSITY = 0x1F8, FOG_SECOND = 0x200, FOG_FALL = 0x204, FOG_HEIGHT = 0x208, COMPONENT_PLACE = 0x11C;    // FOG_SECOND: a fixed layer near the ground
+// The mist lies in that second layer: per 10 m, half gone every 6 m, counted from the water.
+constexpr float MIST = 0.045f, MIST_FALL = 1.65f;
 
 uintptr_t (*o_fog_update)(uint8_t *, float);
 uintptr_t hook_fog_update(uint8_t *actor, float dt) {
     // The game compares its new value with the current one, so it must find its own value there first.
     static uint8_t *last = nullptr;
-    static float theirs[2], ours[2];
+    static float theirs[2], ours[2], their_shape[2], our_shape[2];
+    static bool shaped = false;
     uint8_t *c = *(uint8_t **)(actor + FOG_COMPONENT);
+    if (shaped && c && c == last)            // fall and height of the layer: back to those of the game, unless it wrote others
+        for (int n = 0; n < 2; ++n) if (float &v = *(float *)(c + FOG_FALL + 4 * n); v == our_shape[n]) v = their_shape[n];
     if (c && c == last && *(float *)(c + FOG_DENSITY) == ours[0] && *(float *)(c + FOG_SECOND) == ours[1]) {
         *(float *)(c + FOG_DENSITY) = theirs[0];
         *(float *)(c + FOG_SECOND) = theirs[1];
     }
     const uintptr_t r = o_fog_update(actor, dt);
     c = *(uint8_t **)(actor + FOG_COMPONENT);
-    if (!c) { last = nullptr; return r; }
+    if (!c) { last = nullptr; shaped = false; return r; }
     float *d = (float *)(c + FOG_DENSITY), *s = (float *)(c + FOG_SECOND);
     theirs[0] = *d; theirs[1] = *s;
     float k = 1;
     if (g_active) k = 1 + (g_smooth.haze * g_cfg.haze - 1) * g_cfg.strength;
-    k = std::max(k, 0.0f);
+    k = std::max(std::round(k * 200) / 200, 0.0f);          // in steps: every change is a message to the engine
     static float shown[2] = {-1, -1};
     ours[0] = *d * k;
     ours[1] = *s * k;
+    float *shape = (float *)(c + FOG_FALL);
+    const float *place = (const float *)(c + COMPONENT_PLACE);
+    const float mist = g_active ? std::round(g_smooth.mist * 100) / 100 : 0;        // in steps: not a new message every frame
+    const bool was = shaped;
+    shaped = mist > 0 && shape[0] >= 0 && shape[0] < 100 && std::fabs(shape[1]) < 1e6f && std::fabs(place[2]) < 1e6f;
+    if (shaped) {
+        for (int n = 0; n < 2; ++n) their_shape[n] = shape[n];
+        const float part = clampf(mist * 5, 0, 1);           // first the layer takes its new shape, while it is still thin
+        ours[1] = ours[1] * (1 - part) + std::max(MIST * mist, ours[1] * 0.2f) * part;
+        our_shape[0] = shape[0] = their_shape[0] + (MIST_FALL - their_shape[0]) * part;
+        our_shape[1] = shape[1] = their_shape[1] + (-place[2] - their_shape[1]) * part;
+        static bool told = false;
+        if (!told) { told = true; log("mist: layer of the game %.4f, fall %.3f, height %.0f at %.0f", *s, their_shape[0], their_shape[1], place[2]); }
+    }
+    if (was && !shaped) shown[1] = -1;
     if (ours[0] != *d || ours[1] != *s) {
         *d = ours[0]; *s = ours[1];
         if (c != last || ours[0] != shown[0] || ours[1] != shown[1]) ((void (*)(uint8_t *))g.mark_dirty)(c);
@@ -483,7 +642,7 @@ const struct { int index; float value; } KNOWN[] = {{0, 0.75f}, {MASK_SIZE, 200}
 struct Shape {
     uint8_t *layer = nullptr, *material = nullptr;
     float theirs[2] = {}, ours[2] = {}, sent[3] = {1, 1, 1};
-    bool known = false;
+    bool known = false, gone = false;
 } g_shape;
 
 bool known_material(uint8_t *m) {
@@ -528,9 +687,29 @@ void shape_clouds(uint8_t *actor) {
     }
 }
 
+// Clear nights: the clouds get thinner until nothing is left, and then the engine does not draw them any more.
+constexpr size_t C_CLOUD_DENSITY = 0x70;
+void thin_clouds(uint8_t *tod) {
+    float *live = (float *)(tod + TOD_LIVE);
+    const float left = g_active ? (1 - g_smooth.bare) * (1 - g_smooth.bare) : 1;
+    if (left < 1) for (int n = 0; n < 3; ++n) { live[C_CLOUD_DENSITY / 4 + n] *= std::max(left, 0.0005f); live[C_CLOUD_GLOW / 4 + n] *= left; }
+}
+void drop_clouds(uint8_t *actor) {
+    uint8_t *layer = actor ? *(uint8_t **)(actor + ACTOR_COMPONENT) : nullptr;
+    if (!layer) return;
+    const bool want = g_active && g_smooth.bare > (g_shape.gone ? 0.96f : 0.98f), hidden = (layer[COMPONENT_HIDDEN] >> 2) & 1;
+    if (want == hidden || (!want && !g_shape.gone)) { g_shape.gone = want; return; }
+    ((void (*)(uint8_t *, bool, bool))g.set_hidden)(layer, want, false);
+    ((void (*)(uint8_t *))g.mark_dirty)(layer);
+    g_shape.gone = want;
+    log("clouds: %s at %02d:%02d", want ? "gone, clear night" : "back", (int)g_hours_now, (int)(g_hours_now * 60) % 60);
+}
+
+void calm_picture(uint8_t *tod);
 void (*o_clouds_update)(uint8_t *);
 void hook_clouds_update(uint8_t *tod) {
     if (tod != current_tod()) { o_clouds_update(tod); return; }
+    thin_clouds(tod);
     uint8_t *actor = *(uint8_t **)(tod + TOD_SKY), *lamp = *(uint8_t **)(tod + TOD_SUN), *dome = *(uint8_t **)(tod + TOD_DOME);
     uint8_t *air = actor ? *(uint8_t **)(actor + ACTOR_COMPONENT) : nullptr, *sun = lamp ? *(uint8_t **)(lamp + ACTOR_COMPONENT) : nullptr;
     // The game compares with its own values and changes some of them, so it must find those first.
@@ -542,6 +721,8 @@ void hook_clouds_update(uint8_t *tod) {
     o_clouds_update(tod);
     if (!air || !sun || !dome) { g_real_sky = false; g_sky_share = 0; }
     shape_clouds(*(uint8_t **)(tod + TOD_CLOUDS));
+    drop_clouds(*(uint8_t **)(tod + TOD_CLOUDS));
+    calm_picture(tod);
     if (!air || !sun || !dome) return;
     const int cls = class_now(g_blend_now > 0.5f ? g_new : g_old);
     const bool want = g_active && g_cfg.sky && g_cfg.strength > 0.5f && real_sky(g_real_sky, cls, g_hours_now);
@@ -560,7 +741,8 @@ void hook_clouds_update(uint8_t *tod) {
     float *f = g_sky.theirs, now[AIR_FLOATS];
     memcpy(f, air + AIR_FIRST, sizeof g_sky.theirs);
     memcpy(now, f, sizeof now);
-    const Air a = air_of(blended(dust_of));
+    Air a = air_of(blended(dust_of) * g_smooth.dust);
+    a.ozone *= 1 + 1.6f * g_smooth.pink;          // more of the green taken out of a low sun: a pink evening
     // The game lowers the ground as the player climbs, so that the horizon stays put: the same number of kilometres here.
     const float lowered = clampf(*(float *)(tod + TOD_GROUND) - f[at(0x1FC)], 0, 5);
     now[at(0x1FC)] = a.ground - lowered;
@@ -608,16 +790,112 @@ void hook_clouds_update(uint8_t *tod) {
     }
 }
 
+// The last step of the picture of the game: at eleven at night its brightness falls a fifth and its glow grows sixteen times,
+// both in half a minute. Spread out here. San Andreas only: the other games were not looked at.
+constexpr size_t TOD_PICTURE = 0x2730, PICTURE_HELD = 0x814, TOD_OPEN_SKY = 0x26C4;
+void calm_picture(uint8_t *tod) {
+    struct Knob { size_t at; float tau, rate, dark, theirs, shown; bool known; float less, wrote; };        // less: how much of it goes in a cloudy night
+    static DWORD hurry = 0, step = 0;
+    static float sky_seen = 1;
+    static Knob knobs[] = {{0x2CC, 6, 0.0055f, 0, 0, 0, false}, {0x47C, 6, 0.025f, 0.2f, 0, 0, false},       // brightness, glow
+                           {0x31C, 6, 0.01f, 0, 0, 0, false}, {0x2AC, 6, 0.01f, 0, 0, 0, false, 0.09f}, {0x29C, 6, 0.01f, 0, 0, 0, false, 0.38f}};       // and the other three of the same table
+    // The last two are contrast and saturation. At night the game has more contrast than by day, and in the dark that pushes skin and
+    // orange to pure red. Eyes see less colour in the dark, not more.
+    static uint8_t *last = nullptr;
+    static DWORD at = 0;
+    uint8_t *v = *(uint8_t **)(tod + TOD_PICTURE);
+    const DWORD now = GetTickCount();
+    const float dt = std::min((now - at) / 1000.0f, 0.25f);
+    at = now;
+    const bool use = g.title == SAN_ANDREAS && v;
+    // Under a bridge or in a tunnel the game takes its picture of the dark there, in some five seconds: that must not wait for the clock.
+    const float open = *(float *)(tod + TOD_OPEN_SKY);
+    if (std::fabs(open - sky_seen) > 1e-4f) hurry = now + 3000;
+    sky_seen = open;
+    if (!use || v != last || !g_smooth.started) for (Knob &k : knobs) {
+        if (k.known && v && v == last && *(float *)(v + k.at) == k.wrote) *(float *)(v + k.at) = k.theirs;      // nothing of ours stays behind
+        k.known = false;
+    }
+    last = use ? v : nullptr;
+    if (!use) return;
+    for (Knob &k : knobs) {
+        float &x = *(float *)(v + k.at);
+        if (!(x >= 0 && x < 100)) { k.known = false; continue; }
+        if (!k.known) { k.theirs = k.shown = k.wrote = x; k.known = true; }
+        if (v[PICTURE_HELD]) { if (x != k.wrote) k.theirs = x; x = k.shown = k.wrote = k.theirs; continue; }      // from here it glides on when the game lets go
+        if (x != k.wrote) {                      // the game wrote a new one; the clock never makes such a step in one picture, a setting or a mission does
+            if (std::fabs(std::log((x + 0.05f) / (k.theirs + 0.05f))) > 0.04f) step = now + 12000;
+            k.theirs = x;
+        }
+        if (!g_active) { x = k.shown = k.wrote = k.theirs; continue; }
+        const bool fast = g_smooth.rate > 1, dark = (int32_t)(hurry - now) > 0, set = k.dark == 0 && (int32_t)(step - now) > 0;
+        k.shown = glide(k.shown, k.theirs, dt, fast ? 1.5f : dark ? 1 : set ? 2 : k.tau, fast ? 1e9f : dark ? 0.6f : set ? 0.06f : k.rate, k.dark + 0.001f);
+        if (std::fabs(k.shown - k.theirs) < 0.0005f) k.shown = k.theirs;
+        x = k.wrote = k.shown * (1 - k.less * g_smooth.grey);
+    }
+}
+
+// For the log: whatever in the light or the picture changes within half a second, with the time and the place. Only reads.
+void watch_jumps(uint8_t *tod) {
+    struct Range { const char *name; int where; size_t from, to; };       // where: 0 the sky actor, 1 its picture
+    static const Range ranges[] = {{"light", 0, 0x2B8, 0x450}, {"sky", 0, 0x600, 0x630}, {"sky", 0, 0x65C, 0x670}, {"sky", 0, 0x67C, 0x6BC},
+                                   {"state", 0, 0x2690, 0x2730}, {"state", 0, 0x2810, 0x2830}, {"picture", 1, 0x268, 0x7A0}};
+    constexpr int SLOTS = 720, EFFECTS = 16;
+    static float seen[SLOTS];
+    static DWORD told[SLOTS], looked = 0;
+    static int lines = 0;
+    static uint8_t *last[2] = {};
+    const DWORD now = GetTickCount();
+    if (now - looked < 250) return;
+    uint8_t *const base[2] = {tod, *(uint8_t **)(tod + TOD_PICTURE)};
+    const bool compare = now - looked < 700 && base[0] == last[0] && base[1] == last[1];
+    looked = now; last[0] = base[0]; last[1] = base[1];
+    char line[400];
+    int used = 0, slot = 0, found = 0;
+    const auto look = [&](const char *name, size_t offset, float v) {
+        if (slot >= SLOTS) return;
+        const int i = slot++;
+        const float was = seen[i];
+        seen[i] = v;
+        if (!compare || !(std::fabs(v) < 1e5f) || !(std::fabs(was) < 1e5f)) return;
+        if (std::fabs(v - was) < 0.03f + 0.15f * std::max(std::fabs(v), std::fabs(was)) || (told[i] && now - told[i] < 5000)) return;
+        told[i] = now;
+        if (++found <= 8) used += std::max(0, std::snprintf(line + used, sizeof line - used, "%s%s+%zX %.3f > %.3f", used ? ", " : "", name, offset, was, v));
+    };
+    for (const Range &r : ranges) for (size_t o = r.from; o < r.to; o += 4) look(r.name, o, base[r.where] ? *(const float *)(base[r.where] + o) : 0);
+    const struct { const char *name; size_t at; } lamps[2] = {{"sun", TOD_SUN}, {"moon", 0x27B0}};
+    for (const auto &l : lamps) {
+        uint8_t *a = *(uint8_t **)(tod + l.at), *c = a ? *(uint8_t **)(a + ACTOR_COMPONENT) : nullptr;
+        look(l.name, 1, c ? *(const float *)(c + LIGHT_INTENSITY) : 0);
+        for (int n = 0; n < 3; ++n) look(l.name, 2 + n, c ? c[LIGHT_COLOUR + n] / 255.0f : 0);
+    }
+    const uint8_t *p = base[1];
+    const int count = p ? std::min(std::max(*(const int32_t *)(p + 0x7A8), 0), EFFECTS) : 0;
+    const uint8_t *weights = count ? *(uint8_t *const *)(p + 0x7A0) : nullptr;       // weight, material
+    for (int n = 0; n < EFFECTS; ++n) look("effect", n, weights && n < count ? *(const float *)(weights + 16 * n) : 0);
+    look("held", 0, p ? p[PICTURE_HELD] : 0);
+    if (!found || lines >= 300) return;
+    ++lines;
+    const float *at = !g.camera || !g.camera_plain ? nullptr : *g.camera ? (const float *)(*g.camera + 0x30) : (const float *)g.camera_plain;
+    const time_t clock = time(nullptr); const tm *t = localtime(&clock);
+    log("jump: %02d:%02d (%02d:%02d:%02d) at %.0f %.0f, %d: %s", (int)g_hours_now, (int)(g_hours_now * 60) % 60, t->tm_hour, t->tm_min, t->tm_sec, at ? at[0] : 0, at ? at[1] : 0, found, line);
+}
+
 // The colours of the lamps. The game fades its sun out with a height of its own (black at -0.1, full at 0.3) that sets hours
 // before ours, and a black lamp leaves the sky and the clouds dark. So the lamp stays on until our sun is down.
 void (*o_lamps_update)(uint8_t *, float);
 void hook_lamps_update(uint8_t *tod, float dt) {
-    if (tod != current_tod() || !g_active || !g_real_sky || !g_sky.held) { o_lamps_update(tod, dt); return; }
+    if (tod != current_tod() || !g_active) { g_smooth.lamp = -1; o_lamps_update(tod, dt); return; }
     float *height = (float *)(tod + TOD_SUN_HEIGHT);
     const float theirs = *height;
-    *height = std::max(theirs, lamp_fade_height(g_sky.height));
+    // Black at -0.1, full at 0.3. The change from one sky to the other must not switch the lamp: it fades in some ten seconds.
+    const float want = clampf(g_real_sky && g_sky.held ? std::max(theirs, lamp_fade_height(g_sky.height)) : theirs, -0.1f, 0.3f);
+    const float most = g_smooth.lamp < -0.5f ? 9 : (g_smooth.rate > 1 ? 0.2f : 0.008f) * std::min(g_smooth.dt, 0.25f);
+    g_smooth.lamp = g_smooth.lamp < -0.5f ? want : g_smooth.lamp + clampf(want - g_smooth.lamp, -most, most);
+    if (std::fabs(g_smooth.lamp - clampf(theirs, -0.1f, 0.3f)) > 0.0005f) *height = g_smooth.lamp;
     o_lamps_update(tod, dt);
     *height = theirs;
+    watch_jumps(tod);
 }
 
 // ---- sharper clouds (game thread) --------------------------------------------------------------------------------------
@@ -665,6 +943,40 @@ float random01() {
     return (s >> 8) / 16777216.0f;
 }
 
+// Sunny weather in the cities by day. Of San Andreas' types the sunny ones have a haze that suits its own hills, but that hangs
+// over Vice City and Liberty City like a veil. There the clear type of the countryside takes their place, and with it come its
+// fog, dust and sun. Only the two types that the plan writes anyway are written, and never the one that a mission or the menu
+// holds: at night the game goes back to that by itself. Changes come at the full hour, so they take an hour, or when the weather
+// or the place jumps already.
+struct ClearSunny {
+    enum { TYPE = 13 };
+    int shown[2] = {-1, -1}, real[2] = {-1, -1};        // real: the sunny type that ours took the place of, or -1
+    bool ran = false;
+    static bool known(int t) { return t >= 0 && t < 20; }
+    static bool by_day(int hour) { return hour >= 7 && hour <= 19; }
+    // At a full hour, before the plan: the weather that the hour began with is the one that was coming.
+    int real_old(int old) const { return real[1] >= 0 && old == shown[1] ? real[1] : old; }
+    void update(int16_t &old, int16_t &next, int held, int hour, bool full_hour, bool picked, bool leapt) {
+        int16_t *const at[2] = {&old, &next};
+        if (g.title != SAN_ANDREAS || !known(old) || !known(next) || held >= 20 || hour < 0 || hour > 23) { *this = ClearSunny(); return; }
+        const bool run = g_cfg.on && g_cfg.clear_sunny, all = leapt || run != ran || shown[0] < 0;
+        const bool changed[2] = {old != shown[0], next != shown[1]};
+        if (full_hour || changed[0]) real[0] = old == shown[1] ? real[1] : -1;
+        if (full_hour || changed[1] || picked || held == TYPE) real[1] = -1;
+        const bool here = run && !g_snow && (g_city == VICE_CITY || g_city == GTA3);
+        for (int i = 0; i < 2; ++i) {
+            const bool now = all || (i ? full_hour || changed[1] || picked : changed[0] && !full_hour);
+            if (!now) continue;
+            const bool clear = here && by_day(hour + i);
+            if (clear && class_now(*at[i]) == SUNNY) { real[i] = *at[i]; *at[i] = TYPE; }
+            else if (!clear && real[i] >= 0) { *at[i] = (int16_t)real[i]; real[i] = -1; }
+        }
+        static DWORD told = 0;          // not every frame when a script keeps asking for its weather
+        if (const DWORD now = GetTickCount(); here && real[1] >= 0 && (changed[1] || all) && (!told || now - told > 60000)) told = now, log("sunny shown as clear in the city: type %d -> %d", real[1], TYPE);
+        shown[0] = old; shown[1] = next; ran = run;
+    }
+} g_clear;
+
 uintptr_t (*o_weather_update)(uintptr_t, uintptr_t, uintptr_t, uintptr_t);
 uintptr_t hook_weather_update(uintptr_t a, uintptr_t b, uintptr_t c, uintptr_t d) {
     // The game goes from the old to the new weather during one hour of its clock. At the full hour the new weather becomes
@@ -673,6 +985,7 @@ uintptr_t hook_weather_update(uintptr_t a, uintptr_t b, uintptr_t c, uintptr_t d
     static float last = -1;
     const uintptr_t r = o_weather_update(a, b, c, d);
     follow_classic();
+    find_city();
     static DWORD looked = 0;
     if (const DWORD now = GetTickCount(); now - looked > 500) { looked = now; follow_cloud_quality(); }
     const float t = *g.blend;
@@ -682,18 +995,42 @@ uintptr_t hook_weather_update(uintptr_t a, uintptr_t b, uintptr_t c, uintptr_t d
     const int region = g.title == SAN_ANDREAS ? *g.region : g.title == VICE_CITY ? VICE : LIBERTY;
     const int want = g_want.exchange(-1);
     if (want >= 0 && g_script) { *g.forced = -1; g_script = false; }        // picking a weather yourself lets go of a held one
-    if (type_of(want, region) >= 0) {
+    static int was[2] = {-1, -1};
+    if (g_script) g_snow = false;                   // a mission or the game's own list asks for something else
+    const bool snow = want == SNOW && g.title == SAN_ANDREAS && type_of(RAIN, region) >= 0;
+    if (snow || type_of(want, region) >= 0) {
+        if (g_snow != snow) log("snow %s", snow ? "asked for" : "over");
+        g_snow = snow;
+        g_smooth.quick(12000);
         // picked in the overlay: from what is on screen now to the wanted weather in the rest of this hour
         if (t > 0.5f) *g.old_type = *g.new_type;
-        *g.new_type = (int16_t)type_of(want, region);
+        *g.new_type = (int16_t)type_of(snow ? RAIN : want, region);
+    } else if (g_snow && was[0] >= 0 && class_now(*g.new_type) != RAIN && *g.new_type != was[1] && !full_hour) {
+        g_snow = false;                             // changed by something else
+    } else if (g_snow && full_hour) {
+        *g.new_type = (int16_t)type_of(RAIN, region >= 0 && region < SA_REGIONS ? region : COUNTRY);        // it snows until asked otherwise
     } else if (full_hour && g_cfg.on && g_cfg.plan && !g_script && region >= 0 && region < REGIONS && class_now(*g.old_type) >= 0) {
-        const int next = next_class(class_now(*g.old_type), region, *g.hours, g_cfg.rain, random01(), random01());
+        // The cities have the climate of their own game, with the types of the region of San Andreas that they lie in.
+        const Title there = mood();
+        const int climate = g.title != SAN_ANDREAS || there == SAN_ANDREAS ? region : there == VICE_CITY ? VICE : LIBERTY;
+        const int next = next_class(class_now(g_clear.real_old(*g.old_type)), climate, *g.hours, g_cfg.rain, random01(), random01());
         *g.new_type = (int16_t)type_of(next, region);
         log("%02d:00 region %d: type %d -> %d", *g.hours, region, *g.old_type, *g.new_type);
     }
+    const float moved = std::fabs(*g.hours + *g.minutes / 60.0f - g_hours_now);
+    g_clear.update(*g.old_type, *g.new_type, *g.forced, *g.hours, full_hour, want >= 0, g_leapt || std::min(moved, 24 - moved) > 0.5f);
+    // A mission or the menu put another weather there in the middle of an hour.
+    if (was[0] >= 0 && !full_hour && (*g.old_type != was[0] || *g.new_type != was[1])) g_smooth.quick(12000);
+    was[0] = *g.old_type; was[1] = *g.new_type;
+    if (g_snow) {           // no lightning and no thunder in snow
+        if (g.burst) *g.burst = 0;
+        if (g.flash) *g.flash = 0;
+        if (g.thunder) *g.thunder = 0;
+    }
     g_old = *g.old_type; g_new = *g.new_type; g_blend_now = t; g_region_now = region;
     const float hours = *g.hours + *g.minutes / 60.0f, jump = std::fabs(hours - g_hours_now);
-    if (std::min(jump, 24 - jump) > 0.5f) g_smooth.started = false;       // a loaded game or a mission: no slow dusk or dawn
+    if (hours < g_hours_now - 0.01f) ++g_day;
+    if (std::min(jump, 24 - jump) > 0.5f) g_smooth.quick(6000);       // a loaded game, a mission or the menu: no slow dusk or dawn
     g_hours_now = hours;
     return r;
 }
@@ -757,9 +1094,15 @@ void follow_update(reshade::api::effect_runtime *rt) {
     if (!g_active || !g_cfg.effects || g_overlay_open) { follow_restore(rt); return; }
     if (!g_following) { follow_find(rt); g_following = true; }
     const float s = g_cfg.strength, fog = blended(reshade_fog_of) * g_cfg.haze;
-    const int cls = class_now(g_new) >= 0 ? class_now(g_new) : class_now(g_old);
     Colour h = {{1, 1, 1}, 1};
-    if (cls >= 0) h = sky_colour(cls, HORIZON, g_hours_now, Tuning());
+    const int from = class_now(g_old), to = class_now(g_new);
+    if (from >= 0 || to >= 0) {
+        h = sky_colour(from >= 0 ? from : to, HORIZON, g_hours_now, Tuning());
+        const Colour b = sky_colour(to >= 0 ? to : from, HORIZON, g_hours_now, Tuning());
+        const float t = clampf(g_blend_now, 0, 1);
+        mix(h.rgb, b.rgb, t);
+        h.level += (b.level - h.level) * t;
+    }
     const float top = std::max({h.rgb[0], h.rgb[1], h.rgb[2]}), shade = clampf(std::sqrt(h.level), 0.05f, 1) * 0.85f;
     for (int i = 0; i < (int)(sizeof g_follow / sizeof *g_follow); ++i) {
         Follow &f = g_follow[i];
@@ -780,7 +1123,7 @@ bool on_open_overlay(reshade::api::effect_runtime *rt, bool open, reshade::api::
 }
 void on_preset(reshade::api::effect_runtime *, const char *) { g_following = false; }
 
-// Shift+F9: with ours and with the weather of the game, each after some time to settle, saved by ReShade.
+// Shift+F9, or the F3 menu > comparison: with ours and with the weather of the game, each after some time to settle, saved by ReShade.
 int g_shot = -1;
 bool g_shot_was_on = true;
 DWORD g_shot_at = 0;
@@ -794,9 +1137,20 @@ void take_shots(reshade::api::effect_runtime *rt) {
     g_shot_at = GetTickCount();
 }
 
-DWORD g_notice = 0;         // when a message was asked for: at the first picture of a session and at every F9
+DWORD g_notice = 0;         // when a message was asked for: at the first picture of a session only
 
 // A few seconds of text at the top of the screen: whose weather is this?
+bool snow_ready() {             // the version that can show it has this function
+    static DWORD looked = 0;
+    static bool ready = false;
+    if (const DWORD now = GetTickCount(); !ready && now - looked > 1000) {
+        looked = now;
+        const HMODULE m = GetModuleHandleW(L"modlab_gta_shelter.dll");
+        ready = m && GetProcAddress(m, "modlab_shelter_snow");
+    }
+    return ready;
+}
+
 void on_overlay(reshade::api::effect_runtime *) {
     if (!g_notice || GetTickCount() - g_notice > 4000) return;
     ImGui::SetNextWindowPos(ImVec2(40, 40), ImGuiCond_Always);
@@ -875,15 +1229,25 @@ void draw(reshade::api::effect_runtime *) {
     ImGui::Text("%02d:%02d  %s > %s (%d%%)", (int)g_hours_now, (int)(g_hours_now * 60) % 60, class_name(class_now(g_old)), class_name(class_now(g_new)),
                 (int)(g_blend_now * 100));
     if (g_script) ImGui::TextUnformatted(tr("Vastgezet door een missie, cheat of het F2-menu", "Held by a mission, a cheat or the F2 menu"));
-    check(tr("Eigen weer aan (F9)", "ModLab weather on (F9)"), g_cfg.on);
+    check(tr("Eigen weer aan", "ModLab weather on"), g_cfg.on);
     check(tr("Weer zelf laten kiezen", "Choose the weather too"), g_cfg.plan);
     check(tr("Echte lucht (uit = koepel van de game)", "Real sky (off = the dome of the game)"), g_cfg.sky);
+    check(tr("Heldere nachten zonder wolken", "Clear nights without clouds"), g_cfg.bare);
     check(tr("ReShade-effecten volgen het weer", "ReShade effects follow the weather"), g_cfg.effects);
     slider(tr("Sterkte", "Strength"), g_cfg.strength, 1);
     slider(tr("Helderheid van de lucht", "Brightness of the sky"), g_cfg.bright, 3);
     slider(tr("Nevel", "Haze"), g_cfg.haze, 3);
     slider(tr("Zon", "Sun"), g_cfg.sun, 3);
     slider(tr("Licht 's nachts", "Light at night"), g_cfg.night, 5);
+    slider(tr("Sterren", "Stars"), g_cfg.stars, 3);
+    slider(tr("Melkweg", "Milky way"), g_cfg.milky, 3);
+    slider(tr("Ochtendmist", "Morning mist"), g_cfg.mist, 3);
+    check(tr("Eigen sfeer per stad", "A mood for each city"), g_cfg.cities);
+    check(tr("Bliksem verlicht de straat", "Lightning lights the street"), g_cfg.flashes);
+    int aurora = g_cfg.aurora;
+    const char *const often[] = {tr("nooit", "never"), tr("soms", "sometimes"), tr("elke heldere nacht", "every clear night")};
+    if (ImGui::SliderInt(tr("Noorderlicht", "Northern lights"), &aurora, 0, 2, often[aurora])) g_cfg.aurora = std::min(std::max(aurora, 0), 2);
+    if (ImGui::IsItemDeactivatedAfterEdit()) save_config();
     slider(tr("Kans op regen", "Chance of rain"), g_cfg.rain, 3);
     slider(tr("Grootte van de wolken", "Size of the clouds"), g_cfg.cloud_size, 3, 0.2f);
     slider(tr("Hoogte van de wolken", "Height of the clouds"), g_cfg.cloud_height, 3, 0.2f);
@@ -900,9 +1264,56 @@ void draw(reshade::api::effect_runtime *) {
         ImGui::SameLine();
         if (ImGui::SmallButton(class_name(c))) g_want = c;
     }
+    if (g.title == SAN_ANDREAS && snow_ready()) { ImGui::SameLine(); if (ImGui::SmallButton(tr("Sneeuw", "Snow"))) g_want = SNOW; }
+}
+
+// For the F3 menu (modlab_gta_menu.addon64): value -1 reads, 0 and up writes. The answer is what holds now, or -1 when this
+// add-on does nothing or does not know the key. The menu draws in the same thread as this add-on.
+int option(int key, int value) {
+    if (!g_problem.empty()) return -1;
+    std::atomic<bool> *const flags[] = {&g_cfg.on, &g_cfg.plan, &g_cfg.sky, &g_cfg.effects};
+    if (key >= 0 && key < 4) { if (value >= 0 && g_shot < 0) { *flags[key] = value > 0; save_config(); } return *flags[key]; }
+    std::atomic<float> *const numbers[] = {&g_cfg.strength, &g_cfg.bright, &g_cfg.haze, &g_cfg.sun, &g_cfg.night, &g_cfg.rain, &g_cfg.cloud_size, &g_cfg.cloud_height, &g_cfg.cloud_detail};
+    static const int low[] = {0, 0, 0, 0, 0, 0, 20, 20, 0}, high[] = {100, 300, 300, 300, 500, 300, 300, 300, 300};
+    if (key >= 4 && key < 13) {
+        std::atomic<float> &v = *numbers[key - 4];
+        if (value >= 0) { v = std::min(high[key - 4], std::max(low[key - 4], value)) / 100.0f; save_config(); }
+        return (int)(v * 100 + 0.5f);
+    }
+    if (key == 13) { if (value >= 0) { g_cfg.clouds = std::min(value, 2); save_config(); } return g_cfg.clouds; }
+    if (key == 14) {            // change to this weather now; the answer has a bit for every kind that exists in this region
+        int kinds = 0;
+        for (int c = 0; c < CLASSES; ++c)
+            if (type_of(c, g_region_now) >= 0 && (c != SAND || g_region_now == DESERT) && (c != SMOG || g_region_now == LA)) kinds |= 1 << c;
+        if (g.title == SAN_ANDREAS && type_of(RAIN, g_region_now) >= 0 && snow_ready()) kinds |= 1 << SNOW;        // needs the shaders of 985 and modlab_gta_shelter
+        if (value >= 0 && value <= SNOW && (kinds >> value & 1)) g_want = value;
+        return kinds;
+    }
+    if (key == 15) { if (value > 0 && g_shot < 0) { g_shot = 0; g_shot_was_on = g_cfg.on; g_shot_at = GetTickCount(); g_cfg.on = true; } return g_shot >= 0; }
+    if (key == 16) { if (value >= 0) { g_cfg.bare = value > 0; save_config(); } return g_cfg.bare; }
+    if ((key == 18 || key == 19) && !own_sky()) return -1;
+    if (key == 17 || key == 18) {
+        std::atomic<float> &v = key == 17 ? g_cfg.stars : g_cfg.milky;
+        if (value >= 0) { v = std::min(300, value) / 100.0f; save_config(); }
+        return (int)(v * 100 + 0.5f);
+    }
+    if (key == 19) { if (value >= 0) { g_cfg.aurora = std::min(value, 2); save_config(); } return g_cfg.aurora; }
+    if (key == 20) { if (value >= 0) { g_cfg.mist = std::min(300, value) / 100.0f; save_config(); } return (int)(g_cfg.mist * 100 + 0.5f); }
+    if (key == 21 || key == 22) {
+        std::atomic<bool> &v = key == 21 ? g_cfg.cities : g_cfg.flashes;
+        if (value >= 0) { v = value > 0; save_config(); }
+        return v;
+    }
+    if (key == 23) { if (value == 0 && g_snow) g_want = CLOUDY; return g_snow; }        // it snows; 0 lets it stop, for "Normal" in the menu
+    return -1;
 }
 
 }  // namespace
+
+// For modlab_gta_shelter.dll, which shows it: 1 while it should snow.
+extern "C" __declspec(dllexport) int modlab_weather_snow() { return g_problem.empty() && g_snow; }
+
+extern "C" __declspec(dllexport) int modlab_weather_option(int key, int value) { return option(key, value); }
 
 // For test/host.cpp: are all functions and addresses present in the game mapped at base?
 extern "C" __declspec(dllexport) const char *modlab_weather_check(void *base) {
