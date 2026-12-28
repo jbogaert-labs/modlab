@@ -469,6 +469,17 @@ int main()
                 CHECK(ticket_lines({k, 1, 900, 3, 70}).size() == 3 && ticket_lines({k, 1, 900, 3, 70})[0].size() > 5 && ticket_lines({k, 2, 0, 0, 0}).size() == 3, "kaartje: elke soort heeft drie regels");
         for (int k = CH_WANTED; k <= CH_HUNTERS; ++k) g_box[k] = Box();
         root(0);
+        // geld: labs, overvallen, smokkel en race
+        g_mod_open = false; g_stack.clear(); build_menus();
+        CHECK(CH_MONEY == 29 && !shows(M_MAIN, "Geld"), "geld: zonder script geen regel");
+        modlab_tell(CH_MONEY, 1 | 2 | 8);
+        { const int marks[] = {1407, -15000, -40000, -150000, 0, 1012, 1000, 6, 2}; for (int i = 0; i < 9; ++i) modlab_mark(CH_MONEY, i, marks[i]); }
+        build_menus();
+        CHECK(shows(M_MONEY, "Drugslabs  [aan]") && shows(M_MONEY, "Smokkel  [uit]") && shows(M_MONEY, "   Lab in Los Santos: 7 van 20 dozen, voorraad 14") && shows(M_MONEY, "   Wietkwekerij in Leafy Hollow: te koop, $ 150.000"), "geld: labs");
+        CHECK(shows(M_MONEY, "   Planner in Los Santos: kleine overval") && shows(M_MONEY, "   Planner in San Fierro: nog 12 min wachten  [op de kaart]") && shows(M_MONEY, "   Planner in Las Venturas: kleine of grote overval") && !shows(M_MONEY, "   Dealer in Los Santos"), "geld: planners, en geen plekken van wat uit staat");
+        root(0);
+        CHECK(pick("Geld") && pick("   Planner in Las Venturas") && modlab_order(CH_MONEY) == 16 && pick("Stop de overval") && modlab_order(CH_MONEY) == 5 && pick("Race") && modlab_order(CH_MONEY) == 4 && pick("   Start aan") && modlab_order(CH_MONEY) == 20 && g_mod_open, "geld: opdrachten");
+        g_mod_open = false; g_stack.clear(); g_box[CH_MONEY] = Box(); root(0);
         modlab_tell(CH_WEAPONS, 1); build_menus();
         CHECK(shows(M_MAIN, "Wapens in de steden  [aan]") && pick("Wapens in de steden") && modlab_order(CH_WEAPONS) == 1 && g_mod_open, "wapens in de steden: schakelen, menu blijft open");
         modlab_tell(CH_WEAPONS, 0); build_menus();

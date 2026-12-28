@@ -47,7 +47,7 @@ const POOL = 0x1f000001000, inside = (g) => {
   const far = (n) => (a, p, i) => (i ? g.mem[n](a, p, i) : g.far(a, n)); return { ...g.mem, ReadU8: far("ReadU8"), ReadU16: far("ReadU16"), ReadI32: far("ReadI32"), ReadFloat: far("ReadFloat") };
 };
 const list = { [POOL]: 0x2000, [POOL + 4]: 0x1f0, [POOL + 8]: 0x3000, [POOL + 12]: 0x1f0, [POOL + 16]: 140 };            // where they are, which are taken, how many
-for (const [n, put] of [["wanted", [0x53eb740 + 8, 0x572b5c8]], ["cameras", [0x53eb740 + 8, 0x572b5c8]], ["officer", []], ["prison", [0x56b0a50]], ["hunters", [0x572b5c8]]]) {
+for (const [n, put] of [["wanted", [0x53eb740 + 8, 0x572b5c8]], ["cameras", [0x53eb740 + 8, 0x572b5c8]], ["officer", []], ["business", []], ["prison", [0x56b0a50]], ["hunters", [0x572b5c8]]]) {
   M = load(n); g = image(EPIC); g.put(0x521af80, 0x40, 4); g.put(0x51beae0 + 0x40, 1, 4); for (const a of put) { g.put(a, 0x1000, 4); g.put(a + 4, 0x1f0, 4); }
   g.far = (a) => (a >= 0x1f000003000 ? (a === 0x1f000003007 ? 1 : 0x80) : list[a] ?? 0);
   world = M.makeWorld(M.placed(inside(g))); assert(world.known() && world.inMission(), n); g.put(0x521af80, 0, 4); assert(!world.inMission(), n);
@@ -58,4 +58,4 @@ for (const [n, put] of [["wanted", [0x53eb740 + 8, 0x572b5c8]], ["cameras", [0x5
   if (world.clock) { g.put(0x523a518, 12345, 4); g.put(0x572b475, 1, 1); g.put(0x51bd0d9, 1, 1); assert(world.clock() === 12345 && world.riot() && world.allGreen()); }
   g.put(0x108, 1, 4); assert(!M.makeWorld(M.placed(inside(g))).known(), n);
 }
-console.log("OK   difficulty, cameras, prison, officer and hunters");
+console.log("OK   difficulty, cameras, prison, officer, hunters and business");

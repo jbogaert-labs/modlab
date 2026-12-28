@@ -370,9 +370,9 @@ De pagina's zijn NL/EN (`ui/i18n.js`).
   `.../preview.jpg` (`relief`, `shine`, `after`), `POST .../make` (`relief`, `shine`: 0 tot 2), `.../stop`, `.../install`
   (`dry_run`), `.../toggle`, `.../restore`, `.../clear`. Tests: `python tests/test_gta_relief.py`,
   `python tests/test_ui_gta_relief.py`.
-- **Meer mods voor San Andreas** (experimenteel; `plugins/gta_mods.py`, `ui/gta-mods.html`, `addons/gta-mods`): zestien mods op één
+- **Meer mods voor San Andreas** (experimenteel; `plugins/gta_mods.py`, `ui/gta-mods.html`, `addons/gta-mods`): zeventien mods op één
   pagina, samen of apart te installeren, bij te werken, uit te zetten (`.off` achter de naam) en te verwijderen, altijd na een
-  back-up. Geen enkel bestand van de game verandert. Bloed, rook, spatwater en vlam werken zonder CLEO Redux, de rest heeft het nodig; de bouwmodus en de vijf politiemods met sterren, boetes, gevangenis en jagers ook het modmenu (F2).
+  back-up. Geen enkel bestand van de game verandert. Bloed, rook, spatwater en vlam werken zonder CLEO Redux, de rest heeft het nodig; de bouwmodus, de vijf politiemods met sterren, boetes, gevangenis en jagers, en Zaken en geld ook het modmenu (F2).
   - *Bouwmodus* (`modlab-gta-build.js`): muren, vloeren, trappen en daken op een raster, gemaakt van schuttingpanelen die de game al
     heeft. Aan te zetten in F2, waar je ook de toetsen kiest. In missies en voor het laden van een save wordt alles opgeruimd.
   - *Eigen rijmodel* (`modlab-gta-handling.js`, `modlab_gta_handling.dll`): rekent de auto of vrachtwagen van de speler uit in stappen
@@ -394,6 +394,12 @@ De pagina's zijn NL/EN (`ui/i18n.js`).
   - *Corrupte agent* (`modlab-gta-officer.js`): laat de boetes van de flitsers verdwijnen voor een maandelijks bedrag, vraagt steeds meer en kan
     de speler verraden. *Premiejagers* (`modlab-gta-hunters.js`): komen vaker naarmate de speler meer geld en sterren heeft of had.
     Deze vijf doen niets in missies, zetten niets in een save en bewaren hun getallen in `modlab-gta-keep.ini` naast het modmenu.
+  - *Zaken en geld* (`modlab-gta-business.js`): labs, overvallen, smokkel en een race, elk met een eigen schakelaar in F2 > Geld, waar je ook
+    de plekken op de kaart zet. Alles begint op een cirkel op de grond: ga erin staan voor het aanbod, blijf vier seconden om het aan te
+    nemen, en stap eraf en erop voor het volgende. Een lab maakt van voorraad 20 dozen in 16 minuten, de kwekerij in 32. Je verkoopt ze met
+    een busje aan drie kopers, voor meer geld in een andere stad, en een bende kan een vol lab aanvallen. Een overval kost een inleg (10.000 of
+    100.000) en levert vijf keer zoveel op; de inleg komt terug als er een missie begint voor de eerste wagen open is. De prijzen wisselen
+    elke speldag. Wat de speler bezit staat in `modlab-gta-keep.ini`, niet in de save.
   - *Vechtstijlen* (`modlab-gta-fight.js`): K kiest boksen, kickboksen, karate, taekwondo of MMA, in combinaties van bewegingen die de
     game heeft. De eigen stijl blijft in de save bewaard en komt binnen terug; sla dus op in een huis voor je de mod verwijdert.
   - *Barsten in muren* (`modlab-gta-impact.js`, `modlab_gta_impact.dll`, `956-ModLab-Impact_P.pak`): een barst, stof en vonken waar een

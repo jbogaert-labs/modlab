@@ -1,6 +1,6 @@
 """GTA Trilogy sub-plugin: more mods for San Andreas DE on one page (ui/gta-mods.html).
 
-Build mode, a driving model, police with cameras, fines, a prison, bounty hunters and a corrupt officer, fighting styles, cracks in walls, dry under bridges, blood on the ground, a clean
+Build mode, a driving model, police with cameras, fines, a prison, bounty hunters and a corrupt officer, labs, heists, smuggling and a race, fighting styles, cracks in walls, dry under bridges, blood on the ground, a clean
 screen, tyre smoke, water behind the wheels and muzzle flashes. Some are a script for CLEO Redux (addons/gta-mods/cleo), with
 or without a DLL next to it. Others are a pak, made on the spot from the files of the user's own game: with the pictures in
 assets/gta-mods, which are calculated by addons/gta-mods/pictures.py, or with other numbers in an effect of the game. The cameras get a list of places, worked out from the roads of that game (gta_roads.py).
@@ -49,6 +49,7 @@ MODS = {
     "prison": {"menu": "needs"},
     "officer": {"menu": "needs"},
     "hunters": {"menu": "needs"},
+    "business": {"menu": "needs"},
     "fight": {"menu": "uses"},
     "impact": {"menu": "uses", "dll": "modlab_gta_impact.dll", "pak": "956-ModLab-Impact_P.pak"},
     "shelter": {"dll": "modlab_gta_shelter.dll"},
