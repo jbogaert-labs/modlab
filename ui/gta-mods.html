@@ -87,6 +87,12 @@ I18N.add({
  h_housings:{nl:'Werkt vanzelf. Auto\'s die je zelf hebt vervangen, blijven zoals ze zijn.',en:'Works by itself. Cars that you replaced yourself stay as they are.'},
  n_engines:{nl:'Mooiere motorblokken',en:'Better engine blocks'},d_engines:{nl:'Onder de motorkap zie je metaal met reliëf, glans en vuil in de hoeken, in plaats van een vlakke foto.',en:'Under the bonnet you see metal with relief, shine and dirt in the corners, instead of a flat photo.'},
  h_engines:{nl:'Werkt vanzelf. Gebruik je HD-textures van voertuigen? Zet die er eerst in: ModLab werkt dan verder op dat beeld.',en:'Works by itself. Do you use HD textures of vehicles? Put those in first: ModLab then builds on that picture.'},
+ n_eyes:{nl:'Natuurlijke ogen',en:'Natural eyes'},d_eyes:{nl:'Mensen op straat en CJ krijgen ogen met gebroken wit, een iris op ware grootte en bijna geen glans meer.',en:'People in the street and CJ get off-white eyes, an iris of a natural size and hardly any shine.'},
+ h_eyes:{nl:'Werkt vanzelf. De kleur van ieders ogen blijft.',en:'Works by itself. Everybody keeps the colour of their eyes.'},
+ n_hair:{nl:'Haar met losse haren',en:'Hair with single hairs'},d_hair:{nl:'Tekent het haar van zo\'n 200 mensen opnieuw, haar voor haar, in de richting en kleur die het al had.',en:'Draws the hair of about 200 people again, hair by hair, in the direction and the colour it already had.'},
+ h_hair:{nl:'Je ModLab-server tekent dit zelf, zonder videokaart: reken op 10 tot 30 minuten en 1 GB in de game. Kort kroeshaar blijft zoals het is.',en:'Your ModLab server draws this itself, without a graphics card: count on 10 to 30 minutes and 1 GB in the game. Short curly hair stays as it is.'},
+ hairNote:{nl:'Het haar tekenen duurt 10 tot 30 minuten. Laat de game zolang dicht.',en:'Drawing the hair takes 10 to 30 minutes. Keep the game closed until then.'},
+ hairStep:{nl:'Haar tekenen: {d} van {t}. Je mag deze pagina sluiten, maar laat de game dicht.',en:'Drawing hair: {d} of {t}. You can close this page, but keep the game closed.'},
  n_hud:{nl:'Schoon scherm',en:'Clean screen'},d_hud:{nl:'Verbergt de kaart en alle meters, voor foto\'s en video\'s.',en:'Hides the map and all meters, for photos and videos.'},
  h_hud:{nl:'<kbd>Shift</kbd>+<kbd>H</kbd> verbergt alles en haalt het terug.',en:'<kbd>Shift</kbd>+<kbd>H</kbd> hides everything and brings it back.'},
  s_none:{nl:'niet in de game',en:'not in the game'},s_on:{nl:'aan',en:'on'},s_off:{nl:'uit',en:'off'},s_old:{nl:'nieuwere versie beschikbaar',en:'newer version available'},
@@ -123,7 +129,8 @@ function render(){
    (m.installed?(m.current?'':b('update','install',1,!can(m)))+b(m.enabled?'off':'on',m.enabled?'off':'on')+b('remove','remove'):b('install','install',1,!can(m)))+'</div></section>'}).join('')}
 async function load(){try{D=await api(BASE)}catch(e){D=null;$('mods').innerHTML='';say('state',e.message,'bad')}render()}
 async function act(f){working=true;render();say('msg',T('busy'));try{const t=await f();await load();say('msg',t||'',t?'ok':'')}catch(e){say('msg',e.message,'bad')}finally{working=false;render()}}
-const install=ids=>act(async()=>confirm(T('installQ',{n:names(ids)}))?T('done',{b:(await post('/install',{ids,dry_run:false})).backup}):'');
+const follow=async()=>{for(;;){const j=await api(BASE+'/job');if(j.error)throw new Error(I18N.err(j.error));if(!j.running)return j.result?T('done',{b:j.result.backup}):'';say('msg',j.total?T('hairStep',{d:j.done,t:j.total}):T('busy'));await new Promise(r=>setTimeout(r,1500))}};
+const install=ids=>act(async()=>{if(!confirm(T('installQ',{n:names(ids)})+(ids.includes('hair')?'\n\n'+T('hairNote'):'')))return '';const r=await post('/install',{ids,dry_run:false});return r.job?follow():T('done',{b:r.backup})});
 const save=(id,values)=>act(async()=>{await post('/settings',{id,values});return T('saved')});
 const remove=ids=>act(async()=>{if(!confirm(T('removeQ',{n:names(ids)})+(ids.includes('fight')?'\n\n'+T('removeFight'):'')))return '';return T('removed',{b:(await post('/remove',{ids})).backup})});
 $('btnAll').onclick=()=>install(todo().map(m=>m.id));
@@ -133,5 +140,5 @@ $('mods').oninput=e=>{const i=e.target;if(i.dataset.knob)i.nextElementSibling.te
 $('mods').onchange=e=>{const i=e.target;if(i.dataset.knob)save(i.dataset.id,{...settingsOf(i.dataset.id),[i.dataset.knob]:+i.value})};
 $('mods').onclick=e=>{const b=e.target.closest('button');if(!b)return;const ids=[b.dataset.id],a=b.dataset.act;
  if(a==='reset')save(ids[0],Object.fromEntries(Object.keys(settingsOf(ids[0])).map(k=>[k,0])));else if(a==='install')install(ids);else if(a==='remove')remove(ids);else act(async()=>{await post('/toggle',{ids,enabled:a==='on'});return ''})};
-$('langsw').innerHTML=I18N.switcher();I18N.apply();I18N.onchange(render);render();load();
+$('langsw').innerHTML=I18N.switcher();I18N.apply();I18N.onchange(render);render();load().then(()=>{if(D&&D.job.running)act(follow)});
 </script></body></html>

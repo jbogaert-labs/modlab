@@ -387,9 +387,9 @@ De pagina's zijn NL/EN (`ui/i18n.js`).
   `.../preview.jpg` (`relief`, `shine`, `after`), `POST .../make` (`relief`, `shine`: 0 tot 2), `.../stop`, `.../install`
   (`dry_run`), `.../toggle`, `.../restore`, `.../clear`. Tests: `python tests/test_gta_relief.py`,
   `python tests/test_ui_gta_relief.py`.
-- **Meer mods voor San Andreas** (experimenteel; `plugins/gta_mods.py`, `ui/gta-mods.html`, `addons/gta-mods`): drieëntwintig mods op één
+- **Meer mods voor San Andreas** (experimenteel; `plugins/gta_mods.py`, `ui/gta-mods.html`, `addons/gta-mods`): vijfentwintig mods op één
   pagina, samen of apart te installeren, bij te werken, uit te zetten (`.off` achter de naam) en te verwijderen, altijd na een
-  back-up. Geen enkel bestand van de game verandert. Bloed, rook, spatwater, vlam, waterrand, grond, spiegels en motorblokken werken zonder CLEO Redux, de rest heeft het nodig; de bouwmodus, de vijf politiemods met sterren, boetes, gevangenis en jagers, Zaken en geld en de telefoon ook het modmenu (F2).
+  back-up. Geen enkel bestand van de game verandert. Bloed, rook, spatwater, vlam, waterrand, grond, spiegels, motorblokken, ogen en haar werken zonder CLEO Redux, de rest heeft het nodig; de bouwmodus, de vijf politiemods met sterren, boetes, gevangenis en jagers, Zaken en geld en de telefoon ook het modmenu (F2).
   - *Bouwmodus* (`modlab-gta-build.js`): muren, vloeren, trappen en daken op een raster, gemaakt van schuttingpanelen die de game al
     heeft. Aan te zetten in F2, waar je ook de toetsen kiest. In missies en voor het laden van een save wordt alles opgeruimd.
   - *Eigen rijmodel* (`modlab-gta-handling.js`, `modlab_gta_handling.dll`): rekent de auto of vrachtwagen van de speler uit in stappen
@@ -442,11 +442,17 @@ De pagina's zijn NL/EN (`ui/i18n.js`).
     een deel met de lak van de auto. De vorm blijft, en de lijst van beschadigde delen gaat mee. Vervangen auto's (`800-ModLab-Car-*`) gaan voor.
   - *Mooiere motorblokken* (`972-ModLab-Engines_P.pak`): de motor in het onderdelenbeeld dat de meeste auto's delen, wordt metaal met reliëf. De rest van
     dat beeld wordt letterlijk overgenomen. ModLab begint van het beeld in de hoogste pak in `~mods`, dus zet een HD-pakket voor voertuigen er eerst in.
+  - *Natuurlijke ogen* (`971-ModLab-Eyes_P.pak`; `plugins/gta_looks.py`): de gedeelde oogmaterialen van CJ, mensen op straat en de meeste personages krijgen
+    een nieuw beeld en bijna geen glans. De iris houdt haar kleur en krijgt een echte maat (1,06 cm); hoe groot de oogbol is, is per materiaal gemeten.
+  - *Haar met losse haren* (`971-ModLab-Hair_P.pak`): bepaalt de richting van het haar uit de kleur en de normal map van de game, en tekent
+    er haren langs in dezelfde kleuren (2048 pixels, reliëf 1024). Waar geen duidelijke richting is, zoals bij kort kroeshaar, een band of huid, blijft het
+    beeld. Gebruikt tot vier processorkernen, ongeveer 0,5 GB geheugen per kern en 2 GB vrije ruimte in de datamap, loopt op de achtergrond door en schrijft
+    pas op het einde in de game. `GET .../job` zegt hoe ver het is.
   - *Paks*: ter plaatse gemaakt van materialen en textures van de eigen game van de gebruiker en de beelden in `assets/gta-mods`, die
     `addons/gta-mods/pictures.py` berekent. ModLab bevat geen bestanden van de game.
   - *Veiligheid*: scripts en DLL's kijken eerst naar de versie van de game en doen niets bij een andere.
   API: `GET /api/gta/mods/sa`, `POST .../install` (`ids`, `dry_run`), `.../toggle` (`ids`, `enabled`), `.../settings` (`id`,
-  `values`), `.../remove` (`ids`). Tests: `python tests/test_gta_mods.py`, `python tests/test_gta_scenery.py`, `python tests/test_gta_roads.py`, `python tests/test_ui_gta_mods.py`, `addons/gta-mods/test.sh`.
+  `values`), `.../remove` (`ids`). Tests: `python tests/test_gta_mods.py`, `python tests/test_gta_looks.py`, `python tests/test_gta_scenery.py`, `python tests/test_gta_roads.py`, `python tests/test_ui_gta_mods.py`, `addons/gta-mods/test.sh`.
 - **GTA Natte straten** (`plugins/gta_wet.py`, `ui/gta-wet.html`, `addons/gta-wet`): laat straten in San Andreas spiegelen als
   het regent. De pagina zet de ReShade-add-on `modlab_gta_wet.addon64` na een back-up in de game, kiest de stand, zet hem uit
   en aan en haalt hem weg. Nodig: ReShade en CLEO Redux, zoals bij het weer. Geen enkel bestand van de game verandert.

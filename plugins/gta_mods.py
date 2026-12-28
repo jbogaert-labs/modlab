@@ -1,7 +1,7 @@
 """GTA Trilogy sub-plugin: more mods for San Andreas DE on one page (ui/gta-mods.html).
 
 Build mode, a driving model, police with cameras, fines, a prison, bounty hunters and a corrupt officer, labs, heists, smuggling and a race, fighting styles, cracks in walls, dry under bridges, blood on the ground, a clean
-screen, tyre smoke, water behind the wheels, muzzle flashes, and the shore, ground, mirrors and engines (gta_scenery.py, gta_mirrors.py). Some are a script for CLEO Redux (addons/gta-mods/cleo), with
+screen, tyre smoke, water behind the wheels, muzzle flashes, the shore, ground, mirrors and engines (gta_scenery.py, gta_mirrors.py), and the eyes and hair of people (gta_looks.py). Some are a script for CLEO Redux (addons/gta-mods/cleo), with
 or without a DLL next to it. Others are a pak, made on the spot from the files of the user's own game: with the pictures in
 assets/gta-mods, which are calculated by addons/gta-mods/pictures.py, or with other numbers in an effect of the game. The cameras get a list of places, worked out from the roads of that game (gta_roads.py).
 ModLab contains no files of the game and changes none: every mod comes with a backup, can be
@@ -11,7 +11,9 @@ from __future__ import annotations
 
 import json
 import re
+import shutil
 import struct
+import tempfile
 import threading
 from contextlib import ExitStack, closing
 from pathlib import Path
@@ -21,7 +23,7 @@ from fastapi import HTTPException
 from PIL import Image
 
 from plugins import fh6_gamefiles as G
-from plugins import gta_mirrors, gta_people, gta_roads, gta_scenery, oodle, ue4asset, ue4car, ue4de, ue4fx, ue4pak, ue4pkg, ue4shader, ue4tex
+from plugins import gta_looks, gta_mirrors, gta_people, gta_roads, gta_scenery, oodle, ue4asset, ue4car, ue4de, ue4fx, ue4pak, ue4pkg, ue4shader, ue4tex
 from plugins import gta_trilogy as T
 
 ID = "gta_mods"
@@ -63,8 +65,11 @@ MODS = {
     "mirrors": {"script": False, "pak": "951-ModLab-Mirrors_P.pak"},
     "housings": {"script": False, "pak": "790-ModLab-MirrorHousings_P.pak"},  # before the cars of gta_cars.py: those win
     "engines": {"script": False, "pak": "972-ModLab-Engines_P.pak"},          # after the HD textures, and made from them
+    "eyes": {"script": False, "pak": "971-ModLab-Eyes_P.pak"},                # after the HD textures, which have the old eyes and hair
+    "hair": {"script": False, "pak": "971-ModLab-Hair_P.pak"},
     "hud": {},
 }
+SLOW = {"hair": gta_looks.hair_files}       # paks of many minutes and hundreds of megabytes: file by file, while the page shows how far it is
 SETTING_MOST = 5            # sliders go from -5 to 5, 0 = as made; the DLL reads them when the game starts
 
 EFFECTS = "Common/Effects/"
@@ -209,7 +214,7 @@ def all_packed(files):
 PAKS = {"impact": cracks_pak, "blood": blood_pak, "smoke": retimed(SMOKE), "spray": retimed(SPRAY), "flash": retimed(FLASH),
         "shore": all_packed(gta_scenery.shore_files), "ground": all_packed(gta_scenery.ground_files),
         "mirrors": all_packed(gta_scenery.mirror_files), "housings": all_packed(gta_mirrors.files),
-        "engines": all_packed(gta_scenery.engine_files)}
+        "engines": all_packed(gta_scenery.engine_files), "eyes": all_packed(gta_looks.eye_files)}
 FROM_MODS = {"engines"}                 # made from what other mods in ~mods show, when there is any
 
 
@@ -232,6 +237,21 @@ class Files:
 def build(mod: str, pak, mods=()) -> dict:
     """{path: bytes} of everything in the pak of this mod."""
     return PAKS[mod](Files(pak, mods))
+
+
+def build_slow(mod: str, pak, folder: Path, progress) -> Path:
+    """The pak of a slow mod as a file in `folder`. Only the pictures that are being drawn are in memory."""
+    files = {}
+    for path, found in SLOW[mod](Files(pak), progress):
+        for name, data in packed(path, found).items():
+            files[name] = folder / f"{mod}{len(files)}"
+            files[name].write_bytes(data)
+    out = folder / f"{mod}.pak"
+    with out.open("wb") as h:
+        ue4pak.write_pak({k: p.read_bytes for k, p in files.items()}, h)
+    for p in files.values():
+        p.unlink()
+    return out
 
 
 def bare_picture(name: str) -> bytes:
@@ -274,6 +294,9 @@ def parsed(mod: str, blob: bytes) -> dict:
 
 def register(app, C):
     lock = threading.Lock()
+    job = {"running": False}
+    scratch = C.DATA / "gta" / "mods"
+    shutil.rmtree(scratch, ignore_errors=True)      # what a restart in the middle of an install left behind
 
     def place():
         a = getattr(C, "gta", None)
@@ -375,24 +398,32 @@ def register(app, C):
             raise fs_error(e) from None
 
     def write(f, path, blob):
+        """blob: bytes, or a file of ModLab that is too big for the memory."""
         with G.open_write(f, path) as out:
-            out.write(blob)
-        if f.size(path) != len(blob):
+            if isinstance(blob, Path):
+                with blob.open("rb") as h:
+                    shutil.copyfileobj(h, out, 4 << 20)
+            else:
+                out.write(blob)
+        if f.size(path) != (blob.stat().st_size if isinstance(blob, Path) else len(blob)):
             raise HTTPException(502, f"controle mislukt: {path}")
 
     @app.get("/api/gta/mods/sa")
     def overview():
         def go():
             a, f, g = place()
-            return {"game": g["name"], "running": a.running(f, g), **around(f, g), "mods": [state(f, g, m) for m in MODS]}
+            return {"game": g["name"], "running": a.running(f, g), **around(f, g), "job": dict(job), "mods": [state(f, g, m) for m in MODS]}
         return wrap(go)
 
     @app.post("/api/gta/mods/sa/install")
     def install(body: dict):
-        """Put one or more mods in the game, or update them, after one backup. dry_run is the default."""
+        """Put one or more mods in the game, or update them, after one backup. dry_run is the default. A slow mod goes on in
+        the background: then the answer is {"job": true} and /job tells how far it is."""
         ids = chosen(body)
+        if job["running"]:
+            raise HTTPException(409, "ModLab zet al mods in de game: wacht tot dat klaar is")
 
-        def go():
+        def go(ask=False, progress=None, folder=None):
             a, f, g = place()
             missing = [p.name for m in ids for p in sources(g, m).values() if not p.is_file()]
             if missing:
@@ -402,9 +433,11 @@ def register(app, C):
                 raise HTTPException(409, "CLEO Redux ontbreekt in deze game: zet het erin via GTA Menu")
             if not has["menu_current"] and any(MODS[m].get("menu") == "needs" for m in ids):
                 raise HTTPException(409, "het nieuwste ModLab-menu ontbreekt: zet het in de game via GTA Menu")
-            if body.get("dry_run", True):
+            if ask:
                 return {"dry_run": True, "ids": ids}
             a.refuse_if_running(f, g)
+            if any(m in SLOW for m in ids) and folder is None:
+                return {"dry_run": False, "ids": ids, "job": True}
             with lock:
                 todo = {}
                 own = [m for m in ids if made(g, m)]
@@ -415,6 +448,9 @@ def register(app, C):
                     with ExitStack() as stack:
                         base = ue4pak.Pak(stack.enter_context(closing(f.open(g["base_pak"]))), f.size(g["base_pak"]))
                         for m in own:
+                            if m in SLOW:
+                                todo[made(g, m)[0]] = build_slow(m, base, folder, progress)
+                                continue
                             mods = other_paks(f, g, m, stack) if m in FROM_MODS else ()
                             todo |= {p: ue4pak.write_pak(build(m, base, mods)) if "pak" in MODS[m] else data_of(m, base) for p in made(g, m)}
                 for m in ids:           # the scripts last: without the rest they would only complain
@@ -432,7 +468,28 @@ def register(app, C):
                     a.restore(man["id"], False)         # half an install is worse than none
                     raise
             return {"dry_run": False, "ids": ids, "backup": man["id"]}
-        return wrap(go)
+
+        def background():
+            scratch.mkdir(parents=True, exist_ok=True)
+            try:
+                with tempfile.TemporaryDirectory(dir=scratch) as folder:
+                    job["result"] = wrap(lambda: go(progress=lambda done, total: job.update(done=done, total=total), folder=Path(folder)))
+            except HTTPException as e:
+                job["error"] = str(e.detail)
+            finally:
+                job["running"] = False
+
+        out = wrap(lambda: go(ask=body.get("dry_run", True)))
+        if out.get("job"):
+            job.clear()
+            job.update(running=True, ids=ids, done=0, total=0)
+            threading.Thread(target=background, daemon=True).start()
+        return out
+
+    @app.get("/api/gta/mods/sa/job")
+    def job_status():
+        """How far a slow install is: {running, done, total}, and afterwards its result or its error."""
+        return dict(job)
 
     @app.post("/api/gta/mods/sa/toggle")
     def toggle(body: dict):

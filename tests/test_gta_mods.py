@@ -8,6 +8,7 @@ import shutil
 import struct
 import sys
 import tempfile
+import time
 from pathlib import Path
 
 from PIL import Image
@@ -18,6 +19,7 @@ sys.path[:0] = [str(ROOT), str(ROOT / "tests")]
 from plugins import gta_mods as M  # noqa: E402
 from plugins import gta_people, ue4fx, ue4pak, ue4pkg, ue4tex  # noqa: E402
 import scenery_files  # noqa: E402
+import test_gta_looks as looks  # noqa: E402
 from test_gta import make_share  # noqa: E402
 from test_gta_explosions import package  # noqa: E402
 from test_gta_map import cooked_texture  # noqa: E402
@@ -83,7 +85,7 @@ def game_files():
              M.TXD + "T_bloodpool_64_BC": texture(M.TXD + "T_bloodpool_64_BC", 128, (150, 0, 0, 255)),
              M.TXD + "T_bloodpool_64_N": texture(M.TXD + "T_bloodpool_64_N", 128, (128, 128, 255, 255)),
              M.TXD + "T_bloodshoe_BC": texture(M.TXD + "T_bloodshoe_BC", 128, SHOE)}
-    parts |= scenery_files.game_files()
+    parts |= scenery_files.game_files() | looks.game_files()
     parts |= {f"{M.EFFECTS}Cascade/{name}": effect(name, modules) for name, modules in EFFECTS.values()}
     return nodes() | {path: data for p, files in parts.items() for path, data in M.packed(p, files).items()}
 
@@ -179,6 +181,15 @@ def test_settings(c, url, ini, states):
     print("OK   sliders of the driving model")
 
 
+def follow(c, url):
+    """Waits for a slow install."""
+    end = time.time() + 300
+    while (job := c.get(url + "/job").json())["running"]:
+        assert time.time() < end, job
+        time.sleep(0.2)
+    return job
+
+
 def test_app():
     tmp = Path(tempfile.mkdtemp(prefix="modlab_gtamods_"))
     share, tri = make_share(tmp)
@@ -211,8 +222,11 @@ def test_app():
     (cleo / "modlab-menu[mem][dll].js").write_text("menu")
     before = files()
     r = post("/install", ids=everything, dry_run=False)
-    assert r.status_code == 200, r.text
-    assert (share / "Games/ModLab-backups/gta-trilogy" / r.json()["backup"] / "manifest.json").is_file()
+    assert r.status_code == 200 and r.json()["job"], r.text
+    assert post("/install", ids=["hud"], dry_run=False).status_code == 409, "a second install during the first"
+    done = follow(c, url)
+    assert (done["done"], done["total"]) == (2, 2), done
+    assert (share / "Games/ModLab-backups/gta-trilogy" / done["result"]["backup"] / "manifest.json").is_file()
     assert all(s["installed"] and s["enabled"] and s["current"] for s in states().values()), states()
     for mod in filter(M.script_of, everything):
         assert (win / M.script_of(mod)).read_bytes() == (M.SCRIPTS / f"modlab-gta-{mod}.js").read_bytes()
@@ -220,7 +234,9 @@ def test_app():
     places = json.loads((cleo / "modlab-gta-cameras.json").read_text())
     assert places == M.gta_roads.places(dict(enumerate(nodes().values()))) and './modlab-gta-cameras.json"' in (M.SCRIPTS / "modlab-gta-cameras.js").read_text()
     print("OK   everything in the game in one go, with a backup")
-    paks = {m: pak_of(mods / M.MODS[m]["pak"]) for m in M.PAKS}
+    paks = {m: pak_of(mods / M.MODS[m]["pak"]) for m in [*M.PAKS, *M.SLOW]}
+    assert middle(paks["hair"], looks.PEDS + "Textures/T_wfyst_hair_BC")[0] == (2048, 2048) and len(paks["hair"]) == 6
+    assert middle(paks["eyes"], looks.L.OWN + "T_ModLab_eye_blue_50_BC")[0] == (1024, 1024) and not list((tmp / "data/gta/mods").iterdir())
     test_paks(paks)
     test_effects(paks)
     test_scenery(paks)
@@ -273,6 +289,8 @@ def test_app():
     for ids in (["hud", "blood"], ["cameras"]):
         r = post("/install", ids=ids, dry_run=False)
         assert r.status_code == 409 and "gameversie" in r.json()["detail"] and files() == before, r.text
+    assert post("/install", ids=["hair"], dry_run=False).json()["job"]
+    assert "gameversie" in follow(c, url)["error"] and files() == before and not c.get(url).json()["job"]["running"]
     print("OK   another game version: refused, nothing written")
     shutil.rmtree(tmp, ignore_errors=True)
 

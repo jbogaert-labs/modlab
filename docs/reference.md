@@ -343,9 +343,9 @@ Code: `plugins/ai_*.py`, `ui/ai.html`; test: `tests/test_ai_assistant.py`.
   `.../preview.jpg` (`relief`, `shine`, `after`), `POST .../make` (`relief`, `shine`: 0 to 2), `.../stop`, `.../install`
   (`dry_run`), `.../toggle`, `.../restore`, `.../clear`. Tests: `python tests/test_gta_relief.py`,
   `python tests/test_ui_gta_relief.py`.
-- **More mods for San Andreas** (experimental; `plugins/gta_mods.py`, `ui/gta-mods.html`, `addons/gta-mods`): twenty-three mods on one
+- **More mods for San Andreas** (experimental; `plugins/gta_mods.py`, `ui/gta-mods.html`, `addons/gta-mods`): twenty-five mods on one
   page, to install, update, switch off (`.off` behind the name) and remove together or one by one, always after a backup.
-  No file of the game changes. Blood, smoke, spray, flame, shore, ground, mirrors and engines work without CLEO Redux, the rest needs it;
+  No file of the game changes. Blood, smoke, spray, flame, shore, ground, mirrors, engines, eyes and hair work without CLEO Redux, the rest needs it;
   build mode, the five police mods with stars, fines, prison and hunters, shady business and the phone also need the mod menu (F2).
   - *Build mode* (`modlab-gta-build.js`): walls, floors, stairs and roofs on a grid, made of fence panels that the game has.
     Switched on in F2, where the keys can be changed too. Everything is cleared in missions and before a save is loaded.
@@ -398,11 +398,17 @@ Code: `plugins/ai_*.py`, `ui/ai.html`; test: `tests/test_ai_assistant.py`.
     a section with the paint of the car. The shape stays, and the list of damaged parts moves along. Replaced cars (`800-ModLab-Car-*`) win.
   - *Better engine blocks* (`972-ModLab-Engines_P.pak`): the engine in the parts picture that most cars share becomes metal with relief. Every other part of
     that picture is copied. It starts from the picture of the highest pak in `~mods`, so install an HD pack for vehicles first.
+  - *Natural eyes* (`971-ModLab-Eyes_P.pak`; `plugins/gta_looks.py`): the shared eye materials of CJ, people in the street and most characters get a
+    new picture and hardly any shine. The iris keeps its colour and gets a real size (1.06 cm); how large the eyeball is, was measured per material.
+  - *Hair with single hairs* (`971-ModLab-Hair_P.pak`): works out the direction of the hair from the colour and the normal map of the game, and
+    draws hairs along it in the same colours (2048 pixels, relief 1024). Where there is no clear direction, such as short curly hair, a band or skin, the
+    picture stays. Uses up to four processor cores, about 0.5 GB of memory per core and 2 GB of free space in the data folder, goes on in the background and writes to
+    the game only at the end. `GET .../job` tells how far it is.
   - *Paks*: made on the spot from the materials and textures of the user's own game and the pictures in `assets/gta-mods`, which
     `addons/gta-mods/pictures.py` calculates. ModLab holds no files of the game.
   - *Safety*: scripts and DLLs check the version of the game first and do nothing with another one.
   API: `GET /api/gta/mods/sa`, `POST .../install` (`ids`, `dry_run`), `.../toggle` (`ids`, `enabled`), `.../settings` (`id`,
-  `values`), `.../remove` (`ids`). Tests: `python tests/test_gta_mods.py`, `python tests/test_gta_scenery.py`, `python tests/test_gta_roads.py`, `python tests/test_ui_gta_mods.py`, `addons/gta-mods/test.sh`.
+  `values`), `.../remove` (`ids`). Tests: `python tests/test_gta_mods.py`, `python tests/test_gta_looks.py`, `python tests/test_gta_scenery.py`, `python tests/test_gta_roads.py`, `python tests/test_ui_gta_mods.py`, `addons/gta-mods/test.sh`.
 - **GTA wet roads** (`plugins/gta_wet.py`, `ui/gta-wet.html`, `addons/gta-wet`): makes streets in San Andreas reflect in the
   rain. The page installs the ReShade add-on `modlab_gta_wet.addon64` after a backup, chooses the mode, switches it off and on
   and removes it. Needs ReShade and CLEO Redux, like the weather. No file of the game changes.
