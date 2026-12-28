@@ -9,9 +9,11 @@ for n in handling impact shelter; do
   cp modlab_gta_$n.dll ../../vendor/gta-mods/
   sha256sum modlab_gta_$n.dll
 done
-# the photo of the speed cameras is a ReShade add-on
+# the photo of the speed cameras and the phone are ReShade add-ons
 M=../gta-menu
-x86_64-w64-mingw32-g++-posix -std=c++17 -O2 -shared -s -static -static-libgcc -static-libstdc++ -Wall -Wno-unknown-pragmas -Wno-attributes -Wno-cast-function-type \
-  -Wl,--no-insert-timestamp -I$M/shim -I$M/third_party/imgui -I$M/third_party/reshade -o modlab_gta_flash.addon64 flash/modlab_gta_flash.cpp -luser32
-cp modlab_gta_flash.addon64 ../../vendor/gta-mods/
-sha256sum modlab_gta_flash.addon64
+for n in flash phone; do
+  x86_64-w64-mingw32-g++-posix -std=c++17 -O2 -shared -s -static -static-libgcc -static-libstdc++ -Wall -Wno-unknown-pragmas -Wno-attributes -Wno-cast-function-type \
+    -Wl,--no-insert-timestamp -I$M/shim -I$M/third_party/imgui -I$M/third_party/reshade -o modlab_gta_$n.addon64 $n/modlab_gta_$n.cpp -luser32 -lwinmm
+  cp modlab_gta_$n.addon64 ../../vendor/gta-mods/
+  sha256sum modlab_gta_$n.addon64
+done

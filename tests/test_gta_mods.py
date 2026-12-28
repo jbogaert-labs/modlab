@@ -199,7 +199,7 @@ def test_app():
     assert not c.get(url).json()["cleo"] and post("/install", ids=["hud"], dry_run=False).status_code == 409      # nothing would load it
     add_cleo(win)
     before = files()
-    for mod in ("build", "wanted", "cameras", "prison", "officer", "hunters", "business"):
+    for mod in ("build", "wanted", "cameras", "prison", "officer", "hunters", "business", "phone"):
         r = post("/install", ids=[mod], dry_run=False)
         assert r.status_code == 409 and "GTA Menu" in r.json()["detail"], r.text
     for wrong in (None, [], "hud", ["../x"], [1], ["hud", {}]):
@@ -248,7 +248,9 @@ def test_app():
     print("OK   on and off, and an update")
 
     (win / "modlab-flash.log").write_text("log")
-    assert (win / "modlab_gta_flash.addon64").read_bytes()[:2] == b"MZ"
+    assert all((win / f"modlab_gta_{n}.addon64").read_bytes()[:2] == b"MZ" for n in ("flash", "phone"))
+    bare = (cleo / "modlab-gta-phone.rgba").read_bytes()
+    assert struct.unpack("<II", bare[:8]) == (480, 1040) and len(bare) == 8 + 480 * 1040 * 4
     (cleo / "modlab-gta-cameras.json").unlink()
     assert not states()["cameras"]["current"] and states()["officer"]["current"]
     assert post("/install", ids=["cameras"], dry_run=False).status_code == 200 and states()["cameras"]["current"]

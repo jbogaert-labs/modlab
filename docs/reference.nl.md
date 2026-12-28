@@ -387,9 +387,9 @@ De pagina's zijn NL/EN (`ui/i18n.js`).
   `.../preview.jpg` (`relief`, `shine`, `after`), `POST .../make` (`relief`, `shine`: 0 tot 2), `.../stop`, `.../install`
   (`dry_run`), `.../toggle`, `.../restore`, `.../clear`. Tests: `python tests/test_gta_relief.py`,
   `python tests/test_ui_gta_relief.py`.
-- **Meer mods voor San Andreas** (experimenteel; `plugins/gta_mods.py`, `ui/gta-mods.html`, `addons/gta-mods`): tweeëntwintig mods op één
+- **Meer mods voor San Andreas** (experimenteel; `plugins/gta_mods.py`, `ui/gta-mods.html`, `addons/gta-mods`): drieëntwintig mods op één
   pagina, samen of apart te installeren, bij te werken, uit te zetten (`.off` achter de naam) en te verwijderen, altijd na een
-  back-up. Geen enkel bestand van de game verandert. Bloed, rook, spatwater, vlam, waterrand, grond, spiegels en motorblokken werken zonder CLEO Redux, de rest heeft het nodig; de bouwmodus, de vijf politiemods met sterren, boetes, gevangenis en jagers, en Zaken en geld ook het modmenu (F2).
+  back-up. Geen enkel bestand van de game verandert. Bloed, rook, spatwater, vlam, waterrand, grond, spiegels en motorblokken werken zonder CLEO Redux, de rest heeft het nodig; de bouwmodus, de vijf politiemods met sterren, boetes, gevangenis en jagers, Zaken en geld en de telefoon ook het modmenu (F2).
   - *Bouwmodus* (`modlab-gta-build.js`): muren, vloeren, trappen en daken op een raster, gemaakt van schuttingpanelen die de game al
     heeft. Aan te zetten in F2, waar je ook de toetsen kiest. In missies en voor het laden van een save wordt alles opgeruimd.
   - *Eigen rijmodel* (`modlab-gta-handling.js`, `modlab_gta_handling.dll`): rekent de auto of vrachtwagen van de speler uit in stappen
@@ -417,6 +417,11 @@ De pagina's zijn NL/EN (`ui/i18n.js`).
     een busje aan drie kopers, voor meer geld in een andere stad, en een bende kan een vol lab aanvallen. Een overval kost een inleg (10.000 of
     100.000) en levert vijf keer zoveel op; de inleg komt terug als er een missie begint voor de eerste wagen open is. De prijzen wisselen
     elke speldag. Wat de speler bezit staat in `modlab-gta-keep.ini`, niet in de save.
+  - *Mobiele telefoon* (`modlab-gta-phone.js`, `modlab_gta_phone.addon64`): P haalt hem tevoorschijn. De ReShade-add-on tekent de telefoon,
+    maakt de piepjes en hoort de toetsen; het script doet alles in de game. *Call*: twee vrienden komen van buiten beeld, lopen mee, stappen in,
+    schieten terug op wie CJ of hen raakt, en zijn weg voor een missie begint of de game kan opslaan. *Police* en *Supplies* tonen wat de
+    flitsers, de agent en de labs in het modmenu bewaren, en geven dezelfde opdrachten als F2; voorraad kost evenveel als in de cirkel. *Weapons* zijn duurder
+    dan in de winkel. Het beeld (`assets/gta-mods/phone.png`, getekend door `addons/gta-mods/phone/picture.py`) gaat mee als `CLEO/modlab-gta-phone.rgba`.
   - *Vechtstijlen* (`modlab-gta-fight.js`): K kiest boksen, kickboksen, karate, taekwondo of MMA, in combinaties van bewegingen die de
     game heeft. De eigen stijl blijft in de save bewaard en komt binnen terug; sla dus op in een huis voor je de mod verwijdert.
   - *Barsten in muren* (`modlab-gta-impact.js`, `modlab_gta_impact.dll`, `956-ModLab-Impact_P.pak`): een barst, stof en vonken waar een

@@ -5,7 +5,7 @@ All notable changes to ModLab are listed here. Versions follow [Semantic Version
 ## [Unreleased]
 
 ### Added
-- **More mods for San Andreas** (experimental): fifteen new mods on *GTA Trilogy › More mods*. Paks are made from your own game.
+- **More mods for San Andreas** (experimental): sixteen new mods on *GTA Trilogy › More mods*. Paks are made from your own game.
   - *Driving model*: your car gets weight, with tyres that slip, springs that move and an engine with gears, for 133 cars and
     lorries like their real examples. Six sliders on the page set grip, steering, brakes, springs, drifting and engine.
   - *Thicker tyre smoke*: more smoke behind tyres that spin or slide, and it hangs in the air longer.
@@ -25,6 +25,8 @@ All notable changes to ModLab are listed here. Versions follow [Semantic Version
   - *Bounty hunters*: the richer and more notorious you are, the more often they come.
   - *Shady business*: drug labs and a weed farm, heists on armoured trucks, smuggling between the three cities, and a race through
     San Andreas. The F2 menu shows every place on the map.
+  - *Mobile phone*: an old phone on the P key. Call two friends who walk along, ride along and shoot back, buy weapons, pay fines and
+    the officer, and have supplies brought to your labs.
 - **GTA engine synth: a real sound for every car.** One click makes engine sounds for 154 cars, bikes, lorries and buses in San
   Andreas from 57 free recordings on Freesound. Your own server downloads them; ModLab only has the recipes. Listen to each
   car first, leave out the ones you want to keep as they are, and make your own sound for a single car as before.
