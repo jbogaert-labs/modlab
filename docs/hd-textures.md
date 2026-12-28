@@ -19,9 +19,10 @@ recipe. *Export* turns your finished images into such a zip, for example to keep
 
 ## Installing
 
-*Install in the game* writes every texture that has an image at its new size (same pixel format, all mips rebuilt,
+*Install in the game* writes every texture that has an image at its new size (same pixel format,
 package header updated) into `960-ModLab-HDTextures_P.pak` in `~mods`. A backup is made first and the game must be
-closed. *Turn off* renames the pak to `.off`; *Remove* deletes it (with a backup).
+closed. The colours stay those of the game: ModLab takes out the small shift that the AI model adds, puts fine grain back
+where it was flattened, and copies every size that the game already had. *Turn off* renames the pak to `.off`; *Remove* deletes it (with a backup).
 
 ## The first pack
 

@@ -4,6 +4,25 @@ All notable changes to ModLab are listed here. Versions follow [Semantic Version
 
 ## [Unreleased]
 
+### Added
+- **More mods for San Andreas** (experimental): four new mods on *GTA Trilogy › More mods*. Paks are made from your own game.
+  - *Driving model*: your car gets weight, with tyres that slip, springs that move and an engine with gears, for 133 cars and
+    lorries like their real examples. Six sliders on the page set grip, steering, brakes, springs, drifting and engine.
+  - *Thicker tyre smoke*: more smoke behind tyres that spin or slide, and it hangs in the air longer.
+  - *Shorter spray*: water behind the tyres on a wet road is a short splash instead of a cloud.
+  - *Visible muzzle flash*: the flame of a shot shows at 20 or 30 frames per second too.
+
+### Changed
+- **GTA HD textures** keep the colours of the game. The AI model makes pale surfaces a little lighter or pinker and flattens
+  fine grain; ModLab now puts both back when it installs a pack. Install a pack again to get it, without upscaling again.
+
+### Fixed
+- **GTA HD textures**: some walls and windows turned black from a distance. The smaller sizes now come straight from the game.
+- **San Andreas from the Epic Games Store**: that store has another build of version 1.0.112.48699928, with the same code at
+  other places. Build mode, tougher police, fighting styles, cracks in walls, DLSS quality, the film look, the silent bumps
+  and the menu step that updates CJ's body did nothing there; now they know both builds. The other mods find
+  their places by themselves and already worked. Install the mods again to get it.
+
 ## [1.27.0] - 2026-12-27
 
 ### Added

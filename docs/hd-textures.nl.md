@@ -20,9 +20,10 @@ bewaren.
 
 ## Installeren
 
-*Installeren in de game* schrijft elke texture met een beeld op de nieuwe grootte (zelfde pixelformaat, alle mips
-opnieuw, pakketkop bijgewerkt) in `960-ModLab-HDTextures_P.pak` in `~mods`. Eerst komt er een back-up en de game moet
-dicht zijn. *Uitzetten* hernoemt de pak naar `.off`; *Verwijderen* haalt hem weg (met back-up).
+*Installeren in de game* schrijft elke texture met een beeld op de nieuwe grootte (zelfde pixelformaat,
+pakketkop bijgewerkt) in `960-ModLab-HDTextures_P.pak` in `~mods`. Eerst komt er een back-up en de game moet
+dicht zijn. De kleuren blijven die van de game: ModLab haalt de kleine verschuiving van het AI-model eruit, zet fijne
+korrel terug waar die vlak werd en neemt elke grootte die de game al had letterlijk over. *Uitzetten* hernoemt de pak naar `.off`; *Verwijderen* haalt hem weg (met back-up).
 
 ## Het eerste pakket
 

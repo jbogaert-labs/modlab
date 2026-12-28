@@ -23,6 +23,9 @@ constexpr int TABLE_MODES = 5, MODE_SIZE = 0x2C;
 constexpr int QUALITY_ROW = 2 * MODE_SIZE, IS_SUPPORTED = 0x1C, OPTIMAL = 0x20;
 constexpr int CVAR_QUALITY = 1;
 
+// The Epic Games Store has another build of that version: these addresses lie a bit further there.
+constexpr uint32_t EPIC = 0x48;
+
 // The code that reads those addresses. Its offsets are relative, so equal bytes also prove the addresses.
 struct Code { uint32_t at; uint8_t size; uint8_t bytes[20]; };
 constexpr Code CODE[] = {
@@ -32,20 +35,32 @@ constexpr Code CODE[] = {
     {0xDD032A, 7, {0x48, 0x8B, 0x1D, 0xCF, 0x5F, 0x5D, 0x04}},      // on or off
     {0xDCF09D, 7, {0x48, 0x8B, 0x1D, 0xA4, 0x72, 0x5D, 0x04}},      // automatic mode
 };
+constexpr Code CODE_EPIC[] = {
+    {0xDD124B, 19, {0x48, 0x8B, 0x05, 0xF6, 0x51, 0x5D, 0x04, 0xB9, 0x58, 0, 0, 0, 0xF3, 0x0F, 0x10, 0x44, 0x01, 0x20, 0xC3}},
+    {0xDD1220, 20, {0x83, 0xFA, 0xFE, 0x74, 0x5C, 0x83, 0xFA, 0xFF, 0x74, 0x47, 0x85, 0xD2, 0x74, 0x30, 0x83, 0xFA, 0x01, 0x74, 0x18, 0x83}},
+    {0xDD10FD, 7, {0x48, 0x8B, 0x05, 0x74, 0x52, 0x5D, 0x04}},
+    {0xDD0F6A, 7, {0x48, 0x8B, 0x1D, 0xD7, 0x53, 0x5D, 0x04}},
+    {0xDCFCDD, 7, {0x48, 0x8B, 0x1D, 0xAC, 0x66, 0x5D, 0x04}},
+};
 
 // Memory: bool read(address, to, size) and bool write(address, from, size). Both return false for an address that is gone.
-template <class Memory> bool code_fits(Memory &m, uint64_t base) {
-    for (const Code &c : CODE) {
+template <class Memory> bool code_fits(Memory &m, uint64_t base, const Code (&code)[5] = CODE) {
+    for (const Code &c : code) {
         uint8_t b[sizeof c.bytes];
         if (!m.read(base + c.at, b, c.size) || memcmp(b, c.bytes, c.size)) return false;
     }
     return true;
 }
 
+// How far the addresses lie from those above in this build, -1 = unknown code.
+template <class Memory> int64_t shift_of(Memory &m, uint64_t base) {
+    return code_fits(m, base) ? 0 : code_fits(m, base, CODE_EPIC) ? (int64_t)EPIC : -1;
+}
+
 enum State { WAITING, OFF, OTHER_MODE, ACTIVE, REFUSED };
 
 struct Size {
-    uint64_t base = 0, at = 0;      // at: the number of Quality, 0 = not seen yet
+    uint64_t base = 0, at = 0;      // base: start of the image plus shift_of; at: the number of Quality, 0 = not seen yet
     float original = 0, ours = 0;
     bool held = false;              // our number is in the table
     State state = WAITING;

@@ -6,8 +6,22 @@
 // (that is where the save disks are) and whenever nothing is chosen. A save made with a style on repairs itself here.
 // Before removing this script, save inside a building: an autosave outside may hold the chosen style.
 const TIME_STAMP = 0x66fc70b2, IMAGE_SIZE = 0x5ca4400;      // SanAndreas.exe this was measured in
+// The Epic Games Store has another build of the same version, with the same code and data at other places: [from, how far, there].
+const EPIC_STAMP = 0x66fc8849, EPIC = [[0x53eb720, 8, 0x53eb740], [0x136005c, 1, 0x135f98c], [0x136068d, 1, 0x135ffbd], [0x531b458, 0x40, 0x531b428]];
+function placed(mem) {            // the memory of the game with the addresses of this file, whichever build runs
+  if (mem.ReadI32(mem.ReadI32(0x3c, false, true) + 8, false, true) !== EPIC_STAMP) return mem;
+  const to = (a) => {
+    const b = a < 0x1000 ? [0, 0, 0] : EPIC.find((q) => a >= q[0] && a < q[0] + q[1]);
+    if (!b) throw new Error("no place for " + a.toString(16) + " in this build");
+    return a - b[0] + b[2];
+  };
+  const out = { epic: true };
+  for (const n of ["ReadU8", "ReadU16", "ReadI32"]) out[n] = (a, protect, image) => mem[n](image ? to(a) : a, protect, image);
+  for (const n of ["WriteU8", "WriteU16", "WriteI32"]) out[n] = (a, v, protect, image) => mem[n](image ? to(a) : a, v, protect, image);
+  return out;
+}
 const PLAYER = 0x53eb720, STYLE = 0xa2d, MOVES = 0xa2e;     // pointer to the player; two bytes in him
-const TASKS = 0x5e8, ATTACK = 0x30, FIGHT_KIND = 0xd950, ANIM = 0x28, COMBO = 0x38, MOVE = 0x39;   // his attack task; end of its vtable address when that is a fist fight; in it: is a move playing, of which style, which one
+const TASKS = 0x5e8, ATTACK = 0x30, FIGHT_KIND = 0xd950, FIGHT_KIND_EPIC = 0xd648, ANIM = 0x28, COMBO = 0x38, MOVE = 0x39;   // his attack task; end of its vtable address when that is a fist fight; in it: is a move playing, of which style, which one
 const PATCHES = [[0x136005c, 0x94, 0x96], [0x136068d, 0x0b, 0x0c]];            // place, normal, "use the style"
 // The knees of kickboxing: the third move may follow after 26/30 s instead of 1.6 s, and then does 20 damage instead of a deadly 200.
 // Place, normal, ours; the time as the bits of a float.
@@ -36,7 +50,7 @@ function makeWorld(mem) {
   const pointer = (a, rel) => (mem.ReadI32(a, false, rel) >>> 0) + mem.ReadI32(a + 4, false, rel) * 2 ** 32;
   function known() {
     const pe = mem.ReadI32(0x3c, false, true);
-    return mem.ReadI32(pe + 8, false, true) === TIME_STAMP && mem.ReadI32(pe + 0x50, false, true) === IMAGE_SIZE
+    return [TIME_STAMP, EPIC_STAMP].includes(mem.ReadI32(pe + 8, false, true)) && mem.ReadI32(pe + 0x50, false, true) === IMAGE_SIZE
       && PATCHES.every(([a, off, on]) => [off, on].includes(byte(a, true)));
   }
   function patch(on) {
@@ -54,7 +68,7 @@ function makeWorld(mem) {
   }
   function move(p) {            // 0, 1 or 2 in a combo, otherwise -1 (nothing, blocking, on the ground, while running)
     const tasks = pointer(p + TASKS, false), t = tasks > 0x10000 ? pointer(tasks + ATTACK, false) : 0;
-    if (t < 0x10000 || (mem.ReadI32(t, false, false) & 0xffff) !== FIGHT_KIND || !pointer(t + ANIM, false)) return -1;
+    if (t < 0x10000 || (mem.ReadI32(t, false, false) & 0xffff) !== (mem.epic ? FIGHT_KIND_EPIC : FIGHT_KIND) || !pointer(t + ANIM, false)) return -1;
     const combo = byte(t + COMBO, false), n = byte(t + MOVE, false);
     return combo >= ATTACKING[0] && combo <= ATTACKING[1] && n < 3 ? n : -1;
   }
@@ -176,7 +190,7 @@ function menuLink(channel) {
 }
 
 function main() {
-  const world = makeWorld(Memory);
+  const world = makeWorld(placed(Memory));
   if (!world.known()) { log("ModLab fight: unknown game version, nothing done"); return; }
   const note = (s) => log("ModLab fight: " + s);
   const fight = makeFight(native, world, (s) => showTextBox(s), note), pressed = pressedKey(), menu = menuLink(4);
@@ -201,5 +215,5 @@ function main() {
   }
 }
 
-if (typeof globalThis !== "undefined" && globalThis.MODLAB_TEST) globalThis.MODLAB = { makeWorld, makeFight, keep, kept, STYLES };
+if (typeof globalThis !== "undefined" && globalThis.MODLAB_TEST) globalThis.MODLAB = { placed, makeWorld, makeFight, keep, kept, STYLES };
 else main();
