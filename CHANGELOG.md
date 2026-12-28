@@ -58,9 +58,6 @@ All notable changes to ModLab are listed here. Versions follow [Semantic Version
 - **GTA mod menu: changing CJ's muscle and fat could crash San Andreas.** Building his body makes the game finish everything
   that is still loading at once, which the engine does not always survive. The menu now waits until nothing has been
   loading for half a second. His body changes a moment later than before.
-- **Another build of San Andreas with the same version number**: build mode and the step of the GTA menu that updates CJ's
-  body now also compare the code of the game before they use its memory, as the other mods already did. In a build that
-  ModLab does not know they leave the game alone.
 - **The health bar of San Andreas keeps its normal thickness** with *San Andreas HD · part 1*. The pack also enlarged the
   frame of the bar, and the game then drew a thick black edge with a thin red line inside. The frames of the bar and of
   dialog boxes are no longer in the pack. Install the pack again to get the normal bar back.
