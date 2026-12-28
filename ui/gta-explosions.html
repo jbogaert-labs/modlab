@@ -18,6 +18,7 @@ ul{margin:8px 0 0;padding-left:20px}img{display:block;width:100%;height:auto;bor
 </style></head><body><main>
 <div class="top"><div><h1>💥 <span data-i18n="title"></span></h1><div class="muted" data-i18n="sub"></div></div>
 <div class="row"><span id="langsw"></span><a href="/gta.html" data-i18n="back"></a></div></div>
+<div class="row" id="tabs"></div>
 <div class="section">
  <div class="note" data-i18n="what"></div>
  <img id="preview" src="/api/gta/explosions/sa/preview.jpg" width="1600" height="450" alt="">
@@ -30,7 +31,7 @@ ul{margin:8px 0 0;padding-left:20px}img{display:block;width:100%;height:auto;bor
 <script>
 I18N.add({
  title:{nl:'Nieuwe ontploffingen',en:'New explosions'},back:{nl:'← GTA Trilogy',en:'← GTA Trilogy'},
- sub:{nl:'Realistischer vuur, rook en vonken in San Andreas',en:'More realistic fire, smoke and sparks in San Andreas'},
+ sub:{nl:'Realistischer vuur, rook en vonken in GTA III, Vice City en San Andreas',en:'More realistic fire, smoke and sparks in GTA III, Vice City and San Andreas'},
  what:{nl:'ModLab maakt de ontploffingen uit de bestanden van je eigen game, met vuur en rook die ModLab zelf berekend heeft. Alles komt in één eigen pak-mod: de bestanden van de game veranderen niet, en eerst komt er een back-up.',
   en:'ModLab makes the explosions from the files of your own game, with fire and smoke that ModLab calculated itself. Everything goes into one pak mod of its own: the files of the game do not change, and a backup is made first.'},
  alt:{nl:'Voorbeeld van een nieuwe ontploffing, van de vuurbal tot de rook (berekend, geen beeld uit de game)',en:'Example of a new explosion, from the fireball to the smoke (calculated, not a picture from the game)'},
@@ -45,21 +46,23 @@ I18N.add({
  askOff:{nl:'De nieuwe ontploffingen uit {g} halen? Eerst komt er een back-up.',en:'Take the new explosions out of {g}? A backup is made first.'},
  busy:{nl:'Bezig…',en:'Working…'},done:{nl:'Klaar (back-up {b}). Start de game om te kijken.',en:'Done (backup {b}). Start the game to have a look.'},removed:{nl:'De originele ontploffingen zijn terug (back-up {b}).',en:'The original explosions are back (backup {b}).'},
 });
-const T=(k,v)=>I18N.t(k,v),$=id=>document.getElementById(id);
-let D=null,busy=false;
+const T=(k,v)=>I18N.t(k,v),$=id=>document.getElementById(id),NAMES={gta3:'GTA III',vc:'Vice City',sa:'San Andreas'};
+let K='sa',D=null,busy=false;
 async function api(u,o){const r=await fetch(u,o);const t=await r.text();let j;try{j=JSON.parse(t)}catch{j=t}if(!r.ok)throw new Error(I18N.err((j&&j.detail)||t||r.status));return j}
-const post=b=>api('/api/gta/explosions/sa/install',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(b)});
+const post=b=>api(`/api/gta/explosions/${K}/install`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(b)});
 function say(t,c){$('msg').className=c||'muted';$('msg').textContent=t}
-function render(){$('preview').alt=T('alt');if(!D)return;
+function render(){$('preview').alt=T('alt');
+ $('tabs').innerHTML=Object.entries(NAMES).map(([g,n])=>`<button data-game="${g}" class="${g===K?'on':''}" aria-pressed="${g===K}">${n}</button>`).join('');
+ $('btnInstall').disabled=$('btnRemove').disabled=busy||!D;$('btnRemove').classList.toggle('hidden',!(D&&D.installed));if(!D)return;
  $('stat').className=D.installed?'ok':'muted';$('stat').textContent=T(D.installed?'on':'off');
- $('btnInstall').textContent=T(D.installed?'again':'install');
- $('btnInstall').disabled=$('btnRemove').disabled=busy;$('btnRemove').classList.toggle('hidden',!D.installed)}
-async function load(){try{D=await api('/api/gta/explosions/sa');render()}catch(e){$('stat').className='bad';$('stat').textContent=e.message}}
+ $('btnInstall').textContent=T(D.installed?'again':'install');}
+async function load(){const k=K;render();try{const d=await api('/api/gta/explosions/'+k);if(k!==K)return;D=d;render()}catch(e){if(k!==K)return;$('stat').className='bad';$('stat').textContent=e.message}}
 async function run(body,question,ok){busy=true;render();try{
   const p=await post({...body,dry_run:true});if(!confirm(T(question,{g:p.game})))return;
   say(T('busy'));const r=await post({...body,dry_run:false});await load();say(T(ok,{b:r.backup}),'ok')}
  catch(e){say(e.message,'bad')}finally{busy=false;render()}}
 $('btnInstall').onclick=()=>run({},'ask','done');
 $('btnRemove').onclick=()=>run({remove:true},'askOff','removed');
+$('tabs').onclick=e=>{const g=e.target.dataset.game;if(g&&g!==K&&!busy){K=g;D=null;$('stat').className='muted';$('stat').textContent='…';say('');load()}};
 $('langsw').innerHTML=I18N.switcher();I18N.apply();I18N.onchange(render);load();
 </script></body></html>

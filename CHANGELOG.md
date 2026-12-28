@@ -4,6 +4,10 @@ All notable changes to ModLab are listed here. Versions follow [Semantic Version
 
 ## [Unreleased]
 
+### Added
+- **New explosions for GTA III and Vice City**, next to San Andreas. Choose the game on the *New explosions* page; each game
+  has its own backup and restore. Not yet tested in GTA III and Vice City.
+
 ## [1.27.0] - 2026-12-27
 
 ### Added

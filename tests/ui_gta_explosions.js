@@ -41,6 +41,15 @@ const check = (name, ok, extra = '') => { console.log((ok ? 'OK   ' : 'FAIL ') +
   await p.waitForFunction(() => document.querySelector('#msg').textContent.includes('originele ontploffingen zijn terug'));
   check('the original explosions come back', (await text('#stat')) === 'Nog niet in de game.' && !(await p.isVisible('#btnRemove')));
 
+  await p.click('[data-game=vc]');
+  await p.waitForSelector('#btnInstall:enabled');
+  await p.click('#btnInstall');
+  await p.waitForFunction(() => document.querySelector('#stat').textContent === 'Staat in de game.', null, { timeout: 120000 });
+  check('Vice City has its own', said.at(-1).includes('Vice City') && (await p.getAttribute('[data-game=vc]', 'aria-pressed')) === 'true');
+  await p.click('[data-game=gta3]');
+  await p.waitForSelector('#btnInstall:enabled');
+  check('GTA III is still without', (await text('#stat')) === 'Nog niet in de game.' && !(await p.isVisible('#btnRemove')));
+
   const m = await open({ width: 390, height: 800 }, 'en');
   await m.goto(BASE + '/gta-explosions.html');
   await m.waitForSelector('#btnInstall:enabled');

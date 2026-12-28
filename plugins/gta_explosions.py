@@ -1,4 +1,6 @@
-"""Subplugin GTA Trilogy: new explosions for San Andreas DE.
+"""Subplugin GTA Trilogy: new explosions for GTA III, Vice City and San Andreas DE.
+
+The three games have the same files for explosions, so they share one recipe.
 
 ModLab ships its own fire and smoke in assets/gta-explosions: pictures of a gas simulation made for ModLab, 8 x 8 on a
 sheet. Installing reads the explosions (FX_splode_*) and the debris (FX_debris_*) of the user's own game, gives them these
@@ -296,29 +298,33 @@ def register(app, C):
             from plugins.fh6_cars import fs_error
             raise fs_error(e) from None
 
-    @app.get("/api/gta/explosions/sa")
-    def info():
+    @app.get("/api/gta/explosions/{k}")
+    def info(k: str):
+        T.game_key(k)
+
         def go():
             f = api().fs()
-            game = api().game("sa", f)
+            game = api().game(k, f)
             return {"game": game["name"], "pak": PAK_NAME,
                     "installed": bool(game["mods"] and f.find(G.join(game["mods"], PAK_NAME)))}
         return wrap(go)
 
-    @app.get("/api/gta/explosions/sa/preview.jpg")
-    def preview():
+    @app.get("/api/gta/explosions/{k}/preview.jpg")
+    def preview(k: str):
+        T.game_key(k)
         return FileResponse(ASSETS / "preview.jpg", media_type="image/jpeg")
 
-    @app.post("/api/gta/explosions/sa/install")
-    def install(body: dict):
+    @app.post("/api/gta/explosions/{k}/install")
+    def install(k: str, body: dict):
         """Make the pak and put it in the game, or take it out with remove. dry_run is on by default. A backup is made
         first."""
+        T.game_key(k)
         remove = bool(body.get("remove"))
 
         def go():
             a = api()
             f = a.fs()
-            game = a.game("sa", f)
+            game = a.game(k, f)
             root = a.root(f)
             mods = game["mods"] or G.join(game["path"], T.MODS)
             target = f.find(G.join(mods, PAK_NAME))
