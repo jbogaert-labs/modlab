@@ -545,8 +545,8 @@ enum Channel { CH_NONE, CH_DRIVE, CH_POLICE, CH_ALIENS, CH_FIGHT, CH_TRAVEL, CH_
                CH_STORY3, CH_STORY3_LISTS,                  // F4: ModLab Story, een derde missiescript met zijn lijsten
                CH_IMPACT,                                   // F2: barsten in muren
                CH_WANTED = 20,                              // F2: politiebalk, kaart en moeilijkheid
-               CH_CAMERA = 23, CH_IMPOUND,                  // F2: flitsers en boetes; IMPOUND bewaart alleen getallen
-               CH_DEAL = 26, CH_HUNTERS,                    // F2: corrupte agent en premiejagers
+               CH_CAMERA = 23, CH_IMPOUND, CH_PRISON,       // F2: flitsers en boetes, gevangenis; IMPOUND bewaart alleen getallen
+               CH_DEAL, CH_HUNTERS,                         // F2: corrupte agent en premiejagers
                CHANNELS };
 const DWORD STALE = 3000;
 struct Box
@@ -986,7 +986,7 @@ void story_menus(const std::string &who)
 // Een van de scripts van het menu Politie heeft zich gemeld.
 bool police_seen()
 {
-    for (int channel : {CH_POLICE, CH_ALIENS, CH_WANTED, CH_CAMERA, CH_DEAL, CH_HUNTERS})
+    for (int channel : {CH_POLICE, CH_ALIENS, CH_WANTED, CH_CAMERA, CH_PRISON, CH_DEAL, CH_HUNTERS})
         if (box(channel).seen)
             return true;
     return false;
@@ -1071,6 +1071,10 @@ void script_menus()
                 add(M_POLICE, with(order(std::string(tr("Je auto staat bij de politie van ", "Your car is with the police of ")) + CITY[i] + ": " + money(b.marks[i]), CH_CAMERA, 2 + i),
                                    "terugkopen in de cirkel voor het bureau", "buy it back in the circle at the station"));
     }
+    b = box(CH_PRISON);
+    if (b.seen)
+        add(M_POLICE, with(order(tr("Gevangenis vanaf 4 sterren", "Prison from 4 stars") + on_off(b.state), CH_PRISON, 1),
+                           "borg betalen, of je straf uitzitten", "pay bail, or serve your time"));
     b = box(CH_DEAL);                                          // merken: 0 stand, 1 prijs, 2 minuten, 3 hoe gulzig
     if (b.seen)
     {

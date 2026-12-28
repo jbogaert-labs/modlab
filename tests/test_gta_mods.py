@@ -188,7 +188,7 @@ def test_app():
     assert not c.get(url).json()["cleo"] and post("/install", ids=["hud"], dry_run=False).status_code == 409      # nothing would load it
     add_cleo(win)
     before = files()
-    for mod in ("build", "wanted", "cameras", "officer", "hunters"):
+    for mod in ("build", "wanted", "cameras", "prison", "officer", "hunters"):
         r = post("/install", ids=[mod], dry_run=False)
         assert r.status_code == 409 and "GTA Menu" in r.json()["detail"], r.text
     for wrong in (None, [], "hud", ["../x"], [1], ["hud", {}]):
@@ -225,10 +225,12 @@ def test_app():
     assert all(s["current"] and s["enabled"] for s in states().values()) and not (mods / (M.MODS["blood"]["pak"] + ".off")).exists()
     print("OK   on and off, and an update")
 
+    (win / "modlab-flash.log").write_text("log")
+    assert (win / "modlab_gta_flash.addon64").read_bytes()[:2] == b"MZ"
     (cleo / "modlab-gta-cameras.json").unlink()
     assert not states()["cameras"]["current"] and states()["officer"]["current"]
     assert post("/install", ids=["cameras"], dry_run=False).status_code == 200 and states()["cameras"]["current"]
-    assert post("/remove", ids=["cameras"]).json()["removed"] == 2 and not (cleo / "modlab-gta-cameras.json").exists()
+    assert post("/remove", ids=["cameras"]).json()["removed"] == 4 and not (cleo / "modlab-gta-cameras.json").exists()
     assert post("/install", ids=["cameras"], dry_run=False).status_code == 200
     print("OK   the places of the cameras come and go with the script")
 

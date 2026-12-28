@@ -1,6 +1,6 @@
 """GTA Trilogy sub-plugin: more mods for San Andreas DE on one page (ui/gta-mods.html).
 
-Build mode, a driving model, police with cameras, fines, bounty hunters and a corrupt officer, fighting styles, cracks in walls, dry under bridges, blood on the ground, a clean
+Build mode, a driving model, police with cameras, fines, a prison, bounty hunters and a corrupt officer, fighting styles, cracks in walls, dry under bridges, blood on the ground, a clean
 screen, tyre smoke, water behind the wheels and muzzle flashes. Some are a script for CLEO Redux (addons/gta-mods/cleo), with
 or without a DLL next to it. Others are a pak, made on the spot from the files of the user's own game: with the pictures in
 assets/gta-mods, which are calculated by addons/gta-mods/pictures.py, or with other numbers in an effect of the game. The cameras get a list of places, worked out from the roads of that game (gta_roads.py).
@@ -37,14 +37,16 @@ MENU_ADDON = ROOT / "vendor" / "gta-menu" / "modlab_gta_menu.addon64"
 MENU_NAME = "modlab_gta_menu.addon64"
 CONTENT = "Gameface/Content/"
 
-# menu: needs = does nothing without the F2 menu, uses = the menu adds a line for it; data: a file for the script, made from the game
+# menu: needs = does nothing without the F2 menu, uses = the menu adds a line for it; data: a file for the script, made from the game;
+# addon: a ReShade add-on next to the game
 MODS = {
     "build": {"menu": "needs"},
     "handling": {"menu": "uses", "dll": "modlab_gta_handling.dll",
                  "settings": ("grip", "steering", "brakes", "springs", "drift", "power")},
     "police": {"menu": "uses"},
     "wanted": {"menu": "needs"},
-    "cameras": {"menu": "needs", "data": "modlab-gta-cameras.json"},
+    "cameras": {"menu": "needs", "data": "modlab-gta-cameras.json", "addon": "modlab_gta_flash.addon64"},
+    "prison": {"menu": "needs"},
     "officer": {"menu": "needs"},
     "hunters": {"menu": "needs"},
     "fight": {"menu": "uses"},
@@ -213,7 +215,9 @@ def script_of(mod: str) -> str | None:
 
 
 def leftovers(mod: str) -> list:
-    """What a DLL writes next to itself."""
+    """What a DLL or an add-on writes next to itself."""
+    if "addon" in MODS[mod]:
+        return ["modlab-flash.log"]
     return [f"CLEO/modlab-gta-{mod}.{ext}" for ext in ("log", "busy", "skipped", "ini")] if "dll" in MODS[mod] else []
 
 
@@ -261,6 +265,8 @@ def register(app, C):
         out = {}
         if "dll" in MODS[mod]:
             out[G.join(g["win64"], "CLEO", MODS[mod]["dll"])] = DLLS / MODS[mod]["dll"]
+        if "addon" in MODS[mod]:
+            out[G.join(g["win64"], MODS[mod]["addon"])] = DLLS / MODS[mod]["addon"]
         if script_of(mod):
             out[switch(g, mod)] = SCRIPTS / f"modlab-gta-{mod}.js"
         return out

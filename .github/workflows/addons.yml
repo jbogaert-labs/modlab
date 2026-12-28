@@ -194,11 +194,13 @@ jobs:
         run: addons/gta-mods/build.sh
       - name: Checksum (compare with vendor/SHA256SUMS before committing the binary)
         run: |
-          (cd addons && sha256sum gta-mods/*.dll) | tee -a "$GITHUB_STEP_SUMMARY"
+          (cd addons && sha256sum gta-mods/*.dll gta-mods/*.addon64) | tee -a "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: modlab-gta-mods
-          path: addons/gta-mods/modlab_gta_*.dll
+          path: |
+            addons/gta-mods/modlab_gta_*.dll
+            addons/gta-mods/modlab_gta_*.addon64
           if-no-files-found: error
 
   gta-night:

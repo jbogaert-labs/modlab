@@ -30,6 +30,9 @@ std::vector<std::string> ticket_lines(const Ticket &t)
     case 9: return {tr("Je auto is weggesleept", "Your car was towed"), tr("Terugkopen kost ", "Buying it back costs ") + sum, tr("in de cirkel voor het politiebureau", "in the circle at the police station")};
     case 10: return {tr("Je auto terugkopen?", "Buy your car back?"), sum, tr("Blijf drie seconden in de cirkel staan", "Stay in the circle for three seconds")};
     case 11: return {tr("Je hebt je auto terug", "You have your car back"), tr("Betaald: ", "Paid: ") + sum, tr("Hij staat op straat voor het bureau", "It is in the street at the station")};
+    case 12: return {tr("Achter slot en grendel", "Behind bars"), tr("Borg: ", "Bail: ") + sum, tr("Geen geld? Dan zit je je straf uit", "No money? Then you serve your time")};
+    case 13: return {tr("Borg betaald", "Bail paid"), sum, tr("Je staat weer buiten", "You are outside again")};
+    case 14: return {tr("Straf uitgezeten", "Time served"), "", std::to_string(t.a) + tr(" uur later sta je weer buiten", " hours later you are outside again")};
     case 17: return {tr("Een agent wil praten", "An officer wants to talk"), tr("Hij vraagt ", "He asks ") + sum, tr("Je boetes verdwijnen dan. F2, Politie", "Your fines will disappear. F2, Police")};
     case 18: return {tr("De agent is betaald", "The officer is paid"), sum, tr("Geen boetes meer, ", "No more fines, ") + std::to_string(t.a) + tr(" minuten lang", " minutes long")};
     case 19: return {tr("Boete verdwenen", "Fine disappeared"), sum, tr("De agent heeft het geregeld", "The officer took care of it")};

@@ -441,7 +441,7 @@ int main()
         CHECK(CH_BUILD == 13 && CH_WEAPONS == 14 && !shows(M_MAIN, "Wapens in de steden"), "wapens in de steden: zonder script geen regel");
         // politie: moeilijkheid, flitsers, corrupte agent en premiejagers
         g_mod_open = false; g_stack.clear();
-        CHECK(CH_WANTED == 20 && CH_CAMERA == 23 && CH_DEAL == 26 && CH_HUNTERS == 27, "politie: kanalen zoals in de scripts");
+        CHECK(CH_WANTED == 20 && CH_CAMERA == 23 && CH_PRISON == 25 && CH_DEAL == 26 && CH_HUNTERS == 27, "politie: kanalen zoals in de scripts");
         CHECK(!shows(M_POLICE, "Flitsers voor snelheid en rood licht  [aan]") && !shows(M_POLICE, "Corrupte agent  [aan]"), "politie: zonder script geen regel");
         modlab_tell(CH_WANTED, 33); modlab_tell(CH_CAMERA, 3); modlab_mark(CH_CAMERA, 0, -900); modlab_mark(CH_CAMERA, 1, 1250); modlab_mark(CH_CAMERA, 2, 0); build_menus();
         CHECK(shows(M_POLICE, "Moeilijkheid van de politie: realistisch") && shows(M_POLICE, "Politiebalk onder de sterren  [aan]") && shows(M_POLICE, "Politie op de kaart  [aan]"), "politie: moeilijkheid, balk en kaart");
@@ -450,6 +450,7 @@ int main()
         root(0);
         CHECK(pick("Politie") && pick("Boete betalen in San Fierro") && modlab_order(CH_CAMERA) == 3 && pick("Moeilijkheid") && modlab_order(CH_WANTED) == 3 && g_mod_open, "politie: opdrachten, menu blijft open");
         g_mod_open = false; g_stack.clear();
+        modlab_tell(CH_PRISON, 0); build_menus(); CHECK(shows(M_POLICE, "Gevangenis vanaf 4 sterren  [uit]"), "politie: gevangenis");
         modlab_tell(CH_DEAL, 1); modlab_mark(CH_DEAL, 0, 3); modlab_mark(CH_DEAL, 1, 1500); modlab_mark(CH_DEAL, 2, 12); modlab_mark(CH_DEAL, 3, 1);
         modlab_tell(CH_HUNTERS, 1); modlab_mark(CH_HUNTERS, 0, 20000); modlab_mark(CH_HUNTERS, 1, 40); build_menus();
         CHECK(shows(M_POLICE, "Betaal de agent: $ 1.500") && shows(M_POLICE, "Hij wacht nog 12 min") && shows(M_POLICE, "Stop met de agent") && shows(M_POLICE, "Premie op je hoofd: $ 20.000, gevaar 40%"), "politie: agent en jagers");
@@ -464,7 +465,7 @@ int main()
         CHECK(modlab_ticket(2, 1, 350, 95, 70) == 1 && g_ticket.a == 95 && !modlab_ticket(TICKET_KINDS + 1, 0, 0, 0, 0) && !modlab_ticket(1, 3, 0, 0, 0) && !modlab_ticket(0, 0, 0, 0, 0), "kaartje: grenzen");
         CHECK(ticket_lines(g_ticket)[0] == "GEFLITST: 95 km/u waar 70 mag" && ticket_lines(g_ticket)[1] == "Boete: $ 350, betalen in F2" && ticket_head(g_ticket) == "San Fierro, politie" && money(-1234567) == "$ 1.234.567", "kaartje: tekst");
         for (int k = 1; k <= TICKET_KINDS; ++k)
-            if (k < 12 || k > 16)
+            if (k < 15 || k > 16)
                 CHECK(ticket_lines({k, 1, 900, 3, 70}).size() == 3 && ticket_lines({k, 1, 900, 3, 70})[0].size() > 5 && ticket_lines({k, 2, 0, 0, 0}).size() == 3, "kaartje: elke soort heeft drie regels");
         for (int k = CH_WANTED; k <= CH_HUNTERS; ++k) g_box[k] = Box();
         root(0);
