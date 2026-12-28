@@ -31,7 +31,7 @@ const check = (name, ok, extra = '') => { console.log((ok ? 'OK   ' : 'FAIL ') +
   fs.copyFileSync(process.env.MENU_FROM, process.env.MENU_TO);
   await p.reload();
   await shows(p, '#state', 'Klaar om te installeren');
-  check('seventeen mods', await p.locator('.mod').count() === 17 && await p.isHidden('#btnNone'));
+  check('twenty-two mods', await p.locator('.mod').count() === 22 && await p.isHidden('#btnNone'));
   answer = false;
   await p.click('#btnAll');
   await p.waitForFunction(() => !document.querySelector('#btnAll').disabled);
@@ -39,7 +39,7 @@ const check = (name, ok, extra = '') => { console.log((ok ? 'OK   ' : 'FAIL ') +
   answer = true;
   await p.click('#btnAll');
   await shows(p, '#msg', 'Klaar (back-up');
-  check('everything is on', await p.locator('.mod small.ok').count() === 17 && await p.isDisabled('#btnAll') && (await p.textContent('#btnAll')).includes('Alles staat in de game'));
+  check('everything is on', await p.locator('.mod small.ok').count() === 22 && await p.isDisabled('#btnAll') && (await p.textContent('#btnAll')).includes('Alles staat in de game'));
   const slide = (sel, v) => p.locator(sel).evaluate((i, x) => { i.value = x; i.dispatchEvent(new Event('input', { bubbles: true })); i.dispatchEvent(new Event('change', { bubbles: true })); }, v);
   await slide('#mod-handling input[data-knob="grip"]', -3);
   await shows(p, '#msg', 'Bewaard');

@@ -35,7 +35,10 @@ with socket.socket() as s:
     port = s.getsockname()[1]
 env = {**os.environ, "MODLAB_DATA": str(TMP / "data"), "MODLAB_GAME_REF": str(share), "MODLAB_TELEMETRY_PORT": "0",
        "MODLAB_TOOL": str(ROOT / "vendor" / "fh6synth")}
-srv = subprocess.Popen([sys.executable, "-m", "uvicorn", "app:app", "--port", str(port)], cwd=ROOT, env=env,
+# the server knows the generated shaders instead of those of the game
+start = "\n".join((f"import sys; sys.path[:0] = [{str(ROOT)!r}, {str(ROOT / 'tests')!r}]", "import scenery_files, uvicorn",
+                   "scenery_files.use_recipes()", f"uvicorn.run('app:app', port={port})"))
+srv = subprocess.Popen([sys.executable, "-c", start], cwd=ROOT, env=env,
                        stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
 code = 1
 try:

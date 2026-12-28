@@ -5,12 +5,17 @@ All notable changes to ModLab are listed here. Versions follow [Semantic Version
 ## [Unreleased]
 
 ### Added
-- **More mods for San Andreas** (experimental): ten new mods on *GTA Trilogy › More mods*. Paks are made from your own game.
+- **More mods for San Andreas** (experimental): fifteen new mods on *GTA Trilogy › More mods*. Paks are made from your own game.
   - *Driving model*: your car gets weight, with tyres that slip, springs that move and an engine with gears, for 133 cars and
     lorries like their real examples. Six sliders on the page set grip, steering, brakes, springs, drifting and engine.
   - *Thicker tyre smoke*: more smoke behind tyres that spin or slide, and it hangs in the air longer.
   - *Shorter spray*: water behind the tyres on a wet road is a short splash instead of a cloud.
   - *Visible muzzle flash*: the flame of a shot shows at 20 or 30 frames per second too.
+  - *Softer shore*: water runs out on the beach with wet sand, foam and small waves instead of a hard edge.
+  - *Grass and sand without repeats*: no more pattern of tiles in grass, sand, earth and rock. Streets stay as they are.
+  - *Sharp car mirrors*: twice as sharp and twice as far. Set Car Reflections in the game to the highest level.
+  - *Mirror housings in body colour*: for dozens of cars that have grey or chrome ones, also after a respray.
+  - *Better engine blocks*: metal with relief and shine under the bonnet, also on top of an HD texture pack.
   - *Police difficulty*: a bar under the stars, officers on the map, and easy, normal or realistic rules for hiding.
   - *Speed cameras and fines*: speeding and red lights cost money, to be paid in the F2 menu, and
     the photo of the camera is shown with the fine. Unpaid fines bring an officer to

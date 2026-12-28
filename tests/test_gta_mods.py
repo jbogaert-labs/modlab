@@ -17,6 +17,7 @@ sys.path[:0] = [str(ROOT), str(ROOT / "tests")]
 
 from plugins import gta_mods as M  # noqa: E402
 from plugins import gta_people, ue4fx, ue4pak, ue4pkg, ue4tex  # noqa: E402
+import scenery_files  # noqa: E402
 from test_gta import make_share  # noqa: E402
 from test_gta_explosions import package  # noqa: E402
 from test_gta_map import cooked_texture  # noqa: E402
@@ -82,6 +83,7 @@ def game_files():
              M.TXD + "T_bloodpool_64_BC": texture(M.TXD + "T_bloodpool_64_BC", 128, (150, 0, 0, 255)),
              M.TXD + "T_bloodpool_64_N": texture(M.TXD + "T_bloodpool_64_N", 128, (128, 128, 255, 255)),
              M.TXD + "T_bloodshoe_BC": texture(M.TXD + "T_bloodshoe_BC", 128, SHOE)}
+    parts |= scenery_files.game_files()
     parts |= {f"{M.EFFECTS}Cascade/{name}": effect(name, modules) for name, modules in EFFECTS.values()}
     return nodes() | {path: data for p, files in parts.items() for path, data in M.packed(p, files).items()}
 
@@ -151,6 +153,15 @@ def test_effects(files):
     print("OK   smoke, spray and flame: other numbers in what is switched on, nothing else")
 
 
+def test_scenery(files):
+    from test_gta_scenery import Files
+    read = Files(scenery_files.game_files())
+    for mod, make in (("shore", M.gta_scenery.shore_files), ("ground", M.gta_scenery.ground_files), ("mirrors", M.gta_scenery.mirror_files),
+                      ("housings", M.gta_mirrors.files), ("engines", M.gta_scenery.engine_files)):
+        assert files[mod] == {k: v for p, f in make(read).items() for k, v in M.packed(p, f).items()}, mod
+    print("OK   shore, ground, mirrors and engines are in their paks")
+
+
 def test_settings(c, url, ini, states):
     post = lambda **b: c.post(url + "/settings", json=b)      # noqa: E731
     keys = M.MODS["handling"]["settings"]
@@ -212,6 +223,17 @@ def test_app():
     paks = {m: pak_of(mods / M.MODS[m]["pak"]) for m in M.PAKS}
     test_paks(paks)
     test_effects(paks)
+    test_scenery(paks)
+    # an HD pack in ~mods: the engines come from its picture, and what cannot be read is left alone
+    hd = {k: v for p in (f"{M.gta_scenery.PARTS}_{x}" for x in ("BC", "N", "P")) for k, v in M.packed(
+        p, scenery_files.texture(p, scenery_files.parts_picture(512, 2), "PF_BC5" if p.endswith("_N") else "PF_DXT1")).items()}
+    (mods / "969-ModLab-HDTextures-Own_P.pak").write_bytes(ue4pak.write_pak(hd))
+    (mods / "zzz-broken_P.pak").write_bytes(b"no pak")
+    assert post("/install", ids=["engines"], dry_run=False).status_code == 200
+    assert middle(pak_of(mods / M.MODS["engines"]["pak"]), f"{M.gta_scenery.PARTS}_BC")[0] == (512, 512)
+    for name in ("969-ModLab-HDTextures-Own_P.pak", "zzz-broken_P.pak"):
+        (mods / name).unlink()
+    print("OK   engines on top of an HD pack")
     test_settings(c, url, cleo / "modlab-gta-handling.ini", states)
 
     assert post("/toggle", ids=["blood", "hud"], enabled=False).status_code == 200
@@ -254,6 +276,7 @@ def test_app():
 
 
 if __name__ == "__main__":
+    scenery_files.use_recipes()
     test_scripts()
     test_app()
     print("all passed")
