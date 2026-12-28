@@ -45,6 +45,11 @@ All notable changes to ModLab are listed here. Versions follow [Semantic Version
 - **Login**: the pages and ModLab agree on who is signed in when the browser sends the session cookie twice, which
   happens when another site on the same domain uses the same cookie name.
 
+### Fixed
+- **GTA mod menu: changing CJ's muscle and fat could crash San Andreas.** Building his body makes the game finish everything
+  that is still loading at once, which the engine does not always survive. The menu now waits until nothing has been
+  loading for half a second. His body changes a moment later than before.
+
 ### Removed
 - **GTA light** for San Andreas - The Definitive Edition. It could make the picture flicker. If you installed it, the GTA
   Trilogy page still shows a *Light* card that removes it from the game, with a backup.
