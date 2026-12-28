@@ -15,11 +15,11 @@ from __future__ import annotations
 
 import hashlib
 import json
-import urllib.request
 from functools import lru_cache
 from pathlib import Path
 
 import numpy as np
+import requests
 from scipy import signal
 
 from plugins import gta_engine_pack as EP
@@ -54,10 +54,13 @@ def fetch(i: str, path: Path) -> None:
     url = load()["recordings"][i]["url"]
     if not url.startswith(HOST):
         raise ValueError(f"recording {i} is not on Freesound")
-    with urllib.request.urlopen(urllib.request.Request(url, headers={"User-Agent": "ModLab"}), timeout=60) as r:
-        b = r.read(MAX_DOWNLOAD + 1)
-    if len(b) > MAX_DOWNLOAD:
-        raise ValueError(f"recording {i} is larger than expected")
+    b = bytearray()
+    with requests.get(url, stream=True, timeout=60, headers={"User-Agent": "ModLab"}) as r:
+        r.raise_for_status()
+        for part in r.iter_content(1 << 16):
+            b += part
+            if len(b) > MAX_DOWNLOAD:
+                raise ValueError(f"recording {i} is larger than expected")
     path.write_bytes(b)
 
 
