@@ -45,6 +45,11 @@ All notable changes to ModLab are listed here. Versions follow [Semantic Version
 - **Login**: the pages and ModLab agree on who is signed in when the browser sends the session cookie twice, which
   happens when another site on the same domain uses the same cookie name.
 
+### Fixed
+- **The health bar of San Andreas keeps its normal thickness** with *San Andreas HD · part 1*. The pack also enlarged the
+  frame of the bar, and the game then drew a thick black edge with a thin red line inside. The frames of the bar and of
+  dialog boxes are no longer in the pack. Install the pack again to get the normal bar back.
+
 ### Removed
 - **GTA light** for San Andreas - The Definitive Edition. It could make the picture flicker. If you installed it, the GTA
   Trilogy page still shows a *Light* card that removes it from the game, with a backup.
