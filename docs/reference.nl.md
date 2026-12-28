@@ -274,8 +274,16 @@ De pagina's zijn NL/EN (`ui/i18n.js`).
   heeft. Het exe-bestand verandert nooit. Tabelgegevens (uit gta-reversed, indeling gecontroleerd op de Definitive
   Edition) staan in `plugins/gta_audio_sa_banks.json`. Experimenteel.
 - **GTA Geluidsmotor** (`plugins/gta_engine.py`, `ui/gta-engine.html`, `addons/gta-engine`, `plugins/gta_engine_pack.py`):
-  vervangt het motorgeluid van een auto in San Andreas zelf, niet de samples ervan. In de game geprobeerd met twee auto's;
-  het geluid van andere auto's in het verkeer is alleen buiten de game getest. De pagina heeft drie stappen:
+  vervangt het motorgeluid van een auto in San Andreas zelf, niet de samples ervan.
+  - *Alle auto's in één keer* vraagt één klik. `plugins/gta_engine_library.json` heeft recepten voor 154 auto's, motoren,
+    vrachtwagens en bussen: welke van 57 vrije opnames op Freesound (CC0 of CC BY) samen elk van de 41 geluiden vormen, waar elke
+    motorcyclus begint, en per auto het toerental, de versnellingen, toonhoogte en het niveau. In de repository zit daar geen
+    geluid van. ModLab haalt de voorbeelden op (70 MB, zonder account), knipt de geluiden (`plugins/gta_engine_library.py`),
+    bewaart die in `data/gta/engine/voices` en wist de downloads. Is een opname niet bereikbaar, dan worden de andere geluiden
+    toch gemaakt en haalt een nieuwe klik enkel op wat ontbreekt. De versnellingen volgen de topsnelheid van elke auto in je
+    eigen game. Zonder vinkje houdt een auto het geluid van de game; een geluid dat je zelf maakte, gaat altijd voor. De pagina
+    toont makers en licenties: vermeld die als je de gemaakte pakketten deelt.
+  De stappen voor een eigen geluid:
   1. *Geluid maken*: kies een auto van de game en geef de naam van de echte auto. ModLab zoekt op YouTube met dezelfde
      regels als *Bank uit opname*, of gebruikt een opname die je uploadt. Het haalt zes video's van 20 seconden of langer op, en hoogstens tien zolang
      er een stuk of genoeg stationair ontbreekt (eerst video's met stationair of een koude start in de titel), knipt elk stuk optrekken, gas los en stationair daarin in motorcycli en meet die
@@ -294,20 +302,29 @@ De pagina's zijn NL/EN (`ui/i18n.js`).
      naar `.off`; *Alles terugzetten* haalt na een back-up alle bestanden weg en bewaart de geluiden in ModLab. Heeft CLEO
      Redux nodig (`GTA Menu` installeert het).
   API: `GET /api/gta/engine/sa`, `POST .../make`, `GET .../job`, `POST .../job/cancel`, `GET .../demo.wav?model=`,
-  `POST .../settings`, `.../remove`, `.../install` (`dry_run`), `.../toggle`, `.../restore`. Tests:
+  `POST .../settings`, `.../remove`, `.../install` (`dry_run`), `.../toggle`, `.../restore`, `.../library/make`,
+  `.../library/set` (`on`, of `model` en `use`), `GET .../library/credits`. Tests:
   `python tests/test_gta_engine_page.py`, `python tests/test_ui_gta_engine.py`. Onderdelen van de add-on:
   - `engine_core.h`, gewone C++17 zonder aanroepen naar Windows of de game. Leest een pakket (`.mle`: instellingen van
     motor en versnellingsbak, daarna lagen met 16-bits opnames en van elke motorcyclus de plaats, lengte en het
     toerental), berekent toerental, versnelling en belasting, en mengt de lagen in fase. Een game die zelf een toerental
     geeft, kan dat doorgeven.
   - `modlab_gta_engine.cpp`, de DLL: speelt het geluid af via WASAPI in een eigen thread, leest het toetsenbord en dooft
-    uit als het script 0,2 s niets meldt of de game niet vooraan staat. Pakketten heten `modlab-engine\<model>.mle`.
+    uit als het script een derde seconde niets meldt of de game niet vooraan staat. In het pauzemenu, in tussenfilmpjes en
+    bij een zwart scherm is hij stil. Waarden lopen vloeiend tussen twee beelden, dus 20 beelden per seconde geeft geen
+    stapjes. Pakketten heten `modlab-engine\<model>.mle`; een regel in `modlab-engine-cars.txt` geeft een auto een gedeeld
+    geluid met eigen instellingen. Een auto waarvan het pakket niet leesbaar is, houdt het geluid van de game.
     Zolang de geluidsuitvoer werkt, wijst hij de auto's in `modlab-engine-mute.txt` naar een stille motorbank, in
     dezelfde tabel in het geheugen als *GTA Eigen geluid per auto*. Werkt de uitvoer niet of drukt de speler op F10, dan
-    komen de oude banken terug voor auto's die daarna verschijnen. Stopt de game vlak na het starten van de DLL, dan
-    slaat de volgende start hem één keer over. Logbestand: `modlab-gta-engine.log`. Gas en rem komen uit de game,
+    komen de oude banken terug voor auto's die daarna verschijnen. Na drie starts op rij die in een crash eindigden, wacht het
+    geluid, zegt dat op het scherm, en zet F10 het aan. Met `on=0` in `modlab-engine.ini` blijft het uit. Logbestand: `modlab-gta-engine.log`. Gas en rem komen uit de game,
     het toetsenbord (W, S en de pijltjes, op hun plaats, dus ook Z op AZERTY) en de triggers van de controller (XInput). Ziet geen daarvan gas terwijl de auto blijft versnellen,
     dan leidt de geluidsmotor het gas af uit de snelheid.
+  - *Plofjes van sportauto's*: 25 sportauto's hebben echte plofjes uit de uitlaat: een of twee bij elke schakeling op vol gas,
+    en een uitstervende reeks na gas los op hoge toeren. `vendor/gta-engine/pops.pcm` bevat er 32, geknipt uit
+    [geluid 457733](https://freesound.org/people/Jonas_Jocys/sounds/457733/) van Jonas_Jocys (CC BY 4.0, bewerkt), en zit in
+    de DLL. `cleo/modlab-gta-flames.js` toont bij een harde plof een korte vlam aan de uitlaat: het mondingsvuur van de game,
+    zonder brand of schade. Beide kunnen uit op de pagina (`pops=0` en `flames=0` in `modlab-engine.ini`).
   - `tyres.h`, ook gewone C++17: de banden van de auto waarin de speler rijdt, met of zonder eigen motorgeluid. De slip
     volgt uit hoe hard de auto snelheid verliest (9 tot 18 m/s²) hoe snel hij zijwaarts beweegt en hoe hard hij
     wegrijdt; het niveau volgt de slip, de toonhoogte de snelheid, en een lange slip wordt voller. De ondergrond is niet bekend, dus slippen op gras klinkt ook naar rubber. De opname
@@ -315,12 +332,12 @@ De pagina's zijn NL/EN (`ui/i18n.js`).
     van Freesound (CC0), en zit in de DLL. `tyres=` in `modlab-engine.ini` regelt het volume (0 tot 200); opnieuw
     installeren zet het terug op 100.
   - `cleo/modlab-gta-engine.js`, het CLEO Redux-script: geeft elk beeld snelheid, zijwaartse snelheid, model, gas, rem, schade, camera en "in
-    de lucht" door. Het zoekt ook de zes dichtstbijzijnde rijdende auto's met een
-    pakket binnen 90 m; de DLL speelt die met afstand, dopplereffect en het volume `traffic` uit `modlab-engine.ini`. Het
+    de lucht" door. Het zoekt ook de 24 dichtstbijzijnde rijdende auto's met een
+    geluid binnen 90 m, uit de lijst met voertuigen in het geheugen (beide bouwen van versie 1.0.112) of door te zoeken; de DLL speelt die met afstand, dopplereffect en het volume `traffic` uit `modlab-engine.ini`. Het
     leest alleen. Opdrachten die de gameversie niet kent, slaat het over.
   `test/render.cpp` maakt van een rit (`.csv`) geluid op een pc zonder de game. `tests/test_gta_engine.py` test
   pakketten, geluidsmotor en script met gemaakte opnames. In de repository staan geen opnames uit games of video's;
-  de enige opname is de CC0-opname van de banden.
+  de enige opnames zijn de banden (CC0) en de plofjes (CC BY 4.0).
 - **GTA Weer** (`plugins/gta_weather.py`, `ui/gta-weather.html`, `addons/gta-weather`): vervangt het weer van GTA III,
   Vice City en San Andreas door ons eigen weer. De pagina zet de ReShade-add-on `modlab_gta_weather.addon64` na een
   back-up naast `dxgi.dll`, zet hem uit en aan (`.off` achter de naam) en haalt hem weg. Geen enkel bestand van de game
@@ -370,13 +387,41 @@ De pagina's zijn NL/EN (`ui/i18n.js`).
   `.../preview.jpg` (`relief`, `shine`, `after`), `POST .../make` (`relief`, `shine`: 0 tot 2), `.../stop`, `.../install`
   (`dry_run`), `.../toggle`, `.../restore`, `.../clear`. Tests: `python tests/test_gta_relief.py`,
   `python tests/test_ui_gta_relief.py`.
-- **Meer mods voor San Andreas** (experimenteel; `plugins/gta_mods.py`, `ui/gta-mods.html`, `addons/gta-mods`): zeven mods op één
+- **Meer mods voor San Andreas** (experimenteel; `plugins/gta_mods.py`, `ui/gta-mods.html`, `addons/gta-mods`): vijfentwintig mods op één
   pagina, samen of apart te installeren, bij te werken, uit te zetten (`.off` achter de naam) en te verwijderen, altijd na een
-  back-up. Geen enkel bestand van de game verandert. Alles behalve het bloed heeft CLEO Redux nodig; de bouwmodus ook het modmenu (F2).
+  back-up. Geen enkel bestand van de game verandert. Bloed, rook, spatwater, vlam, waterrand, grond, spiegels, motorblokken, ogen en haar werken zonder CLEO Redux, de rest heeft het nodig; de bouwmodus, de vijf politiemods met sterren, boetes, gevangenis en jagers, Zaken en geld en de telefoon ook het modmenu (F2).
   - *Bouwmodus* (`modlab-gta-build.js`): muren, vloeren, trappen en daken op een raster, gemaakt van schuttingpanelen die de game al
     heeft. Aan te zetten in F2, waar je ook de toetsen kiest. In missies en voor het laden van een save wordt alles opgeruimd.
+  - *Eigen rijmodel* (`modlab-gta-handling.js`, `modlab_gta_handling.dll`): rekent de auto of vrachtwagen van de speler uit in stappen
+    van 2 ms, met banden, vering, motor en versnellingen naar zijn echte voorbeeld. Andere voertuigen en onverwachte toestanden gaan naar
+    het model van de game. Het script maakt ook de cijfers van de game in het geheugen zwaarder, ook voor het verkeer; F2 schakelt beide.
+    Zes schuifjes op de pagina (-5 tot 5) staan in `CLEO/modlab-gta-handling.ini`, dat de DLL leest als de game start.
   - *Strengere politie* (`modlab-gta-police.js`): snellere politie, meer eenheden en wegversperringen, 30% meer wapenschade en het leger
     na een halve minuut met zes sterren. Tijdens een missie gelden de cijfers van de game.
+  - *Moeilijkheid van de politie* (`modlab-gta-wanted.js`): een balk onder de sterren, agenten op de kaart zolang de speler gezocht wordt, en
+    drie standen voor hoe zwaar een misdaad telt en hoe lang verstoppen duurt. De game houdt de sterren bij; het script verschuift alleen de punten erachter.
+  - *Flitsers en boetes* (`modlab-gta-cameras.js`, `modlab-gta-cameras.json`): `plugins/gta_roads.py` berekent de plekken uit het wegennet
+    van de eigen game (`data/paths/NODES*.DAT`) en schrijft ze in het JSON-bestand: zeven kruispunten met verkeerslichten en tot zes rechte
+    wegen per stad, en acht wegen erbuiten. Een boete betaal je in F2 binnen een speldag. Daarna is ze anderhalf keer zo duur en
+    volgen een agent, een wielklem en een sleepwagen; de auto koop je terug bij het politiebureau.
+    De foto naast de boete komt van een ReShade-add-on (`modlab_gta_flash.addon64`): de camera van de game staat enkele beelden lang aan de
+    kant van de weg, terwijl het laatste beeld op het scherm blijft. Is daar geen plaats, dan is het wat de speler ziet; F2 zet het uit.
+  - *Gevangenis* (`modlab-gta-prison.js`): wie met vier sterren of meer wordt opgepakt, gaat naar de cel van het politiebureau in die stad,
+    in een filmpje van ongeveer tien seconden. Daarna wordt de borg (4.000 tot 15.000) betaald, of gaan er twaalf uur voorbij bij te weinig geld.
+  - *Corrupte agent* (`modlab-gta-officer.js`): laat de boetes van de flitsers verdwijnen voor een maandelijks bedrag, vraagt steeds meer en kan
+    de speler verraden. *Premiejagers* (`modlab-gta-hunters.js`): komen vaker naarmate de speler meer geld en sterren heeft of had.
+    Deze vijf doen niets in missies, zetten niets in een save en bewaren hun getallen in `modlab-gta-keep.ini` naast het modmenu.
+  - *Zaken en geld* (`modlab-gta-business.js`): labs, overvallen, smokkel en een race, elk met een eigen schakelaar in F2 > Geld, waar je ook
+    de plekken op de kaart zet. Alles begint op een cirkel op de grond: ga erin staan voor het aanbod, blijf vier seconden om het aan te
+    nemen, en stap eraf en erop voor het volgende. Een lab maakt van voorraad 20 dozen in 16 minuten, de kwekerij in 32. Je verkoopt ze met
+    een busje aan drie kopers, voor meer geld in een andere stad, en een bende kan een vol lab aanvallen. Een overval kost een inleg (10.000 of
+    100.000) en levert vijf keer zoveel op; de inleg komt terug als er een missie begint voor de eerste wagen open is. De prijzen wisselen
+    elke speldag. Wat de speler bezit staat in `modlab-gta-keep.ini`, niet in de save.
+  - *Mobiele telefoon* (`modlab-gta-phone.js`, `modlab_gta_phone.addon64`): P haalt hem tevoorschijn. De ReShade-add-on tekent de telefoon,
+    maakt de piepjes en hoort de toetsen; het script doet alles in de game. *Call*: twee vrienden komen van buiten beeld, lopen mee, stappen in,
+    schieten terug op wie CJ of hen raakt, en zijn weg voor een missie begint of de game kan opslaan. *Police* en *Supplies* tonen wat de
+    flitsers, de agent en de labs in het modmenu bewaren, en geven dezelfde opdrachten als F2; voorraad kost evenveel als in de cirkel. *Weapons* zijn duurder
+    dan in de winkel. Het beeld (`assets/gta-mods/phone.png`, getekend door `addons/gta-mods/phone/picture.py`) gaat mee als `CLEO/modlab-gta-phone.rgba`.
   - *Vechtstijlen* (`modlab-gta-fight.js`): K kiest boksen, kickboksen, karate, taekwondo of MMA, in combinaties van bewegingen die de
     game heeft. De eigen stijl blijft in de save bewaard en komt binnen terug; sla dus op in een huis voor je de mod verwijdert.
   - *Barsten in muren* (`modlab-gta-impact.js`, `modlab_gta_impact.dll`, `956-ModLab-Impact_P.pak`): een barst, stof en vonken waar een
@@ -384,11 +429,30 @@ De pagina's zijn NL/EN (`ui/i18n.js`).
   - *Droog onder bruggen* (`modlab-gta-shelter.js`, `modlab_gta_shelter.dll`): het script zoekt een dak boven en rond de camera, de DLL
     vertelt de regen van de game waar het ophoudt.
   - *Nieuw bloed* (`993-ModLab-Blood_P.pak`): donkerdere plassen en voetafdrukken. *Schoon scherm* (`modlab-gta-hud.js`): Shift+H verbergt de HUD.
+  - *Vollere bandenrook*, *Korter spatwater* en *Zichtbaar mondingsvuur* (`983-ModLab-TireSmoke_P.pak`, `-WheelSpray_P`, `-MuzzleFlash_P`):
+    het effect uit de eigen game van de gebruiker met enkele andere getallen (hoeveel deeltjes, hoe lang, hoe groot). Een ander effect dan verwacht wordt geweigerd.
+  - *Zachte waterrand* en *Gras en zand zonder herhaling* (`985-ModLab-Shore_P.pak`, `985-ModLab-Ground_P.pak`; `plugins/gta_scenery.py`):
+    extra instructies in de pixelshaders van het water en van zes grondmaterialen. De instructies zijn van ModLab zelf en staan als tekst in de
+    plugin; `ue4shader.Program` zet ze erin. `gta_scenery_shaders.json` zegt per hash waar ze in elke shader komen en welke registers wat
+    bevatten. Een shader die niet in de lijst staat, betekent een andere gameversie: dan wordt er niets geschreven. De waterrand gaat voor op het water van
+    `984-ModLab-Nature_P.pak`.
+  - *Scherpe autospiegels* (`951-ModLab-Mirrors_P.pak`): beelden van 1024 in plaats van 512 pixels, zicht tot 100 m in plaats van 50 m, en glas dat het beeld
+    zonder tint toont. Het live beeld vraagt de hoogste stand van Car Reflections in de game.
+  - *Spiegelkappen in de lakkleur* (`790-ModLab-MirrorHousings_P.pak`; `plugins/gta_mirrors.py`): de driehoeken rond het glas van een buitenspiegel gaan naar
+    een deel met de lak van de auto. De vorm blijft, en de lijst van beschadigde delen gaat mee. Vervangen auto's (`800-ModLab-Car-*`) gaan voor.
+  - *Mooiere motorblokken* (`972-ModLab-Engines_P.pak`): de motor in het onderdelenbeeld dat de meeste auto's delen, wordt metaal met reliëf. De rest van
+    dat beeld wordt letterlijk overgenomen. ModLab begint van het beeld in de hoogste pak in `~mods`, dus zet een HD-pakket voor voertuigen er eerst in.
+  - *Natuurlijke ogen* (`971-ModLab-Eyes_P.pak`; `plugins/gta_looks.py`): de gedeelde oogmaterialen van CJ, mensen op straat en de meeste personages krijgen
+    een nieuw beeld en bijna geen glans. De iris houdt haar kleur en krijgt een echte maat (1,06 cm); hoe groot de oogbol is, is per materiaal gemeten.
+  - *Haar met losse haren* (`971-ModLab-Hair_P.pak`): bepaalt de richting van het haar uit de kleur en de normal map van de game, en tekent
+    er haren langs in dezelfde kleuren (2048 pixels, reliëf 1024). Waar geen duidelijke richting is, zoals bij kort kroeshaar, een band of huid, blijft het
+    beeld. Gebruikt tot vier processorkernen, ongeveer 0,5 GB geheugen per kern en 2 GB vrije ruimte in de datamap, loopt op de achtergrond door en schrijft
+    pas op het einde in de game. `GET .../job` zegt hoe ver het is.
   - *Paks*: ter plaatse gemaakt van materialen en textures van de eigen game van de gebruiker en de beelden in `assets/gta-mods`, die
     `addons/gta-mods/pictures.py` berekent. ModLab bevat geen bestanden van de game.
   - *Veiligheid*: scripts en DLL's kijken eerst naar de versie van de game en doen niets bij een andere.
-  API: `GET /api/gta/mods/sa`, `POST .../install` (`ids`, `dry_run`), `.../toggle` (`ids`, `enabled`), `.../remove` (`ids`). Tests:
-  `python tests/test_gta_mods.py`, `python tests/test_ui_gta_mods.py`, `addons/gta-mods/test.sh`.
+  API: `GET /api/gta/mods/sa`, `POST .../install` (`ids`, `dry_run`), `.../toggle` (`ids`, `enabled`), `.../settings` (`id`,
+  `values`), `.../remove` (`ids`). Tests: `python tests/test_gta_mods.py`, `python tests/test_gta_looks.py`, `python tests/test_gta_scenery.py`, `python tests/test_gta_roads.py`, `python tests/test_ui_gta_mods.py`, `addons/gta-mods/test.sh`.
 - **GTA Natte straten** (`plugins/gta_wet.py`, `ui/gta-wet.html`, `addons/gta-wet`): laat straten in San Andreas spiegelen als
   het regent. De pagina zet de ReShade-add-on `modlab_gta_wet.addon64` na een back-up in de game, kiest de stand, zet hem uit
   en aan en haalt hem weg. Nodig: ReShade en CLEO Redux, zoals bij het weer. Geen enkel bestand van de game verandert.
@@ -427,7 +491,7 @@ De pagina's zijn NL/EN (`ui/i18n.js`).
   API: `GET /api/gta/dash/sa`, `POST .../install` (`dry_run`, `mph`, `size`, `lang`), `.../settings` (`mph`, `size` 60 tot 160),
   `.../toggle`, `.../restore`. Tests: `python tests/test_gta_dash.py`, `python tests/test_ui_gta_dash.py`, `addons/gta-dash/test.sh`.
 - **GTA DLSS** (`plugins/gta_dlss.py`, `ui/gta-dlss.html`, `addons/gta-dlss`): de rendergrootte van DLSS in San Andreas, en het
-  DLSS-bestand zelf. Alleen voor San Andreas 1.0.112.48699928, niet voor Vice City en GTA III.
+  DLSS-bestand zelf. Alleen voor San Andreas 1.0.112.48699928 (beide bouwen, ook die van de Epic Games Store), niet voor Vice City en GTA III.
   - *Add-on*: de game vraagt elk beeld aan de ingebouwde DLSS-plugin welk deel van het scherm hij moet berekenen. Voor *Quality*
     is dat 67% van de breedte en hoogte. De ReShade-add-on `modlab_gta_dlss.addon64` verandert dat ene getal in het geheugen in
     80% of 100% (DLAA). Geen hooks, en geen enkel bestand van de game verandert. Nodig: ReShade en CLEO Redux, zoals bij het weer.

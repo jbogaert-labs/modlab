@@ -1,9 +1,9 @@
 // ModLab engine sound (San Andreas DE): tells modlab_gta_engine.dll every frame what the player's car and cars nearby do. ModLab installs
 // this script as CLEO/modlab-gta-engine[mem][dll].js with the DLL next to it; the [mem] and [dll] tokens give CLEO Redux
 // permission to load the DLL. The script only reads. Commands: Sanny Builder library, sa_unreal.
-const VERSION = 3;
-const KEY = { IN_CAR: 0, MODEL: 1, SPEED: 2, THROTTLE: 3, BRAKE: 4, HEALTH: 5, DISTANCE: 6, PAN: 7, INTERIOR: 8, AIR: 9, ID: 10, SLIDE: 11 };
-const SLOT = 32, OTHERS = 6, RANGE = 90;     // keys per car, other cars at once, metres
+const VERSION = 7;
+const KEY = { IN_CAR: 0, MODEL: 1, SPEED: 2, THROTTLE: 3, BRAKE: 4, HEALTH: 5, DISTANCE: 6, PAN: 7, INTERIOR: 8, AIR: 9, ID: 10, SLIDE: 11, QUIET: 12 };
+const SLOT = 32, OTHERS = 24, RANGE = 90, SEARCHES = 3;     // keys per car, other cars at once, metres
 const CROSS = 16, SQUARE = 14;      // throttle and brake on a controller
 
 function load() {
@@ -14,7 +14,7 @@ function load() {
     if (!lib) continue;
     const get = (lib.getProcedure || lib.GetProcedure).bind(lib);
     const fn = (n) => Memory.Fn.X64I32(get(n));
-    return { hello: fn("modlab_engine_hello"), set: fn("modlab_engine_set"), commit: fn("modlab_engine_commit"), has: fn("modlab_engine_has") };
+    return { hello: fn("modlab_engine_hello"), set: fn("modlab_engine_set"), commit: fn("modlab_engine_commit"), tick: fn("modlab_engine_tick"), has: fn("modlab_engine_has") };
   }
   return null;
 }
@@ -39,6 +39,11 @@ const usable = (car) => !ask("IS_CAR_IN_WATER", false, car) && native("GET_CAR_H
 const NO_TYRES = new Set([417, 425, 430, 432, 435, 441, 446, 447, 448, 449, 450, 452, 453, 454, 460, 461, 462, 463, 464, 465, 468, 469, 472, 473,
   476, 481, 484, 487, 488, 493, 497, 501, 509, 510, 511, 512, 513, 519, 520, 521, 522, 523, 537, 538, 539, 548, 553, 563, 564, 569, 570, 577,
   581, 584, 586, 590, 591, 592, 593, 594, 595, 606, 607, 608, 610, 611]);
+// How loud the engines may be, in percent: silent in a cutscene and while the screen fades, soft while the player has no control.
+function quiet() {
+  if (ask("HAS_CUTSCENE_LOADED", false) || ask("GET_FADING_STATUS", false)) return 0;
+  return ask("IS_PLAYER_CONTROL_ON", true, 0) ? 100 : 35;
+}
 // Speed sideways in m/s: how far the tyres slip in a bend. -1 for a vehicle without car tyres.
 function slide(car, model, speed) {
   if (NO_TYRES.has(model)) return -1;
@@ -59,13 +64,35 @@ function place(set, car, view) {
   return d;
 }
 
-// Other cars. The game cannot list its cars, it only gives one of a model within a circle. So every frame asks for one
-// model in a circle somewhere around the camera; a car that was found is followed until it is gone or far away.
+// Other cars. The game keeps its vehicles in one list in memory, with a byte per place that says if it is taken; place and byte
+// together are the number that the commands use. This only reads that list, four times a second, and asks the game about each car.
+// The place of that list in the two builds of the game that were measured, by the time stamp of the exe: Rockstar Games Launcher and
+// Epic Games Store. Any other build uses the search below.
+const POOLS = { 0x66fc70b2: 0x572b598, 0x66fc8849: 0x572b5c0 }, IMAGE_SIZE = 0x5ca4400, LOOK = 5;      // LOOK: frames between two looks
+let blind = false;
+function list() {                               // the numbers of all vehicles, or null when the list is not where we expect it
+  if (blind) return null;
+  try {
+    const pointer = (at, image) => {
+      const lo = Memory.ReadI32(at, false, image) >>> 0, hi = Memory.ReadI32(at + 4, false, image);
+      return hi > 0 && hi < 0x7fff ? hi * 0x100000000 + lo : 0;
+    };
+    const pe = Memory.ReadI32(0x3c, false, true), pool = Memory.ReadI32(pe + 0x50, false, true) === IMAGE_SIZE ? POOLS[Memory.ReadI32(pe + 8, false, true)] : 0;
+    if (!pool) { blind = true; return null; }
+    const p = pointer(pool, true), flags = p && pointer(p + 8, false), size = p ? Memory.ReadI32(p + 16, false, false) : 0, out = [];
+    if (!p) return [];                          // no game yet
+    if (!flags || size < 20 || size > 2000) { blind = true; log("ModLab engine: the list of vehicles is not where it should be, searching instead"); return null; }
+    for (let i = 0; i < size; i++) { const flag = Memory.ReadU8(flags + i, false, false); if (flag < 0x80) out.push(i * 256 + flag); }
+    return out;
+  } catch (e) { blind = true; log("ModLab engine: no list of vehicles (" + e + "), searching instead"); return null; }
+}
+// Without that list: the game gives one car of a model within a circle. So every frame asks for a few models in a circle
+// somewhere around the camera; a car that was found is followed until it is gone or far away.
 const seen = new Map();             // car -> { model, slot }
 let models = [], checked = 0, turn = 0, clock = 0;
 function find(dll, mine, cam) {
   if (clock >= checked) {           // the synth can be switched on and off during the game
-    checked = clock + 120;
+    checked = clock + 100;
     models = [];
     for (let m = 400; m < 612; m++) if (dll.has(m)) models.push(m);
   }
@@ -76,7 +103,19 @@ function find(dll, mine, cam) {
 }
 function others(dll, mine, view) {
   clock++;
-  if (view) find(dll, mine, view.cam);
+  const look = clock % LOOK === 1, all = view && look ? list() : null;
+  if (all) for (const car of all) {
+    if (car === mine || seen.has(car) || !native("DOES_VEHICLE_EXIST", car)) continue;
+    const model = native("GET_CAR_MODEL", car);
+    if (dll.has(model)) seen.set(car, { model, slot: 0 });
+  }
+  if (view && blind) for (let i = 0; i < SEARCHES; i++) find(dll, mine, view.cam);
+  if (look || !view) choose(mine, view);
+  for (let s = 1; s <= OTHERS; s++) tell(dll, s, view);
+}
+// Which cars are heard: the nearest ones with a driver. A car keeps its place for as long as it is one of them.
+let taken = {};
+function choose(mine, view) {
   const near = [];
   for (const [car, c] of seen) {
     if (!view || car === mine || !native("DOES_VEHICLE_EXIST", car) || native("GET_CAR_MODEL", car) !== c.model) { seen.delete(car); continue; }
@@ -87,20 +126,25 @@ function others(dll, mine, view) {
   }
   near.sort((a, b) => a.d - b.d);
   for (const n of near.splice(OTHERS)) n.c.slot = 0;
-  const taken = {};
+  taken = {};
   for (const n of near) if (n.c.slot) taken[n.c.slot] = n;
   for (const n of near) for (let s = 1; !n.c.slot; s++) if (!taken[s]) { taken[s] = n; n.c.slot = s; }
-  for (let s = 1; s <= OTHERS; s++) {
-    const set = (k, v) => dll.set(k + s * SLOT, Math.round(v) | 0), n = taken[s];
-    set(KEY.IN_CAR, n ? 1 : 0);
-    if (!n) continue;
-    set(KEY.ID, n.car);
-    set(KEY.MODEL, n.c.model);
-    set(KEY.SPEED, native("GET_CAR_SPEED", n.car) * 1000);
+}
+const told = {};
+function tell(dll, s, view) {
+  const set = (k, v) => dll.set(k + s * SLOT, Math.round(v) | 0);
+  let n = taken[s];
+  if (n && !native("DOES_VEHICLE_EXIST", n.car)) { seen.delete(n.car); delete taken[s]; n = null; }
+  if (!n) { if (told[s]) { told[s] = 0; set(KEY.IN_CAR, 0); } return; }
+  if (told[s] !== n.car || (clock + s) % LOOK === 0) {      // what hardly changes: once in a while
+    if (told[s] !== n.car) { set(KEY.ID, n.car); set(KEY.MODEL, n.c.model); }
     set(KEY.HEALTH, native("GET_CAR_HEALTH", n.car));
     set(KEY.AIR, ask("IS_CAR_IN_AIR_PROPER", false, n.car) ? 1 : 0);
-    place(set, n.car, view);
+    set(KEY.IN_CAR, 1);
+    told[s] = n.car;
   }
+  set(KEY.SPEED, native("GET_CAR_SPEED", n.car) * 1000);
+  place(set, n.car, view);
 }
 
 function frame(dll) {
@@ -109,6 +153,7 @@ function frame(dll) {
   const mine = native("IS_PLAYER_PLAYING", 0) && native("IS_CHAR_IN_ANY_CAR", me) ? native("STORE_CAR_CHAR_IS_IN_NO_SAVE", me) : 0;
   const cam = ask("GET_ACTIVE_CAMERA_COORDINATES", null), at = ask("GET_ACTIVE_CAMERA_POINT_AT", null);
   const view = cam && at ? { cam, at } : null;
+  set(KEY.QUIET, quiet());
   if (mine && usable(mine)) {
     set(KEY.IN_CAR, 1);
     set(KEY.ID, mine);
@@ -127,6 +172,24 @@ function frame(dll) {
   dll.commit();
 }
 
+// What the player has to know: never silently without the engine sounds.
+const SAY = {
+  1: "Engine sound: ON", 2: "Engine sound: OFF, the game has its own sound",
+  3: "Engine sound is waiting: the game crashed 3 times in a row. Switch it on with F10",
+  4: "Engine sound stopped because of an error. Switch it on with F10",
+  5: "Engine sound: no sound output found. It comes back by itself",
+};
+let waiting = [];
+function tick(dll) {                    // keeps a message until the player can see it
+  const code = dll.tick();
+  if (code === 1 || code === 2) waiting = [];
+  if (code) { log("ModLab engine: " + SAY[code]); waiting.push(SAY[code]); }
+  if (!waiting.length) return;
+  try {
+    if (native("IS_PLAYER_PLAYING", 0) && !ask("GET_FADING_STATUS", false) && !ask("HAS_CUTSCENE_LOADED", false)) showTextBox(waiting.shift());
+  } catch (e) { /* no player yet: later */ }
+}
+
 function main() {
   const dll = load();
   if (!dll) { log("ModLab engine: modlab_gta_engine.dll not found"); return; }
@@ -136,6 +199,7 @@ function main() {
   let failed = 0;
   while (true) {
     wait(0);
+    tick(dll);
     try {
       frame(dll);
       failed = 0;
@@ -145,5 +209,5 @@ function main() {
   }
 }
 
-if (typeof globalThis !== "undefined" && globalThis.MODLAB_TEST) globalThis.MODLAB_ENGINE = { KEY, SLOT, OTHERS, seen, frame, ask, load };
+if (typeof globalThis !== "undefined" && globalThis.MODLAB_TEST) globalThis.MODLAB_ENGINE = { KEY, SLOT, OTHERS, seen, frame, tick, ask, load };
 else main();

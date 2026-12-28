@@ -239,8 +239,15 @@ Code: `plugins/ai_*.py`, `ui/ai.html`; test: `tests/test_ai_assistant.py`.
   when the table still holds the expected original banks. The executable is never changed. Table data (from
   gta-reversed, layout checked on the Definitive Edition) is in `plugins/gta_audio_sa_banks.json`. Experimental.
 - **GTA engine synth** (`plugins/gta_engine.py`, `ui/gta-engine.html`, `addons/gta-engine`, `plugins/gta_engine_pack.py`):
-  replaces the engine sound of a car in San Andreas instead of its samples. Tried in the game with two cars; the sound of
-  other cars in traffic has only been tested outside the game. The page has three steps:
+  replaces the engine sound of a car in San Andreas instead of its samples.
+  - *Every car at once* needs one click. `plugins/gta_engine_library.json` has recipes for 154 cars, bikes, lorries and buses:
+    which of 57 free recordings on Freesound (CC0 or CC BY) make up each of 41 voices, where every engine cycle starts, and the
+    engine speeds, gears, pitch and level of each car. The repository holds no sound of them. ModLab downloads the previews
+    (70 MB, no account needed), cuts the voices (`plugins/gta_engine_library.py`), keeps those in `data/gta/engine/voices` and
+    deletes the downloads. When a recording cannot be reached, the other voices are still made and a new click fetches only what
+    is missing. The gears follow the top speed of each car in your own game. Untick a car to keep the sound of the game; a sound you
+    made for a car always wins. The page lists the makers and licences: name them when you share the finished packs.
+  The steps for a sound of your own:
   1. *Make a sound*: choose a car of the game and give the name of the real car. ModLab searches YouTube with the same
      rules as *Bank from recording*, or uses a recording you upload. It fetches six videos of 20 seconds or more, and up to ten while a part or
      enough idle is missing (videos with an idle or cold start in the title first), cuts every pull, lift-off and idle in them into engine cycles and measures those (`plugins/gta_engine_pick.py`):
@@ -256,18 +263,28 @@ Code: `plugins/ai_*.py`, `ui/ai.html`; test: `tests/test_ai_assistant.py`.
      car, unless you replaced those yourself. *Switch off* and F10 leave these two in place. If writing fails halfway, everything is put back. *Switch off* renames the script to `.off`; *Restore
      everything* removes all files after a backup and keeps the sounds in ModLab. Needs CLEO Redux (`GTA Menu` installs it).
   API: `GET /api/gta/engine/sa`, `POST .../make`, `GET .../job`, `POST .../job/cancel`, `GET .../demo.wav?model=`,
-  `POST .../settings`, `.../remove`, `.../install` (`dry_run`), `.../toggle`, `.../restore`. Tests:
+  `POST .../settings`, `.../remove`, `.../install` (`dry_run`), `.../toggle`, `.../restore`, `.../library/make`,
+  `.../library/set` (`on`, or `model` and `use`), `GET .../library/credits`. Tests:
   `python tests/test_gta_engine_page.py`, `python tests/test_ui_gta_engine.py`. Parts of the add-on:
   - `engine_core.h`, plain C++17 without Windows or game calls. It reads a pack (`.mle`: settings of the engine and
     gearbox, then layers of 16-bit recordings with the position, length and engine speed of each engine cycle), works out
     engine speed, gear and load, and mixes the layers in phase. A game that reports its own engine speed can pass it in.
   - `modlab_gta_engine.cpp`, the DLL: plays the synth through WASAPI in its own thread, reads the keyboard, and fades out
-    when it hears nothing from the script for 0.2 s or the game is not in front. Packs are `modlab-engine\<model>.mle`.
+    when it hears nothing from the script for a third of a second or the game is not in front. It is silent in the pause menu, in
+    cutscenes and while the screen fades. Values glide between two frames, so 20 frames per second give no steps. Packs are
+    `modlab-engine\<model>.mle`; a line in `modlab-engine-cars.txt` gives a car a shared voice with its own settings instead.
+    A car whose pack cannot be read keeps the sound of the game.
     While its sound output works, it points the cars in `modlab-engine-mute.txt` at a silent engine bank, in the same
     table in memory as *GTA own sound per car*. When the output fails or the player presses F10, the old banks return for
-    cars that appear from then on. If the game ends right after the DLL starts working, the next start skips it once.
+    cars that appear from then on. After three starts in a row that ended in a crash the sound waits, says so on the
+    screen, and F10 switches it on. `on=0` in `modlab-engine.ini` keeps it off.
     Log: `modlab-gta-engine.log`. Throttle and brake come from the game, the keyboard (W, S and the arrow keys, by place, so also Z on AZERTY) and the controller's triggers
     (XInput). When none of them shows throttle although the car keeps accelerating, the synth works it out from the speed.
+  - *Pops of sports cars*: 25 sports cars have real exhaust pops: one or two at every change up at full throttle, and a crackle
+    that dies out after lifting off at high revs. `vendor/gta-engine/pops.pcm` holds 32 of them, cut from
+    [sound 457733](https://freesound.org/people/Jonas_Jocys/sounds/457733/) by Jonas_Jocys (CC BY 4.0, edited), and is built
+    into the DLL. `cleo/modlab-gta-flames.js` shows a short flame at the exhaust with a hard pop: the muzzle flash of the game,
+    without fire or damage. Both can be switched off on the page (`pops=0` and `flames=0` in `modlab-engine.ini`).
   - `tyres.h`, also plain C++17: the tyres of the car the player drives, with or without a sound pack. Slip is worked out
     from how hard the car loses speed (9 to 18 m/s²) how fast it moves sideways and how
     hard it leaves from a standstill; level follows slip, pitch follows speed, and a long slide gets fuller. It cannot tell the surface, so a slide on grass sounds like rubber too. The recording is
@@ -275,12 +292,12 @@ Code: `plugins/ai_*.py`, `ui/ai.html`; test: `tests/test_ai_assistant.py`.
     on Freesound (CC0), and is built into the DLL. `tyres=` in `modlab-engine.ini` sets the volume (0 to 200);
     installing again sets it back to 100.
   - `cleo/modlab-gta-engine.js`, the CLEO Redux script: passes speed, speed sideways, model, throttle, brake, health, camera and
-    "in the air" every frame. It also finds the six nearest driven
-    cars with a sound pack within 90 m; the DLL plays those with distance, Doppler shift and the `traffic`
+    "in the air" every frame. It also finds the 24 nearest driven
+    cars with a sound within 90 m, from the list of vehicles in memory (both builds of version 1.0.112) or by searching; the DLL plays those with distance, Doppler shift and the `traffic`
     volume of `modlab-engine.ini`. It only reads. Commands that the game version does not know are skipped.
   `test/render.cpp` renders a drive (`.csv`) to sound on a PC without the game. `tests/test_gta_engine.py` tests packs,
   synth and script with generated recordings. The repository holds no recordings from games or videos;
-  the only recording is the CC0 one of the tyres.
+  the only recordings are the tyres (CC0) and the pops (CC BY 4.0).
 - **GTA weather** (`plugins/gta_weather.py`, `ui/gta-weather.html`, `addons/gta-weather`): replaces the weather of
   GTA III, Vice City and San Andreas with our own. The page installs the ReShade add-on `modlab_gta_weather.addon64` next to
   `dxgi.dll` after a backup, switches it off and on (`.off` behind the name) and removes it. No file of the game changes.
@@ -326,13 +343,42 @@ Code: `plugins/ai_*.py`, `ui/ai.html`; test: `tests/test_ai_assistant.py`.
   `.../preview.jpg` (`relief`, `shine`, `after`), `POST .../make` (`relief`, `shine`: 0 to 2), `.../stop`, `.../install`
   (`dry_run`), `.../toggle`, `.../restore`, `.../clear`. Tests: `python tests/test_gta_relief.py`,
   `python tests/test_ui_gta_relief.py`.
-- **More mods for San Andreas** (experimental; `plugins/gta_mods.py`, `ui/gta-mods.html`, `addons/gta-mods`): seven mods on one
+- **More mods for San Andreas** (experimental; `plugins/gta_mods.py`, `ui/gta-mods.html`, `addons/gta-mods`): twenty-five mods on one
   page, to install, update, switch off (`.off` behind the name) and remove together or one by one, always after a backup.
-  No file of the game changes. All but the blood need CLEO Redux; build mode also needs the mod menu (F2).
+  No file of the game changes. Blood, smoke, spray, flame, shore, ground, mirrors, engines, eyes and hair work without CLEO Redux, the rest needs it;
+  build mode, the five police mods with stars, fines, prison and hunters, shady business and the phone also need the mod menu (F2).
   - *Build mode* (`modlab-gta-build.js`): walls, floors, stairs and roofs on a grid, made of fence panels that the game has.
     Switched on in F2, where the keys can be changed too. Everything is cleared in missions and before a save is loaded.
+  - *Driving model* (`modlab-gta-handling.js`, `modlab_gta_handling.dll`): works out the player's car or lorry in steps of 2 ms,
+    with tyres, springs, engine and gears after its real example. Other vehicles and unexpected states go to the game's own model.
+    The script also makes the numbers of the game heavier in memory, for traffic too; F2 switches both. Six sliders on the page (-5 to
+    5) are kept in `CLEO/modlab-gta-handling.ini`, which the DLL reads when the game starts.
   - *Tougher police* (`modlab-gta-police.js`): faster police, more units and roadblocks, 30% more gun damage and an army after
     half a minute with six stars. Every number is the original one while a mission runs.
+  - *Police difficulty* (`modlab-gta-wanted.js`): a bar under the stars, officers on the map while the player is wanted, and three
+    levels for how much a crime counts and how long hiding takes. The game keeps the stars; the script only moves the points behind them.
+  - *Speed cameras and fines* (`modlab-gta-cameras.js`, `modlab-gta-cameras.json`): `plugins/gta_roads.py` works out the places from the
+    road network in the user's own game (`data/paths/NODES*.DAT`) and writes them to the JSON file: seven crossings with traffic lights
+    and up to six straight roads per city, and eight roads outside. A fine is paid in F2 within a day of the game. After that
+    it is half as much again, and an officer, a wheel clamp and a tow truck follow; the car is bought back at the police station.
+    The photo next to the fine comes from a ReShade add-on (`modlab_gta_flash.addon64`): the camera of the game stands at the roadside for a
+    few frames while the last picture stays on the screen. Without room for a camera it is what the player sees; F2 switches it off.
+  - *Prison* (`modlab-gta-prison.js`): who is arrested with four stars or more goes to the cell of that city's police station, in a film of
+    about ten seconds. Then the bail (4,000 to 15,000) is paid, or twelve hours go by when there is too little money.
+  - *Corrupt officer* (`modlab-gta-officer.js`): lets the fines of the cameras disappear for a monthly payment, asks for more and can betray
+    the player. *Bounty hunters* (`modlab-gta-hunters.js`): come more often the more money and stars the player has or had.
+    These five do nothing in missions, put nothing in a save and keep their numbers in `modlab-gta-keep.ini` next to the mod menu.
+  - *Shady business* (`modlab-gta-business.js`): labs, heists, smuggling and a race, each with its own switch in F2 > Money, which also
+    shows the places on the map. Everything starts on a circle on the ground: standing there tells the offer, four seconds take it, stepping
+    off and on gives the next one. A lab turns supplies into 20 boxes in 16 minutes, the farm in 32; they are sold to three buyers by van, for
+    more in another city, and a gang may attack a full lab. A heist costs a stake (10,000 or 100,000) and pays five times as much; the
+    stake comes back when a mission starts before the first truck is open. Prices change every day of the game. What the player owns is in
+    `modlab-gta-keep.ini`, not in the save.
+  - *Mobile phone* (`modlab-gta-phone.js`, `modlab_gta_phone.addon64`): P takes it out. The ReShade add-on draws the phone, makes the beeps and hears
+    the keys; the script does everything in the game. *Call*: two friends come from out of sight, walk along, get in the car, shoot back at who
+    hurts CJ or them, and are gone before a mission starts or the game can save. *Police* and *Supplies* show what the cameras, the officer and the
+    labs keep in the mod menu, and send them the same orders as F2; supplies cost what they cost on the ring. *Weapons* cost more than in the shop.
+    The picture (`assets/gta-mods/phone.png`, drawn by `addons/gta-mods/phone/picture.py`) goes along as `CLEO/modlab-gta-phone.rgba`.
   - *Fighting styles* (`modlab-gta-fight.js`): K chooses boxing, kickboxing, karate, taekwondo or MMA, in combinations of moves that
     the game has. The own style is kept in the save and put back inside buildings, so save in a house before removing the mod.
   - *Cracks in walls* (`modlab-gta-impact.js`, `modlab_gta_impact.dll`, `956-ModLab-Impact_P.pak`): a crack, dust and sparks where a
@@ -340,11 +386,29 @@ Code: `plugins/ai_*.py`, `ui/ai.html`; test: `tests/test_ai_assistant.py`.
   - *Dry under bridges* (`modlab-gta-shelter.js`, `modlab_gta_shelter.dll`): the script looks for a roof above and around the camera
     and the DLL tells the rain of the game where it ends.
   - *New blood* (`993-ModLab-Blood_P.pak`): darker pools and footprints. *Clean screen* (`modlab-gta-hud.js`): Shift+H hides the HUD.
+  - *Thicker tyre smoke*, *Shorter spray* and *Visible muzzle flash* (`983-ModLab-TireSmoke_P.pak`, `-WheelSpray_P`, `-MuzzleFlash_P`):
+    the effect of the user's own game with a few other numbers (how many particles, how long, how large). Another effect than expected is refused.
+  - *Softer shore* and *Grass and sand without repeats* (`985-ModLab-Shore_P.pak`, `985-ModLab-Ground_P.pak`; `plugins/gta_scenery.py`):
+    extra instructions in the pixel shaders of the water and of six ground materials. The instructions are ModLab's own and stand in the
+    plugin as text; `ue4shader.Program` puts them in. `gta_scenery_shaders.json` lists, by hash, where they go in each shader and which registers
+    hold what. A shader that is not in the list means another version of the game: then nothing is written. The shore wins from the water of `984-ModLab-Nature_P.pak`.
+  - *Sharp car mirrors* (`951-ModLab-Mirrors_P.pak`): pictures of 1024 instead of 512 pixels, sight of 100 m instead of 50 m, and glass that shows the
+    picture without a tint. The live picture needs the highest level of Car Reflections in the game.
+  - *Mirror housings in body colour* (`790-ModLab-MirrorHousings_P.pak`; `plugins/gta_mirrors.py`): the triangles around the glass of an outside mirror move to
+    a section with the paint of the car. The shape stays, and the list of damaged parts moves along. Replaced cars (`800-ModLab-Car-*`) win.
+  - *Better engine blocks* (`972-ModLab-Engines_P.pak`): the engine in the parts picture that most cars share becomes metal with relief. Every other part of
+    that picture is copied. It starts from the picture of the highest pak in `~mods`, so install an HD pack for vehicles first.
+  - *Natural eyes* (`971-ModLab-Eyes_P.pak`; `plugins/gta_looks.py`): the shared eye materials of CJ, people in the street and most characters get a
+    new picture and hardly any shine. The iris keeps its colour and gets a real size (1.06 cm); how large the eyeball is, was measured per material.
+  - *Hair with single hairs* (`971-ModLab-Hair_P.pak`): works out the direction of the hair from the colour and the normal map of the game, and
+    draws hairs along it in the same colours (2048 pixels, relief 1024). Where there is no clear direction, such as short curly hair, a band or skin, the
+    picture stays. Uses up to four processor cores, about 0.5 GB of memory per core and 2 GB of free space in the data folder, goes on in the background and writes to
+    the game only at the end. `GET .../job` tells how far it is.
   - *Paks*: made on the spot from the materials and textures of the user's own game and the pictures in `assets/gta-mods`, which
     `addons/gta-mods/pictures.py` calculates. ModLab holds no files of the game.
   - *Safety*: scripts and DLLs check the version of the game first and do nothing with another one.
-  API: `GET /api/gta/mods/sa`, `POST .../install` (`ids`, `dry_run`), `.../toggle` (`ids`, `enabled`), `.../remove` (`ids`). Tests:
-  `python tests/test_gta_mods.py`, `python tests/test_ui_gta_mods.py`, `addons/gta-mods/test.sh`.
+  API: `GET /api/gta/mods/sa`, `POST .../install` (`ids`, `dry_run`), `.../toggle` (`ids`, `enabled`), `.../settings` (`id`,
+  `values`), `.../remove` (`ids`). Tests: `python tests/test_gta_mods.py`, `python tests/test_gta_looks.py`, `python tests/test_gta_scenery.py`, `python tests/test_gta_roads.py`, `python tests/test_ui_gta_mods.py`, `addons/gta-mods/test.sh`.
 - **GTA wet roads** (`plugins/gta_wet.py`, `ui/gta-wet.html`, `addons/gta-wet`): makes streets in San Andreas reflect in the
   rain. The page installs the ReShade add-on `modlab_gta_wet.addon64` after a backup, chooses the mode, switches it off and on
   and removes it. Needs ReShade and CLEO Redux, like the weather. No file of the game changes.
@@ -381,7 +445,7 @@ Code: `plugins/ai_*.py`, `ui/ai.html`; test: `tests/test_ai_assistant.py`.
   API: `GET /api/gta/dash/sa`, `POST .../install` (`dry_run`, `mph`, `size`, `lang`), `.../settings` (`mph`, `size` 60 to 160),
   `.../toggle`, `.../restore`. Tests: `python tests/test_gta_dash.py`, `python tests/test_ui_gta_dash.py`, `addons/gta-dash/test.sh`.
 - **GTA DLSS** (`plugins/gta_dlss.py`, `ui/gta-dlss.html`, `addons/gta-dlss`): the render size of DLSS in San Andreas, and the
-  file of DLSS itself. Only for San Andreas 1.0.112.48699928, not for Vice City and GTA III.
+  file of DLSS itself. Only for San Andreas 1.0.112.48699928 (both its builds, also that of the Epic Games Store), not for Vice City and GTA III.
   - *Add-on*: the game asks its built-in DLSS plugin in every frame how much of the screen to render. For *Quality* the answer is
     67% of the width and height. The ReShade add-on `modlab_gta_dlss.addon64` changes that one number in memory to 80% or
     100% (DLAA). No hooks, and no file of the game changes. It needs ReShade and CLEO Redux, like the weather.

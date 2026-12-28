@@ -4,6 +4,56 @@ All notable changes to ModLab are listed here. Versions follow [Semantic Version
 
 ## [Unreleased]
 
+### Added
+- **More mods for San Andreas** (experimental): eighteen new mods on *GTA Trilogy › More mods*. Paks are made from your own game.
+  - *Driving model*: your car gets weight, with tyres that slip, springs that move and an engine with gears, for 133 cars and
+    lorries like their real examples. Six sliders on the page set grip, steering, brakes, springs, drifting and engine.
+  - *Thicker tyre smoke*: more smoke behind tyres that spin or slide, and it hangs in the air longer.
+  - *Shorter spray*: water behind the tyres on a wet road is a short splash instead of a cloud.
+  - *Visible muzzle flash*: the flame of a shot shows at 20 or 30 frames per second too.
+  - *Softer shore*: water runs out on the beach with wet sand, foam and small waves instead of a hard edge.
+  - *Grass and sand without repeats*: no more pattern of tiles in grass, sand, earth and rock. Streets stay as they are.
+  - *Sharp car mirrors*: twice as sharp and twice as far. Set Car Reflections in the game to the highest level.
+  - *Mirror housings in body colour*: for dozens of cars that have grey or chrome ones, also after a respray.
+  - *Better engine blocks*: metal with relief and shine under the bonnet, also on top of an HD texture pack.
+  - *Natural eyes*: off-white, with an iris of a natural size and hardly any shine, for CJ and people in the street.
+  - *Hair with single hairs*: the hair of about 200 people is drawn again on your own server, without a graphics card.
+    It takes 10 to 30 minutes; the page shows how far it is.
+  - *Police difficulty*: a bar under the stars, officers on the map, and easy, normal or realistic rules for hiding.
+  - *Speed cameras and fines*: speeding and red lights cost money, to be paid in the F2 menu, and
+    the photo of the camera is shown with the fine. Unpaid fines bring an officer to
+    the door, a wheel clamp and a tow truck. ModLab finds the places in the road network of your own game.
+  - *Prison*: arrested with four stars or more, CJ goes behind bars in a short film, and pays bail or serves his time.
+  - *Corrupt officer*: makes fines disappear for money, gets greedier and may betray you.
+  - *Bounty hunters*: the richer and more notorious you are, the more often they come.
+  - *Shady business*: drug labs and a weed farm, heists on armoured trucks, smuggling between the three cities, and a race through
+    San Andreas. The F2 menu shows every place on the map.
+  - *Mobile phone*: an old phone on the P key. Call two friends who walk along, ride along and shoot back, buy weapons, pay fines and
+    the officer, and have supplies brought to your labs.
+- **GTA engine synth: a real sound for every car.** One click makes engine sounds for 154 cars, bikes, lorries and buses in San
+  Andreas from 57 free recordings on Freesound. Your own server downloads them; ModLab only has the recipes. Listen to each
+  car first, leave out the ones you want to keep as they are, and make your own sound for a single car as before.
+- **GTA engine synth: exhaust pops and flames.** 25 sports cars get recorded pops at gear changes and after lifting off at
+  high revs, with a short flame from the exhaust. Both have a switch.
+- **GTA mod menu (F2)**: the *Police* menu shows fines, difficulty, the officer and the bounty, the *Money* menu shows labs, planners and dealers, and messages appear at the top of
+  the screen. Put the newest menu in the game for these mods.
+
+### Changed
+- **GTA engine synth**: 24 cars around you are heard at the same time instead of six. The sound follows the car
+  smoothly at 20 or 30 frames per second, and stays quiet in cutscenes and the pause menu. Put the sounds in the game again to get it.
+- **GTA HD textures** keep the colours of the game. The AI model makes pale surfaces a little lighter or pinker and flattens
+  fine grain; ModLab now puts both back when it installs a pack. Install a pack again to get it, without upscaling again.
+
+### Fixed
+- **GTA engine synth**: a game that was closed or crashed soon after the start no longer costs the engine sound of the next one. After
+  three crashes in a row the sound waits and says so on the screen; F10 switches it on. A car whose sound file is damaged
+  keeps the sound of the game instead of falling silent.
+- **GTA HD textures**: some walls and windows turned black from a distance. The smaller sizes now come straight from the game.
+- **San Andreas from the Epic Games Store**: that store has another build of version 1.0.112.48699928, with the same code at
+  other places. Build mode, tougher police, fighting styles, cracks in walls, DLSS quality, the film look, the silent bumps
+  and the menu step that updates CJ's body did nothing there; now they know both builds. The other mods find
+  their places by themselves and already worked. Install the mods again to get it.
+
 ## [1.27.0] - 2026-12-27
 
 ### Added

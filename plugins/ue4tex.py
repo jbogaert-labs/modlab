@@ -179,7 +179,8 @@ def _parse_at(d: bytes, i: int, n: int, ubulk_size):
     return info
 
 
-def _mip_data(uexp, info, ubulk, k):
+def mip_data(uexp, info, ubulk, k):
+    """De bytes van één mip, zoals ze in het bestand staan."""
     m = info["mips"][k]
     if m["where"] == "uexp":
         return uexp[m["pos"]:m["pos"] + m["size"]]
@@ -210,7 +211,7 @@ def decode(uexp: bytes, info: dict, ubulk: bytes | None = None, mip: int = 0):
     if not info.get("readable"):
         raise TexError(info.get("reason") or "pixelformaat niet leesbaar")
     m = info["mips"][mip]
-    raw = bytes(_mip_data(uexp, info, ubulk, mip))
+    raw = bytes(mip_data(uexp, info, ubulk, mip))
     f = FORMATS[info["format"]]
     w, h = m["w"], m["h"]
     if "raw" in f:
@@ -306,14 +307,17 @@ def _zero_lod_bias(props: bytearray, names: list) -> bool:
     return True
 
 
-def rebuild(uasset: bytes, uexp: bytes, info: dict, img, ubulk: bytes | None = None, progress=None):
+def rebuild(uasset: bytes, uexp: bytes, info: dict, img, ubulk: bytes | None = None, progress=None, *, keep=None, encoder=None,
+            shrink=None):
     """Texture op een NIEUWE grootte schrijven (bv. 4 keer zo groot na opschalen), zelfde pixelformaat.
 
     Anders dan replace() veranderen .uexp en .ubulk hier van grootte, dus ook de .uasset: de grootte van de export
     (SerialSize) en BulkDataStartOffset worden bijgewerkt, net als in ue4de. De mip-indeling volgt het origineel:
     evenveel kleine mips in de .uexp als in de bron, de rest in de .ubulk met dezelfde bulk-vlaggen (had de bron geen
     .ubulk, dan blijft alles in de .uexp). LODBias in de eigenschappen wordt 0 (zie _zero_lod_bias). img = PIL-afbeelding van mip 0 op de nieuwe grootte; kleinere mips worden
-    telkens uit de vorige verkleind. -> (nieuwe .uasset, nieuwe .uexp, nieuwe .ubulk of None)."""
+    telkens uit de vorige verkleind. -> (nieuwe .uasset, nieuwe .uexp, nieuwe .ubulk of None).
+    keep = {(breedte, hoogte): bytes} van mips die al klaar zijn; encoder(img, formaat) en shrink(img, grootte) vervangen
+    encode() en LANCZOS (zie gta_texcolour)."""
     from PIL import Image
     from plugins import ue4asset, ue4de
     if not info.get("writable"):
@@ -347,11 +351,16 @@ def rebuild(uasset: bytes, uexp: bytes, info: dict, img, ubulk: bytes | None = N
     fmt = info["format"]
 
     # pixels: elke mip uit de vorige verkleinen
+    keep, encoder = keep or {}, encoder or encode
+    shrink = shrink or (lambda im, size: im.resize(size, Image.LANCZOS))
     datas, cur = [], img.convert("RGBA")
     for k, (mw, mh) in enumerate(dims):
-        if cur.size != (mw, mh):
-            cur = cur.resize((mw, mh), Image.LANCZOS)
-        datas.append(encode(cur, fmt))
+        if (mw, mh) in keep:
+            datas.append(bytes(keep[mw, mh]))
+        else:
+            if cur.size != (mw, mh):
+                cur = shrink(cur, (mw, mh))
+            datas.append(encoder(cur, fmt))
         if len(datas[-1]) != mip_bytes(fmt, mw, mh):
             raise TexError(f"mip {k}: verkeerde grootte na coderen")
         if progress:

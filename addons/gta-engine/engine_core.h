@@ -152,6 +152,25 @@ inline bool read_pack(const std::vector<uint8_t> &b, Pack &out, std::string &err
     return true;
 }
 
+// What makes one car out of a shared recording: its own engine and gearbox, and how the recording is coloured.
+struct Voicing {
+    Config cfg;
+    float pitch = 1;            // the recording sounds this much higher or lower than it was, at the same engine speed
+    float dark = 0;             // Hz: softens everything above (0: off)
+    float deep = 0;             // dB more or less below 160 Hz
+    float low = 0;              // dB louder at idle, fading to nothing at 70% of the way to the redline
+    bool bangs = false;         // a sports car: real pops from the exhaust
+};
+inline bool sane(const Voicing &v)
+{
+    const Config &c = v.cfg;
+    if (!(c.idle_rpm >= 300 && c.redline >= c.idle_rpm * 2 && c.redline <= 20000 && c.launch_rpm >= c.idle_rpm && c.launch_rpm <= c.redline)) return false;
+    if (!(c.shift_s >= 0 && c.shift_s <= 1 && c.wheel_top >= 3 && c.wheel_top <= 200 && c.gears >= 1 && c.gears <= 10)) return false;
+    for (int i = 0; i < c.gears; ++i) if (!(c.ratio[i] >= .02f && c.ratio[i] <= 2) || (i && c.ratio[i] <= c.ratio[i - 1])) return false;
+    for (float d : {c.engine_db, c.exhaust_db, c.intake_db, c.decel_db, c.idle_db, c.volume_db, v.deep, v.low}) if (!(d >= -60 && d <= 24)) return false;
+    return c.pops >= 0 && c.pops <= 2 && c.top_speed >= 0 && c.top_speed <= 200 && v.pitch >= .5f && v.pitch <= 2 && (v.dark == 0 || (v.dark >= 300 && v.dark <= 20000));
+}
+
 // ------------------------------------------------------------------------------------------------- driving
 struct Input {
     bool in_car = false, interior = false, air = false;
@@ -211,6 +230,11 @@ struct Drivetrain {
         if (reverse && throttle > .1f) reverse = false;
         float want = clamp01(reverse ? brake : throttle);
         if (!reverse && brake > .3f && v > .6f) want = 0;
+        // Lifting off: a sports car stays in its gear for a moment, so the revs fall while the exhaust crackles.
+        if (want < .35f && asked >= .35f) held = hold_s;
+        else if (want >= .35f) held = 0;
+        held = std::max(0.f, held - dt);
+        asked = want;
 
         if (starting > 0) {         // the starter catches, the revs flare and settle
             starting -= dt;
@@ -237,7 +261,7 @@ struct Drivetrain {
             float up = mixf(c.redline * .40f, c.redline * .97f, want * want);
             float down = mixf(c.redline * .20f, c.redline * .34f, want);
             bool can = since > .45f;
-            if (gear < top && r > up && (can || r > c.redline * .99f)) change(c, gear + 1, want);
+            if (gear < top && r > up && held <= 0 && (can || r > c.redline * .99f)) change(c, gear + 1, want);
             else if (gear > 1 && can) {
                 int g = gear;
                 while (g > 1 && (wheel_rpm(c, g) < down || (want > .85f && wheel_rpm(c, g - 1) < c.redline * .72f)) &&
@@ -259,7 +283,10 @@ struct Drivetrain {
     }
 
 private:
-    float starting = 0, v_acc = 0;
+    float starting = 0, v_acc = 0, held = 0;
+public:
+    float hold_s = 0, asked = 0;    // seconds in gear after lifting off; the throttle that counts, 0..1
+private:
     bool up_shift = false;
     void change(const Config &c, int g, float want)
     {
@@ -283,10 +310,23 @@ struct Biquad {
     float run(float x) { float y = b0 * x + z1; z1 = b1 * x - a1 * y + z2; z2 = b2 * x - a2 * y; return y; }
 };
 
+// Recorded pops of a real exhaust: COUNT pieces of LEN samples at 48 kHz, level LEVEL, from short and thin to full.
+// Only for cars with Voicing::bangs (the sports cars). The others, and everything without the recording (null), keep the soft made pops.
+struct PopBank {
+    static constexpr int COUNT = 32, LEN = 5760;
+    static constexpr float LEVEL = 26000;
+    const int16_t *x = nullptr;
+};
+inline PopBank pop_bank;                        // set once, before the sound starts
+
 class Synth {
 public:
-    explicit Synth(const Pack &p) : pack(p), voice(p.layers.size())
+    explicit Synth(const Pack &p) : Synth(p, Voicing{p.cfg}) {}
+    Synth(const Pack &p, const Voicing &v) : pack(p), how(v), voice(p.layers.size())
     {
+        if (how.dark > 0) soft.set(0, how.dark, .6f);
+        if (v.bangs && pop_bank.x) drive.hold_s = 1.1f;
+        belly_k = 1 - std::exp(-2 * PI * 160 / RATE); belly_g = db(how.deep) - 1;
         hp.set(2, 28, .7f);
         cabin[0].set(0, 900, .6f); cabin[1].set(0, 1800, .7f);
         for (int i = 0; i < 2; ++i) popf[i].set(1, i ? 1400.f : 420.f, .8f);
@@ -301,18 +341,21 @@ public:
     }
     float peak() const { return peak_; }
     bool silent() const { return level < 1e-4f && !drive.on; }
+    int flames() const { return flames_; }      // counts the pops that are hard enough for a flame
 
 private:
     struct Voice { int cur = -1, prev = -1, seen[3] = {-1, -1, -1}; };
-    struct Pop { float t = -1, amp = 0, dec = 0, f = 0; };
+    struct Pop { float t = -1, amp = 0, dec = 0, f = 0; int rec = -1; float rate = 1; int wait = 0; };
     const Pack &pack;
+    const Voicing how;
     std::vector<Voice> voice;
     std::array<Pop, 12> pops;
     Rng rng;
     double phase = 0;
     float wander = 0, wander_to = 0, level = 0, inside = 0, amp = 0, pan = 0, last_load = 0, high_load = 0, burst = 0, burst_wait = 0;
     float gain_now[PARTS][LOADS] = {}, missing = 1, peak_ = 0, limit = 1;
-    Biquad hp, cabin[2], popf[2];
+    Biquad hp, cabin[2], popf[2], soft;
+    float belly = 0, belly_k = 0, belly_g = 0;
     std::array<float, 2048> echo{};
     int ei = 0;
 
@@ -351,9 +394,63 @@ private:
             if (p.t < 0) { p = {0, a, .004f + .010f * rng.uni(), 70 + 90 * rng.uni()}; return; }
     }
 
+    // A recorded pop. hard 0..1: a hard one takes the full recordings and plays them lower. Never one of the last eight.
+    void bang(float a, float hard)
+    {
+        int n = 0;
+        for (int tries = 0; tries < 24; ++tries) {
+            n = std::max(0, std::min(PopBank::COUNT - 1, (int)(PopBank::COUNT * (hard * .55f + .45f * rng.uni()))));
+            bool used = false;
+            for (int u : last_pops) used = used || u == n;
+            if (!used) break;
+        }
+        last_pops[last_pop++ & 7] = n;
+        for (auto &p : pops)
+            if (p.t < 0) {
+                p = {0, a * db(rng.bi() * 1.5f), 0, 0, n, (1.22f - .34f * hard) * (1 + .09f * rng.bi()), LATER};
+                if (hard > .6f) ++flames_;
+                return;
+            }
+    }
+    // Sports cars: one or two bangs at every change up at full throttle, and a crackle that dies out after really lifting off.
+    // Really: after a good second of full throttle at high revs, and with the throttle closed for a moment. A short tap on the key in a
+    // bend, or lifting off again right after a pop, gives nothing: the exhaust has no unburnt fuel to spare then.
+    void crackle(const Config &c, float rpm, float dt)
+    {
+        const float k = .55f + .45f * std::min(1.f, c.pops), revs = rpm / c.redline;
+        if (second > 0 && (second -= dt) <= 0) bang(k * (.35f + .25f * rng.uni()), .45f);
+        if (drive.asked > .7f && revs > .5f) fuel = std::min(1.f, fuel + dt); else if (drive.asked > .35f) fuel = std::max(0.f, fuel - dt * .5f);
+        calm = std::max(0.f, calm - dt);
+        if (drive.shifted_up) {
+            bang(k * (.8f + .3f * rng.uni()), .75f + .25f * rng.uni());
+            if (rng.uni() < .4f) second = .05f + .06f * rng.uni();
+            calm = .8f;
+        }
+        const bool lifted = drive.asked < .35f && last_asked >= .35f;
+        last_asked = drive.asked;
+        if (lifted) {
+            const float high = ramp(revs, .62f, .82f);       // the higher the revs, the harder
+            if (fuel > .7f && high > 0 && calm <= 0) {
+                burst_all = burst = (.55f + .95f * c.pops) * (.6f + .8f * rng.uni()) * (.35f + .65f * high);
+                burst_wait = .10f + .05f * rng.uni();
+                force = high; opening = true; calm = 1;
+            }
+            fuel = 0;
+        }
+        if (burst <= 0) return;
+        burst -= dt; burst_wait -= dt;
+        if (drive.asked > .5f || rpm < c.idle_rpm * 2) { burst = 0; return; }
+        if (burst_wait > 0) return;
+        const float left = clamp01(burst / burst_all), hard = force * (opening ? .75f + .25f * rng.uni() : rng.uni() * rng.uni() * (.4f + .6f * left));
+        bang(k * (opening ? .3f + .6f * hard : (.14f + .55f * hard) * (.45f + .55f * left)), hard);
+        opening = false;
+        // pops come in little groups with a breath in between, and get rarer
+        burst_wait = rng.uni() < .66f ? .026f + .05f * rng.uni() : .09f + .15f * rng.uni() * (1.4f - left);
+    }
+
     void block(const Input &in, float *out, int n)
     {
-        const Config &c = pack.cfg;
+        const Config &c = how.cfg;
         float dt = (float)n / RATE;
         drive.step(c, in, dt);
         float rpm = drive.rpm, load = drive.load;
@@ -366,7 +463,8 @@ private:
 
         // pops: unburnt fuel after full throttle
         if (load > .7f && rpm > c.redline * .5f) high_load = std::min(1.f, high_load + dt * 3); else high_load = std::max(0.f, high_load - dt * 1.2f);
-        if (c.pops > 0) {
+        if (how.bangs && pop_bank.x) crackle(c, rpm, dt);
+        else if (c.pops > 0) {
             if (drive.shifted_up) { pop(c.pops * (.75f + .35f * rng.uni())); burst_wait = .03f; burst = std::max(burst, .05f); }
             if (load < .35f && last_load >= .35f && high_load > .35f && !drive.shifting) { burst = .45f + .7f * rng.uni(); burst_wait = .05f; }
             if (burst > 0) {
@@ -383,12 +481,13 @@ private:
         // mix of the layers
         float want[PARTS][LOADS];
         const float part_db[PARTS] = {c.engine_db, c.exhaust_db, c.intake_db};
-        const float revs = db(-5 + 6 * ramp(rpm, c.idle_rpm, c.redline));        // louder as it revs higher
+        const float lift = how.low * (1 - ramp(rpm, c.idle_rpm, c.idle_rpm + .7f * (c.redline - c.idle_rpm)));
+        const float revs = db(-5 + 6 * ramp(rpm, c.idle_rpm, c.redline) + lift);  // louder as it revs higher
         for (int p = 0; p < PARTS; ++p) {
             float g = db(part_db[p]), run = std::sqrt(1 - idle_w);
             want[p][ACCEL] = g * run * std::sin(load * PI / 2) * revs;
             want[p][DECEL] = g * run * std::cos(load * PI / 2) * db(c.decel_db) * revs;
-            want[p][IDLE] = g * std::sqrt(idle_w) * db(c.idle_db + 4 * load);
+            want[p][IDLE] = g * std::sqrt(idle_w) * db(c.idle_db + 4 * load + lift);
         }
         float to = drive.on ? 1.f : ramp(drive.rpm, c.idle_rpm * .35f, c.idle_rpm);
         float dist = 6.f / (6.f + std::max(0.f, in.distance - 6.f));
@@ -403,7 +502,7 @@ private:
         for (int s = 0; s < n; ++s) {
             if (phase >= 1 || voice.empty() || voice[0].cur < 0) {
                 phase = phase >= 1 ? phase - 1 : phase;
-                for (size_t i = 0; i < voice.size(); ++i) pick(pack.layers[i], voice[i], rpm);
+                for (size_t i = 0; i < voice.size(); ++i) pick(pack.layers[i], voice[i], rpm / how.pitch);
                 missing = in.health < 400 && rng.uni() < .25f * ramp(400 - in.health, 0, 300) ? .25f : 1.f;     // damaged: misfires
             }
             level += (to - level) * slow; amp += (vol - amp) * slow; pan += (in.pan - pan) * slow;
@@ -425,11 +524,22 @@ private:
                 y += x * g;
             }
             y *= missing;
+            if (how.dark > 0) y = soft.run(y);
+            if (belly_g != 0) { belly += (y - belly) * belly_k; y += belly * belly_g; }
             phase += inc;
 
-            float px = 0;
+            float px = 0, real = 0;
             for (auto &p : pops) {
                 if (p.t < 0) continue;
+                if (p.wait > 0) { --p.wait; continue; }
+                if (p.rec >= 0) {
+                    int i = (int)p.t;
+                    if (i + 1 >= PopBank::LEN) { p.t = -1; continue; }
+                    const int16_t *x = pop_bank.x + p.rec * PopBank::LEN;
+                    real += mixf(x[i], x[i + 1], p.t - i) / PopBank::LEVEL * p.amp;
+                    p.t += p.rate;
+                    continue;
+                }
                 float e = std::exp(-p.t / p.dec), body = std::exp(-p.t / .022f);
                 px += p.amp * (rng.bi() * e * 1.6f + std::sin(2 * PI * p.f * p.t) * body * .8f);
                 p.t += 1.f / RATE;
@@ -440,6 +550,7 @@ private:
                 pop_tail = pop_tail * .999f + std::fabs(w) * .001f;
                 y += w * .45f;
             }
+            y += real * POP_LEVEL;
             y = hp.run(y);
             if (inside > .001f) y = mixf(y, cabin[1].run(cabin[0].run(y)) * .8f, inside); else { cabin[0].run(y); cabin[1].run(y); }
             haze = far_ ? haze + (y - haze) * air : y;
@@ -458,5 +569,11 @@ private:
         }
     }
     float pop_tail = 0, haze = 0;
+    static constexpr float POP_LEVEL = 1.15f;
+    int last_pops[8] = {-1, -1, -1, -1, -1, -1, -1, -1}, flames_ = 0;
+    unsigned last_pop = 0;
+    static constexpr int LATER = RATE / 20;     // a pop sounds one frame of the game after it is counted: the flame needs that long to show
+    float second = 0, burst_all = 1, last_asked = 0, calm = 0, fuel = 0, force = 0;
+    bool opening = false;
 };
 }  // namespace mle

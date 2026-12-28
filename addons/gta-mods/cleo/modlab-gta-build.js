@@ -11,11 +11,26 @@
 // on, the digits 1 to 3 do not choose a weapon in the game itself (also two bytes, put back when the mode goes off). The mouse wheel
 // chooses another piece while one is in the hand; the game does not change the weapon then (a command of the game). With the weapon back it does again.
 const TIME_STAMP = 0x66fc70b2, IMAGE_SIZE = 0x5ca4400;      // SanAndreas.exe this was measured in
+// The Epic Games Store has another build of the same version, with the same code and data at other places: [from, how far, there].
+const EPIC_STAMP = 0x66fc8849, EPIC = [[0x51beae0, 0x5c000, 0x51beae0], [0x521c91c, 4, 0x521af80], [0x572b578, 24, 0x572b5a0],
+  [0x1159972, 4, 0x1159252], [0x11f31d3, 4, 0x11f2ab3], [0x5709d54, 4, 0x5709d94]];
+function placed(mem) {            // the memory of the game with the addresses of this file, whichever build runs
+  if (mem.ReadI32(mem.ReadI32(0x3c, false, true) + 8, false, true) !== EPIC_STAMP) return mem;
+  const to = (a) => {
+    const b = a < 0x1000 ? [0, 0, 0] : EPIC.find((q) => a >= q[0] && a < q[0] + q[1]);
+    if (!b) throw new Error("no place for " + a.toString(16) + " in this build");
+    return a - b[0] + b[2];
+  };
+  const out = { epic: true };
+  for (const n of ["ReadU8", "ReadU16", "ReadI32"]) out[n] = (a, protect, image) => mem[n](image ? to(a) : a, protect, image);
+  for (const n of ["WriteU8", "WriteU16", "WriteI32"]) out[n] = (a, v, protect, image) => mem[n](image ? to(a) : a, v, protect, image);
+  return out;
+}
 const SCRIPT_SPACE = 0x51beae0, MISSION_FLAG = 0x521c91c;
 const OBJECT_POOL = 0x572b588, TABLE = 0x572b578, TABLE_READS = 260, LOW = 80;     // objects; the collision table, as in the city traffic
 // East or north of 3050 the game leaves a loose object out of its lists ("Add out of range"), so it is not drawn and nothing touches it.
 // Those lists repeat every 800 m. So a panel is made a number of times 800 m back and then gets its real place (as for the loose weapons, seen in the game).
-const THING = { size: 0x248, kind: 0x7f48, place: 8, matrix: 0x18, drawn: 0x20, model: 0x3a, inMatrix: 0x30 }, EDGE = 3000, REPEAT = 800;
+const THING = { size: 0x248, kind: 0x7f48, kindEpic: 0x7f40, place: 8, matrix: 0x18, drawn: 0x20, model: 0x3a, inMatrix: 0x30 }, EDGE = 3000, REPEAT = 800;
 const inside = (v) => (v < EDGE ? v : v - REPEAT * Math.ceil((v - EDGE + 0.01) / REPEAT));
 const BLOWS = 0x1159972, BLOWS_FREE = 0x850f, BLOWS_HELD = 0xe990;                 // "no blow if the player has no control" -> "no blow"; same length, same target
 const DIGITS = 0x11f31d3, DIGITS_FREE = 0x840f, DIGITS_HELD = 0xe990;               // "skip the keys for weapon slot 1, 2 and 3 if they are not allowed now" -> "skip them"; the same trick
@@ -173,8 +188,9 @@ function corners(p, base) {
 // ---------------------------------------------------------------------------------------------------------- the game
 function makeWorld(mem) {
   const known = () => {
-    const pe = mem.ReadI32(0x3c, false, true);
-    return mem.ReadI32(pe + 8, false, true) === TIME_STAMP && mem.ReadI32(pe + 0x50, false, true) === IMAGE_SIZE;
+    const pe = mem.ReadI32(0x3c, false, true), code = (at) => mem.ReadI32(at, false, true) & 0xffff;
+    return [TIME_STAMP, EPIC_STAMP].includes(mem.ReadI32(pe + 8, false, true)) && mem.ReadI32(pe + 0x50, false, true) === IMAGE_SIZE &&
+      [BLOWS_FREE, BLOWS_HELD].includes(code(BLOWS)) && [DIGITS_FREE, DIGITS_HELD].includes(code(DIGITS));     // another build of the same version has other code here
   };
   const inMission = () => {
     const offset = mem.ReadI32(MISSION_FLAG, false, true);
@@ -211,7 +227,7 @@ function makeWorld(mem) {
     const p = pointer(OBJECT_POOL, true), list = p && pointer(p, false), flags = p && pointer(p + 8, false), i = id >> 8;
     if (!list || !flags || i < 0 || i >= mem.ReadI32(p + 16, false, false) || mem.ReadU8(flags + i, false, false) !== (id & 0xff)) return 0;
     const at = list + i * THING.size;
-    return mem.ReadU16(at + THING.model, false, false) === model && mem.ReadU16(at, false, false) === THING.kind ? at : 0;
+    return mem.ReadU16(at + THING.model, false, false) === model && mem.ReadU16(at, false, false) === (mem.epic ? THING.kindEpic : THING.kind) ? at : 0;
   }
   const drawn = (id, model) => { const at = thing(id, model); return at !== 0 && pointer(at + THING.drawn, false) !== 0; };
   function move(id, model, from, to) {                      // only while it is not drawn yet and really is where it was made
@@ -718,7 +734,7 @@ function menuLink(channel) {
 }
 
 function main() {
-  const world = makeWorld(Memory), note = (s) => log("ModLab build: " + s);
+  const world = makeWorld(placed(Memory)), note = (s) => log("ModLab build: " + s);
   if (!world.known()) return note("unknown game version, nothing done");
   world.blows(true); world.digits(true);                    // if an earlier run of this script was cut off
   const menu = menuLink(CHANNEL), say = (s) => showTextBox(s), board = keyboard();
@@ -749,5 +765,5 @@ function main() {
   }
 }
 
-if (typeof globalThis !== "undefined" && globalThis.MODLAB_TEST) globalThis.MODLAB = { makeWorld, makeBuilder, KINDS, MODELS, PLANK, PALLET, C, T, Q, HP, MOST, KEYS, makeKeys, ORDER, CHANNEL, LOW, FAR, angles, originOf, middle, edges, meet, spot, corners, wallPlan, floorOk, WAYS };
+if (typeof globalThis !== "undefined" && globalThis.MODLAB_TEST) globalThis.MODLAB = { placed, makeWorld, makeBuilder, KINDS, MODELS, PLANK, PALLET, C, T, Q, HP, MOST, KEYS, makeKeys, ORDER, CHANNEL, LOW, FAR, angles, originOf, middle, edges, meet, spot, corners, wallPlan, floorOk, WAYS };
 else main();

@@ -40,7 +40,11 @@ const ERR = { OK: 0, UNSUPPORTED: 1, FAILED: 2, NO_CAR: 3, MODEL: 4, DEAD: 5 };
 // BUILD_PLAYER_MODEL werkt alles af wat de game nog aan het laden is, buiten de game-thread; dan crasht de engine
 // (AssembleReferenceTokenStream). Daarom pas als de lader van de SanAndreas.exe waarin dit gemeten is stilstaat: LOADER
 // wijst naar de lader, KIND is het einde van zijn vtable-adres, COUNTERS zijn 0 als er niets laadt.
-const SA_EXE = { STAMP: 0x66fc70b2, SIZE: 0x5ca4400, LOADER: 0x56b0a08, KIND: 0x53f0, COUNTERS: [0x2b0, 0x2b4] };
+const SA_EXE = [                                // zelfde versie, twee bouwen: de tweede is die van de Epic Games Store
+  { STAMP: 0x66fc70b2, CODE: [0xb1190d, 0x04cd1237], LOADER: 0x56b0a08, KIND: 0x53f0 },
+  { STAMP: 0x66fc8849, CODE: [0xb11efd, 0x04cd0d17], LOADER: 0x56b0a50, KIND: 0x5568 },
+];
+const SA_LOADER = { SIZE: 0x5ca4400, COUNTERS: [0x2b0, 0x2b4] };
 const BODY_QUIET = 10, BODY_LATEST = 240;   // rondes van 50 ms: zo lang niets laden, of na 12 s het eerste vrije moment
 const NO_Z = -100000000;   // teleport zonder hoogte: de grond zoeken
 
@@ -383,11 +387,12 @@ function makeGame(host) {
   function loaderIdle() {
     const at = (a) => Memory.ReadI32(a, false, true);          // vanaf het begin van de exe
     const pe = at(0x3c);
-    if (at(pe + 8) !== SA_EXE.STAMP || at(pe + 0x50) !== SA_EXE.SIZE) return false;
-    const loader = (at(SA_EXE.LOADER) >>> 0) + at(SA_EXE.LOADER + 4) * 2 ** 32;
+    const exe = SA_EXE.find((e) => e.STAMP === at(pe + 8));
+    if (!exe || at(pe + 0x50) !== SA_LOADER.SIZE || at(exe.CODE[0]) !== exe.CODE[1]) return false;   // zelfde stempel, maar een andere bouw: daar staat de lader elders
+    const loader = (at(exe.LOADER) >>> 0) + at(exe.LOADER + 4) * 2 ** 32;
     if (loader < 0x10000) return false;
-    return (Memory.ReadI32(loader, false, false) & 0xffff) === SA_EXE.KIND &&
-           SA_EXE.COUNTERS.every((n) => Memory.ReadI32(loader + n, false, false) === 0);
+    return (Memory.ReadI32(loader, false, false) & 0xffff) === exe.KIND &&
+           SA_LOADER.COUNTERS.every((n) => Memory.ReadI32(loader + n, false, false) === 0);
   }
   function buildBody() {
     if (!body) return;

@@ -323,8 +323,15 @@ def register(app, C):
         car = next((c for c in parse(text or "") if c["id"].upper() == model.upper()), {})
         return {**car, **edits_of(k)["cars"].get(model.upper(), {})}
 
+    def all_values(k):
+        """car_values of every car at once, by handling name: the game is read only once."""
+        text, _meta = original(k)
+        edits = edits_of(k)["cars"]
+        return {c["id"].upper(): {**c, **edits.get(c["id"].upper(), {})} for c in parse(text or "")}
+
     C.gta_handling = type("GtaHandlingApi", (), {})()
     C.gta_handling.car_values = car_values
+    C.gta_handling.all_values = all_values
     C.gta_handling.set_real_speeds = set_real_speeds
     C.gta_handling.set_car_values = set_car_values
     C.gta_handling.car_ids = car_ids

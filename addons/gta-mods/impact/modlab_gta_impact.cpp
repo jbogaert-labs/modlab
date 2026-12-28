@@ -102,7 +102,7 @@ bool looks_there()
         void *m = g.load(kind, nullptr, name, nullptr, 0x2002, nullptr, true, nullptr);              // no warning, quiet
         if (!m) { busy(false); note("no cracks: the pak with the materials is not there"); return false; }
         const int32_t n = at<int32_t>((uint8_t *)m, 0xC);
-        uint8_t *s = Weak::slot(g.base, n);
+        uint8_t *s = Weak::slot(g, n);
         if (!s || at<void *>(s, 0) != m) { busy(false); note("no cracks: the list of the engine is different"); return false; }
         InterlockedOr((volatile LONG *)(s + 8), 1 << 30);
         g_look[i / 2][i % 2] = m;
@@ -116,7 +116,7 @@ bool looks_there()
 void gone(uint32_t id)
 {
     for (Shown &s : g_shown) if (s.thing && s.id == id) {
-        if (Weak::there(g.base, s.thing, s.number) && at<uint32_t>(Weak::slot(g.base, s.number), 0x10) == s.serial) g.life(s.thing, .02f);     // the engine takes it away itself
+        if (Weak::there(g, s.thing, s.number) && at<uint32_t>(Weak::slot(g, s.number), 0x10) == s.serial) g.life(s.thing, .02f);     // the engine takes it away itself
         s = {};
     }
 }
@@ -134,7 +134,7 @@ void show(const Crack &c, void *world)
     if (!d) return;
     g.move(d, &place, &turn, false, nullptr, 0);
     const int32_t n = at<int32_t>((uint8_t *)d, 0xC);
-    const uint8_t *s = Weak::slot(g.base, n);
+    const uint8_t *s = Weak::slot(g, n);
     if (!s || at<void *>(s, 0) != d) { g_dead = true; note("stopped: the list of the engine is different"); return; }
     if (at<uint32_t>(s, 8) & 1 << 26) { g_dead = true; note("stopped: this is not the thread of the game"); }
     *to = {c.id, d, n, at<uint32_t>(s, 0x10)};                  // given out by the engine when it set the life
@@ -163,7 +163,7 @@ void hit(uint8_t *car, uint64_t now)
             static bool first = true;
             if (first) { first = false; busy(true); calm = now + 10000; note("first blow"); }
             void *actor = at<void *>(car, ACTOR), *world = nullptr;
-            if (actor && Weak::there(g.base, actor, at<int32_t>((uint8_t *)actor, 0xC))) world = g.world(nullptr, actor, 0);
+            if (actor && Weak::there(g, actor, at<int32_t>((uint8_t *)actor, 0xC))) world = g.world(nullptr, actor, 0);
             for (int i = 0; i < k.count; ++i) {
                 const Event &e = k.events[i];
                 if (e.what == Event::GONE || e.what == Event::HEAVIER) gone(e.crack.id);
@@ -199,7 +199,7 @@ __declspec(dllexport) long long modlab_impact_hello(int version)
     const size_t size = at<uint32_t>(base, at<uint32_t>(base, 0x3c) + 0x50);
     if (const char *missing = g.find(base, size)) { note("nothing changes, not found: ", missing); return -2; }
     void **slots[5];
-    for (int i = 0; i < 5; ++i) { slots[i] = (void **)(base + Engine::TABLES[i]); if (*slots[i] != (void *)g.damage) { note("nothing changes, another mod is there"); return -3; } }
+    for (int i = 0; i < 5; ++i) { slots[i] = (void **)(base + Engine::TABLES[g.build][i]); if (*slots[i] != (void *)g.damage) { note("nothing changes, another mod is there"); return -3; } }
     setup();
     HMODULE self;               // the game calls this DLL from now on: never unload it
     GetModuleHandleExW(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_PIN, (LPCWSTR)&damage, &self);

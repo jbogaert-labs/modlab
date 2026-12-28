@@ -3,6 +3,7 @@
     python tests/test_ui_gta_engine.py        (MODLAB_SHOTS=<folder> also saves screenshots)
 
 Skipped (exit 0) when node or the Node package playwright is missing."""
+import json
 import os
 import shutil
 import socket
@@ -24,6 +25,15 @@ from test_gta_bankrec import engine_recording, wav_bytes  # noqa: E402
 TMP = Path(tempfile.mkdtemp(prefix="modlab_uiengine_"))
 share, _sa = make_share(TMP)
 (TMP / "ride.wav").write_bytes(wav_bytes(engine_recording()))
+# one voice of the list of every car, as if it was made before: nothing is downloaded in this test
+from plugins import gta_engine_library as GL  # noqa: E402
+from plugins import gta_engine_pack as EP  # noqa: E402
+from plugins import gta_engine_pick as PK  # noqa: E402
+voices = TMP / "data/gta/engine/voices"
+voices.mkdir(parents=True)
+layers = EP.from_takes(PK.choose([{"id": "x", "parts": PK.parts(engine_recording(), 4)}]))
+(voices / "ferrari.mle").write_bytes(EP.write_pack(layers))
+(voices / "made.json").write_text(json.dumps({"ferrari": GL.load()["version"]}))
 with socket.socket() as s:
     s.bind(("127.0.0.1", 0))
     port = s.getsockname()[1]
