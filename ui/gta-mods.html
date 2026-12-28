@@ -1,0 +1,96 @@
+<!doctype html>
+<html lang="nl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>ModLab · GTA Meer mods</title>
+<script src="/i18n.js" data-phrases></script>
+<style>
+:root{color-scheme:dark;--bg:#111018;--panel:#1b1924;--panel2:#242130;--line:#393447;--ac:#ff7a3c;--muted:#a9a2b6;--ok:#78d16b;--warn:#ffc45e;--bad:#ff6b6b}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--text,#eee);font:14px/1.5 system-ui,Segoe UI,sans-serif}
+main{max-width:1000px;margin:auto;padding:20px}a{color:var(--link,#ffad83)}
+h1{font-size:23px;margin:0}h2{font-size:17px;margin:0 0 8px}
+.top{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:14px}
+select{font:inherit;color:inherit;background:var(--panel2);border:1px solid var(--line);border-radius:7px;padding:6px 10px}
+button{font:inherit;color:inherit;background:var(--panel2);border:1px solid var(--line);border-radius:7px;padding:6px 10px;cursor:pointer}button:hover{border-color:var(--ac-ink,var(--ac))}button.pri{background:var(--ac);border-color:var(--ac-ink,var(--ac));color:var(--on-ac,#1a1010);font-weight:700}button.mini{padding:2px 8px;font-size:12px}button:disabled{opacity:.5;cursor:default}
+.section{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:16px;margin:12px 0}
+.muted{color:var(--muted)}.ok{color:var(--ok)}.warn{color:var(--warn)}.bad{color:var(--bad)}.hidden{display:none!important}
+.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.note{border-left:3px solid var(--warn);padding:6px 10px;background:var(--note,#211e2b);border-radius:0 8px 8px 0;margin-top:10px}
+p{margin:0}li{margin:4px 0}ul{margin:0;padding-left:20px}
+.mods{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,420px),1fr));gap:12px}
+.mod{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:16px;display:flex;flex-direction:column;gap:8px}.mod h2{margin:0;display:flex;justify-content:space-between;gap:8px;align-items:baseline;flex-wrap:wrap}.mod h2 small{font-size:12px;font-weight:600}
+.mod .row{margin-top:auto;padding-top:4px}kbd{background:var(--panel2);border:1px solid var(--line);border-radius:5px;padding:0 6px;font:12px ui-monospace,Consolas,monospace}
+@media(max-width:760px){main{padding:12px}}
+</style></head><body><main>
+<div class="top"><div><h1>🧰 <span data-i18n="title"></span></h1><div class="muted" data-i18n="sub"></div></div>
+<div class="row"><span id="langsw"></span><a href="/gta-menu.html">GTA Menu</a><a href="/gta.html" data-i18n="back"></a></div></div>
+
+<div class="section">
+ <p data-i18n="what"></p>
+ <div class="note" data-i18n="exp"></div>
+ <div id="state" role="status" style="margin-top:10px">…</div>
+ <div class="row" style="margin-top:10px"><button class="pri" id="btnAll"></button><button id="btnNone" class="hidden" data-i18n="none"></button></div>
+ <div id="msg" role="status" style="margin-top:8px"></div>
+</div>
+<div class="mods" id="mods"></div>
+</main>
+<script>
+I18N.add({
+ title:{nl:'Meer mods voor San Andreas',en:'More mods for San Andreas'},back:{nl:'← GTA Trilogy',en:'← GTA Trilogy'},
+ sub:{nl:'Kies wat je wilt, ModLab doet de rest',en:'Choose what you want, ModLab does the rest'},
+ what:{nl:'Zet alles in één keer in de game, of kies per mod. ModLab maakt eerst een back-up. De bestanden van de game zelf veranderen niet, dus uitzetten en verwijderen kan altijd.',
+  en:'Put everything in the game in one go, or choose per mod. ModLab first makes a backup. The files of the game itself do not change, so you can always switch off and remove.'},
+ exp:{nl:'Deze mods zijn nieuw en experimenteel. Ze werken met gameversie 1.0.112.48699928 van San Andreas; bij een andere versie doen de scripts niets. In missies houdt de politie haar gewone cijfers en staat de bouwmodus uit.',
+  en:'These mods are new and experimental. They work with game version 1.0.112.48699928 of San Andreas; with another version the scripts do nothing. In missions the police keeps its normal numbers and build mode is off.'},
+ n_build:{nl:'Bouwmodus',en:'Build mode'},d_build:{nl:'Bouw tijdens het spelen met muren, vloeren, trappen en daken, met ramen en deuren waar je ze wilt. Stukken kunnen kapot.',en:'Build walls, floors, stairs and roofs while playing, with windows and doors where you want them. Pieces can break.'},
+ h_build:{nl:'<kbd>F2</kbd> zet hem aan. <kbd>1</kbd>–<kbd>4</kbd> kiest muur, vloer, trap of dak, linkermuisknop plaatst, <kbd>R</kbd> draait, <kbd>X</kbd> maakt ramen en deuren, <kbd>Delete</kbd> haalt weg. De toetsen kies je zelf in <kbd>F2</kbd>.',en:'<kbd>F2</kbd> switches it on. <kbd>1</kbd>–<kbd>4</kbd> chooses wall, floor, stair or roof, the left mouse button places, <kbd>R</kbd> turns, <kbd>X</kbd> makes windows and doors, <kbd>Delete</kbd> removes. Choose your own keys in <kbd>F2</kbd>.'},
+ n_police:{nl:'Strengere politie',en:'Tougher police'},d_police:{nl:'Snellere politie, meer agenten en wegversperringen, en wapens die meer schade doen. Na een halve minuut met zes sterren komt het leger achter je aan.',en:'Faster police, more officers and roadblocks, and guns that do more damage. After half a minute with six stars the army comes for you.'},
+ h_police:{nl:'Werkt vanzelf, buiten missies. Aan en uit in <kbd>F2</kbd>.',en:'Works by itself, outside missions. On and off in <kbd>F2</kbd>.'},
+ n_fight:{nl:'Vechtstijlen',en:'Fighting styles'},d_fight:{nl:'Boksen, kickboksen, karate, taekwondo en MMA met de blote vuisten, met nieuwe combinaties van bewegingen die de game al heeft.',en:'Boxing, kickboxing, karate, taekwondo and MMA with bare fists, in new combinations of moves that the game already has.'},
+ h_fight:{nl:'<kbd>K</kbd> kiest de volgende stijl als je geen wapen vasthoudt.',en:'<kbd>K</kbd> chooses the next style when you hold no weapon.'},
+ n_impact:{nl:'Barsten in muren',en:'Cracks in walls'},d_impact:{nl:'Rij je tegen een muur, dan barst die. Hoe harder de klap, hoe groter de barst, met stof en vonken erbij.',en:'Drive into a wall and it cracks. The harder the blow, the larger the crack, with dust and sparks.'},
+ h_impact:{nl:'Werkt vanzelf. Aan en uit in <kbd>F2</kbd>.',en:'Works by itself. On and off in <kbd>F2</kbd>.'},
+ n_shelter:{nl:'Droog onder bruggen',en:'Dry under bridges'},d_shelter:{nl:'Geen regen meer onder bruggen, in tunnels en onder afdaken. Voorbij de rand zie je het nog wel regenen.',en:'No more rain under bridges, in tunnels and under roofs. Past the edge you still see it rain.'},
+ h_shelter:{nl:'Werkt vanzelf als het regent.',en:'Works by itself when it rains.'},
+ n_blood:{nl:'Nieuw bloed',en:'New blood'},d_blood:{nl:'Donkere plassen met een rand en druppels eromheen, en voetafdrukken in dezelfde kleur, in plaats van een felrode vlek.',en:'Dark pools with an edge and drops around it, and footprints in the same colour, instead of a bright red spot.'},
+ h_blood:{nl:'Werkt vanzelf.',en:'Works by itself.'},
+ n_hud:{nl:'Schoon scherm',en:'Clean screen'},d_hud:{nl:'Verbergt de kaart en alle meters, voor foto\'s en video\'s.',en:'Hides the map and all meters, for photos and videos.'},
+ h_hud:{nl:'<kbd>Shift</kbd>+<kbd>H</kbd> verbergt alles en haalt het terug.',en:'<kbd>Shift</kbd>+<kbd>H</kbd> hides everything and brings it back.'},
+ s_none:{nl:'niet in de game',en:'not in the game'},s_on:{nl:'aan',en:'on'},s_off:{nl:'uit',en:'off'},s_old:{nl:'nieuwere versie beschikbaar',en:'newer version available'},
+ install:{nl:'In de game zetten',en:'Put in the game'},update:{nl:'Bijwerken',en:'Update'},off:{nl:'Uitzetten',en:'Switch off'},on:{nl:'Aanzetten',en:'Switch on'},remove:{nl:'Verwijderen',en:'Remove'},
+ all:{nl:'Alles in de game zetten',en:'Put everything in the game'},allUpdate:{nl:'Alles bijwerken',en:'Update everything'},allIn:{nl:'Alles staat in de game',en:'Everything is in the game'},none:{nl:'Alles verwijderen',en:'Remove everything'},
+ stRun:{nl:'San Andreas draait: sluit de game af voor je iets verandert.',en:'San Andreas is running: close the game before you change anything.'},
+ stCleo:{nl:'CLEO Redux ontbreekt in de game. Zet dat er eerst in via',en:'CLEO Redux is missing in the game. Install it first through'},
+ stMenu:{nl:'De bouwmodus zet je aan in het ModLab-menu. Zet daarvoor de nieuwste versie in de game via',en:'You switch build mode on in the ModLab menu. For that, put its newest version in the game through'},
+ stReady:{nl:'Klaar om te installeren: CLEO Redux en het ModLab-menu staan in de game.',en:'Ready to install: CLEO Redux and the ModLab menu are in the game.'},
+ busy:{nl:'Bezig… ModLab maakt sommige mods van de bestanden van je eigen game, dat kan een minuut duren.',en:'Working… ModLab makes some mods from the files of your own game, which can take a minute.'},
+ installQ:{nl:'ModLab maakt eerst een back-up en zet daarna in San Andreas: {n}. Doorgaan?',en:'ModLab first makes a backup and then puts in San Andreas: {n}. Continue?'},
+ done:{nl:'Klaar (back-up {b}). Start de game.',en:'Done (backup {b}). Start the game.'},
+ removeQ:{nl:'Uit de game halen: {n}? ModLab maakt eerst een back-up.',en:'Remove from the game: {n}? ModLab first makes a backup.'},
+ removeFight:{nl:'Heb je met een andere vechtstijl gespeeld? Sla dan eerst nog een keer op in een huis: daar zet de mod je eigen stijl terug.',en:'Did you play with another fighting style? Then first save once more in a house: there the mod puts your own style back.'},
+ removed:{nl:'Verwijderd (back-up {b}).',en:'Removed (backup {b}).'},
+});
+const T=(k,v)=>I18N.t(k,v),$=id=>document.getElementById(id),BASE='/api/gta/mods/sa';
+async function api(u,o){const r=await fetch(u,o);const t=await r.text();let j;try{j=JSON.parse(t)}catch{j=t}if(!r.ok)throw new Error(I18N.err((j&&j.detail)||t||r.status));return j}
+const post=(p,b)=>api(BASE+p,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(b||{})});
+const say=(id,t,c)=>{$(id).className=c||'muted';$(id).textContent=t},names=ids=>ids.map(i=>T('n_'+i)).join(', ');
+let D=null,working=false;
+const can=m=>D&&(!m.cleo||D.cleo)&&(m.menu!=='needs'||D.menu_current),todo=()=>D?D.mods.filter(m=>!(m.installed&&m.current)&&can(m)):[];
+function render(){
+ const still=working||!D||D.running,list=todo();
+ $('btnAll').textContent=T(!D||list.length?(list.length&&list.every(m=>m.installed)?'allUpdate':'all'):D.mods.every(m=>m.installed)?'allIn':'all');
+ $('btnAll').disabled=still||!list.length;$('btnNone').disabled=still;$('btnNone').classList.toggle('hidden',!D||!D.mods.some(m=>m.installed));
+ if(!D)return;
+ const line=(c,k,x='')=>`<div class="${c}">${T(k)}${x}</div>`,menu=' <a href="/gta-menu.html">GTA Menu</a>.';$('state').className='';
+ $('state').innerHTML=(D.running?line('warn','stRun'):'')+(D.cleo?'':line('warn','stCleo',menu))+(D.cleo&&!D.menu_current?line('warn','stMenu',menu):'')+(D.cleo&&D.menu_current&&!D.running?line('ok','stReady'):'');
+ $('mods').innerHTML=D.mods.map(m=>{const b=(k,act,pri,no)=>`<button${pri?' class="pri"':''} data-act="${act}" data-id="${m.id}"${still||no?' disabled':''}>${T(k)}</button>`;
+  return `<section class="mod" id="mod-${m.id}"><h2><span>${T('n_'+m.id)}</span><small class="${!m.installed?'muted':m.enabled?'ok':'warn'}">${T(!m.installed?'s_none':m.enabled?'s_on':'s_off')}</small></h2><p>${T('d_'+m.id)}</p><p class="muted">${T('h_'+m.id)}</p>${m.installed&&!m.current?`<div class="warn">${T('s_old')}</div>`:''}<div class="row">`+
+   (m.installed?(m.current?'':b('update','install',1,!can(m)))+b(m.enabled?'off':'on',m.enabled?'off':'on')+b('remove','remove'):b('install','install',1,!can(m)))+'</div></section>'}).join('')}
+async function load(){try{D=await api(BASE)}catch(e){D=null;$('mods').innerHTML='';say('state',e.message,'bad')}render()}
+async function act(f){working=true;render();say('msg',T('busy'));try{const t=await f();await load();say('msg',t||'',t?'ok':'')}catch(e){say('msg',e.message,'bad')}finally{working=false;render()}}
+const install=ids=>act(async()=>confirm(T('installQ',{n:names(ids)}))?T('done',{b:(await post('/install',{ids,dry_run:false})).backup}):'');
+const remove=ids=>act(async()=>{if(!confirm(T('removeQ',{n:names(ids)})+(ids.includes('fight')?'\n\n'+T('removeFight'):'')))return '';return T('removed',{b:(await post('/remove',{ids})).backup})});
+$('btnAll').onclick=()=>install(todo().map(m=>m.id));
+$('btnNone').onclick=()=>remove(D.mods.filter(m=>m.installed).map(m=>m.id));
+$('mods').onclick=e=>{const b=e.target.closest('button');if(!b)return;const ids=[b.dataset.id],a=b.dataset.act;
+ if(a==='install')install(ids);else if(a==='remove')remove(ids);else act(async()=>{await post('/toggle',{ids,enabled:a==='on'});return ''})};
+$('langsw').innerHTML=I18N.switcher();I18N.apply();I18N.onchange(render);render();load();
+</script></body></html>
