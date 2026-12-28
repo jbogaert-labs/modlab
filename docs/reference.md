@@ -387,7 +387,7 @@ Code: `plugins/ai_*.py`, `ui/ai.html`; test: `tests/test_ai_assistant.py`.
   API: `GET /api/gta/dash/sa`, `POST .../install` (`dry_run`, `mph`, `size`, `lang`), `.../settings` (`mph`, `size` 60 to 160),
   `.../toggle`, `.../restore`. Tests: `python tests/test_gta_dash.py`, `python tests/test_ui_gta_dash.py`, `addons/gta-dash/test.sh`.
 - **GTA DLSS** (`plugins/gta_dlss.py`, `ui/gta-dlss.html`, `addons/gta-dlss`): the render size of DLSS in San Andreas, and the
-  file of DLSS itself. Only for San Andreas 1.0.112.48699928, not for Vice City and GTA III.
+  file of DLSS itself. Only for San Andreas 1.0.112.48699928 (both its builds, also that of the Epic Games Store), not for Vice City and GTA III.
   - *Add-on*: the game asks its built-in DLSS plugin in every frame how much of the screen to render. For *Quality* the answer is
     67% of the width and height. The ReShade add-on `modlab_gta_dlss.addon64` changes that one number in memory to 80% or
     100% (DLAA). No hooks, and no file of the game changes. It needs ReShade and CLEO Redux, like the weather.

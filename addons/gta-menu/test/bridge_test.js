@@ -203,10 +203,11 @@ for (const [game, host] of [["gta3", 1], ["vc", 2], ["sa", 3]]) {
   const start = (extra) => {
     const t = fresh("sa", Object.assign({ loading: 0 }, extra));
     const L = 0x1f0f0000000;
-    const mem = { 0x3c: 0x100, 0x108: t.state.stamp || 0x66fc70b2, 0x150: 0x5ca4400, 0x56b0a08: -0x10000000, 0x56b0a0c: 0x1f0 };
+    const mem = { 0x3c: 0x100, 0x108: t.state.stamp || 0x66fc70b2, 0x150: 0x5ca4400, 0xb1190d: t.state.code || 0x04cd1237, 0x56b0a08: -0x10000000, 0x56b0a0c: 0x1f0 };
+    if (t.state.epic) { delete mem[0xb1190d]; mem[0xb11efd] = 0x04cd0d17; mem[0x56b0a50] = mem[0x56b0a08]; mem[0x56b0a54] = mem[0x56b0a0c]; delete mem[0x56b0a08]; }
     t.ctx.Memory = { ReadI32: (a, vp, ib) => {
       if (ib && a in mem) return mem[a];
-      if (!ib && a === L) return t.state.kind || 0x3a4853f0;
+      if (!ib && a === L) return t.state.kind || (t.state.epic ? 0x3a485568 : 0x3a4853f0);
       if (!ib && (a === L + 0x2b0 || a === L + 0x2b4)) return a === L + 0x2b0 ? t.state.loading : 0;
       throw new Error("onverwacht adres " + a.toString(16));
     } };
@@ -217,6 +218,11 @@ for (const [game, host] of [["gta3", 1], ["vc", 2], ["sa", 3]]) {
     g.execute(t.M.CMD.STATS, [1, 0, 0, 0]);
     return { t, g, rounds, built };
   };
+  {   // de bouw van de Epic Games Store: andere plaatsen
+    const b = start({ stamp: 0x66fc8849, epic: true });
+    b.rounds(60);
+    check(b.built() === 1, "lichaam: ook in de bouw van Epic");
+  }
   let b = start();
   b.rounds(9);
   const early = b.built();
@@ -242,7 +248,7 @@ for (const [game, host] of [["gta3", 1], ["vc", 2], ["sa", 3]]) {
   b = start({ model: 248 });
   b.rounds(300);
   check(b.built() === 0, "lichaam: alleen voor CJ, niet voor een ander personage");
-  for (const extra of [{ stamp: 1 }, { kind: 0x1234 }]) {
+  for (const extra of [{ stamp: 1 }, { code: 0x04cd1037 }, { kind: 0x1234 }]) {
     b = start(extra);
     b.rounds(300);
     check(b.built() === 0, "lichaam: onbekende game-versie of lader -> nooit opbouwen " + JSON.stringify(extra));

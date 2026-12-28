@@ -96,8 +96,9 @@ bool right_version(HMODULE game) {
 const char *install() {
     HMODULE game = GetModuleHandleW(nullptr);
     if (!right_version(game)) return "version";
-    g_size.base = (uint64_t)game;
-    return code_fits(g_memory, g_size.base) ? nullptr : "code of the DLSS plugin";
+    const int64_t shift = shift_of(g_memory, (uint64_t)game);
+    g_size.base = (uint64_t)game + (shift > 0 ? shift : 0);
+    return shift < 0 ? "code of the DLSS plugin" : nullptr;
 }
 
 // ---- cost per mode ----------------------------------------------------------------------------------------------------
