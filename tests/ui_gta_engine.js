@@ -75,6 +75,34 @@ const check = (name, ok, extra = '') => { console.log((ok ? 'OK   ' : 'FAIL ') +
   await shows('#msg', 'Teruggezet');
   check('restored, the sound stays in ModLab', (await text('#state')).includes('staat niet in de game') && await p.locator('.car').count() === 1);
 
+  // every car at once: one of the sounds is ready
+  await shows('#libState', 'uitgezet');
+  await p.check('#libOn');
+  await shows('#libState', '1 van 41 geluiden zijn klaar. Klaar voor 3 auto');
+  await p.click('#libCarsD summary');
+  check('list of 154 cars, with a preview where the sound is ready', await p.locator('#libCars [data-m]').count() === 154 && await p.locator('#libCars [data-play]').count() === 4);
+  await p.click('#libCars [data-m="411"] [data-play]');
+  await p.waitForFunction(() => { const a = document.querySelector('#libCars audio'); return a && a.duration > 15; }, null, { timeout: 60000 });
+  await p.uncheck('#libCars [data-m="411"] [data-use]');
+  await shows('#libState', 'Klaar voor 2 auto');
+  await p.click('#creditsD summary');
+  await p.waitForFunction(() => document.querySelectorAll('#credits a').length === 57);
+  check('makers and licences are shown', /CC BY 4\.0/.test(await text('#credits')));
+  await shot(p, 'engine-library-nl');
+  await p.reload();
+  await shows('#libState', 'Klaar voor 2 auto');
+  await p.click('#btnInstall');
+  await shows('#msg', 'Klaar (back-up');
+  check('install names the cars of the list', /uit voor: Admiral, 2 auto's uit de lijst/.test(asked.at(-1)), asked.at(-1));
+  let got = 0;
+  await p.route('**/library/make', r => r.fulfill({ json: { id: 'x' } }));
+  await p.route('**/sa/job', r => r.fulfill({ json: { source: 'library', state: ++got < 3 ? 'running' : 'error', error: 'Freesound is niet bereikbaar vanaf de ModLab-server', got: 20, total: 97, log: [] } }));
+  await p.click('#btnAll');
+  await shows('#libState', '20 van 97');
+  check('progress and a way to stop', await p.isVisible('#libBar') && await p.isVisible('#btnAllStop') && await p.isHidden('#btnStop') && await p.isDisabled('#btnInstall'));
+  await shows('#libState', 'niet bereikbaar');
+  check('after an error everything can be tried again', await p.isHidden('#libBar') && await p.isEnabled('#btnAll'));
+
   const m = await open({ width: 390, height: 844 }, 'en');
   await m.goto(BASE + '/gta-engine.html');
   await m.waitForSelector('.car');
@@ -82,7 +110,7 @@ const check = (name, ok, extra = '') => { console.log((ok ? 'OK   ' : 'FAIL ') +
   const wide = await m.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
   check('phone: no sideways scrolling', wide <= 0, wide + ' px');
   const body = await m.evaluate(() => document.body.innerText);
-  check('phone: English', /Make a sound[\s\S]*not in the game yet[\s\S]*Restore|Put in the game/.test(body) && !/Geluid maken|Bewaren|undefined/.test(body));
+  check('phone: English', /Every car at once[\s\S]*Make a sound for one car[\s\S]*Put in the game/.test(body) && !/Geluid maken|Bewaren|undefined/.test(body));
   await shot(m, 'engine-phone-en');
   await m.click('.car [data-del]');
   await m.waitForFunction(() => !document.querySelector('.car'));

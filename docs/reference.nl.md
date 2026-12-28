@@ -274,8 +274,16 @@ De pagina's zijn NL/EN (`ui/i18n.js`).
   heeft. Het exe-bestand verandert nooit. Tabelgegevens (uit gta-reversed, indeling gecontroleerd op de Definitive
   Edition) staan in `plugins/gta_audio_sa_banks.json`. Experimenteel.
 - **GTA Geluidsmotor** (`plugins/gta_engine.py`, `ui/gta-engine.html`, `addons/gta-engine`, `plugins/gta_engine_pack.py`):
-  vervangt het motorgeluid van een auto in San Andreas zelf, niet de samples ervan. In de game geprobeerd met twee auto's;
-  het geluid van andere auto's in het verkeer is alleen buiten de game getest. De pagina heeft drie stappen:
+  vervangt het motorgeluid van een auto in San Andreas zelf, niet de samples ervan.
+  - *Alle auto's in één keer* vraagt één klik. `plugins/gta_engine_library.json` heeft recepten voor 154 auto's, motoren,
+    vrachtwagens en bussen: welke van 57 vrije opnames op Freesound (CC0 of CC BY) samen elk van de 41 geluiden vormen, waar elke
+    motorcyclus begint, en per auto het toerental, de versnellingen, toonhoogte en het niveau. In de repository zit daar geen
+    geluid van. ModLab haalt de voorbeelden op (70 MB, zonder account), knipt de geluiden (`plugins/gta_engine_library.py`),
+    bewaart die in `data/gta/engine/voices` en wist de downloads. Is een opname niet bereikbaar, dan worden de andere geluiden
+    toch gemaakt en haalt een nieuwe klik enkel op wat ontbreekt. De versnellingen volgen de topsnelheid van elke auto in je
+    eigen game. Zonder vinkje houdt een auto het geluid van de game; een geluid dat je zelf maakte, gaat altijd voor. De pagina
+    toont makers en licenties: vermeld die als je de gemaakte pakketten deelt.
+  De stappen voor een eigen geluid:
   1. *Geluid maken*: kies een auto van de game en geef de naam van de echte auto. ModLab zoekt op YouTube met dezelfde
      regels als *Bank uit opname*, of gebruikt een opname die je uploadt. Het haalt zes video's van 20 seconden of langer op, en hoogstens tien zolang
      er een stuk of genoeg stationair ontbreekt (eerst video's met stationair of een koude start in de titel), knipt elk stuk optrekken, gas los en stationair daarin in motorcycli en meet die
@@ -294,20 +302,29 @@ De pagina's zijn NL/EN (`ui/i18n.js`).
      naar `.off`; *Alles terugzetten* haalt na een back-up alle bestanden weg en bewaart de geluiden in ModLab. Heeft CLEO
      Redux nodig (`GTA Menu` installeert het).
   API: `GET /api/gta/engine/sa`, `POST .../make`, `GET .../job`, `POST .../job/cancel`, `GET .../demo.wav?model=`,
-  `POST .../settings`, `.../remove`, `.../install` (`dry_run`), `.../toggle`, `.../restore`. Tests:
+  `POST .../settings`, `.../remove`, `.../install` (`dry_run`), `.../toggle`, `.../restore`, `.../library/make`,
+  `.../library/set` (`on`, of `model` en `use`), `GET .../library/credits`. Tests:
   `python tests/test_gta_engine_page.py`, `python tests/test_ui_gta_engine.py`. Onderdelen van de add-on:
   - `engine_core.h`, gewone C++17 zonder aanroepen naar Windows of de game. Leest een pakket (`.mle`: instellingen van
     motor en versnellingsbak, daarna lagen met 16-bits opnames en van elke motorcyclus de plaats, lengte en het
     toerental), berekent toerental, versnelling en belasting, en mengt de lagen in fase. Een game die zelf een toerental
     geeft, kan dat doorgeven.
   - `modlab_gta_engine.cpp`, de DLL: speelt het geluid af via WASAPI in een eigen thread, leest het toetsenbord en dooft
-    uit als het script 0,2 s niets meldt of de game niet vooraan staat. Pakketten heten `modlab-engine\<model>.mle`.
+    uit als het script een derde seconde niets meldt of de game niet vooraan staat. In het pauzemenu, in tussenfilmpjes en
+    bij een zwart scherm is hij stil. Waarden lopen vloeiend tussen twee beelden, dus 20 beelden per seconde geeft geen
+    stapjes. Pakketten heten `modlab-engine\<model>.mle`; een regel in `modlab-engine-cars.txt` geeft een auto een gedeeld
+    geluid met eigen instellingen. Een auto waarvan het pakket niet leesbaar is, houdt het geluid van de game.
     Zolang de geluidsuitvoer werkt, wijst hij de auto's in `modlab-engine-mute.txt` naar een stille motorbank, in
     dezelfde tabel in het geheugen als *GTA Eigen geluid per auto*. Werkt de uitvoer niet of drukt de speler op F10, dan
-    komen de oude banken terug voor auto's die daarna verschijnen. Stopt de game vlak na het starten van de DLL, dan
-    slaat de volgende start hem één keer over. Logbestand: `modlab-gta-engine.log`. Gas en rem komen uit de game,
+    komen de oude banken terug voor auto's die daarna verschijnen. Na drie starts op rij die in een crash eindigden, wacht het
+    geluid, zegt dat op het scherm, en zet F10 het aan. Met `on=0` in `modlab-engine.ini` blijft het uit. Logbestand: `modlab-gta-engine.log`. Gas en rem komen uit de game,
     het toetsenbord (W, S en de pijltjes, op hun plaats, dus ook Z op AZERTY) en de triggers van de controller (XInput). Ziet geen daarvan gas terwijl de auto blijft versnellen,
     dan leidt de geluidsmotor het gas af uit de snelheid.
+  - *Plofjes van sportauto's*: 25 sportauto's hebben echte plofjes uit de uitlaat: een of twee bij elke schakeling op vol gas,
+    en een uitstervende reeks na gas los op hoge toeren. `vendor/gta-engine/pops.pcm` bevat er 32, geknipt uit
+    [geluid 457733](https://freesound.org/people/Jonas_Jocys/sounds/457733/) van Jonas_Jocys (CC BY 4.0, bewerkt), en zit in
+    de DLL. `cleo/modlab-gta-flames.js` toont bij een harde plof een korte vlam aan de uitlaat: het mondingsvuur van de game,
+    zonder brand of schade. Beide kunnen uit op de pagina (`pops=0` en `flames=0` in `modlab-engine.ini`).
   - `tyres.h`, ook gewone C++17: de banden van de auto waarin de speler rijdt, met of zonder eigen motorgeluid. De slip
     volgt uit hoe hard de auto snelheid verliest (9 tot 18 m/s²) hoe snel hij zijwaarts beweegt en hoe hard hij
     wegrijdt; het niveau volgt de slip, de toonhoogte de snelheid, en een lange slip wordt voller. De ondergrond is niet bekend, dus slippen op gras klinkt ook naar rubber. De opname
@@ -315,12 +332,12 @@ De pagina's zijn NL/EN (`ui/i18n.js`).
     van Freesound (CC0), en zit in de DLL. `tyres=` in `modlab-engine.ini` regelt het volume (0 tot 200); opnieuw
     installeren zet het terug op 100.
   - `cleo/modlab-gta-engine.js`, het CLEO Redux-script: geeft elk beeld snelheid, zijwaartse snelheid, model, gas, rem, schade, camera en "in
-    de lucht" door. Het zoekt ook de zes dichtstbijzijnde rijdende auto's met een
-    pakket binnen 90 m; de DLL speelt die met afstand, dopplereffect en het volume `traffic` uit `modlab-engine.ini`. Het
+    de lucht" door. Het zoekt ook de 24 dichtstbijzijnde rijdende auto's met een
+    geluid binnen 90 m, uit de lijst met voertuigen in het geheugen (beide bouwen van versie 1.0.112) of door te zoeken; de DLL speelt die met afstand, dopplereffect en het volume `traffic` uit `modlab-engine.ini`. Het
     leest alleen. Opdrachten die de gameversie niet kent, slaat het over.
   `test/render.cpp` maakt van een rit (`.csv`) geluid op een pc zonder de game. `tests/test_gta_engine.py` test
   pakketten, geluidsmotor en script met gemaakte opnames. In de repository staan geen opnames uit games of video's;
-  de enige opname is de CC0-opname van de banden.
+  de enige opnames zijn de banden (CC0) en de plofjes (CC BY 4.0).
 - **GTA Weer** (`plugins/gta_weather.py`, `ui/gta-weather.html`, `addons/gta-weather`): vervangt het weer van GTA III,
   Vice City en San Andreas door ons eigen weer. De pagina zet de ReShade-add-on `modlab_gta_weather.addon64` na een
   back-up naast `dxgi.dll`, zet hem uit en aan (`.off` achter de naam) en haalt hem weg. Geen enkel bestand van de game

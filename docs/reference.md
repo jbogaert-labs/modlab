@@ -239,8 +239,15 @@ Code: `plugins/ai_*.py`, `ui/ai.html`; test: `tests/test_ai_assistant.py`.
   when the table still holds the expected original banks. The executable is never changed. Table data (from
   gta-reversed, layout checked on the Definitive Edition) is in `plugins/gta_audio_sa_banks.json`. Experimental.
 - **GTA engine synth** (`plugins/gta_engine.py`, `ui/gta-engine.html`, `addons/gta-engine`, `plugins/gta_engine_pack.py`):
-  replaces the engine sound of a car in San Andreas instead of its samples. Tried in the game with two cars; the sound of
-  other cars in traffic has only been tested outside the game. The page has three steps:
+  replaces the engine sound of a car in San Andreas instead of its samples.
+  - *Every car at once* needs one click. `plugins/gta_engine_library.json` has recipes for 154 cars, bikes, lorries and buses:
+    which of 57 free recordings on Freesound (CC0 or CC BY) make up each of 41 voices, where every engine cycle starts, and the
+    engine speeds, gears, pitch and level of each car. The repository holds no sound of them. ModLab downloads the previews
+    (70 MB, no account needed), cuts the voices (`plugins/gta_engine_library.py`), keeps those in `data/gta/engine/voices` and
+    deletes the downloads. When a recording cannot be reached, the other voices are still made and a new click fetches only what
+    is missing. The gears follow the top speed of each car in your own game. Untick a car to keep the sound of the game; a sound you
+    made for a car always wins. The page lists the makers and licences: name them when you share the finished packs.
+  The steps for a sound of your own:
   1. *Make a sound*: choose a car of the game and give the name of the real car. ModLab searches YouTube with the same
      rules as *Bank from recording*, or uses a recording you upload. It fetches six videos of 20 seconds or more, and up to ten while a part or
      enough idle is missing (videos with an idle or cold start in the title first), cuts every pull, lift-off and idle in them into engine cycles and measures those (`plugins/gta_engine_pick.py`):
@@ -256,18 +263,28 @@ Code: `plugins/ai_*.py`, `ui/ai.html`; test: `tests/test_ai_assistant.py`.
      car, unless you replaced those yourself. *Switch off* and F10 leave these two in place. If writing fails halfway, everything is put back. *Switch off* renames the script to `.off`; *Restore
      everything* removes all files after a backup and keeps the sounds in ModLab. Needs CLEO Redux (`GTA Menu` installs it).
   API: `GET /api/gta/engine/sa`, `POST .../make`, `GET .../job`, `POST .../job/cancel`, `GET .../demo.wav?model=`,
-  `POST .../settings`, `.../remove`, `.../install` (`dry_run`), `.../toggle`, `.../restore`. Tests:
+  `POST .../settings`, `.../remove`, `.../install` (`dry_run`), `.../toggle`, `.../restore`, `.../library/make`,
+  `.../library/set` (`on`, or `model` and `use`), `GET .../library/credits`. Tests:
   `python tests/test_gta_engine_page.py`, `python tests/test_ui_gta_engine.py`. Parts of the add-on:
   - `engine_core.h`, plain C++17 without Windows or game calls. It reads a pack (`.mle`: settings of the engine and
     gearbox, then layers of 16-bit recordings with the position, length and engine speed of each engine cycle), works out
     engine speed, gear and load, and mixes the layers in phase. A game that reports its own engine speed can pass it in.
   - `modlab_gta_engine.cpp`, the DLL: plays the synth through WASAPI in its own thread, reads the keyboard, and fades out
-    when it hears nothing from the script for 0.2 s or the game is not in front. Packs are `modlab-engine\<model>.mle`.
+    when it hears nothing from the script for a third of a second or the game is not in front. It is silent in the pause menu, in
+    cutscenes and while the screen fades. Values glide between two frames, so 20 frames per second give no steps. Packs are
+    `modlab-engine\<model>.mle`; a line in `modlab-engine-cars.txt` gives a car a shared voice with its own settings instead.
+    A car whose pack cannot be read keeps the sound of the game.
     While its sound output works, it points the cars in `modlab-engine-mute.txt` at a silent engine bank, in the same
     table in memory as *GTA own sound per car*. When the output fails or the player presses F10, the old banks return for
-    cars that appear from then on. If the game ends right after the DLL starts working, the next start skips it once.
+    cars that appear from then on. After three starts in a row that ended in a crash the sound waits, says so on the
+    screen, and F10 switches it on. `on=0` in `modlab-engine.ini` keeps it off.
     Log: `modlab-gta-engine.log`. Throttle and brake come from the game, the keyboard (W, S and the arrow keys, by place, so also Z on AZERTY) and the controller's triggers
     (XInput). When none of them shows throttle although the car keeps accelerating, the synth works it out from the speed.
+  - *Pops of sports cars*: 25 sports cars have real exhaust pops: one or two at every change up at full throttle, and a crackle
+    that dies out after lifting off at high revs. `vendor/gta-engine/pops.pcm` holds 32 of them, cut from
+    [sound 457733](https://freesound.org/people/Jonas_Jocys/sounds/457733/) by Jonas_Jocys (CC BY 4.0, edited), and is built
+    into the DLL. `cleo/modlab-gta-flames.js` shows a short flame at the exhaust with a hard pop: the muzzle flash of the game,
+    without fire or damage. Both can be switched off on the page (`pops=0` and `flames=0` in `modlab-engine.ini`).
   - `tyres.h`, also plain C++17: the tyres of the car the player drives, with or without a sound pack. Slip is worked out
     from how hard the car loses speed (9 to 18 m/s²) how fast it moves sideways and how
     hard it leaves from a standstill; level follows slip, pitch follows speed, and a long slide gets fuller. It cannot tell the surface, so a slide on grass sounds like rubber too. The recording is
@@ -275,12 +292,12 @@ Code: `plugins/ai_*.py`, `ui/ai.html`; test: `tests/test_ai_assistant.py`.
     on Freesound (CC0), and is built into the DLL. `tyres=` in `modlab-engine.ini` sets the volume (0 to 200);
     installing again sets it back to 100.
   - `cleo/modlab-gta-engine.js`, the CLEO Redux script: passes speed, speed sideways, model, throttle, brake, health, camera and
-    "in the air" every frame. It also finds the six nearest driven
-    cars with a sound pack within 90 m; the DLL plays those with distance, Doppler shift and the `traffic`
+    "in the air" every frame. It also finds the 24 nearest driven
+    cars with a sound within 90 m, from the list of vehicles in memory (both builds of version 1.0.112) or by searching; the DLL plays those with distance, Doppler shift and the `traffic`
     volume of `modlab-engine.ini`. It only reads. Commands that the game version does not know are skipped.
   `test/render.cpp` renders a drive (`.csv`) to sound on a PC without the game. `tests/test_gta_engine.py` tests packs,
   synth and script with generated recordings. The repository holds no recordings from games or videos;
-  the only recording is the CC0 one of the tyres.
+  the only recordings are the tyres (CC0) and the pops (CC BY 4.0).
 - **GTA weather** (`plugins/gta_weather.py`, `ui/gta-weather.html`, `addons/gta-weather`): replaces the weather of
   GTA III, Vice City and San Andreas with our own. The page installs the ReShade add-on `modlab_gta_weather.addon64` next to
   `dxgi.dll` after a backup, switches it off and on (`.off` behind the name) and removes it. No file of the game changes.

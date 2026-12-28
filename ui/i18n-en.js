@@ -4444,6 +4444,7 @@ I18N.phrases({
 "de geluidsmotor staat niet in de game": "the engine synth is not in the game",
 "deze auto heeft nog geen eigen geluid": "this car has no sound of its own yet",
 "de stille motorbank kon niet gemaakt worden": "the silent engine bank could not be made",
+"Freesound is niet bereikbaar vanaf de ModLab-server": "Freesound cannot be reached from the ModLab server",
 "er wordt al een geluid gemaakt: wacht tot dat klaar is": "a sound is already being made: wait until it is done",
 "het geluid van deze auto is beschadigd: maak het opnieuw": "the sound of this car is damaged: make it again",
 "mode: loose of zip": "mode: loose or zip",

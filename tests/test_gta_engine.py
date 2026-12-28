@@ -81,7 +81,7 @@ def test_core(packs):
         for i, b in enumerate(packs):
             p = Path(t) / f"{i}.mle"
             p.write_bytes(b)
-            subprocess.run([exe, p], check=True)
+            subprocess.run([exe, p, ROOT / "vendor" / "gta-engine" / "pops.pcm"], check=True)
 
 
 def test_script():

@@ -4,6 +4,8 @@ A car with a sound pack no longer uses the engine sound of the game: addons/gta-
 engine cycle at a time, for the player's car and for the same cars in traffic. This plugin
   - makes a pack per car, from YouTube (the search of plugins.gta_bankrec) or from a recording the user uploads: every
     recording is measured and the calmest parts win (plugins.gta_engine_pick); it is kept in <data>/gta/engine as <model>.mle with <model>.json;
+  - or gives every car a sound at once: recipes for free recordings on Freesound, downloaded and cut on the user's own server
+    (plugins.gta_engine_library). Those voices are shared by several cars; a sound that the user made for a car wins;
   - plays a short simulated drive in the browser before anything goes into the game;
   - installs all packs with the DLL, the CLEO Redux script and the list of cars whose own sound goes off, after a backup;
   - switches everything on and off (the script gets .off behind its name) and removes everything again in one go.
@@ -19,9 +21,11 @@ import io
 import json
 import re
 import secrets
+import tempfile
 import threading
 import time
 import wave
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 import numpy as np
@@ -30,6 +34,7 @@ from fastapi import HTTPException, Response
 from plugins import fh6_gamefiles as G
 from plugins import gta_audio as A
 from plugins import gta_audioslots as S
+from plugins import gta_engine_library as GL
 from plugins import gta_engine_pack as EP
 from plugins import gta_engine_pick as PK
 from plugins import gta_names
@@ -45,7 +50,9 @@ ROOT = Path(__file__).resolve().parent.parent
 DLL = ROOT / "vendor" / "gta-engine" / "modlab_gta_engine.dll"
 TYRES = ROOT / "vendor" / "gta-engine" / "tyres.pcm"       # 16-bit mono, 12 kHz; also inside the DLL
 SCRIPT_SRC = ROOT / "addons" / "gta-engine" / "cleo" / "modlab-gta-engine.js"
+FLAMES_SRC = SCRIPT_SRC.with_name("modlab-gta-flames.js")
 DLL_NAME, SCRIPT_NAME = "modlab_gta_engine.dll", "modlab-gta-engine[mem][dll].js"
+FLAMES_NAME, CARS_NAME = "modlab-gta-flames[mem][dll].js", "modlab-engine-cars.txt"
 LIST_NAME, INI_NAME, PACKS = "modlab-engine-mute.txt", "modlab-engine.ini", "modlab-engine"
 PAK_NAME = "980-ModLab-EngineSilence_P.pak"
 TYRE_SOUNDS = ("S_024", "S_025")     # of GENRL/VEHICLE_GEN: the skid on asphalt, for every car of the game
@@ -147,6 +154,7 @@ def register(app, C):
     data = S.load_data()
     job = {}
     demos = {}
+    voices = root / "voices"
 
     def api():
         if not getattr(C, "gta", None):
@@ -185,6 +193,103 @@ def register(app, C):
             write(root / f"{m}.json", json.dumps({**load_json(root / f"{m}.json", {}), **meta, "at": time.time()}, indent=1).encode())
             demos.pop(m, None)
 
+    # ------------------------------------------------------------------ a sound for every car
+    def ready() -> set:
+        """The voices of the library that are made, of the version that this ModLab has."""
+        have = load_json(voices / "made.json", {})
+        return {v for v in GL.load()["voices"] if have.get(v) == GL.load()["version"] and (voices / f"{v}.mle").is_file()}
+
+    def library_state() -> dict:
+        s = load_json(root / "settings.json", {})
+        return {"on": bool(s.get("library")), "skip": sorted(m for m in s.get("skip", []) if m in GL.load()["cars"])}
+
+    def shared() -> dict:
+        """{model: recipe} of the cars that get a voice of the library: not those with a sound of the user."""
+        st, have, own = library_state(), ready(), set(models())
+        return {m: c for m, c in GL.load()["cars"].items()
+                if st["on"] and c["voice"] in have and m not in own and m not in st["skip"] and m in data["models"]}
+
+    def library_key() -> str:
+        return GL.load()["version"] + " " + " ".join(str(m) for m in sorted(shared()))
+
+    def with_speeds(cars: dict, nm: dict) -> dict:
+        """The recipes with the top speed that each car has in the user's game."""
+        try:
+            table = C.gta_handling.all_values("sa")
+        except Exception:   # noqa: BLE001 - only the gears are less exact then
+            table = {}
+        out = {}
+        for m, c in cars.items():
+            try:
+                speed = min(max(float(table[nm[m].upper()]["maxvel"]) * .95 / 3.6, 5.0), 100.0)
+            except (KeyError, TypeError, ValueError):
+                speed = c["guess"]
+            out[m] = {**c, "top": c.get("top") or round(speed, 1)}
+        return out
+
+    def make_library(j):
+        from plugins import gta_bankrec as BR
+        lib, have = GL.load(), ready()
+        todo = [v for v in sorted({c["voice"] for c in lib["cars"].values()}) if v not in have]
+        wanted = sorted({i for v in todo for i in GL.recordings_of(v)}, key=int)
+        lost, done = {}, 0
+
+        def step(nl, en):
+            j["log"].append({"nl": nl, "en": en})
+
+        def get(i):
+            for again in (0, 2, 6):
+                if j.get("cancel"):
+                    return
+                time.sleep(again)
+                try:
+                    GL.fetch(i, tmp / i)
+                    break
+                except (OSError, ValueError) as e:
+                    lost[i] = str(e)
+            else:
+                return
+            lost.pop(i, None)
+            with lock:
+                j["got"] = j.get("got", 0) + 1
+            step(f"opgehaald: {lib['recordings'][i]['title'][:80]}", f"downloaded: {lib['recordings'][i]['title'][:80]}")
+        try:
+            voices.mkdir(exist_ok=True)
+            j["total"] = len(wanted) + len(todo)
+            step(f"{len(wanted)} opnames ophalen van Freesound", f"downloading {len(wanted)} recordings from Freesound")
+            with tempfile.TemporaryDirectory(prefix="modlab-engine-") as folder:
+                tmp = Path(folder)
+                with ThreadPoolExecutor(4) as pool:
+                    list(pool.map(get, wanted))
+                for v in todo:
+                    if j.get("cancel"):
+                        raise BR.RecError("geannuleerd")
+                    if any(i in lost for i in GL.recordings_of(v)):
+                        continue
+                    try:
+                        blob = GL.build(v, lambda i: BR.decode48(str(tmp / i), GL.SECONDS))
+                    except (BR.RecError, EP.PackError) as e:
+                        step(f"overgeslagen: {e}", f"skipped: {e}")
+                        continue
+                    with lock:
+                        write(voices / f"{v}.mle", blob)
+                        write(voices / "made.json", json.dumps({**load_json(voices / "made.json", {}), v: lib["version"]}).encode())
+                        j["got"] += 1
+                    done += 1
+                    step(f"geluid {done} van {len(todo)} gemaakt", f"sound {done} of {len(todo)} made")
+            if done < len(todo):
+                step(f"{len(todo) - done} geluiden ontbreken nog: probeer het later opnieuw, wat klaar is blijft bewaard",
+                     f"{len(todo) - done} sounds are still missing: try again later, what is done is kept")
+            if todo and not done:
+                raise BR.RecError("Freesound is niet bereikbaar vanaf de ModLab-server")
+            with lock:
+                write(root / "settings.json", json.dumps({**load_json(root / "settings.json", {}), "library": True}).encode())
+            j["state"] = "done"
+        except (BR.RecError, HTTPException) as e:
+            j["state"], j["error"] = "error", str(getattr(e, "detail", e))
+        except Exception as e:   # noqa: BLE001 - a job must not take the server down
+            j["state"], j["error"] = "error", f"{type(e).__name__}: {e}"
+
     def models() -> list:
         return sorted(int(p.stem) for p in root.glob("*.mle") if p.stem.isdigit() and int(p.stem) in data["models"])
 
@@ -205,8 +310,9 @@ def register(app, C):
         names = {e.name.lower(): e.name for e in f.listdir(cleo)} if f.find(cleo) else {}
         folder = f.find(G.join(cleo, PACKS))
         packs = {int(e.name[:-4]): e.name for e in f.listdir(folder) if re.fullmatch(r"\d{3}\.mle", e.name.lower())} if folder else {}
+        voiced = {e.name.lower()[:-4]: e.name for e in f.listdir(folder) if e.name.lower()[:-4] in GL.load()["voices"] and e.name.lower().endswith(".mle")} if folder else {}
         on, off = SCRIPT_NAME.lower() in names, (SCRIPT_NAME + ".off").lower() in names
-        return {"installed": on or off, "enabled": on, "packs": packs, "dll": DLL_NAME.lower() in names,
+        return {"installed": on or off, "enabled": on, "packs": packs, "voices": voiced, "dll": DLL_NAME.lower() in names,
                 "list": LIST_NAME.lower() in names, "ini": INI_NAME.lower() in names, "slots": S.LIST_NAME.lower() in names,
                 "pak": bool(g.get("mods") and f.find(G.join(g["mods"], PAK_NAME)))}
 
@@ -286,7 +392,8 @@ def register(app, C):
 
     def volumes() -> dict:
         s = load_json(root / "settings.json", {})
-        return {"volume": int(s.get("volume", 100)), "traffic": int(s.get("traffic", 70))}
+        return {"volume": int(s.get("volume", 100)), "traffic": int(s.get("traffic", 70)), "real_pops": bool(s.get("real_pops", True)),
+                "flames": bool(s.get("flames", True))}
 
     def cleo_ready(f, g) -> bool:
         try:
@@ -317,10 +424,18 @@ def register(app, C):
         script = f.find(G.join(cleo, SCRIPT_NAME if st["enabled"] else SCRIPT_NAME + ".off")) if st["installed"] else None
         extra = sorted(m for m in st["packs"] if m not in models())
         old = bool(script) and read(f, script, 1 << 20) != SCRIPT_SRC.read_bytes()
-        put = load_json(root / "settings.json", {}).get("installed_volumes", {"volume": 100, "traffic": 70})
-        pending = bool(st["installed"] and (old or extra or put != volumes() or any(not c["in_game"] for c in cars)))
+        s = load_json(root / "settings.json", {})
+        put = {"volume": 100, "traffic": 70, "real_pops": True, "flames": True, **s.get("installed_volumes", {})}
+        lib, have, mine = GL.load(), ready(), shared()
+        key = library_key() if mine else ""
+        pending = bool(st["installed"] and (old or extra or put != volumes() or s.get("installed_library", "") != key or any(not c["in_game"] for c in cars)))
+        used = {c["voice"] for c in lib["cars"].values()}
         every = [{"model": m, "name": nm.get(m, ""), "label": gta_names.name("sa", nm[m]) if nm.get(m) else str(m)} for m in sorted(data["models"])]
-        return {"game": g["name"], "cars": cars, "models": sorted(every, key=lambda c: c["label"].lower()), "mod": {k: st[k] for k in ("installed", "enabled")},
+        library = {**library_state(), "voices": len(used), "ready": len(used & have), "count": len(mine), "recordings": len(lib["recordings"]),
+                   "cars": sorted(({"model": m, "label": gta_names.name("sa", nm[m]) if nm.get(m) else str(m), "ready": c["voice"] in have,
+                                    "own": (root / f"{m}.mle").is_file(), "from": lib["recordings"][lib["voices"][c["voice"]]["takes"][0]["id"]]["title"]}
+                                   for m, c in lib["cars"].items() if m in data["models"]), key=lambda c: c["label"].lower())}
+        return {"game": g["name"], "cars": cars, "library": library, "models": sorted(every, key=lambda c: c["label"].lower()), "mod": {k: st[k] for k in ("installed", "enabled")},
                 "pending": pending, "job": job.get("state") == "running", "running": a.running(f, g), "cleo": cleo_ready(f, g), **volumes()}
 
     def digest(m) -> str:
@@ -432,9 +547,40 @@ def register(app, C):
             threading.Thread(target=make, args=(job,), daemon=True).start()
         return {"id": job["id"]}
 
+    @app.post("/api/gta/engine/sa/library/make")
+    def library_make():
+        """Make the sounds for every car, as a background job: downloads what is missing from Freesound. Nothing changes in the game."""
+        if not getattr(C, "gta_bankrec", None):
+            raise HTTPException(503, "GTA Bank uit opname-plugin niet geladen")
+        with lock:
+            if job.get("state") == "running":
+                raise HTTPException(409, "er wordt al een geluid gemaakt: wacht tot dat klaar is")
+            job.clear()
+            job.update(id=secrets.token_hex(6), source="library", name="", state="running", log=[], got=0, total=0)
+            threading.Thread(target=make_library, args=(job,), daemon=True).start()
+        return {"id": job["id"]}
+
+    @app.post("/api/gta/engine/sa/library/set")
+    def library_set(body: dict):
+        """on: use the sounds for every car or not. model with use: leave one car with the sound of the game."""
+        with lock:
+            s = load_json(root / "settings.json", {})
+            if body.get("on") is not None:
+                s["library"] = bool(body["on"])
+            if body.get("model") is not None:
+                m = model_of(body["model"])
+                s["skip"] = sorted({*s.get("skip", [])} - {m} if body.get("use", True) else {*s.get("skip", []), m})
+            write(root / "settings.json", json.dumps(s).encode())
+        return library_state()
+
+    @app.get("/api/gta/engine/sa/library/credits")
+    def library_credits():
+        """The recordings with maker and licence. CC BY asks for these names wherever the sounds are shared."""
+        return [{"credit": GL.credit(i), **{k: r[k] for k in ("title", "author", "licence", "page")}} for i, r in GL.load()["recordings"].items()]
+
     @app.get("/api/gta/engine/sa/job")
     def job_ep():
-        return {k: v for k, v in job.items() if k in ("id", "model", "name", "source", "state", "log", "error", "roles")}
+        return {k: v for k, v in job.items() if k in ("id", "model", "name", "source", "state", "log", "error", "roles", "got", "total")}
 
     @app.post("/api/gta/engine/sa/job/cancel")
     def cancel():
@@ -446,7 +592,12 @@ def register(app, C):
         m = model_of(model)
         if m not in demos:
             try:
-                y = EP.demo(*EP.read_pack(pack_of(m)))
+                c = GL.load()["cars"].get(m)
+                f = voices / f"{c['voice']}.mle" if c else None
+                if not (root / f"{m}.mle").is_file() and f and f.is_file():
+                    y = EP.demo(*GL.demo_of(EP.read_pack(f.read_bytes())[0], c))
+                else:
+                    y = EP.demo(*EP.read_pack(pack_of(m)))
             except EP.PackError:
                 raise HTTPException(409, "het geluid van deze auto is beschadigd: maak het opnieuw") from None
             buf = io.BytesIO()
@@ -463,7 +614,7 @@ def register(app, C):
     @app.post("/api/gta/engine/sa/settings")
     def settings(body: dict):
         """Settings of one car (model, idle_rpm, redline, top_speed in m/s, gears, volume_db, pops), or without a model the
-        volume of the player's car and of traffic in percent."""
+        volume of the player's car and of traffic in percent, and real_pops and flames of sports cars on or off."""
         if body.get("model") is None:
             s = load_json(root / "settings.json", {})
             for k in ("volume", "traffic"):
@@ -472,6 +623,9 @@ def register(app, C):
                         s[k] = min(max(int(body[k]), 0), 200)
                     except (TypeError, ValueError):
                         raise HTTPException(400, f"{k} moet een getal zijn") from None
+            for k in ("real_pops", "flames"):
+                if k in body:
+                    s[k] = bool(body[k])
             with lock:
                 write(root / "settings.json", json.dumps(s).encode())
             return volumes()
@@ -517,31 +671,34 @@ def register(app, C):
     def ours(cleo, g, st) -> list:
         """Every file of the synth in the game, as it is now or will be."""
         mods = g.get("mods") or G.join(g["path"], T.MODS)
-        return [G.join(cleo, n) for n in (SCRIPT_NAME, SCRIPT_NAME + ".off", DLL_NAME, LIST_NAME, INI_NAME)] + \
-            [G.join(cleo, PACKS, n) for n in st["packs"].values()] + [G.join(mods, PAK_NAME)]
+        return [G.join(cleo, n) for n in (SCRIPT_NAME, SCRIPT_NAME + ".off", DLL_NAME, LIST_NAME, INI_NAME, FLAMES_NAME, CARS_NAME)] + \
+            [G.join(cleo, PACKS, n) for n in [*st["packs"].values(), *st["voices"].values()]] + [G.join(mods, PAK_NAME)]
 
     @app.post("/api/gta/engine/sa/install")
     def install(body: dict):
         """Put all sounds with the DLL, the script, the list and the silent bank into the game. dry_run is the default."""
-        if not DLL.is_file() or not SCRIPT_SRC.is_file():
+        if not DLL.is_file() or not SCRIPT_SRC.is_file() or not FLAMES_SRC.is_file():
             raise HTTPException(500, "modlab_gta_engine.dll of het CLEO-script ontbreekt op de server (addons/gta-engine)")
         a, f, g, cleo = place()
         st = in_game(f, g, cleo)
         take_over(f, cleo, st)
-        cars = models()
-        if not cars:
+        cars, lib = models(), shared()
+        if not cars and not lib:
             raise HTTPException(409, "maak eerst het geluid van minstens één auto")
+        use = sorted({c["voice"] for c in lib.values()})
         slot, own = silent_slot(), slot_banks(f, cleo, st)
-        plan = {"dry_run": True, "cars": cars, "drop": sorted(m for m in st["packs"] if m not in cars), "cleo": cleo_ready(f, g)}
+        plan = {"dry_run": True, "cars": cars, "library": len(lib), "drop": sorted(m for m in st["packs"] if m not in cars), "cleo": cleo_ready(f, g)}
         if body.get("dry_run", True):
             return plan
         a.refuse_if_running(f, g)
         mods = g.get("mods") or G.join(g["path"], T.MODS)
         v = volumes()
         todo = [(G.join(mods, PAK_NAME), silence(slot)), (G.join(cleo, DLL_NAME), DLL.read_bytes()),
-                (G.join(cleo, INI_NAME), f"[engine]\r\nvolume={v['volume']}\r\ntraffic={v['traffic']}\r\n".encode()),
-                (G.join(cleo, LIST_NAME), mute_text({m: (*slot[1:], *own.get(m, data["models"][m])) for m in cars}).encode())]
-        todo += [(G.join(cleo, PACKS, f"{m}.mle"), pack_of(m)) for m in cars]
+                (G.join(cleo, INI_NAME), f"[engine]\r\nvolume={v['volume']}\r\ntraffic={v['traffic']}\r\npops={v['real_pops']:d}\r\nflames={v['flames']:d}\r\n".encode()),
+                (G.join(cleo, LIST_NAME), mute_text({m: (*slot[1:], *own.get(m, data["models"][m])) for m in [*cars, *lib]}).encode()),
+                (G.join(cleo, CARS_NAME), GL.cars_text(with_speeds(lib, names(f, g))).encode()),
+                (G.join(cleo, FLAMES_NAME), FLAMES_SRC.read_bytes())]
+        todo += [(G.join(cleo, PACKS, f"{m}.mle"), pack_of(m)) for m in cars] + [(G.join(cleo, PACKS, f"{n}.mle"), (voices / f"{n}.mle").read_bytes()) for n in use]
         todo.append((G.join(cleo, SCRIPT_NAME), SCRIPT_SRC.read_bytes()))       # last: without the script nothing happens
         with lock:
             man = a.backup([rel(a, f, p) for p in dict.fromkeys([p for p, _b in todo] + ours(cleo, g, st))],
@@ -552,13 +709,15 @@ def register(app, C):
                         out.write(blob)
                     if f.size(p) != len(blob):
                         raise HTTPException(502, f"controle mislukt: {p}")
-                for p in [G.join(cleo, SCRIPT_NAME + ".off")] + [G.join(cleo, PACKS, st["packs"][m]) for m in plan["drop"]]:
+                for p in [G.join(cleo, SCRIPT_NAME + ".off")] + [G.join(cleo, PACKS, st["packs"][m]) for m in plan["drop"]] + \
+                        [G.join(cleo, PACKS, n) for k, n in st["voices"].items() if k not in use]:
                     if real := f.find(p):
                         f.remove(real)
             except BaseException:
                 a.restore(man["id"], False)         # half an install is worse than none
                 raise
-            write(root / "settings.json", json.dumps({**load_json(root / "settings.json", {}), "slot": slot[0], "installed_volumes": v}).encode())
+            write(root / "settings.json", json.dumps({**load_json(root / "settings.json", {}), "slot": slot[0], "installed_volumes": v,
+                                                             "installed_library": library_key() if lib else ""}).encode())
             (root / "deleted.json").unlink(missing_ok=True)
             for m in cars:
                 write(root / f"{m}.json", json.dumps({**load_json(root / f"{m}.json", {}), "installed": digest(m)}, indent=1).encode())
