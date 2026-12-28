@@ -23,40 +23,30 @@ const check = (name, ok, extra = '') => { console.log((ok ? 'OK   ' : 'FAIL ') +
 
   const p = await open({ width: 1100, height: 900 }, 'nl');
   await p.goto(BASE + '/gta.html');
-  check('card on the GTA page', (await p.textContent('a.card[href="/gta-light.html"]')).includes('Licht'));
+  await p.waitForSelector('#lightCard', { state: 'visible' });
+  check('card while it is in the game', (await p.textContent('#lightCard')).includes('flikkeren'));
   await p.goto(BASE + '/gta-light.html');
-  await shows(p, '#state', 'staat niet in de game');
-  check('nothing to restore yet', await p.isHidden('#btnRestore') && await p.isHidden('#btnToggle') && await p.isEnabled('#btnInstall'));
+  await shows(p, '#state', 'staat nog in de game');
   answer = false;
-  await p.click('#btnInstall');
-  await p.waitForFunction(() => !document.querySelector('#btnInstall').disabled);
-  check('install asks first, and stops on no', asked.at(-1).includes('back-up') && (await p.textContent('#state')).includes('staat niet in de game'));
+  await p.click('#btnRestore');
+  check('asks first', asked.length === 1 && await p.isVisible('#btnRestore'));
   answer = true;
-  await p.click('#btnInstall');
-  await shows(p, '#msg', 'Klaar (back-up');
-  await shows(p, '#state', 'staat aan');
-  await p.selectOption('#mode', 'lite');
-  await shows(p, '#msg', 'Opgeslagen');
-  await p.reload();
-  await shows(p, '#state', 'staat aan');
-  check('the mode is kept', await p.inputValue('#mode') === 'lite');
-  await shot(p, 'light-desktop-nl');
-  await p.click('#btnToggle');
-  await shows(p, '#state', 'staat uit');
-  await p.click('#btnToggle');
-  await shows(p, '#state', 'staat aan');
 
   const m = await open({ width: 390, height: 844 }, 'en');
   await m.goto(BASE + '/gta-light.html');
-  await shows(m, '#state', 'is on in the game');
+  await shows(m, '#state', 'still in the game');
   const wide = await m.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
   check('phone: no sideways scrolling', wide <= 0, wide + ' px');
-  const body = await m.evaluate(() => document.body.innerText);
-  check('phone: English', /Restore everything/.test(body) && !/Terugzetten|terugzetten|undefined/.test(body));
   await shot(m, 'light-phone-en');
   await m.click('#btnRestore');
-  await shows(m, '#msg', 'Restored');
-  check('restored', (await m.textContent('#state')).includes('is not in the game') && await m.isHidden('#btnRestore'));
+  await shows(m, '#msg', 'Removed');
+  check('removed', (await m.textContent('#state')).includes('is not in the game') && await m.isHidden('#btnRestore'));
+
+  const asked2 = p.waitForResponse(r => r.url().endsWith('/api/gta/light/sa'));
+  await p.goto(BASE + '/gta.html');
+  await asked2;
+  await p.waitForTimeout(200);
+  check('no card once it is gone', await p.isHidden('#lightCard'));
 
   await browser.close();
   console.log(fails.length ? `${fails.length} FAILED: ${fails.join(' | ')}` : 'all passed');

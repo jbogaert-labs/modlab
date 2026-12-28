@@ -107,6 +107,30 @@ check("installer zip: AI worker key made once, passes the installer's check",
       re.fullmatch(r"[A-Za-z0-9_-]{32,128}", tok) is not None and tok == store.aiworker_token()
       and json.loads(zipfile.ZipFile(io.BytesIO(G.installer_zip(store, "en"))).read(
           "modlab-gamepc/settings.json"))["aiworker_token"] == tok)
+raw = store.cfg_file.read_text()
+check("AI worker key: encrypted in the settings file, which only the owner can read",
+      tok not in raw and json.loads(raw)["aiworker_token"].startswith("enc:v1:")
+      and (store.cfg_file.stat().st_mode & 0o777) == 0o600, oct(store.cfg_file.stat().st_mode))
+store.save(user="player")
+check("AI worker key: kept when other settings are saved", store.aiworker_token() == tok
+      and G.Store(tmp / "data").aiworker_token() == tok and (store.cfg_file.stat().st_mode & 0o777) == 0o600)
+older = G.Store(tmp / "older")      # settings as an older version wrote them
+older.dir.mkdir(parents=True)
+older.cfg_file.write_text(json.dumps({"host": "gamepc.example", "aiworker_token": "k" * 43}))
+os.chmod(older.cfg_file, 0o644)
+older.cfg_file.with_suffix(".tmp").write_text("{}")
+older.protect()
+raw = older.cfg_file.read_text()
+check("AI worker key of an older version: the same key, encrypted and for the owner only from the start",
+      "k" * 43 not in raw and (older.cfg_file.stat().st_mode & 0o777) == 0o600 and older.aiworker_token() == "k" * 43
+      and older.config()["host"] == "gamepc.example" and not older.cfg_file.with_suffix(".tmp").exists(), raw)
+older.save(aiworker_token="enc:v1:unreadable")
+again = older.aiworker_token()
+check("AI worker key that cannot be read any more: a new one, once",
+      re.fullmatch(r"[A-Za-z0-9_-]{32,128}", again) is not None and again != "k" * 43 and older.aiworker_token() == again)
+empty = G.Store(tmp / "empty")
+empty.protect()
+check("settings: nothing is written before there is something to keep", not empty.dir.exists())
 check("installer zip: the same AI worker as the Linux image",
       z.read("modlab-gamepc/aiworker/app.py") == (ROOT / "upscaler" / "app.py").read_bytes())
 check("installer zip: modlab.pub = ModLab's key", z.read("modlab-gamepc/modlab.pub").decode().strip() == pub)

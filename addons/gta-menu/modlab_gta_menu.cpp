@@ -1,6 +1,6 @@
 // ModLab GTA-menu: ReShade-add-on voor GTA III, Vice City en San Andreas (The Definitive Edition).
 //
-// Twee menu's:
+// De menu's:
 //   F2 (instelbaar) - het MODMENU, met de muis (klikken) of de pijltjes te bedienen (Enter/rechts = kiezen,
 //             Backspace/links = terug, PageUp/PageDown, Home/End, een letter = naar het volgende item met die letter).
 //             De toetsen komen van ReShade zelf (is_key_down), net als F1/F2; GetAsyncKeyState blijft als reserve. Echte mods via de
@@ -8,6 +8,11 @@
 //             opdracht in een wachtrij; het CLEO Redux-script CLEO/modlab-menu[mem][dll].js (cleo/modlab-menu.js)
 //             haalt die op via de geëxporteerde functies hieronder (modlab_cmd_next ...) en voert ze uit. Zonder
 //             CLEO Redux toont het menu dat de brug ontbreekt.
+//   F3 (alleen San Andreas) - BEELD: DLSS, filmkleur, licht, weer, nachtgloed, natte straten. Zelfde bediening als F2. Die mods zijn
+//             eigen add-ons; het menu leest en zet hun standen met hun functie modlab_<naam>_option(sleutel, waarde).
+//   F4 (alleen San Andreas, en pas als een van die scripts zich meldt) - ANDERE GAMES: reizen, personage, verkeer in de steden, missies, savetest.
+//             De scripts daarvan (en die van rijmodel, vechtstijl, politie en aliens in F2) halen hun opdracht zelf op met
+//             modlab_order(kanaal) en melden hun stand met modlab_tell(kanaal, stand); zie 'brievenbus'.
 //   F1 (instelbaar) - het cheatmenu. Tabbladen:
 //   Cheats  - alle cheatcodes van de game; klik = het menu typt de code voor je (zoals de game cheats verwacht).
 //   Auto's  - alle auto's in de game (modelnamen uit de pak), met beschrijving en welke ModLab-pak ze vervangt;
@@ -40,6 +45,7 @@
 #include <algorithm>
 #include <atomic>
 #include <cctype>
+#include <cerrno>
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
@@ -47,6 +53,7 @@
 #include <cwchar>
 #include <ctime>
 #include <deque>
+#include <map>
 #include <string>
 #include <vector>
 
@@ -56,7 +63,7 @@ __declspec(dllexport) extern const char *DESCRIPTION;
 }
 const char *NAME = "ModLab GTA menu";
 const char *DESCRIPTION =
-    "F2: modmenu (muis of pijltjes, via CLEO Redux, met satellietkaart opnemen), F1: cheats en auto's voor GTA III, Vice City en San Andreas DE.";
+    "F2: modmenu (muis of pijltjes, via CLEO Redux, met satellietkaart opnemen), F3: beeld (San Andreas), F1: cheats en auto's voor GTA III, Vice City en San Andreas DE.";
 
 namespace
 {
@@ -492,7 +499,115 @@ Item toggle(const char *nl, const char *en, int cmd, bool *flag)
     return i;
 }
 
-enum MenuId { M_MAIN = 0, M_CARS, M_MYCAR, M_PLAYER, M_WEAPONS, M_WORLD, M_TELEPORT, M_CHEATS, M_SATMAP, M_STATS, M_COUNT };
+enum MenuId { M_MAIN = 0, M_CARS, M_MYCAR, M_PLAYER, M_WEAPONS, M_WORLD, M_TELEPORT, M_CHEATS, M_SATMAP, M_STATS, M_DASH,
+              M_DRIVE, M_FIGHT, M_POLICE, M_BUILD, M_BUILD_KEYS,                                                         // F2, alleen San Andreas
+              M_PICTURE, M_DLSS, M_FILM, M_LIGHT, M_WEATHER, M_WNOW, M_WGAME, M_WFINE, M_CLOUDS, M_AURORA, M_NIGHT, M_WET, M_COMPARE,   // F3
+              M_GAMES, M_TRAVEL, M_WHO, M_CITY, M_STORY, M_SAVETEST,                                       // F4
+              M_LIST, M_LIST_LAST = M_LIST + 23,                                                           // F4 > Missies: een menu per lijst
+              M_RESTART, M_RESTART2,                                                                       // F4 > Missies: verhaal opnieuw beginnen, ja of nee
+              M_AMOUNT, M_COUNT };
+
+// Drie menu's in hetzelfde venster; elk onthoudt waar je was.
+const int ROOT_MENU[3] = {M_MAIN, M_PICTURE, M_GAMES};
+const UINT ROOT_KEY[3] = {0, VK_F3, VK_F4};                   // F2 is instelbaar: g_modkey
+int g_root = 0;
+std::vector<std::pair<int, int>> g_kept[3];
+
+// Snelheidsmeter (addons/gta-dash, een eigen add-on): instelling key lezen (value = -1) of zetten. -1 = staat niet in de game.
+enum DashOption { DASH_ON, DASH_MPH, DASH_SIZE };   // zelfde volgorde als in modlab_gta_dash.cpp
+int dash_option(int key, int value = -1)
+{
+    HMODULE m = GetModuleHandleW(L"modlab_gta_dash.addon64");
+    auto f = m ? (int (*)(int, int))(void *)GetProcAddress(m, "modlab_dash_option") : nullptr;
+    return f ? f(key, value) : -1;
+}
+
+// Beeldmods: elk een eigen add-on met modlab_<naam>_option(sleutel, waarde). Zelfde betekenis: -1 leest, antwoord -1 = doet niets.
+enum Picture { P_DLSS, P_FILM, P_LIGHT, P_WEATHER, P_NIGHT, P_WET };
+const struct { const wchar_t *file; const char *function; } PICTURES[] = {
+    {L"modlab_gta_dlss.addon64", "modlab_dlss_option"}, {L"modlab_gta_camera.addon64", "modlab_camera_option"},
+    {L"modlab_gta_light.addon64", "modlab_light_option"}, {L"modlab_gta_weather.addon64", "modlab_weather_option"},
+    {L"modlab_gta_night.addon64", "modlab_night_option"}, {L"modlab_gta_wet.addon64", "modlab_wet_option"}};
+bool picture_there(int mod) { return GetModuleHandleW(PICTURES[mod].file) != nullptr; }
+int picture(int mod, int key, int value = -1)
+{
+    HMODULE m = GetModuleHandleW(PICTURES[mod].file);
+    auto f = m ? (int (*)(int, int))(void *)GetProcAddress(m, PICTURES[mod].function) : nullptr;
+    return f ? f(key, value) : -1;
+}
+
+// ------------------------------------------------------------------------------------------------ brievenbus
+// Scripts met een eigen taak (eigen CLEO-bestanden, eigen draad) krijgen elk een kanaal. Zij halen de opdracht op en melden hun stand.
+// Een opdracht die niet binnen 3 tellen opgehaald is, vervalt: een script dat vastzat voert hem niet later alsnog uit.
+enum Channel { CH_NONE, CH_DRIVE, CH_POLICE, CH_ALIENS, CH_FIGHT, CH_TRAVEL, CH_WHO, CH_TRAFFIC, CH_STORY, CH_SAVETEST,
+               CH_STORY_LISTS, CH_STORY2, CH_STORY2_LISTS,   // namen van de missielijsten; een tweede missiescript met zijn lijsten
+               CH_BUILD, CH_WEAPONS,                         // F2: bouwmodus en wapens in de steden
+               CH_STORY3, CH_STORY3_LISTS,                  // F4: ModLab Story, een derde missiescript met zijn lijsten
+               CH_IMPACT, CHANNELS };                       // F2: barsten in muren
+const DWORD STALE = 3000;
+struct Box
+{
+    int order = 0, state = 0;
+    DWORD ordered = 0, told = 0;
+    bool seen = false;
+    std::vector<std::string> names;   // namen die het script zelf meldt (vechtstijlen, personages, missies)
+    std::vector<int> marks;           // per naam: bit 0 gehaald, bits 8-15 lijst, bits 16-23 personage + 1 (0 = maakt niet uit)
+};
+SRWLOCK g_box_lock = SRWLOCK_INIT;
+Box g_box[CHANNELS];
+
+Box box(int channel)
+{
+    AcquireSRWLockExclusive(&g_box_lock);
+    Box b = g_box[channel];
+    ReleaseSRWLockExclusive(&g_box_lock);
+    return b;
+}
+void give(int channel, int order)
+{
+    AcquireSRWLockExclusive(&g_box_lock);
+    g_box[channel].order = order;
+    g_box[channel].ordered = GetTickCount();
+    ReleaseSRWLockExclusive(&g_box_lock);
+}
+
+// Hulp voor de menu's hieronder. Eigen opdrachten van het menu (geen brug nodig) zijn negatief:
+//   -7 stand van een beeldmod zetten (mod, sleutel, waarde, 1 = daarna menu dicht), -8 opdracht aan een script (kanaal, opdracht,
+//   1 = daarna menu dicht), -9 alleen tekst of melding, -11 een menu terug, -10 getal van een beeldmod veranderen (stap; 0 = standaard)
+struct Amount
+{
+    int mod = 0, key = 0, base = 100;
+    std::string label;
+};
+Amount g_amount;   // welk getal in M_AMOUNT staat
+
+Item with(Item i, const char *nl, const char *en)
+{
+    i.hint = tr(nl, en);
+    return i;
+}
+std::string on_off(int v) { return v > 0 ? tr("  [aan]", "  [on]") : tr("  [uit]", "  [off]"); }
+Item note(const char *nl, const char *en) { return act(tr(nl, en), -9); }
+Item choice(const std::string &label, bool chosen, int cmd, int a0, int a1, int a2, int a3 = 0)
+{
+    return act(label + (chosen ? tr("  [gekozen]", "  [chosen]") : ""), cmd, a0, a1, a2, a3);
+}
+Item flip(const char *nl, const char *en, int mod, int key)
+{
+    const int v = picture(mod, key);
+    return act(tr(nl, en) + on_off(v), -7, mod, key, v < 1);
+}
+Item amount(const char *nl, const char *en, int mod, int key, int base = 100)
+{
+    char b[96];
+    snprintf(b, sizeof(b), "%s: %.2f", tr(nl, en), std::max(0, picture(mod, key)) / 100.0);
+    Item i = sub(nl, en, M_AMOUNT);
+    i.code = i.label;
+    i.label = b;
+    i.a[0] = mod; i.a[1] = key; i.a[2] = base;
+    return i;
+}
+Item order(const std::string &label, int channel, int what, bool close = false) { return act(label, -8, channel, what, close); }
 
 // Welke game (uit modlab-gta-menu.txt): sommige opdrachten bestaan alleen in San Andreas of Vice City.
 bool game_is(const char *word) { return g_game.find(word) != std::string::npos; }
@@ -757,15 +872,434 @@ void sat_tick(reshade::api::effect_runtime *runtime)
     }
 }
 
+// F4 > Missies. Een tot drie missiescripts (CH_STORY, CH_STORY2, CH_STORY3), elk met een of meer lijsten. Is er maar een lijst, dan staat die er meteen;
+// anders krijgt elke lijst een eigen menu. Zie MISSIELIJST.md voor de afspraak met de scripts.
+//   met merktekens (modlab_mark): stand = nummer van de missie die loopt, opdracht = 1000 + nummer
+//   zonder (de eerste versie):    stand = nummer + bits 8-30 voor de eerste 23 gehaalde missies, opdracht = nummer
+void story_menus(const std::string &who)
+{
+    struct List { std::string title; std::vector<Item> items, extra; int passed = 0; };
+    std::vector<List> lists;
+    const std::vector<std::string> crew = box(CH_WHO).names;
+    std::string running;
+    int busy = 0;       // het script waarvan een missie loopt
+    bool seen = false;
+    for (const int channel : {(int)CH_STORY, (int)CH_STORY2, (int)CH_STORY3})
+    {
+        const Box b = box(channel);
+        if (!b.seen)
+            continue;
+        seen = true;
+        const bool marked = !b.marks.empty();
+        const int now = marked ? b.state : b.state & 255;
+        const Box about = box(channel == CH_STORY ? CH_STORY_LISTS : channel == CH_STORY2 ? CH_STORY2_LISTS : CH_STORY3_LISTS);
+        const std::vector<std::string> &titles = about.names;
+        std::vector<int> place;    // lijst van dit script -> plaats in lists, in de volgorde waarin ze voorkomen
+        for (size_t i = 0; i < b.names.size(); ++i)
+        {
+            const int mark = marked && i < b.marks.size() ? b.marks[i] : 0, list = mark >> 8 & 255, person = (mark >> 16 & 255) - 1;
+            const bool passed = marked ? mark & 1 : i < 23 && (b.state >> (i + 8) & 1);
+            if ((int)place.size() <= list)
+                place.resize(list + 1, -1);
+            if (place[list] < 0)
+            {
+                if (lists.size() > M_LIST_LAST - M_LIST)
+                    continue;
+                place[list] = (int)lists.size();
+                lists.push_back({});
+                lists.back().title = marked && list < (int)titles.size() && !titles[list].empty() ? titles[list]
+                                   : marked ? std::string(tr("Missies ", "Missions ")) + std::to_string(lists.size()) : tr("Missies van Vice City", "Missions of Vice City");
+            }
+            List &l = lists[place[list]];
+            const bool runs = (int)i + 1 == now;
+            if (runs)
+                running = b.names[i], busy = channel;
+            l.passed += passed;
+            Item it = order(b.names[i] + (runs ? tr("  [bezig]", "  [running]") : passed ? tr("  [gehaald]", "  [passed]") : ""), channel, (int)i + 1 + (marked ? 1000 : 0), true);
+            const std::string need = !marked ? "Tommy" : person >= 0 && person < (int)crew.size() ? crew[person] : "";
+            it.hint = need.empty() || need == who ? tr("Enter = starten", "Enter = start")
+                    : tr("alleen als ", "only as ") + need + tr(": kies eerst bij Personage", ": choose under Character first");
+            l.items.push_back(it);
+        }
+        const auto first = std::find_if(place.begin(), place.end(), [](int p) { return p >= 0; });
+        // Opdracht 101, verhaal opnieuw beginnen: alleen als het script zegt dat het die kent (bit 0 van merkteken 0 op zijn titelkanaal), onderaan zijn eerste lijst
+        if (channel != CH_STORY3 && marked && !about.marks.empty() && about.marks[0] & 1 && first != place.end())
+        {
+            const int page = channel == CH_STORY ? M_RESTART : M_RESTART2, at = *first;
+            const char *city = channel == CH_STORY ? "Vice City" : "Liberty City";
+            Item go = sub("Verhaal opnieuw beginnen", "Restart story", page);
+            go.hint = tr("eerst komt een vraag om zeker te zijn", "asks first whether you are sure");
+            lists[at].extra.push_back(go);
+            Menu &q = g_menus[page];
+            q.title = std::string(tr("Verhaal van ", "Restart the story of ")) + city + tr(" opnieuw beginnen?", "?");
+            q.items = {channel == CH_STORY ? note("Gewist: de verhaalvoortgang van Tommy en zijn bedrijven.", "Erased: the story progress of Tommy and his businesses.")
+                                           : note("Gewist: de verhaalvoortgang van Claude.", "Erased: the story progress of Claude."),
+                       note("Geld, wapens en gekochte huizen blijven.", "Money, weapons and houses you bought stay."),
+                       channel == CH_STORY ? note("Vercetti Estate gaat dicht tot het verhaal daar komt.", "Vercetti Estate closes until the story gets there.")
+                                           : note("Opslaan in Staunton en Shoreside: pas als het verhaal er is.", "Saving in Staunton and Shoreside: once the story gets there."),
+                       note("Het is pas vast als je daarna opslaat.", "It is only final once you save the game."),
+                       act(tr("Nee, terug", "No, go back"), -11),
+                       act(tr("Ja, opnieuw beginnen", "Yes, start again"), -8, channel, 101, 2)};
+        }
+    }
+    auto &m = g_menus[M_STORY];
+    m.title = tr("Missies", "Missions");
+    if (!seen)
+    {
+        m.items = {with(note("(deze mod is niet actief)", "(this mod is not active)"), "het script in de map CLEO heeft zich niet gemeld", "the script in the CLEO folder did not report")};
+        return;
+    }
+    if (lists.size() == 1)
+    {
+        m.title = lists[0].title;
+        m.items = lists[0].items;
+        m.items.insert(m.items.end(), lists[0].extra.begin(), lists[0].extra.end());
+    }
+    else
+        for (size_t i = 0; i < lists.size(); ++i)
+        {
+            Item s = sub("", "", M_LIST + (int)i);
+            s.label = lists[i].title;
+            s.hint = std::to_string(lists[i].passed) + tr(" van ", " of ") + std::to_string(lists[i].items.size()) + tr(" gehaald", " passed");
+            m.items.push_back(s);
+            g_menus[M_LIST + i].title = lists[i].title;
+            g_menus[M_LIST + i].items = lists[i].items;
+            g_menus[M_LIST + i].items.insert(g_menus[M_LIST + i].items.end(), lists[i].extra.begin(), lists[i].extra.end());
+        }
+    Item stop = order(tr("Missie stoppen", "Stop the mission"), busy ? busy : box(CH_STORY).seen ? CH_STORY : box(CH_STORY2).seen ? CH_STORY2 : CH_STORY3, 100, true);
+    stop.hint = running;
+    m.items.push_back(stop);
+}
+
+// Rijmodel, vechtstijl, politie en aliens (F2) en alles van F4: opdrachten aan scripts. De stand komt van het script zelf.
+void script_menus()
+{
+    const Item off = with(note("(deze mod is niet actief)", "(this mod is not active)"), "het script in de map CLEO heeft zich niet gemeld",
+                          "the script in the CLEO folder did not report");
+    auto fill = [&](int menu, const char *nl, const char *en, int channel) -> Box
+    {
+        g_menus[menu].title = tr(nl, en);
+        Box b = box(channel);
+        if (!b.seen)
+            g_menus[menu].items = {off};
+        return b;
+    };
+    auto add = [&](int menu, const Item &i) { g_menus[menu].items.push_back(i); };
+
+    Box b = fill(M_DRIVE, "Rijmodel", "Handling", CH_DRIVE);
+    if (b.seen)
+    {
+        const int own = b.state % 10, mode = b.state / 10;
+        add(M_DRIVE, with(order(std::string(tr("Eigen rijmodel", "Own driving model")) + (own == 2 ? tr("  [niet mogelijk]", "  [not possible]") : on_off(own)), CH_DRIVE, 1),
+                          "banden die slippen, gewicht dat verschuift; voor jouw auto", "tyres that slip, weight that moves; for your car"));
+        add(M_DRIVE, note("Model van de game, ook voor het verkeer:", "Model of the game, for traffic too:"));
+        const char *names[] = {tr("Zoals geïnstalleerd", "As installed"), tr("Licht", "Light"), tr("Zwaar", "Heavy"), tr("Simulatie", "Simulation")};
+        for (int i = 0; i < 4; ++i)
+            add(M_DRIVE, choice(names[i], i == mode, -8, CH_DRIVE, 10 + i, 0));
+    }
+
+    b = fill(M_FIGHT, "Vechtstijl", "Fighting style", CH_FIGHT);
+    if (b.seen)
+    {
+        for (size_t i = 0; i < b.names.size(); ++i)
+        {
+            Item it = choice(i ? b.names[i] : tr("Eigen stijl", "Own style"), (int)i == b.state % 100, -8, CH_FIGHT, (int)i + 1, 0);
+            if (!i)
+                it.hint = tr("wat hij in de sportschool leerde", "what he learned in the gym");
+            else if (b.names[i] == "Judo" || b.names[i] == "BJJ")
+                it.hint = tr("met worpen", "with throws");
+            add(M_FIGHT, it);
+        }
+        if (std::find(b.names.begin(), b.names.end(), "Judo") != b.names.end())
+            add(M_FIGHT, order(tr("Camera bij worpen", "Camera for throws") + on_off(b.state / 100), CH_FIGHT, 100));
+    }
+
+    b = fill(M_POLICE, box(CH_ALIENS).seen ? "Politie en aliens" : "Politie", box(CH_ALIENS).seen ? "Police and aliens" : "Police", CH_POLICE);
+    if (b.seen)
+        add(M_POLICE, with(order(tr("Strengere politie en gevechten", "Tougher police and combat") + on_off(b.state), CH_POLICE, 1),
+                           "in missies altijd zoals het origineel", "in missions always as the original"));
+    b = box(CH_ALIENS);
+    if (b.seen)
+        add(M_POLICE, with(order(b.state ? tr("Aliens stoppen", "Stop the aliens") : tr("Aliens laten komen", "Let the aliens come"), CH_ALIENS, 1, true),
+                           "alleen buiten en niet in een missie", "only outside and not in a mission"));
+
+    b = fill(M_BUILD, "Bouwmodus", "Build mode", CH_BUILD);
+    if (b.seen)
+    {
+        const std::string n = std::to_string(b.state / 10);     // stand = aan of uit + 10 * het aantal stukken
+        add(M_BUILD, with(order(tr("Bouwmodus", "Build mode") + on_off(b.state % 10), CH_BUILD, 1, true),
+                          "alleen buiten en niet in een missie", "only outside and not in a mission"));
+        Item it = order(tr("Alles opruimen", "Remove everything"), CH_BUILD, 2);
+        it.hint = b.state / 10 == 1 ? tr("er staat 1 stuk", "1 piece is standing") : tr("er staan ", "") + n + tr(" stukken", " pieces are standing");
+        add(M_BUILD, it);
+        if (!b.names.empty())                                   // het script meldt per actie de toets van nu; het vraagt zelf om een nieuwe zodra het menu dicht is
+        {
+            const char *what[][2] = {{"Muur", "Wall"}, {"Vloer", "Floor"}, {"Trap", "Stairs"}, {"Dak", "Roof"}, {"Plaatsen of vakje kiezen", "Place or choose a square"},
+                                     {"Draaien of weer heel", "Turn or whole again"}, {"Editen", "Edit"}, {"Weghalen", "Remove"}};
+            add(M_BUILD, sub("Toetsen", "Keys", M_BUILD_KEYS));
+            g_menus[M_BUILD_KEYS].title = tr("Toetsen van de bouwmodus", "Keys of the build mode");
+            for (int i = 0; i < 8 && i < (int)b.names.size(); ++i)
+                add(M_BUILD_KEYS, with(order(tr(what[i][0], what[i][1]) + (": " + b.names[i]), CH_BUILD, 1001 + i, true),
+                                       "druk daarna de nieuwe toets of muisknop in",
+                                       "then press the new key or mouse button"));
+            add(M_BUILD_KEYS, order(tr("Standaardtoetsen terugzetten", "Standard keys"), CH_BUILD, 3));
+            add(M_BUILD_KEYS, with(note("Extra muisknoppen: zet ze eerst op F13 tot F24", "Extra mouse buttons: set them to F13 to F24 first"),
+                                   "in de software van je muis", "in the software of your mouse"));
+        }
+    }
+
+    auto &g = g_menus[M_GAMES];
+    g.title = tr("Andere games", "Other games");
+
+    b = fill(M_TRAVEL, "Reizen", "Travel", CH_TRAVEL);
+    if (b.seen)
+    {
+        const char *places[] = {"Vice City, Ocean Drive", "Liberty City, Portland", tr("Terug naar San Andreas", "Back to San Andreas")};
+        for (int i = 0; i < 3; ++i)
+        {
+            Item it = order(places[i] + std::string((i + 1) % 3 == b.state ? tr("  [hier]", "  [here]") : ""), CH_TRAVEL, i + 1, true);
+            it.hint = i < 2 ? tr("te voet, buiten en niet in een missie", "on foot, outside and not in a mission")
+                            : tr("naar de plek waar je vertrok", "to the place where you left");
+            add(M_TRAVEL, it);
+        }
+    }
+    g.items = {sub("Reizen", "Travel", M_TRAVEL)};
+
+    b = fill(M_WHO, "Personage", "Character", CH_WHO);
+    std::string now = tr("niet actief", "not active");
+    if (b.seen)
+    {
+        now = b.state >= 0 && b.state < (int)b.names.size() ? b.names[b.state] : tr("bezig", "busy");
+        for (size_t i = 0; i < b.names.size(); ++i)
+        {
+            Item it = choice(b.names[i], (int)i == b.state, -8, CH_WHO, (int)i + 1, 1);
+            it.hint = i ? tr("eigen plek, geld en wapens", "own place, money and weapons") : tr("opslaan kan alleen als CJ", "you can only save as CJ");
+            add(M_WHO, it);
+        }
+    }
+    const std::string who = now;
+    g.items.push_back(sub("Personage", "Character", M_WHO));
+    g.items.back().label += ": " + now;
+
+    b = fill(M_CITY, "Verkeer in de steden", "Traffic in the cities", CH_TRAFFIC);
+    if (b.seen)
+        add(M_CITY, with(order(tr("Verkeer en voetgangers", "Traffic and pedestrians") + on_off(b.state), CH_TRAFFIC, 1),
+                         "Vice City en Liberty City; San Andreas staat in F2 > Wereld", "Vice City and Liberty City; San Andreas is in F2 > World"));
+    g.items.push_back(sub("Verkeer in de steden", "Traffic in the cities", M_CITY));
+    g.items.back().label += std::string(": ") + (!b.seen ? tr("niet actief", "not active") : b.state ? tr("aan", "on") : tr("uit", "off"));
+
+    story_menus(who);
+    g.items.push_back(sub("Missies", "Missions", M_STORY));
+
+    b = fill(M_SAVETEST, "Savetest", "Save test", CH_SAVETEST);
+    if (b.seen)
+        add(M_SAVETEST, with(order(tr("Merkteken zetten of wissen", "Write or remove the mark"), CH_SAVETEST, 1, true),
+                             "alleen voor het verhaal; gebruik een vrije saveplek", "only for the story; use a spare save slot"));
+    g.items.push_back(sub("Savetest", "Save test", M_SAVETEST));
+}
+
+// F3: beeld. Elke stand komt van de add-on zelf, dus het menu klopt ook als die hem anders zette.
+void picture_menus()
+{
+    auto &p = g_menus[M_PICTURE];
+    p.title = tr("Beeld", "Picture");
+    const Item off = with(note("(deze mod is niet actief)", "(this mod is not active)"), "Home toont in de add-on waarom", "Home shows why, in the add-on");
+    // Een onderdeel: regel in het hoofdmenu met de stand erbij, en het submenu met zijn keuzes. Geeft de stand, of -1.
+    auto part = [&](int menu, const char *nl, const char *en, int mod, const std::vector<std::string> &names, bool choices) -> int
+    {
+        const int v = picture(mod, 0);
+        g_menus[menu].title = tr(nl, en);
+        if (mod != P_WEATHER && !picture_there(mod))            // niet in de game: geen regel. Weer blijft, dat kan ook zonder add-on
+        {
+            g_menus[menu].items = {off};
+            return -1;
+        }
+        p.items.push_back(sub(nl, en, menu));
+        p.items.back().label += ": " + (v < 0 ? tr("niet actief", "not active") : v < (int)names.size() ? names[v] : std::string("?"));
+        if (v < 0)
+            g_menus[menu].items = {off};
+        else if (choices)
+            for (int i = 0; i < (int)names.size(); ++i)
+                g_menus[menu].items.push_back(choice(names[i], i == v, -7, mod, 0, i));
+        return v;
+    };
+    const std::string game = tr("Van de game", "From the game"), yes = tr("aan", "on"), no = tr("uit", "off");
+
+    if (part(M_DLSS, "DLSS", "DLSS", P_DLSS, {"Quality", "80%", "DLAA 100%"}, true) >= 0)
+    {
+        auto &d = g_menus[M_DLSS].items;
+        d[0].hint = tr("snelst", "fastest");
+        d[2].hint = tr("scherpst, kost het meest", "sharpest, costs the most");
+        const int state = picture(P_DLSS, 1);
+        if (state == 1 || state == 2)
+            d.push_back(note("Let op: zet DLSS in het gamemenu op Quality", "Note: set DLSS to Quality in the menu of the game"));
+        else if (state == 4)
+            d.push_back(note("Let op: de game weigerde deze stand", "Note: the game refused this mode"));
+    }
+    if (part(M_FILM, "Filmkleur", "Film look", P_FILM, {no, yes}, false) >= 0)
+        g_menus[M_FILM].items = {flip("Filmkleur", "Film look", P_FILM, 0), flip("Ook 's nachts", "At night too", P_FILM, 2),
+                                 flip("Zachte verte", "Soft distance", P_FILM, 1), amount("Sterkte kleur", "Strength of the look", P_FILM, 3),
+                                 amount("Sterkte zachte verte", "Strength of the soft distance", P_FILM, 4)};
+    if (part(M_LIGHT, "Licht", "Light", P_LIGHT, {game, "ModLab", tr("ModLab vol", "ModLab full")}, true) >= 0)
+        g_menus[M_LIGHT].items.push_back(amount("Schaduwen en zon", "Shadows and sun", P_LIGHT, 1));
+
+    const int weather = part(M_WEATHER, "Weer", "Weather", P_WEATHER, {tr("van de game", "from the game"), "ModLab"}, false);
+    {
+        // Het weer van de game kan ook zonder de weermod (via de brug).
+        auto &w = g_menus[M_WEATHER].items;
+        if (weather >= 0)
+            w = {with(flip("ModLab-weer", "ModLab weather", P_WEATHER, 0), "uit = weer van de game", "off = weather of the game"),
+                 sub("Nu naar ander weer", "Change the weather now", M_WNOW)};
+        w.push_back(sub("Weer van de game", "Weather of the game", M_WGAME));
+        // Sneeuw is een weertype van de weermod zelf (bit 7), alleen waar die het echt kan; een ouder weer kent het niet.
+        const int kinds = weather >= 0 ? std::max(0, picture(P_WEATHER, 14)) : 0;
+        const bool snow = kinds >> 7 & 1;
+        Item snowing = act(tr("Sneeuw", "Snow"), -7, P_WEATHER, 14, 7);
+        if (snow && picture(P_WEATHER, 23) > 0)
+            snowing.hint = tr("het sneeuwt nu", "it snows now");
+        w.back().label += " (" + std::to_string(g_weathers.size() + snow) + tr(" soorten)", " kinds)");
+        if (weather >= 0)
+            for (auto &i : {with(flip("Mod kiest het weer", "The mod picks the weather", P_WEATHER, 1), "uit = de game kiest wanneer het weer wisselt", "off = the game picks when the weather changes"),
+                            with(flip("Echte lucht", "Real sky", P_WEATHER, 2), "uit = koepel van de game", "off = dome of the game"),
+                            flip("ReShade-effecten volgen het weer", "ReShade effects follow the weather", P_WEATHER, 3)})
+                w.push_back(i);
+        // Sterrenhemel: alleen met een weermod die deze nummers kent; de vorige antwoordt -1.
+        if (weather >= 0 && picture(P_WEATHER, 16) >= 0)
+            for (auto &i : {with(flip("Heldere nachten", "Clear nights", P_WEATHER, 16), "geen wolken 's nachts, wel bij regen, mist en zandstorm", "no clouds at night, except with rain, fog and sandstorms"),
+                            amount("Sterren", "Stars", P_WEATHER, 17)})
+                w.push_back(i);
+        if (weather >= 0 && picture(P_WEATHER, 18) >= 0)
+            w.push_back(amount("Melkweg", "Milky way", P_WEATHER, 18));
+        const std::string lights[] = {tr("Nooit", "Never"), tr("Soms", "Sometimes"), tr("Elke heldere nacht", "Every clear night")};
+        const int aurora = std::min(2, weather >= 0 ? picture(P_WEATHER, 19) : -1);
+        g_menus[M_AURORA].title = tr("Noorderlicht", "Northern lights");
+        if (aurora >= 0)
+        {
+            w.push_back(sub("Noorderlicht", "Northern lights", M_AURORA));
+            w.back().label += ": " + lights[aurora];
+            for (int i = 0; i < 3; ++i)
+                g_menus[M_AURORA].items.push_back(choice(lights[i], i == aurora, -7, P_WEATHER, 19, i));
+        }
+        else
+            g_menus[M_AURORA].items = {off};
+        if (weather >= 0 && picture(P_WEATHER, 20) >= 0)
+            w.push_back(amount("Ochtendmist", "Morning mist", P_WEATHER, 20));
+        if (weather >= 0 && picture(P_WEATHER, 21) >= 0)
+            w.push_back(flip("Eigen sfeer per stad", "Own mood for each city", P_WEATHER, 21));
+        if (weather >= 0 && picture(P_WEATHER, 22) >= 0)
+            w.push_back(flip("Bliksem verlicht de straat", "Lightning lights up the street", P_WEATHER, 22));
+        if (weather >= 0)
+            w.push_back(sub("Fijnregelen", "Fine tuning", M_WFINE));
+
+        // Volgorde van weather_core.h: helder, zonnig, smog, bewolkt, regen, mist, zand. De laatste twee alleen waar ze bestaan.
+        g_menus[M_WNOW].title = tr("Nu naar ander weer", "Change the weather now");
+        const struct { int id; const char *nl, *en; } NOW[] = {{0, "Helder", "Clear"}, {1, "Zonnig", "Sunny"}, {3, "Bewolkt", "Cloudy"},
+            {4, "Regen en onweer", "Rain and thunder"}, {5, "Mist", "Fog"}, {2, "Smog", "Smog"}, {6, "Zandstorm", "Sandstorm"}};
+        for (auto &k : NOW)
+        {
+            const bool here = kinds >> k.id & 1;
+            if (here || k.id < 2 || (k.id > 2 && k.id < 6))
+                g_menus[M_WNOW].items.push_back(here ? act(tr(k.nl, k.en), -7, P_WEATHER, 14, k.id)
+                                                     : with(note(k.nl, k.en), "komt in deze streek niet voor", "does not exist in this region"));
+        }
+        if (snow)
+            g_menus[M_WNOW].items.push_back(snowing);
+        g_menus[M_WGAME].title = tr("Weer van de game", "Weather of the game");
+        g_menus[M_WGAME].items = {with(act(tr("Normaal", "Normal"), C_WEATHER_RELEASE), "het weer wisselt weer vanzelf", "the weather changes by itself again")};
+        for (auto &x : g_weathers)
+            g_menus[M_WGAME].items.push_back(act(x.label, C_WEATHER, x.id));
+        if (snow)
+            g_menus[M_WGAME].items.push_back(snowing);
+
+        const std::string clouds[] = {tr("Zoals de game", "As the game"), tr("Scherper", "Sharper"), tr("Scherpst (kost fps)", "Sharpest (costs fps)")};
+        const int sharp = std::min(2, std::max(0, picture(P_WEATHER, 13)));
+        g_menus[M_WFINE].title = tr("Weer fijnregelen", "Fine tuning of the weather");
+        g_menus[M_WFINE].items = {amount("Sterkte", "Strength", P_WEATHER, 4), amount("Helderheid van de lucht", "Brightness of the sky", P_WEATHER, 5),
+                                  amount("Nevel", "Haze", P_WEATHER, 6), amount("Zon", "Sun", P_WEATHER, 7), amount("Licht 's nachts", "Light at night", P_WEATHER, 8),
+                                  amount("Kans op regen", "Chance of rain", P_WEATHER, 9), amount("Grootte van de wolken", "Size of the clouds", P_WEATHER, 10, 65),
+                                  amount("Hoogte van de wolken", "Height of the clouds", P_WEATHER, 11, 150),
+                                  amount("Rafels van de wolken", "Ragged edges of the clouds", P_WEATHER, 12, 130),
+                                  sub("Scherpte van de wolken", "Sharpness of the clouds", M_CLOUDS)};
+        g_menus[M_WFINE].items.back().label += ": " + clouds[sharp];
+        g_menus[M_CLOUDS].title = tr("Scherpte van de wolken", "Sharpness of the clouds");
+        for (int i = 0; i < 3; ++i)
+            g_menus[M_CLOUDS].items.push_back(choice(clouds[i], i == sharp, -7, P_WEATHER, 13, i));
+        if (weather < 0)
+            for (int id : {M_WNOW, M_WFINE, M_CLOUDS})
+                g_menus[id].items = {off};
+    }
+    if (part(M_NIGHT, "Nachtgloed", "Night glow", P_NIGHT, {game, tr("Gloed", "Glow"), tr("Bundels zuinig", "Beams, light version"), tr("Bundels", "Beams")}, true) >= 0)
+    {
+        g_menus[M_NIGHT].items[1].hint = tr("overdag verandert er niets", "nothing changes by day");
+        g_menus[M_NIGHT].items.push_back(amount("Sterkte nachtgloed", "Strength of the night glow", P_NIGHT, 1));
+    }
+    if (part(M_WET, "Natte straten", "Wet roads", P_WET, {game, tr("Nat", "Wet"), tr("Spiegel", "Mirror")}, true) >= 0)
+    {
+        g_menus[M_WET].items[1].hint = tr("alleen met Visuals in het gamemenu op stand 3 of 4", "only with Visuals in the menu of the game at 3 or 4");
+        g_menus[M_WET].items.push_back(amount("Sterkte natte straten", "Strength of the wet roads", P_WET, 1));
+    }
+
+    auto &c = g_menus[M_COMPARE];
+    c.title = tr("Vergelijkingsfoto's", "Comparison pictures");
+    const struct { int mod, key; const char *nl, *en; } SHOTS[] = {{P_FILM, 5, "Filmkleur", "Film look"}, {P_LIGHT, 2, "Licht", "Light"},
+        {P_WEATHER, 15, "Weer", "Weather"}, {P_NIGHT, 2, "Nachtgloed", "Night glow"}, {P_WET, 2, "Natte straten", "Wet roads"}};
+    for (auto &k : SHOTS)
+        if (picture_there(k.mod))
+            c.items.push_back(picture(k.mod, 0) < 0 ? with(note(k.nl, k.en), "niet actief", "not active")
+                                                    : with(act(tr(k.nl, k.en), -7, k.mod, k.key, 1, 1), "het menu sluit; sta stil, er worden foto's gemaakt met en zonder",
+                                                           "the menu closes; stand still, pictures are taken with and without"));
+    if (!c.items.empty())
+        p.items.push_back(sub("Vergelijkingsfoto's", "Comparison pictures", M_COMPARE));
+
+    auto &a = g_menus[M_AMOUNT];
+    a.title = g_amount.label;
+    const int v = picture(g_amount.mod, g_amount.key);
+    if (v < 0)
+        a.items = {off};
+    else
+    {
+        char b[64], d[64];
+        snprintf(b, sizeof(b), "%s %.2f", tr("nu", "now"), v / 100.0);
+        snprintf(d, sizeof(d), "%s %.2f", tr("terug naar", "back to"), g_amount.base / 100.0);
+        a.items = {act(tr("Meer", "More"), -10, 10), act(tr("Minder", "Less"), -10, -10), act(tr("Standaard", "Default"), -10, 0)};
+        a.items[0].hint = a.items[1].hint = b;
+        a.items[2].hint = d;
+    }
+}
+
 void build_menus()
 {
     g_menus.assign(M_COUNT, Menu());
     auto &m = g_menus[M_MAIN];
     m.title = std::string("ModLab - ") + g_game;
-    m.items = {sub("Auto spawnen", "Spawn vehicle", M_CARS), sub("Mijn voertuig", "My vehicle", M_MYCAR),
-               sub("Speler", "Player", M_PLAYER), sub("Wapens", "Weapons", M_WEAPONS), sub("Wereld", "World", M_WORLD),
-               sub("Teleport", "Teleport", M_TELEPORT), sub("Cheats (getypt)", "Cheats (typed)", M_CHEATS),
-               sub("Satellietkaart opnemen", "Record satellite map", M_SATMAP)};
+    const bool sa = game_is("San Andreas");
+    m.items = {sub("Auto spawnen", "Spawn vehicle", M_CARS), sub("Mijn voertuig", "My vehicle", M_MYCAR)};
+    if (sa && box(CH_DRIVE).seen)                               // regels van een script: pas als het zich gemeld heeft
+        m.items.push_back(sub("Rijmodel", "Handling", M_DRIVE));
+    if (dash_option(DASH_ON) >= 0)
+        m.items.push_back(sub("Snelheidsmeter", "Speedometer", M_DASH));
+    m.items.push_back(sub("Speler", "Player", M_PLAYER));
+    if (sa && box(CH_FIGHT).seen)
+        m.items.push_back(sub("Vechtstijl", "Fighting style", M_FIGHT));
+    m.items.push_back(sub("Wapens", "Weapons", M_WEAPONS));
+    if (const Box b = box(CH_WEAPONS); sa && b.seen)       // pas als het script er is
+        m.items.push_back(with(order(tr("Wapens in de steden", "Weapons in the cities") + on_off(b.state), CH_WEAPONS, 1),
+                               "winkels en losse wapens in Vice City en Liberty City", "shops and loose weapons in Vice City and Liberty City"));
+    if (sa && (box(CH_POLICE).seen || box(CH_ALIENS).seen))
+        m.items.push_back(box(CH_ALIENS).seen ? sub("Politie en aliens", "Police and aliens", M_POLICE) : sub("Politie", "Police", M_POLICE));
+    if (sa && box(CH_BUILD).seen)
+        m.items.push_back(sub("Bouwmodus", "Build mode", M_BUILD));
+    if (const Box b = box(CH_IMPACT); sa && b.seen)
+        m.items.push_back(with(order(tr("Barsten in muren", "Cracks in walls") + on_off(b.state), CH_IMPACT, 1),
+                               "waar een auto hard tegen een muur rijdt", "where a car hits a wall hard"));
+    for (auto &i : {sub("Wereld", "World", M_WORLD), sub("Teleport", "Teleport", M_TELEPORT), sub("Cheats (getypt)", "Cheats (typed)", M_CHEATS),
+                    sub("Satellietkaart opnemen", "Record satellite map", M_SATMAP)})
+        m.items.push_back(i);
+    if (sa)
+    {
+        script_menus();
+        picture_menus();
+    }
 
     auto &c = g_menus[M_CARS];
     c.title = tr("Auto spawnen", "Spawn vehicle");
@@ -827,6 +1361,15 @@ void build_menus()
     v.items.push_back(act(tr("Opblazen", "Explode"), C_CAR_EXPLODE));
     v.items.push_back(act(tr("Verwijderen (je stapt uit)", "Delete (you get out)"), C_CAR_DELETE));
 
+    auto &d = g_menus[M_DASH];
+    d.title = tr("Snelheidsmeter", "Speedometer");
+    const int size = dash_option(DASH_SIZE);
+    d.items = {act(std::string(tr("Tonen", "Show")) + (dash_option(DASH_ON) == 1 ? tr("  [aan]", "  [on]") : tr("  [uit]", "  [off]")), -6, DASH_ON,
+                   dash_option(DASH_ON) != 1),
+               act(std::string(tr("Eenheid: ", "Unit: ")) + (dash_option(DASH_MPH) == 1 ? "mph" : tr("km/u", "km/h")), -6, DASH_MPH, dash_option(DASH_MPH) != 1),
+               act(tr("Groter", "Larger"), -6, DASH_SIZE, size + 10), act(tr("Kleiner", "Smaller"), -6, DASH_SIZE, size - 10)};
+    d.items[2].hint = d.items[3].hint = std::string(tr("nu ", "now ")) + std::to_string(size) + "%";
+
     auto &p = g_menus[M_PLAYER];
     p.title = tr("Speler", "Player");
     p.items = {act(tr("Gezondheid vol", "Full health"), C_HEAL), act(tr("Pantser", "Armour"), C_ARMOUR),
@@ -872,9 +1415,12 @@ void build_menus()
         snprintf(b, sizeof(b), "%s %02d:00", tr("Tijd", "Time"), h);
         wo.items.push_back(act(b, C_TIME, h, 0));
     }
-    for (auto &x : g_weathers)
-        wo.items.push_back(act(std::string(tr("Weer: ", "Weather: ")) + x.label, C_WEATHER, x.id));
-    wo.items.push_back(act(tr("Weer: normaal", "Weather: normal"), C_WEATHER_RELEASE));
+    if (!sa)   // in San Andreas staat het weer in F3
+    {
+        for (auto &x : g_weathers)
+            wo.items.push_back(act(std::string(tr("Weer: ", "Weather: ")) + x.label, C_WEATHER, x.id));
+        wo.items.push_back(act(tr("Weer: normaal", "Weather: normal"), C_WEATHER_RELEASE));
+    }
     wo.items.push_back(act(tr("Verkeer: geen", "Traffic: none"), C_TRAFFIC, 0));
     wo.items.push_back(act(tr("Verkeer: normaal", "Traffic: normal"), C_TRAFFIC, 100));
     wo.items.push_back(act(tr("Verkeer: druk", "Traffic: busy"), C_TRAFFIC, 250));
@@ -937,7 +1483,7 @@ void build_menus()
 
     // stapel geldig houden na opnieuw opbouwen
     if (g_stack.empty())
-        g_stack.push_back({M_MAIN, 0});
+        g_stack.push_back({ROOT_MENU[g_root], 0});
     for (auto &s : g_stack)
     {
         int n = (int)g_menus[s.first].items.size();
@@ -987,6 +1533,54 @@ void end_rename(bool keep)
     g_rename = -1;
 }
 
+// Keuzes die niet via de brug gaan: beeldmods en scripts met een eigen kanaal. Een kopie van het item: de menu's worden opnieuw gemaakt.
+void choose_own(reshade::api::effect_runtime *runtime, const Item it)
+{
+    if (it.cmd == -9)
+        return it.hint.empty() ? void() : toast(it.hint);
+    if (it.cmd == -11)
+        return g_stack.size() > 1 ? g_stack.pop_back() : void();
+    bool close = false;
+    if (it.cmd == -8)
+    {
+        const Box b = box(it.a[0]);
+        if (!b.seen || GetTickCount() - b.told > STALE)
+            return toast(tr("Deze mod antwoordt nu niet: nog bezig, of gestopt", "This mod does not answer now: still busy, or stopped"));
+        give(it.a[0], it.a[1]);
+        close = it.a[2] != 0;
+        if (it.a[2] == 2 && g_stack.size() > 1)       // na een ja/nee-vraag: niet weer op 'ja' staan bij het volgende openen
+            g_stack.pop_back();
+        toast(std::string(tr("Bezig: ", "Working: ")) + it.label.substr(0, it.label.find("  [")));   // zonder de oude stand erachter
+    }
+    else if (it.cmd == -10)
+    {
+        const int v = picture(g_amount.mod, g_amount.key);
+        if (v < 0)
+            return;
+        char b[32];
+        snprintf(b, sizeof(b), ": %.2f", picture(g_amount.mod, g_amount.key, it.a[0] ? std::max(0, v + it.a[0]) : g_amount.base) / 100.0);
+        toast(g_amount.label + b);
+    }
+    else
+    {
+        close = it.a[3] != 0;
+        if (picture(it.a[0], it.a[1], it.a[2]) < 0)
+        {
+            close = false;
+            toast(tr("Deze mod is niet actief", "This mod is not active"));
+        }
+        else
+            toast("");
+    }
+    build_menus();
+    if (close)
+    {
+        g_mod_open = false;
+        if (runtime)
+            runtime->open_overlay(false, reshade::api::input_source::keyboard);
+    }
+}
+
 void activate(reshade::api::effect_runtime *runtime)
 {
     auto &top = g_stack.back();
@@ -1002,8 +1596,14 @@ void activate(reshade::api::effect_runtime *runtime)
     switch (it.kind)
     {
     case K_SUB:
-        g_stack.push_back({it.target, 0});
         g_scroll = true;
+        if (it.target == M_AMOUNT)
+        {
+            g_amount.mod = it.a[0]; g_amount.key = it.a[1]; g_amount.base = it.a[2]; g_amount.label = it.code;
+            g_stack.push_back({M_AMOUNT, 0});
+            return build_menus();   // 'it' bestaat hierna niet meer
+        }
+        g_stack.push_back({it.target, 0});
         return;
     case K_CHEAT:
         g_mod_open = false;
@@ -1053,6 +1653,13 @@ void activate(reshade::api::effect_runtime *runtime)
                 return toast(tr("De CLEO Redux-brug is niet actief", "The CLEO Redux bridge is not active"));
             return sat_start(runtime, it.cmd == -3, it.cmd == -4);
         }
+        if (it.cmd == -6)  // snelheidsmeter
+        {
+            dash_option(it.a[0], it.a[1]);
+            return build_menus();   // 'it' bestaat hierna niet meer
+        }
+        if (it.cmd <= -7 && it.cmd >= -11)
+            return choose_own(runtime, it);
         if (!it.cmd)
             return;
         if (it.cmd == C_CAR_COLOR)
@@ -1252,7 +1859,7 @@ void draw_mod_menu(reshade::api::effect_runtime *runtime)
         ImGui::TextWrapped("%s", g_toast.c_str());
     else
         ImGui::TextDisabled("%s", tr("klikken of pijltjes + Enter   Backspace: terug", "click, or arrows + Enter   Backspace: back"));
-    if (ImGui::CollapsingHeader(tr("Geluid opnemen (audiomods)", "Record sound (audio mods)")))
+    if (g_root == 0 && ImGui::CollapsingHeader(tr("Geluid opnemen (audiomods)", "Record sound (audio mods)")))
         rec_ui();
     if (g_stack.size() > 1)
     {
@@ -1322,6 +1929,44 @@ void draw_mod_menu(reshade::api::effect_runtime *runtime)
         runtime->open_overlay(false, reshade::api::input_source::keyboard);
 }
 
+// F3 en F4 zijn alleen in San Andreas van ons, en Alt+F4 blijft van Windows.
+// F4 bestaat pas als een van zijn scripts zich gemeld heeft: zonder die scripts blijft de toets vrij voor een ander.
+bool root_ours(int i)
+{
+    if (!game_is("San Andreas") || ROOT_KEY[i] == g_modkey || ROOT_KEY[i] == g_key)
+        return false;
+    if (i != 2)
+        return true;
+    for (const int ch : {(int)CH_TRAVEL, (int)CH_WHO, (int)CH_TRAFFIC, (int)CH_STORY, (int)CH_STORY2, (int)CH_STORY3, (int)CH_SAVETEST})
+        if (box(ch).seen)
+            return true;
+    return false;
+}
+bool root_free(reshade::api::effect_runtime *runtime, int i) { return root_ours(i) && !key_down(runtime, VK_MENU); }
+
+// F2, F3 of F4: dezelfde toets sluit, een andere wisselt van menu.
+void press_root(int i)
+{
+    if (g_rename >= 0)
+        end_rename(false);
+    g_mod_open = !(g_mod_open && g_root == i);
+    g_open = false;
+    if (!g_mod_open)
+        return;
+    if (g_root != i)
+    {
+        g_kept[g_root] = g_stack;
+        g_stack = g_kept[i];
+        g_root = i;
+    }
+    while (g_stack.size() > 1 && (g_stack.back().first == M_RESTART || g_stack.back().first == M_RESTART2))
+        g_stack.pop_back();                             // een vraag die open bleef staan, vervalt
+    build_menus();
+    g_scroll = true;
+    for (auto &r : g_rep)  // toetsen die al ingedrukt waren niet meteen laten tellen
+        r.down = true;
+}
+
 void on_present(reshade::api::effect_runtime *runtime)
 {
     if (g_sat.state != SAT_IDLE)
@@ -1338,21 +1983,24 @@ void on_present(reshade::api::effect_runtime *runtime)
         g_mod_open = false;
         runtime->open_overlay(g_open, reshade::api::input_source::keyboard);
     }
-    else if (runtime->is_key_pressed(g_modkey))
-    {
-        g_mod_open = !g_mod_open;
-        g_open = false;
-        if (g_mod_open)
-        {
-            build_menus();
-            g_scroll = true;
-            for (auto &r : g_rep)  // toetsen die al ingedrukt waren niet meteen laten tellen
-                r.down = true;
-        }
-        runtime->open_overlay(g_mod_open, reshade::api::input_source::keyboard);
-    }
+    else
+        for (int i = 0; i < 3; ++i)
+            if (runtime->is_key_pressed(i ? ROOT_KEY[i] : g_modkey) && (!i || root_free(runtime, i)))
+            {
+                press_root(i);
+                runtime->open_overlay(g_mod_open, reshade::api::input_source::keyboard);
+                break;
+            }
     if (g_mod_open && g_rename < 0)   // tijdens het typen van een naam gaan de toetsen naar het tekstveld
+    {
+        static DWORD built = 0;
+        if (GetTickCount() - built > 500)   // standen veranderen ook buiten het menu om: een script dat klaar is, een ander personage
+        {
+            built = GetTickCount();
+            build_menus();
+        }
         mod_keys(runtime);
+    }
 }
 
 bool on_open_overlay(reshade::api::effect_runtime *, bool open, reshade::api::input_source)
@@ -1411,6 +2059,175 @@ __declspec(dllexport) int modlab_status(int key, int value)
     if (key == S_ERROR)
         InterlockedIncrement(&g_result_count);
     return 1;
+}
+
+// Brievenbus voor de scripts met een eigen kanaal (enum Channel). Alles wordt gekopieerd achter een eigen slot.
+// De opdracht die klaarligt, 0 = geen. Ophalen wist hem.
+__declspec(dllexport) int modlab_order(int channel)
+{
+    if (channel <= CH_NONE || channel >= CHANNELS)
+        return 0;
+    AcquireSRWLockExclusive(&g_box_lock);
+    Box &b = g_box[channel];
+    const int o = b.order && GetTickCount() - b.ordered <= STALE ? b.order : 0;
+    b.order = 0;
+    ReleaseSRWLockExclusive(&g_box_lock);
+    return o;
+}
+
+// Een opdracht klaarleggen alsof hij in het menu gekozen is (voor het keuzescherm, modlab-gta-start).
+__declspec(dllexport) int modlab_post(int channel, int order)
+{
+    if (channel <= CH_NONE || channel >= CHANNELS || order <= 0)
+        return 0;
+    AcquireSRWLockExclusive(&g_box_lock);
+    Box &b = g_box[channel];
+    b.order = order;
+    b.ordered = GetTickCount();
+    ReleaseSRWLockExclusive(&g_box_lock);
+    return 1;
+}
+
+// De stand van het script; ook het teken dat het nog loopt.
+__declspec(dllexport) int modlab_tell(int channel, int state)
+{
+    if (channel <= CH_NONE || channel >= CHANNELS)
+        return 0;
+    AcquireSRWLockExclusive(&g_box_lock);
+    Box &b = g_box[channel];
+    b.state = state;
+    b.told = GetTickCount();
+    b.seen = true;
+    ReleaseSRWLockExclusive(&g_box_lock);
+    return 1;
+}
+
+// Een naam in de lijst van het script, vier tekens per keer (het eerste in de laagste byte). index -1 wist de lijst.
+__declspec(dllexport) int modlab_item(int channel, int index, int part, int chars)
+{
+    if (channel <= CH_NONE || channel >= CHANNELS || index < -1 || index >= 512 || part < 0 || part >= 12)
+        return 0;
+    AcquireSRWLockExclusive(&g_box_lock);
+    auto &names = g_box[channel].names;
+    if (index < 0)
+        names.clear(), g_box[channel].marks.clear();
+    else
+    {
+        if ((int)names.size() <= index)
+            names.resize(index + 1);
+        std::string &n = names[index];
+        n.resize(part * 4, ' ');
+        for (int i = 0; i < 4; ++i)
+        {
+            const char c = (char)((unsigned)chars >> (8 * i) & 255);
+            if (!c)
+                break;
+            n += c >= 32 && c < 127 ? c : '?';
+        }
+    }
+    ReleaseSRWLockExclusive(&g_box_lock);
+    return 1;
+}
+
+// Merkteken bij een naam (zie Box::marks). Het eerste merkteken zet het hele kanaal op de nieuwe afspraak; index -1 bij modlab_item wist ze.
+__declspec(dllexport) int modlab_mark(int channel, int index, int mark)
+{
+    if (channel <= CH_NONE || channel >= CHANNELS || index < 0 || index >= 512)
+        return 0;
+    AcquireSRWLockExclusive(&g_box_lock);
+    auto &marks = g_box[channel].marks;
+    if ((int)marks.size() <= index)
+        marks.resize(index + 1, 0);
+    marks[index] = mark;
+    ReleaseSRWLockExclusive(&g_box_lock);
+    return 1;
+}
+
+// Getallen die een script wil bewaren (scripts mogen zelf geen bestanden schrijven): modlab-gta-keep.ini naast de add-on, per regel kanaal, plek, getal.
+// Werkt vanaf het laden van de add-on. Een kanaal dat dit menu niet kent (van een nieuwere versie) blijft in het bestand staan.
+}   // extern "C"
+namespace
+{
+SRWLOCK g_keep_lock = SRWLOCK_INIT;
+std::map<std::pair<int, int>, int> g_keep;
+int g_keep_state = 0;    // 0 nog niet gelezen, 1 gelezen of nieuw, -1 bestaat maar is niet te lezen (dan nooit overschrijven)
+void read_keep()         // achter g_keep_lock
+{
+    if (g_keep_state > 0)
+        return;
+    errno = 0;
+    FILE *f = _wfopen(side_path(L"modlab-gta-keep.ini").c_str(), L"rb");
+    if (!f)
+    {
+        g_keep_state = errno == ENOENT ? 1 : -1;
+        return;
+    }
+    char buf[128];
+    int c, s, v;
+    while (fgets(buf, sizeof(buf), f))
+        if (sscanf(buf, "%d %d %d", &c, &s, &v) == 3 && c > 0 && s >= 0 && s < 64)
+            g_keep[{c, s}] = v;
+    g_keep_state = ferror(f) ? -1 : 1;
+    fclose(f);
+}
+bool write_keep()
+{
+    const std::wstring p = side_path(L"modlab-gta-keep.ini"), tmp = p + L".part";
+    FILE *f = _wfopen(tmp.c_str(), L"wb");
+    if (!f)
+        return false;
+    bool ok = fprintf(f, "; ModLab: keuzes van scripts (kanaal, plek, getal)\n") > 0;
+    for (auto &k : g_keep)
+        ok = fprintf(f, "%d %d %d\n", k.first.first, k.first.second, k.second) > 0 && ok;
+    ok = fclose(f) == 0 && ok;
+    return ok && MoveFileExW(tmp.c_str(), p.c_str(), MOVEFILE_REPLACE_EXISTING);
+}
+}
+extern "C"
+{
+// Het bewaarde getal, 0 = niets bewaard.
+__declspec(dllexport) int modlab_load(int channel, int slot)
+{
+    if (channel <= CH_NONE || channel >= CHANNELS || slot < 0 || slot >= 64)
+        return 0;
+    AcquireSRWLockExclusive(&g_keep_lock);
+    read_keep();
+    const auto k = g_keep.find({channel, slot});
+    const int v = k == g_keep.end() ? 0 : k->second;
+    ReleaseSRWLockExclusive(&g_keep_lock);
+    return v;
+}
+
+// 1 = staat op schijf, 0 = mislukt. Schrijft alleen als het getal verandert; 0 bewaren wist de plek.
+__declspec(dllexport) int modlab_save(int channel, int slot, int value)
+{
+    if (channel <= CH_NONE || channel >= CHANNELS || slot < 0 || slot >= 64)
+        return 0;
+    AcquireSRWLockExclusive(&g_keep_lock);
+    read_keep();
+    const std::pair<int, int> at{channel, slot};
+    const auto k = g_keep.find(at);
+    const int was = k == g_keep.end() ? 0 : k->second;
+    bool ok = g_keep_state > 0;
+    if (ok && was != value)
+    {
+        const auto set = [&](int v) { if (v) g_keep[at] = v; else g_keep.erase(at); };
+        set(value);
+        ok = write_keep();
+        if (!ok)
+            set(was);        // zodat een volgende poging weer schrijft
+    }
+    ReleaseSRWLockExclusive(&g_keep_lock);
+    return ok;
+}
+
+// Staat er een menu open? Dan zijn de letters voor het menu en niet voor een script.
+__declspec(dllexport) int modlab_menu_open() { return g_mod_open || g_open; }
+
+// Voor de andere add-ons van ModLab: is deze toets van een menu? Dan doen zij er niets mee.
+__declspec(dllexport) int modlab_menu_key(int key)
+{
+    return key == (int)g_modkey || key == (int)g_key || (key == VK_F3 && root_ours(1)) || (key == VK_F4 && root_ours(2));
 }
 }
 

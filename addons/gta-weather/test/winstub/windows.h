@@ -37,3 +37,5 @@ inline BOOL DeleteFileW(LPCWSTR) { return 0; }
 inline DWORD GetPrivateProfileStringW(LPCWSTR, LPCWSTR, LPCWSTR, LPWSTR out, DWORD, LPCWSTR) { *out = 0; return 0; }
 inline UINT GetPrivateProfileIntW(LPCWSTR, LPCWSTR, int def, LPCWSTR) { return def; }
 inline BOOL WritePrivateProfileStringW(LPCWSTR, LPCWSTR, LPCWSTR, LPCWSTR) { return 1; }
+#define INVALID_FILE_ATTRIBUTES 0xffffffffu
+inline DWORD GetFileAttributesW(LPCWSTR) { return 0x20; }      // every file exists, so the sky pack is there too
