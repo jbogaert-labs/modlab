@@ -51,6 +51,18 @@ static void test_look(bool night) {
     CHECK((look_at(0, 1, night).temp == THEIRS.temp) == !night && look_at(12, 1, night).temp == DAY.temp, "the night is that of the game, or ours");
 }
 
+static void test_other_games() {
+    Look own = THEIRS;
+    const Look same = look_for(own, DAY);
+    for (int i = 0; i < LOOK_FLOATS; ++i) CHECK(std::fabs((&same.slope)[i] - (&DAY.slope)[i]) <= 1e-3f, "San Andreas gets the look itself");
+    own.temp = 6500, own.toe = 0.55f, own.saturation = 1;
+    const Look l = look_for(own, THEIRS), d = look_for(own, DAY);
+    CHECK(l.temp == own.temp && l.toe == own.toe && l.saturation == own.saturation, "no look is the picture of that game");
+    CHECK(std::fabs(d.temp - own.temp - (DAY.temp - THEIRS.temp)) < 0.1f && d.toe > own.toe, "the look comes on top of the values of that game");
+    own.temp = 0, own.slope = 9;
+    CHECK(look_for(own, DAY).temp == 4000 && look_for(own, DAY).slope == 1.2f, "within limits");
+}
+
 static float at(const uint8_t *s, int o) { float v; memcpy(&v, s + o, 4); return v; }
 
 static void test_hold() {
@@ -102,13 +114,13 @@ static void test_exe(const char *path) {
     const char *missing = find_game(x, g);
     CHECK(!missing, missing ? missing : "");
     CHECK(mll::find_cvar(x, "r.DepthOfFieldQuality", false), "r.DepthOfFieldQuality");
-    if (!missing) printf("volume %llx, type %llx, hours %llx, minutes %llx\n", (long long)((uint8_t *)g.volume - im.data()), (long long)(g.type - im.data()),
+    if (!missing) printf("%s: volume %llx, type %llx, hours %llx, minutes %llx\n", g.game, (long long)((uint8_t *)g.volume - im.data()), (long long)(g.type - im.data()),
                          (long long)(g.hours - im.data()), (long long)(g.minutes - im.data()));
     if (missing) return;
     // Both kinds must be the ones that put themselves in the pointer when play starts (entry 102 of their table: BeginPlay).
     uint64_t base;
     memcpy(&base, &d.at(nt + 24 + 24), 8);
-    for (const uint8_t *type : {g.type, g.sa_type}) {
+    for (const uint8_t *type : {g.type, g.world_type}) {
         uint64_t at;
         memcpy(&at, type + 102 * 8, 8);
         const uint8_t *code = &im.at(at - base);
@@ -125,6 +137,7 @@ static void test_exe(const char *path) {
 int main(int argc, char **argv) {
     test_look(true);
     test_look(false);
+    test_other_games();
     test_hold();
     test_blur();
     if (argc > 1) test_exe(argv[1]);

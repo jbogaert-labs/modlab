@@ -1,4 +1,4 @@
-"""Film look for San Andreas (plugins/gta_camera.py): install with backup, effects, on/off, update, restore. No game and no internet.
+"""Film look for GTA III, Vice City and San Andreas (plugins/gta_camera.py): install with backup, effects, on/off, update, restore. No game and no internet.
 
     python tests/test_gta_camera.py"""
 import os
@@ -13,6 +13,8 @@ sys.path[:0] = [str(ROOT), str(ROOT / "tests")]
 from plugins import gta_camera as L  # noqa: E402
 from test_gta import make_share  # noqa: E402
 from test_gta_weather import SA, add_cleo  # noqa: E402
+
+VC = "GTA Vice City - The Definitive Edition"
 
 
 def test_app():
@@ -82,6 +84,12 @@ def test_app():
     assert files() == before
     (win / "dxgi.dll").unlink()
     assert not c.get(url).json()["reshade"] and post("/install", dry_run=False).status_code == 409
+    other = "/api/gta/camera/vc"
+    vc = tri / VC / "Gameface/Binaries/Win64"
+    add_cleo(vc)
+    assert c.post(other + "/install", json={"dry_run": False}).status_code == 200 and (vc / L.ADDON_NAME).is_file() and not addon.exists()
+    assert c.get(other).json()["installed"] and not c.get(url).json()["installed"] and c.get("/api/gta/camera/gta4").status_code == 400
+    print("OK   each game on its own")
     shutil.rmtree(tmp, ignore_errors=True)
     print("OK   restore, a failed install is undone, no install without ReShade")
 

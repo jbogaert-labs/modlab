@@ -4,6 +4,11 @@ All notable changes to ModLab are listed here. Versions follow [Semantic Version
 
 ## [Unreleased]
 
+### Added
+- **GTA film look for GTA III and Vice City** (experimental), next to San Andreas. The look was tuned in San Andreas; the
+  other two games get the same difference on top of their own colours, and it has not been tested in them yet. Choose the
+  game on the *GTA film look* page; each game has its own backup and restore.
+
 ## [1.27.0] - 2026-12-27
 
 ### Added
