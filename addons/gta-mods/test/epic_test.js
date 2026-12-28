@@ -1,7 +1,7 @@
 // The scripts in the build of the Epic Games Store, with a fake image: node test/epic_test.js
 const assert = require("assert"), fs = require("fs");
 globalThis.MODLAB_TEST = 1;
-const read = (n) => fs.readFileSync(`${__dirname}/../../${n}.js`, "utf8"), load = (n) => { (0, eval)("{" + read(`gta-mods/cleo/modlab-gta-${n}`) + "}"); return globalThis.MODLAB; };
+const read = (n) => fs.readFileSync(`${__dirname}/../../${n}.js`, "utf8"), load = (n) => { (0, eval)("{" + read(`gta-mods/cleo/modlab-gta-${n}`).replace(/^import PLACES .*$/m, "const PLACES = null;") + "}"); return globalThis.MODLAB; };
 
 function image(stamp) {
   const m = new Map(), get = (a) => m.get(a) || 0, put = (a, v, n) => { for (let i = 0; i < n; i++) m.set(a + i, (v >>> (8 * i)) & 255); };
@@ -41,3 +41,20 @@ assert(M.makeWorld(M.placed(g.mem)).known()); g.put(0x135ffbd, 0x0a, 1); assert(
 
 g = image(EPIC); [[-1, -1, 0, 20], [20, 28, 90, 100]].forEach((row, r) => row.forEach((v, i) => g.put(0x42fda70 + (62 + r) * 16 + i * 4, v, 4)));
 new Function("Memory", "log", read("gta-effects/cleo/modlab-gta-bumps"))(g.mem, () => {}); assert.equal(g.m.get(0x42fda70 + 62 * 16 + 12), 2); console.log("OK   silent bumps");
+
+// the police scripts: people and cars are found through their lists, and those lie outside the image
+const POOL = 0x1f000001000, inside = (g) => {
+  const far = (n) => (a, p, i) => (i ? g.mem[n](a, p, i) : g.far(a, n)); return { ...g.mem, ReadU8: far("ReadU8"), ReadU16: far("ReadU16"), ReadI32: far("ReadI32"), ReadFloat: far("ReadFloat") };
+};
+const list = { [POOL]: 0x2000, [POOL + 4]: 0x1f0, [POOL + 8]: 0x3000, [POOL + 12]: 0x1f0, [POOL + 16]: 140 };            // where they are, which are taken, how many
+for (const [n, put] of [["wanted", [0x53eb740 + 8, 0x572b5c8]], ["cameras", [0x53eb740 + 8, 0x572b5c8]], ["officer", []], ["hunters", [0x572b5c8]]]) {
+  M = load(n); g = image(EPIC); g.put(0x521af80, 0x40, 4); g.put(0x51beae0 + 0x40, 1, 4); for (const a of put) { g.put(a, 0x1000, 4); g.put(a + 4, 0x1f0, 4); }
+  g.far = (a) => (a >= 0x1f000003000 ? (a === 0x1f000003007 ? 1 : 0x80) : list[a] ?? 0);
+  world = M.makeWorld(M.placed(inside(g))); assert(world.known() && world.inMission(), n); g.put(0x521af80, 0, 4); assert(!world.inMission(), n);
+  if (world.people) { assert.deepEqual(world.people(), [7 * 256 + 1], n); assert.equal(world.points(), 0x2000, n); }
+  if (world.helis) assert.deepEqual(world.helis(), []);
+  if (world.room) { assert.equal(world.room()[0], 83); assert.equal(world.table(), false); }
+  if (world.clock) { g.put(0x523a518, 12345, 4); g.put(0x572b475, 1, 1); g.put(0x51bd0d9, 1, 1); assert(world.clock() === 12345 && world.riot() && world.allGreen()); }
+  g.put(0x108, 1, 4); assert(!M.makeWorld(M.placed(inside(g))).known(), n);
+}
+console.log("OK   difficulty, cameras, officer and hunters");
