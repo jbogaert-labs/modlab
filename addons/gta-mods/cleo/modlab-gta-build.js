@@ -173,8 +173,9 @@ function corners(p, base) {
 // ---------------------------------------------------------------------------------------------------------- the game
 function makeWorld(mem) {
   const known = () => {
-    const pe = mem.ReadI32(0x3c, false, true);
-    return mem.ReadI32(pe + 8, false, true) === TIME_STAMP && mem.ReadI32(pe + 0x50, false, true) === IMAGE_SIZE;
+    const pe = mem.ReadI32(0x3c, false, true), code = (at) => mem.ReadI32(at, false, true) & 0xffff;
+    return mem.ReadI32(pe + 8, false, true) === TIME_STAMP && mem.ReadI32(pe + 0x50, false, true) === IMAGE_SIZE &&
+      [BLOWS_FREE, BLOWS_HELD].includes(code(BLOWS)) && [DIGITS_FREE, DIGITS_HELD].includes(code(DIGITS));     // another build of the same version has other code here
   };
   const inMission = () => {
     const offset = mem.ReadI32(MISSION_FLAG, false, true);

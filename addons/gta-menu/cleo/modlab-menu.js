@@ -40,7 +40,7 @@ const ERR = { OK: 0, UNSUPPORTED: 1, FAILED: 2, NO_CAR: 3, MODEL: 4, DEAD: 5 };
 // BUILD_PLAYER_MODEL werkt alles af wat de game nog aan het laden is, buiten de game-thread; dan crasht de engine
 // (AssembleReferenceTokenStream). Daarom pas als de lader van de SanAndreas.exe waarin dit gemeten is stilstaat: LOADER
 // wijst naar de lader, KIND is het einde van zijn vtable-adres, COUNTERS zijn 0 als er niets laadt.
-const SA_EXE = { STAMP: 0x66fc70b2, SIZE: 0x5ca4400, LOADER: 0x56b0a08, KIND: 0x53f0, COUNTERS: [0x2b0, 0x2b4] };
+const SA_EXE = { STAMP: 0x66fc70b2, SIZE: 0x5ca4400, CODE: [0xb1190d, 0x04cd1237], LOADER: 0x56b0a08, KIND: 0x53f0, COUNTERS: [0x2b0, 0x2b4] };
 const BODY_QUIET = 10, BODY_LATEST = 240;   // rondes van 50 ms: zo lang niets laden, of na 12 s het eerste vrije moment
 const NO_Z = -100000000;   // teleport zonder hoogte: de grond zoeken
 
@@ -384,6 +384,7 @@ function makeGame(host) {
     const at = (a) => Memory.ReadI32(a, false, true);          // vanaf het begin van de exe
     const pe = at(0x3c);
     if (at(pe + 8) !== SA_EXE.STAMP || at(pe + 0x50) !== SA_EXE.SIZE) return false;
+    if (at(SA_EXE.CODE[0]) !== SA_EXE.CODE[1]) return false;   // zelfde stempel, maar een andere bouw: daar staat de lader elders
     const loader = (at(SA_EXE.LOADER) >>> 0) + at(SA_EXE.LOADER + 4) * 2 ** 32;
     if (loader < 0x10000) return false;
     return (Memory.ReadI32(loader, false, false) & 0xffff) === SA_EXE.KIND &&
