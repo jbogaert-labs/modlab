@@ -32,6 +32,7 @@ from fastapi import File, HTTPException, UploadFile
 from fastapi.responses import FileResponse, Response
 
 from plugins import fh6_gamefiles as G
+from plugins import gta_texcolour as K
 from plugins import gta_trilogy as T
 from plugins import gta_hdtex_vehicles as V
 from plugins import ue4pak
@@ -636,7 +637,11 @@ def register(app, C):
                         if img.size[0] * info["height"] != img.size[1] * info["width"]:
                             raise X.TexError(f"beeld {img.size[0]}x{img.size[1]} past niet bij de texture")
                         img = img.resize(want, Image.LANCZOS)
-                    nu, nx, nb = X.rebuild(fl["uasset"], fl["uexp"], info, img, fl["ubulk"])
+                    if path.lower().endswith("_bc"):        # a colour texture: with the colours of the game
+                        old = X.decode(fl["uexp"], info, fl["ubulk"])
+                        nu, nx, nb = K.rebuild(fl["uasset"], fl["uexp"], info, K.restore(img, old, tiles(old)), fl["ubulk"])
+                    else:
+                        nu, nx, nb = X.rebuild(fl["uasset"], fl["uexp"], info, img, fl["ubulk"])
                     p = fl["paths"]
                     stem = d / "build" / image_name(path)
                     stem.parent.mkdir(exist_ok=True)
