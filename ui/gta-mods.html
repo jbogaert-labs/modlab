@@ -18,6 +18,7 @@ p{margin:0}li{margin:4px 0}ul{margin:0;padding-left:20px}
 .mods{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,420px),1fr));gap:12px}
 .mod{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:16px;display:flex;flex-direction:column;gap:8px}.mod h2{margin:0;display:flex;justify-content:space-between;gap:8px;align-items:baseline;flex-wrap:wrap}.mod h2 small{font-size:12px;font-weight:600}
 .mod .row{margin-top:auto;padding-top:4px}kbd{background:var(--panel2);border:1px solid var(--line);border-radius:5px;padding:0 6px;font:12px ui-monospace,Consolas,monospace}
+.knob{display:grid;grid-template-columns:70px 1fr 28px;gap:2px 10px;align-items:center}.knob input{width:100%;margin:0;accent-color:var(--ac)}.knob b{text-align:right;font-weight:600}.knob small{grid-column:2;display:flex;justify-content:space-between;color:var(--muted)}
 @media(max-width:760px){main{padding:12px}}
 </style></head><body><main>
 <div class="top"><div><h1>🧰 <span data-i18n="title"></span></h1><div class="muted" data-i18n="sub"></div></div>
@@ -42,6 +43,16 @@ I18N.add({
   en:'These mods are new and experimental. They work with game version 1.0.112.48699928 of San Andreas; with another version the scripts do nothing. In missions the police keeps its normal numbers and build mode is off.'},
  n_build:{nl:'Bouwmodus',en:'Build mode'},d_build:{nl:'Bouw tijdens het spelen met muren, vloeren, trappen en daken, met ramen en deuren waar je ze wilt. Stukken kunnen kapot.',en:'Build walls, floors, stairs and roofs while playing, with windows and doors where you want them. Pieces can break.'},
  h_build:{nl:'<kbd>F2</kbd> zet hem aan. <kbd>1</kbd>–<kbd>4</kbd> kiest muur, vloer, trap of dak, linkermuisknop plaatst, <kbd>R</kbd> draait, <kbd>X</kbd> maakt ramen en deuren, <kbd>Delete</kbd> haalt weg. De toetsen kies je zelf in <kbd>F2</kbd>.',en:'<kbd>F2</kbd> switches it on. <kbd>1</kbd>–<kbd>4</kbd> chooses wall, floor, stair or roof, the left mouse button places, <kbd>R</kbd> turns, <kbd>X</kbd> makes windows and doors, <kbd>Delete</kbd> removes. Choose your own keys in <kbd>F2</kbd>.'},
+ n_handling:{nl:'Eigen rijmodel',en:'Driving model'},d_handling:{nl:'Je auto krijgt gewicht: banden die slippen, vering die meebeweegt en een motor met versnellingen, voor elke auto zoals zijn echte voorbeeld. Ook het verkeer rijdt zwaarder.',en:'Your car gets weight: tyres that slip, springs that move and an engine with gears, for every car like its real example. Traffic drives heavier too.'},
+ h_handling:{nl:'Werkt vanzelf voor auto\'s en vrachtwagens. Aan en uit in <kbd>F2</kbd>, onder Rijmodel. Met de schuifjes hieronder stel je hem bij.',en:'Works by itself for cars and lorries. On and off in <kbd>F2</kbd>, under Handling. Adjust it with the sliders below.'},
+ h0_handling:{nl:'Werkt vanzelf voor auto\'s en vrachtwagens. Aan en uit in <kbd>F2</kbd>, onder Rijmodel. Staat hij in de game, dan stel je hem hier bij met schuifjes.',en:'Works by itself for cars and lorries. On and off in <kbd>F2</kbd>, under Handling. Once it is in the game, you adjust it here with sliders.'},
+ n_smoke:{nl:'Vollere bandenrook',en:'Thicker tyre smoke'},d_smoke:{nl:'Banden die doorslaan of slippen, geven meer rook, en die blijft langer hangen.',en:'Tyres that spin or slide give more smoke, and it hangs in the air longer.'},h_smoke:{nl:'Werkt vanzelf.',en:'Works by itself.'},
+ n_spray:{nl:'Korter spatwater',en:'Shorter spray'},d_spray:{nl:'Op een natte weg spat het water kort achter de banden op, in plaats van in grote wolken. Ook boten spatten minder.',en:'On a wet road the water splashes briefly behind the tyres instead of in large clouds. Boats splash less too.'},h_spray:{nl:'Werkt vanzelf.',en:'Works by itself.'},
+ n_flash:{nl:'Zichtbaar mondingsvuur',en:'Visible muzzle flash'},d_flash:{nl:'De vlam van een schot duurt iets langer, zodat je hem ook bij 20 of 30 beelden per seconde altijd ziet.',en:'The flame of a shot lasts a little longer, so you always see it at 20 or 30 frames per second too.'},h_flash:{nl:'Werkt vanzelf.',en:'Works by itself.'},
+ k_grip:{nl:'Grip',en:'Grip'},k_steering:{nl:'Stuur',en:'Steering'},k_brakes:{nl:'Remmen',en:'Brakes'},k_springs:{nl:'Vering',en:'Springs'},k_drift:{nl:'Driften',en:'Drifting'},k_power:{nl:'Motor',en:'Engine'},
+ lo_grip:{nl:'glad',en:'slippery'},hi_grip:{nl:'veel grip',en:'much grip'},lo_steering:{nl:'rustig',en:'calm'},hi_steering:{nl:'direct',en:'direct'},lo_brakes:{nl:'zacht',en:'soft'},hi_brakes:{nl:'fel',en:'sharp'},
+ lo_springs:{nl:'zacht',en:'soft'},hi_springs:{nl:'hard',en:'firm'},lo_drift:{nl:'moeilijk',en:'hard to do'},hi_drift:{nl:'makkelijk',en:'easy'},lo_power:{nl:'zwakker',en:'weaker'},hi_power:{nl:'sterker',en:'stronger'},
+ reset:{nl:'Alles in het midden',en:'All to the middle'},saved:{nl:'Bewaard. Telt vanaf de volgende start van de game.',en:'Saved. Counts from the next start of the game.'},
  n_police:{nl:'Strengere politie',en:'Tougher police'},d_police:{nl:'Snellere politie, meer agenten en wegversperringen, en wapens die meer schade doen. Na een halve minuut met zes sterren komt het leger achter je aan.',en:'Faster police, more officers and roadblocks, and guns that do more damage. After half a minute with six stars the army comes for you.'},
  h_police:{nl:'Werkt vanzelf, buiten missies. Aan en uit in <kbd>F2</kbd>.',en:'Works by itself, outside missions. On and off in <kbd>F2</kbd>.'},
  n_fight:{nl:'Vechtstijlen',en:'Fighting styles'},d_fight:{nl:'Boksen, kickboksen, karate, taekwondo en MMA met de blote vuisten, met nieuwe combinaties van bewegingen die de game al heeft.',en:'Boxing, kickboxing, karate, taekwondo and MMA with bare fists, in new combinations of moves that the game already has.'},
@@ -74,6 +85,8 @@ const post=(p,b)=>api(BASE+p,{method:'POST',headers:{'Content-Type':'application
 const say=(id,t,c)=>{$(id).className=c||'muted';$(id).textContent=t},names=ids=>ids.map(i=>T('n_'+i)).join(', ');
 let D=null,working=false;
 const can=m=>D&&(!m.cleo||D.cleo)&&(m.menu!=='needs'||D.menu_current),todo=()=>D?D.mods.filter(m=>!(m.installed&&m.current)&&can(m)):[];
+const signed=v=>v>0?'+'+v:v;
+const knobs=(m,still)=>Object.entries(m.settings).map(([k,v])=>`<label class="knob"><span>${T('k_'+k)}</span><input type="range" min="-5" max="5" step="1" value="${v}" data-knob="${k}" data-id="${m.id}"${still?' disabled':''}><b>${signed(v)}</b><small><span>${T('lo_'+k)}</span><span>${T('hi_'+k)}</span></small></label>`).join('')+`<div><button class="mini" data-act="reset" data-id="${m.id}"${still||Object.values(m.settings).every(v=>!v)?' disabled':''}>${T('reset')}</button></div>`;
 function render(){
  const still=working||!D||D.running,list=todo();
  $('btnAll').textContent=T(!D||list.length?(list.length&&list.every(m=>m.installed)?'allUpdate':'all'):D.mods.every(m=>m.installed)?'allIn':'all');
@@ -82,15 +95,19 @@ function render(){
  const line=(c,k,x='')=>`<div class="${c}">${T(k)}${x}</div>`,menu=' <a href="/gta-menu.html">GTA Menu</a>.';$('state').className='';
  $('state').innerHTML=(D.running?line('warn','stRun'):'')+(D.cleo?'':line('warn','stCleo',menu))+(D.cleo&&!D.menu_current?line('warn','stMenu',menu):'')+(D.cleo&&D.menu_current&&!D.running?line('ok','stReady'):'');
  $('mods').innerHTML=D.mods.map(m=>{const b=(k,act,pri,no)=>`<button${pri?' class="pri"':''} data-act="${act}" data-id="${m.id}"${still||no?' disabled':''}>${T(k)}</button>`;
-  return `<section class="mod" id="mod-${m.id}"><h2><span>${T('n_'+m.id)}</span><small class="${!m.installed?'muted':m.enabled?'ok':'warn'}">${T(!m.installed?'s_none':m.enabled?'s_on':'s_off')}</small></h2><p>${T('d_'+m.id)}</p><p class="muted">${T('h_'+m.id)}</p>${m.installed&&!m.current?`<div class="warn">${T('s_old')}</div>`:''}<div class="row">`+
+  return `<section class="mod" id="mod-${m.id}"><h2><span>${T('n_'+m.id)}</span><small class="${!m.installed?'muted':m.enabled?'ok':'warn'}">${T(!m.installed?'s_none':m.enabled?'s_on':'s_off')}</small></h2><p>${T('d_'+m.id)}</p><p class="muted">${T((m.settings&&!m.installed?'h0_':'h_')+m.id)}</p>${m.settings&&m.installed?knobs(m,still):''}${m.installed&&!m.current?`<div class="warn">${T('s_old')}</div>`:''}<div class="row">`+
    (m.installed?(m.current?'':b('update','install',1,!can(m)))+b(m.enabled?'off':'on',m.enabled?'off':'on')+b('remove','remove'):b('install','install',1,!can(m)))+'</div></section>'}).join('')}
 async function load(){try{D=await api(BASE)}catch(e){D=null;$('mods').innerHTML='';say('state',e.message,'bad')}render()}
 async function act(f){working=true;render();say('msg',T('busy'));try{const t=await f();await load();say('msg',t||'',t?'ok':'')}catch(e){say('msg',e.message,'bad')}finally{working=false;render()}}
 const install=ids=>act(async()=>confirm(T('installQ',{n:names(ids)}))?T('done',{b:(await post('/install',{ids,dry_run:false})).backup}):'');
+const save=(id,values)=>act(async()=>{await post('/settings',{id,values});return T('saved')});
 const remove=ids=>act(async()=>{if(!confirm(T('removeQ',{n:names(ids)})+(ids.includes('fight')?'\n\n'+T('removeFight'):'')))return '';return T('removed',{b:(await post('/remove',{ids})).backup})});
 $('btnAll').onclick=()=>install(todo().map(m=>m.id));
 $('btnNone').onclick=()=>remove(D.mods.filter(m=>m.installed).map(m=>m.id));
+const settingsOf=id=>D.mods.find(m=>m.id===id).settings;
+$('mods').oninput=e=>{const i=e.target;if(i.dataset.knob)i.nextElementSibling.textContent=signed(+i.value)};
+$('mods').onchange=e=>{const i=e.target;if(i.dataset.knob)save(i.dataset.id,{...settingsOf(i.dataset.id),[i.dataset.knob]:+i.value})};
 $('mods').onclick=e=>{const b=e.target.closest('button');if(!b)return;const ids=[b.dataset.id],a=b.dataset.act;
- if(a==='install')install(ids);else if(a==='remove')remove(ids);else act(async()=>{await post('/toggle',{ids,enabled:a==='on'});return ''})};
+ if(a==='reset')save(ids[0],Object.fromEntries(Object.keys(settingsOf(ids[0])).map(k=>[k,0])));else if(a==='install')install(ids);else if(a==='remove')remove(ids);else act(async()=>{await post('/toggle',{ids,enabled:a==='on'});return ''})};
 $('langsw').innerHTML=I18N.switcher();I18N.apply();I18N.onchange(render);render();load();
 </script></body></html>

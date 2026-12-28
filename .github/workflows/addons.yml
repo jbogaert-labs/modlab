@@ -188,7 +188,7 @@ jobs:
           persist-credentials: false
       - name: MinGW-w64
         run: sudo apt-get update && sudo apt-get install -y --no-install-recommends g++-mingw-w64-x86-64
-      - name: The scripts play a fake game, the core of the cracks gets blows
+      - name: The scripts play a fake game, 133 cars drive on made-up roads, the core of the cracks gets blows
         run: addons/gta-mods/test.sh
       - name: Build
         run: addons/gta-mods/build.sh

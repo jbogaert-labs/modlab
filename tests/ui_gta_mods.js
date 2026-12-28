@@ -20,7 +20,7 @@ const check = (name, ok, extra = '') => { console.log((ok ? 'OK   ' : 'FAIL ') +
     return p;
   };
   const shot = (p, name) => SHOTS && p.screenshot({ path: path.join(SHOTS, name + '.png'), fullPage: true });
-  const shows = (p, sel, words) => p.waitForFunction(([s, w]) => document.querySelector(s).textContent.includes(w), [sel, words], { timeout: 30000 });
+  const shows = (p, sel, words) => p.waitForFunction(([s, w]) => document.querySelector(s)?.textContent.includes(w), [sel, words], { timeout: 30000 });
 
   const p = await open({ width: 1100, height: 900 }, 'nl');
   await p.goto(BASE + '/gta.html');
@@ -31,7 +31,7 @@ const check = (name, ok, extra = '') => { console.log((ok ? 'OK   ' : 'FAIL ') +
   fs.copyFileSync(process.env.MENU_FROM, process.env.MENU_TO);
   await p.reload();
   await shows(p, '#state', 'Klaar om te installeren');
-  check('seven mods', await p.locator('.mod').count() === 7 && await p.isHidden('#btnNone'));
+  check('eleven mods', await p.locator('.mod').count() === 11 && await p.isHidden('#btnNone'));
   answer = false;
   await p.click('#btnAll');
   await p.waitForFunction(() => !document.querySelector('#btnAll').disabled);
@@ -39,8 +39,17 @@ const check = (name, ok, extra = '') => { console.log((ok ? 'OK   ' : 'FAIL ') +
   answer = true;
   await p.click('#btnAll');
   await shows(p, '#msg', 'Klaar (back-up');
-  check('everything is on', await p.locator('.mod small.ok').count() === 7 && await p.isDisabled('#btnAll') && (await p.textContent('#btnAll')).includes('Alles staat in de game'));
+  check('everything is on', await p.locator('.mod small.ok').count() === 11 && await p.isDisabled('#btnAll') && (await p.textContent('#btnAll')).includes('Alles staat in de game'));
+  const slide = (sel, v) => p.locator(sel).evaluate((i, x) => { i.value = x; i.dispatchEvent(new Event('input', { bubbles: true })); i.dispatchEvent(new Event('change', { bubbles: true })); }, v);
+  await slide('#mod-handling input[data-knob="grip"]', -3);
+  await shows(p, '#msg', 'Bewaard');
+  await p.reload();
+  await shows(p, '#mod-handling', 'veel grip');
+  check('slider is kept', await p.locator('#mod-handling input').count() === 6 && await p.inputValue('#mod-handling input[data-knob="grip"]') === '-3' && (await p.textContent('#mod-handling .knob b')) === '-3');
   await shot(p, 'mods-desktop-nl');
+  await p.click('#mod-handling button[data-act="reset"]');
+  await shows(p, '#msg', 'Bewaard');
+  check('sliders back to the middle', await p.inputValue('#mod-handling input[data-knob="grip"]') === '0' && await p.isDisabled('#mod-handling button[data-act="reset"]'));
   await p.click('#mod-blood button[data-act="off"]');
   await shows(p, '#mod-blood small', 'uit');
   await p.click('#mod-blood button[data-act="on"]');

@@ -46,12 +46,41 @@ def material(path, scalars):
     return p.write()
 
 
+def effect(name, parts):
+    """Particle system with two emitters, one of them switched off; both have the same modules. parts(w): [(class, data)]."""
+    kinds = [c for c, _ in parts(ue4fx.Props(package("x", [])))]
+    one = ["ParticleLODLevel", "ParticleModuleRequired", *kinds]
+    p = package(M.EFFECTS + "Cascade/" + name, [*((c, c, i + 1) for i, c in enumerate(one * 2)), ("ParticleSystem", name, 0)])
+    w = ue4fx.Props(p)
+    none, off = w.name("None") + bytes(4), w.bool("bEnabled", False)
+    for at in (0, len(one)):
+        extra = off if at else b""
+        level = extra + w.object("RequiredModule", at + 2) + w.objects("Modules", list(range(at + 3, at + 1 + len(one))))
+        for i, data in enumerate((level, extra, *(d for _, d in parts(w)))):
+            p.exports[at + i]["data"] = data + none
+    p.exports[-1]["data"] = none
+    return p.write()
+
+
+def lifetime(low, high):
+    return lambda w: ("ParticleModuleLifetime", w.between("Lifetime", low, high))
+
+
+EFFECTS = {
+    "smoke": (M.SMOKE[0], lambda w: [("GTAPerParticleSpawn", w.int("SpawnCount", 10)), lifetime(0.25, 1.0)(w)]),
+    "spray": (M.SPRAY[0], lambda w: [("ParticleModuleSizeScale", w.over_life("SizeScale", [[1, 1, 1], [3, 3, 3], [5, 5, 5]])), lifetime(0.25, 0.5)(w)]),
+    "flash": (M.FLASH[0], lambda w: [("ParticleModuleLifetime", w.fixed("Lifetime", 0.05)), ("ParticleModuleColor", b""),
+                                     ("ParticleModuleLifetime", w.fixed("Lifetime", 0.05))]),
+}
+
+
 def game_files():
     parts = {M.HOLES["BC"]: texture(M.HOLES["BC"], 128, (90, 80, 70, 255)), M.HOLES["N"]: texture(M.HOLES["N"], 128, (128, 128, 255, 255)),
              M.HOLE: material(M.HOLE, {"MaxOffset": 12.0}), M.POOL: material(M.POOL, {"Roughness": 0.1, "Specular": 0.9}),
              M.TXD + "T_bloodpool_64_BC": texture(M.TXD + "T_bloodpool_64_BC", 128, (150, 0, 0, 255)),
              M.TXD + "T_bloodpool_64_N": texture(M.TXD + "T_bloodpool_64_N", 128, (128, 128, 255, 255)),
              M.TXD + "T_bloodshoe_BC": texture(M.TXD + "T_bloodshoe_BC", 128, SHOE)}
+    parts |= {f"{M.EFFECTS}Cascade/{name}": effect(name, modules) for name, modules in EFFECTS.values()}
     return {path: data for p, files in parts.items() for path, data in M.packed(p, files).items()}
 
 
@@ -103,6 +132,40 @@ def test_paks(files):
     print("OK   cracks and blood are made from the files of the game")
 
 
+def test_effects(files):
+    old = game_files()
+    for mod, want in (("smoke", {3: [25], 4: [.4, 1.4]}), ("spray", {3: [1, 2, 3], 4: [.1, .18]}), ("flash", {3: [.11], 5: [.11]})):
+        path = f"{M.CONTENT}{M.EFFECTS}Cascade/{EFFECTS[mod][0]}"
+        now, was = (ue4fx.Effect(d[path + ".uasset"], d[path + ".uexp"]) for d in (files[mod], old))
+        assert set(files[mod]) == {path + ".uasset", path + ".uexp"} and files[mod][path + ".uasset"] == old[path + ".uasset"], mod
+        for i in range(1, len(now.package.exports) + 1):
+            data = now.package.exports[i - 1]["data"]
+            if i not in want:
+                assert data == was.package.exports[i - 1]["data"], (mod, i)     # what is switched off stays as it is
+                continue
+            key = "SpawnCount" if (mod, i) == ("smoke", 3) else "SizeScale" if (mod, i) == ("spray", 3) else "Lifetime"
+            seen = {round(struct.unpack_from(form, data, at)[0], 4) for form, at in M.numbers(now, i, key)}
+            assert seen == set(want[i]), (mod, i, seen)
+    print("OK   smoke, spray and flame: other numbers in what is switched on, nothing else")
+
+
+def test_settings(c, url, ini, states):
+    post = lambda **b: c.post(url + "/settings", json=b)      # noqa: E731
+    keys = M.MODS["handling"]["settings"]
+    assert states()["handling"]["settings"] == dict.fromkeys(keys, 0) and "settings" not in states()["police"]
+    values = {k: n - 3 for n, k in enumerate(keys)}
+    assert post(id="handling", values=values).status_code == 200 and states()["handling"]["settings"] == values
+    assert b"grip=-3\r\n" in ini.read_bytes()
+    for wrong in ({}, None, values | {"x": 1}, values | {"grip": 6}, values | {"grip": "1"}, values | {"grip": True}, values | {"grip": 1.5}):
+        assert post(id="handling", values=wrong).status_code == 400, wrong
+    assert all(post(id=i, values=values).status_code == 400 for i in ("police", "x", None, []))
+    ini.write_bytes(b"grip=99\nbrakes = -2\nsteering=x\n\xff\ndrift")
+    assert states()["handling"]["settings"] == dict.fromkeys(keys, 0) | {"grip": 5, "brakes": -2}
+    dll = (ROOT / "addons/gta-mods/handling/modlab_gta_handling.cpp").read_text()
+    assert "{" + ", ".join(f'"{k}"' for k in keys) + "}" in dll and 'L"modlab-gta-handling.ini"' in dll
+    print("OK   sliders of the driving model")
+
+
 def test_app():
     tmp = Path(tempfile.mkdtemp(prefix="modlab_gtamods_"))
     share, tri = make_share(tmp)
@@ -141,7 +204,10 @@ def test_app():
         assert (win / M.script_of(mod)).read_bytes() == (M.SCRIPTS / f"modlab-gta-{mod}.js").read_bytes()
     assert {k: v for k, v in files().items() if k in before} == before, "a file of the game changed"
     print("OK   everything in the game in one go, with a backup")
-    test_paks({m: pak_of(mods / M.MODS[m]["pak"]) for m in M.PAKS})
+    paks = {m: pak_of(mods / M.MODS[m]["pak"]) for m in M.PAKS}
+    test_paks(paks)
+    test_effects(paks)
+    test_settings(c, url, cleo / "modlab-gta-handling.ini", states)
 
     assert post("/toggle", ids=["blood", "hud"], enabled=False).status_code == 200
     assert not (mods / M.MODS["blood"]["pak"]).exists() and (mods / (M.MODS["blood"]["pak"] + ".off")).is_file()

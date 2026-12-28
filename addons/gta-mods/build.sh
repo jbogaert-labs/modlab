@@ -1,9 +1,9 @@
 #!/bin/sh
-# Builds the two DLLs with MinGW-w64 (Linux):  ./build.sh  ->  vendor/gta-mods/
+# Builds the DLLs with MinGW-w64 (Linux):  ./build.sh  ->  vendor/gta-mods/
 set -eu
 cd "$(dirname "$0")"
 mkdir -p ../../vendor/gta-mods
-for n in impact shelter; do
+for n in handling impact shelter; do
   x86_64-w64-mingw32-g++-posix -std=c++17 -O2 -shared -s -static -static-libgcc -static-libstdc++ -Wall -Wno-cast-function-type \
     -o modlab_gta_$n.dll $n/modlab_gta_$n.cpp
   cp modlab_gta_$n.dll ../../vendor/gta-mods/

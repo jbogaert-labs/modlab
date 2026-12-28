@@ -370,11 +370,15 @@ De pagina's zijn NL/EN (`ui/i18n.js`).
   `.../preview.jpg` (`relief`, `shine`, `after`), `POST .../make` (`relief`, `shine`: 0 tot 2), `.../stop`, `.../install`
   (`dry_run`), `.../toggle`, `.../restore`, `.../clear`. Tests: `python tests/test_gta_relief.py`,
   `python tests/test_ui_gta_relief.py`.
-- **Meer mods voor San Andreas** (experimenteel; `plugins/gta_mods.py`, `ui/gta-mods.html`, `addons/gta-mods`): zeven mods op één
+- **Meer mods voor San Andreas** (experimenteel; `plugins/gta_mods.py`, `ui/gta-mods.html`, `addons/gta-mods`): elf mods op één
   pagina, samen of apart te installeren, bij te werken, uit te zetten (`.off` achter de naam) en te verwijderen, altijd na een
-  back-up. Geen enkel bestand van de game verandert. Alles behalve het bloed heeft CLEO Redux nodig; de bouwmodus ook het modmenu (F2).
+  back-up. Geen enkel bestand van de game verandert. Bloed, rook, spatwater en vlam werken zonder CLEO Redux, de rest heeft het nodig; de bouwmodus ook het modmenu (F2).
   - *Bouwmodus* (`modlab-gta-build.js`): muren, vloeren, trappen en daken op een raster, gemaakt van schuttingpanelen die de game al
     heeft. Aan te zetten in F2, waar je ook de toetsen kiest. In missies en voor het laden van een save wordt alles opgeruimd.
+  - *Eigen rijmodel* (`modlab-gta-handling.js`, `modlab_gta_handling.dll`): rekent de auto of vrachtwagen van de speler uit in stappen
+    van 2 ms, met banden, vering, motor en versnellingen naar zijn echte voorbeeld. Andere voertuigen en onverwachte toestanden gaan naar
+    het model van de game. Het script maakt ook de cijfers van de game in het geheugen zwaarder, ook voor het verkeer; F2 schakelt beide.
+    Zes schuifjes op de pagina (-5 tot 5) staan in `CLEO/modlab-gta-handling.ini`, dat de DLL leest als de game start.
   - *Strengere politie* (`modlab-gta-police.js`): snellere politie, meer eenheden en wegversperringen, 30% meer wapenschade en het leger
     na een halve minuut met zes sterren. Tijdens een missie gelden de cijfers van de game.
   - *Vechtstijlen* (`modlab-gta-fight.js`): K kiest boksen, kickboksen, karate, taekwondo of MMA, in combinaties van bewegingen die de
@@ -384,11 +388,13 @@ De pagina's zijn NL/EN (`ui/i18n.js`).
   - *Droog onder bruggen* (`modlab-gta-shelter.js`, `modlab_gta_shelter.dll`): het script zoekt een dak boven en rond de camera, de DLL
     vertelt de regen van de game waar het ophoudt.
   - *Nieuw bloed* (`993-ModLab-Blood_P.pak`): donkerdere plassen en voetafdrukken. *Schoon scherm* (`modlab-gta-hud.js`): Shift+H verbergt de HUD.
+  - *Vollere bandenrook*, *Korter spatwater* en *Zichtbaar mondingsvuur* (`983-ModLab-TireSmoke_P.pak`, `-WheelSpray_P`, `-MuzzleFlash_P`):
+    het effect uit de eigen game van de gebruiker met enkele andere getallen (hoeveel deeltjes, hoe lang, hoe groot). Een ander effect dan verwacht wordt geweigerd.
   - *Paks*: ter plaatse gemaakt van materialen en textures van de eigen game van de gebruiker en de beelden in `assets/gta-mods`, die
     `addons/gta-mods/pictures.py` berekent. ModLab bevat geen bestanden van de game.
   - *Veiligheid*: scripts en DLL's kijken eerst naar de versie van de game en doen niets bij een andere.
-  API: `GET /api/gta/mods/sa`, `POST .../install` (`ids`, `dry_run`), `.../toggle` (`ids`, `enabled`), `.../remove` (`ids`). Tests:
-  `python tests/test_gta_mods.py`, `python tests/test_ui_gta_mods.py`, `addons/gta-mods/test.sh`.
+  API: `GET /api/gta/mods/sa`, `POST .../install` (`ids`, `dry_run`), `.../toggle` (`ids`, `enabled`), `.../settings` (`id`,
+  `values`), `.../remove` (`ids`). Tests: `python tests/test_gta_mods.py`, `python tests/test_ui_gta_mods.py`, `addons/gta-mods/test.sh`.
 - **GTA Natte straten** (`plugins/gta_wet.py`, `ui/gta-wet.html`, `addons/gta-wet`): laat straten in San Andreas spiegelen als
   het regent. De pagina zet de ReShade-add-on `modlab_gta_wet.addon64` na een back-up in de game, kiest de stand, zet hem uit
   en aan en haalt hem weg. Nodig: ReShade en CLEO Redux, zoals bij het weer. Geen enkel bestand van de game verandert.

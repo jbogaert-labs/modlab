@@ -1,13 +1,14 @@
 """GTA Trilogy sub-plugin: more mods for San Andreas DE on one page (ui/gta-mods.html).
 
-Build mode, tougher police, fighting styles, cracks in walls, dry under bridges, blood on the ground and a clean screen. Most
-are a script for CLEO Redux (addons/gta-mods/cleo), some with a DLL next to it. The cracks and the blood also need a pak: it
-is made on the spot from the files of the user's own game and the pictures in assets/gta-mods, which are calculated by
-addons/gta-mods/pictures.py. ModLab contains no files of the game and changes none: every mod comes with a backup, can be
+Build mode, a driving model, tougher police, fighting styles, cracks in walls, dry under bridges, blood on the ground, a clean
+screen, tyre smoke, water behind the wheels and muzzle flashes. Some are a script for CLEO Redux (addons/gta-mods/cleo), with
+or without a DLL next to it. Others are a pak, made on the spot from the files of the user's own game: with the pictures in
+assets/gta-mods, which are calculated by addons/gta-mods/pictures.py, or with other numbers in an effect of the game. ModLab contains no files of the game and changes none: every mod comes with a backup, can be
 switched off (.off behind its name) and can be removed.
 """
 from __future__ import annotations
 
+import re
 import struct
 import threading
 from contextlib import closing
@@ -37,13 +38,19 @@ CONTENT = "Gameface/Content/"
 # menu: needs = only the F2 menu can switch it on, uses = the menu adds a line for it
 MODS = {
     "build": {"menu": "needs"},
+    "handling": {"menu": "uses", "dll": "modlab_gta_handling.dll",
+                 "settings": ("grip", "steering", "brakes", "springs", "drift", "power")},
     "police": {"menu": "uses"},
     "fight": {"menu": "uses"},
     "impact": {"menu": "uses", "dll": "modlab_gta_impact.dll", "pak": "956-ModLab-Impact_P.pak"},
     "shelter": {"dll": "modlab_gta_shelter.dll"},
     "blood": {"script": False, "pak": "993-ModLab-Blood_P.pak"},
+    "smoke": {"script": False, "pak": "983-ModLab-TireSmoke_P.pak"},
+    "spray": {"script": False, "pak": "983-ModLab-WheelSpray_P.pak"},
+    "flash": {"script": False, "pak": "983-ModLab-MuzzleFlash_P.pak"},
     "hud": {},
 }
+SETTING_MOST = 5            # sliders go from -5 to 5, 0 = as made; the DLL reads them when the game starts
 
 EFFECTS = "Common/Effects/"
 HOLES = {"BC": EFFECTS + "Textures/T_BulletHoles_BC", "N": EFFECTS + "Textures/T_BulletHoles_N"}
@@ -120,7 +127,61 @@ def blood_pak(read) -> dict:
     return out | packed(POOL, gta_people.Material(*read(POOL)).change({"Roughness": 0.40, "Specular": 0.18}))
 
 
-PAKS = {"impact": cracks_pak, "blood": blood_pak}
+# {effect: {module: {property: {value in the game: new value}}}}. Only numbers change, so the effect keeps its size and its look.
+SMOKE = ("FX_tireSmoke", {"GTAPerParticleSpawn": {"SpawnCount": {10: 25}},     # puffs per second and wheel
+                          "ParticleModuleLifetime": {"Lifetime": {0.25: 0.4, 1.0: 1.4}}})
+SPRAY = ("FX_prt_boatsplash", {"ParticleModuleLifetime": {"Lifetime": {0.25: 0.10, 0.5: 0.18}}, "ParticleModuleSizeScale": {"SizeScale": 0.5}})
+FLASH = ("FX_gunflash", {"ParticleModuleLifetime": {"Lifetime": {0.05: 0.11}}})        # longer than one frame at 20 fps
+
+
+def numbers(fx, module: int, key: str) -> list:
+    """Places of all numbers behind a property of a module: one integer, or a distribution with its lookup table."""
+    data, package = fx.package.exports[module - 1]["data"], fx.package
+    tags = {t[0]: t for t in ue4fx.tags_of(package, data)}
+    if tags[key][1] == "IntProperty":
+        return [("<i", tags[key][4])]
+    inner = {t[0]: t for t in ue4fx.tags_of(package, data, *tags[key][4:6])}
+    values = next(t for t in ue4fx.tags_of(package, data, *inner["Table"][4:6]) if t[0] == "Values")
+    limits = [inner[k][4:6] for k in ("MinValue", "MaxValue", "MinValueVec", "MaxValueVec") if k in inner]
+    return [("<f", at) for start, end in [(values[4] + 4, values[5]), *limits] for at in range(start, end, 4)]
+
+
+def retimed(recipe: tuple):
+    """Pak with one effect of the game, with other numbers in the parts that are switched on."""
+    name, modules = recipe
+    path = f"{EFFECTS}Cascade/{name}"
+
+    def make(read) -> dict:
+        uasset, uexp = read(path)
+        fx = ue4fx.Effect(uasset, uexp)
+        exports, used, done = fx.package.exports, set(), set()
+        for i in range(1, len(exports) + 1):
+            if ue4fx.class_of(fx.package, i) == "ParticleLODLevel" and "bEnabled" not in fx.props(i):
+                if "bEnabled" not in fx.props(fx.reference(i, "RequiredModule")):       # only written when it is off
+                    used |= set(fx.references(i, "Modules"))
+        for i in sorted(used):
+            kind = ue4fx.class_of(fx.package, i)
+            for key, change in modules.get(kind, {}).items():
+                data, first = bytearray(exports[i - 1]["data"]), None
+                for form, at in numbers(fx, i, key):
+                    old = struct.unpack_from(form, data, at)[0]
+                    if isinstance(change, dict):
+                        new = next((v for k, v in change.items() if abs(old - k) < 1e-4), None)
+                        if new is None:
+                            raise ue4pkg.PackageError(f"{name}: onverwachte waarde {old:g}")
+                    else:               # growth: only what comes on top of the size at the start
+                        first = old if first is None else first
+                        new = first + (old - first) * change
+                    struct.pack_into(form, data, at, new)
+                exports[i - 1]["data"] = bytes(data)
+                done.add(kind)
+        if done != set(modules):
+            raise ue4pkg.PackageError(f"{name}: onderdeel niet gevonden")
+        return packed(path, fx.package.write())
+    return make
+
+
+PAKS = {"impact": cracks_pak, "blood": blood_pak, "smoke": retimed(SMOKE), "spray": retimed(SPRAY), "flash": retimed(FLASH)}
 
 
 def build(mod: str, pak) -> dict:
@@ -143,6 +204,20 @@ def script_of(mod: str) -> str | None:
 def leftovers(mod: str) -> list:
     """What a DLL writes next to itself."""
     return [f"CLEO/modlab-gta-{mod}.{ext}" for ext in ("log", "busy", "skipped", "ini")] if "dll" in MODS[mod] else []
+
+
+def settings_file(mod: str) -> str:
+    return f"CLEO/modlab-gta-{mod}.ini"
+
+
+def parsed(mod: str, blob: bytes) -> dict:
+    """The sliders in a settings file; what is missing or wrong stands in the middle."""
+    out = dict.fromkeys(MODS[mod]["settings"], 0)
+    for line in blob.decode("utf-8", "replace").splitlines():
+        key, _, value = (p.strip() for p in line.partition("="))
+        if key in out and re.fullmatch(r"[+-]?\d{1,4}", value):
+            out[key] = max(-SETTING_MOST, min(SETTING_MOST, int(value)))
+    return out
 
 
 def register(app, C):
@@ -197,8 +272,12 @@ def register(app, C):
             current = all(same(f, p + ("" if on or p != key else ".off"), src) for p, src in sources(g, mod).items())
             if script_of(mod) and "pak" in MODS[mod]:
                 current = current and bool(f.find(G.join(mods_dir(g), MODS[mod]["pak"])))
-        return {"id": mod, "installed": on or off, "enabled": on, "current": current, "menu": MODS[mod].get("menu"),
-                "cleo": bool(script_of(mod)), "pak": "pak" in MODS[mod]}
+        out = {"id": mod, "installed": on or off, "enabled": on, "current": current, "menu": MODS[mod].get("menu"),
+               "cleo": bool(script_of(mod)), "pak": "pak" in MODS[mod]}
+        if "settings" in MODS[mod]:
+            p = f.find(G.join(g["win64"], settings_file(mod)))
+            out["settings"] = parsed(mod, f.read_bytes(p) if p else b"")
+        return out
 
     def around(f, g) -> dict:
         """What the mods lean on: CLEO Redux, and the F2 menu in the version of this ModLab."""
@@ -308,6 +387,28 @@ def register(app, C):
                         f.remove(p)
                     f.rename(f.find(old), new)
             return {"ids": ids, "enabled": want}
+        return wrap(go)
+
+    @app.post("/api/gta/mods/sa/settings")
+    def settings(body: dict):
+        """The sliders of one mod, from -5 to 5. The mod reads them when the game starts."""
+        mod, values = body.get("id"), body.get("values")
+        if not isinstance(mod, str) or "settings" not in MODS.get(mod, {}):
+            raise HTTPException(400, "onbekende mod")
+        if not isinstance(values, dict) or set(values) != set(MODS[mod]["settings"]) or any(
+                type(v) is not int or abs(v) > SETTING_MOST for v in values.values()):
+            raise HTTPException(400, "ongeldige instelling")
+
+        def go():
+            a, f, g = place()
+            if not state(f, g, mod)["installed"]:
+                raise HTTPException(404, "deze mod staat niet in de game")
+            a.refuse_if_running(f, g)
+            path = G.join(g["win64"], settings_file(mod))
+            lines = [f"[{mod}]", "; -5 to 5, 0 = as made", *(f"{k}={values[k]}" for k in MODS[mod]["settings"])]
+            with lock:
+                write(f, f.find(path) or path, ("\r\n".join(lines) + "\r\n").encode())
+            return {"id": mod, "settings": values}
         return wrap(go)
 
     @app.post("/api/gta/mods/sa/remove")
