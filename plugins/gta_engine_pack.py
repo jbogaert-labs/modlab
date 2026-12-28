@@ -295,8 +295,10 @@ def demo(layers: list, s: dict, seed: int = 1) -> np.ndarray:
         n = int(round(120 * RATE / r))
         idle = 1 - min(1.0, max(0.0, (r / s["idle_rpm"] - 1.25) / .7))
         run, lift = (1 - idle) ** .5, 10 ** ((-5 + 6 * min(1.0, max(0.0, (r - s["idle_rpm"]) / (s["redline"] - s["idle_rpm"])))) / 20)
+        low = s.get("low", 0) * (1 - min(1.0, max(0.0, (r - s["idle_rpm"]) / (.7 * (s["redline"] - s["idle_rpm"])))))    # as in the DLL: louder at low revs
+        lift *= 10 ** (low / 20)
         level = {"accel": run * np.sin(load * np.pi / 2) * lift, "decel": run * np.cos(load * np.pi / 2) * lift * 10 ** (s["decel_db"] / 20),
-                 "idle": idle ** .5 * 10 ** ((s["idle_db"] + 4 * load) / 20)}
+                 "idle": idle ** .5 * 10 ** ((s["idle_db"] + 4 * load + low) / 20)}
         y = np.zeros(n, np.float32)
         fade = max(8, int(n * min(.25, .0035 * r / 120)))
         w = np.minimum(1, np.arange(n) / fade)

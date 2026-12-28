@@ -20,14 +20,24 @@ All notable changes to ModLab are listed here. Versions follow [Semantic Version
   - *Bounty hunters*: the richer and more notorious you are, the more often they come.
   - *Shady business*: drug labs and a weed farm, heists on armoured trucks, smuggling between the three cities, and a race through
     San Andreas. The F2 menu shows every place on the map.
+- **GTA engine synth: a real sound for every car.** One click makes engine sounds for 154 cars, bikes, lorries and buses in San
+  Andreas from 57 free recordings on Freesound. Your own server downloads them; ModLab only has the recipes. Listen to each
+  car first, leave out the ones you want to keep as they are, and make your own sound for a single car as before.
+- **GTA engine synth: exhaust pops and flames.** 25 sports cars get recorded pops at gear changes and after lifting off at
+  high revs, with a short flame from the exhaust. Both have a switch.
 - **GTA mod menu (F2)**: the *Police* menu shows fines, difficulty, the officer and the bounty, the *Money* menu shows labs, planners and dealers, and messages appear at the top of
   the screen. Put the newest menu in the game for these mods.
 
 ### Changed
+- **GTA engine synth**: 24 cars around you are heard at the same time instead of six. The sound follows the car
+  smoothly at 20 or 30 frames per second, and stays quiet in cutscenes and the pause menu. Put the sounds in the game again to get it.
 - **GTA HD textures** keep the colours of the game. The AI model makes pale surfaces a little lighter or pinker and flattens
   fine grain; ModLab now puts both back when it installs a pack. Install a pack again to get it, without upscaling again.
 
 ### Fixed
+- **GTA engine synth**: a game that was closed or crashed soon after the start no longer costs the engine sound of the next one. After
+  three crashes in a row the sound waits and says so on the screen; F10 switches it on. A car whose sound file is damaged
+  keeps the sound of the game instead of falling silent.
 - **GTA HD textures**: some walls and windows turned black from a distance. The smaller sizes now come straight from the game.
 - **San Andreas from the Epic Games Store**: that store has another build of version 1.0.112.48699928, with the same code at
   other places. Build mode, tougher police, fighting styles, cracks in walls, DLSS quality, the film look, the silent bumps

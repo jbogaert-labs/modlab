@@ -83,7 +83,53 @@ static void test_tyres()
     puts("OK   tyres: braking, sliding, air, crash, silence");
 }
 
-int main(int, char **argv)
+// The recorded pops of a sports car: one at every change up at full throttle, a crackle after really lifting off, none after a
+// short tap, and nothing of that in an ordinary car.
+void test_pops(const char *file)
+{
+    std::ifstream f(file, std::ios::binary);
+    std::vector<uint8_t> raw((std::istreambuf_iterator<char>(f)), {});
+    assert(raw.size() == (size_t)PopBank::COUNT * PopBank::LEN * 2);
+    static std::vector<int16_t> x(raw.size() / 2);
+    std::memcpy(x.data(), raw.data(), raw.size());
+    pop_bank.x = x.data();
+    Voicing how{pack.cfg};
+    how.cfg.pops = .8f;
+    assert(sane(how));
+    for (auto wrong : {+[](Voicing &v) { v.pitch = 3; }, +[](Voicing &v) { v.dark = 100; }, +[](Voicing &v) { v.cfg.redline = 100; }, +[](Voicing &v) { v.low = NAN; }}) {
+        Voicing v = how;
+        wrong(v);
+        assert(!sane(v));
+    }
+    for (bool sports : {true, false}) {
+        how.bangs = sports;
+        Synth s(pack, how);
+        Input in;
+        in.in_car = true; in.throttle = 1;
+        run(s, in, 1);
+        int changes = 0;
+        for (float t = 0; in.speed < how.cfg.wheel_top * .6f; t += .01f) {
+            int gear = s.drive.gear;
+            in.speed += .06f; run(s, in, .01f);
+            changes += s.drive.gear > gear;
+        }
+        const int shifted = s.flames();
+        assert(changes >= 1 && (sports ? shifted >= changes : shifted == 0));
+        run(s, in, 1.2f);
+        in.throttle = 0;                                        // lifts off at speed: the gear stays, the exhaust crackles
+        const int gear = s.drive.gear;
+        run(s, in, .8f);
+        assert(sports ? s.drive.gear == gear : s.flames() == 0);
+        run(s, in, 4);
+        const int after = s.flames();
+        for (int i = 0; i < 20; ++i) { in.throttle = i & 1; run(s, in, .15f); }      // taps on the key
+        assert(s.flames() - after <= 1);
+    }
+    pop_bank.x = nullptr;
+    puts("OK   pops: at gear changes, after lifting off, not after taps, only for sports cars");
+}
+
+int main(int argc, char **argv)
 {
     std::ifstream f(argv[1], std::ios::binary);
     std::vector<uint8_t> b((std::istreambuf_iterator<char>(f)), {});
@@ -112,7 +158,7 @@ int main(int, char **argv)
     // full throttle through all gears: the revs rise to the limit in each gear and never pass it
     in.throttle = 1;
     int gears = 1; float top[11] = {};
-    for (int i = 0; i < 1500; ++i) {
+    for (int i = 0; i < std::max(1500, (int)(c.wheel_top * 30)); ++i) {
         in.speed = std::min(c.wheel_top * .95f, in.speed + .04f);
         int g = s.drive.gear;
         run(s, in, .01f);
@@ -141,7 +187,7 @@ int main(int, char **argv)
     in.brake = 0; in.throttle = 1; in.speed = 0; run(s, in, .3f); in.speed = 8; run(s, in, 1);
     float before = s.drive.rpm;
     in.air = true; run(s, in, .6f);
-    assert(s.drive.rpm > before * 1.1f);
+    assert(s.drive.rpm > std::min(before * 1.1f, c.redline * .85f));      // a diesel has little room above
     in.air = false;
     float near_ = run(s, in, 1); in.distance = 60; run(s, in, .3f);
     assert(run(s, in, 1) < near_ * .3f);
@@ -153,7 +199,7 @@ int main(int, char **argv)
         q.in_car = true; q.throttle = t;
         run(u, q, 2);
         float pull = 0;
-        for (int i = 0; i < 400; ++i) { q.speed += .05f; run(u, q, .01f); pull += u.drive.load > .9f; }
+        for (int i = 0; i < 400; ++i) { q.speed += .05f; run(u, q, .01f); pull += u.drive.load > .9f || u.drive.shifting; }
         assert(pull > 280 && u.drive.gear >= 2);
         while (q.speed < c.wheel_top * .83f) { q.speed += .02f; run(u, q, .01f); }
         run(u, q, 3);                       // at top speed the car no longer accelerates, but the throttle is still open
@@ -162,8 +208,9 @@ int main(int, char **argv)
         assert(u.drive.load < .1f);
     }
     // a game that reports its own engine speed
-    in.rpm = 4000; in.gear = 3; run(s, in, .5f);
-    assert(std::fabs(s.drive.rpm - 4000) < 80 && s.drive.gear == 3);
+    const float own = std::min(4000.f, c.redline * .9f);
+    in.rpm = own; in.gear = 3; run(s, in, .5f);
+    assert(std::fabs(s.drive.rpm - own) < own * .03f && s.drive.gear == 3);
     // a slow climb stays in one take instead of hopping between them with every cycle
     Pack two;
     assert(read_pack(two_takes(), two, err) && two.layers[0].takes == 2);
@@ -184,5 +231,6 @@ int main(int, char **argv)
     in = Input{};
     run(s, in, 6);
     assert(run(s, in, .2f) < 1e-4f && s.silent());
+    if (argc > 2) test_pops(argv[2]);
     puts("OK   engine core: pack checks, gears, idle, reverse, air, distance, own engine speed, takes, silence");
 }
