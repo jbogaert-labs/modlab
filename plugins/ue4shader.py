@@ -2,14 +2,17 @@
 
 A material holds one archive of compiled shaders per combination of quality and feature level. archives() finds them and
 let_light_through() gives every pixel shader that fills the G-buffer the shading model that the game uses for leaves: light
-that falls on the back of the surface then shines through it in the colour of the surface. ModLab contains no shader code
-of the game, it only changes the shaders in the files of the user.
+that falls on the back of the surface then shines through it in the colour of the surface. assemble() and Program put
+instructions of ModLab (gta_scenery.py) between those of a shader. ModLab contains no shader code of the game, it only
+changes the shaders in the files of the user.
 
 An archive: <i count> <20-byte hash per shader> <i count>, then per shader <i size> <LZ4 block> <i size unpacked> <u8 kind>.
 """
 from __future__ import annotations
 
+import hashlib
 import math
+import re
 import struct
 
 PIXEL = 3                                   # kind of a shader
@@ -133,6 +136,11 @@ def checksum(dxbc: bytes) -> bytes:
     return struct.pack("<4I", *_md5_block(state, last))
 
 
+def name_of(dxbc: bytes) -> str:
+    """Short name of a shader for the lists of ModLab."""
+    return hashlib.sha256(dxbc).hexdigest()[:16]
+
+
 def _instructions(words):
     """[(position, length)] in words; the first two words are the version and the length of the program."""
     i, out = 2, []
@@ -200,12 +208,154 @@ def let_light_through(dxbc: bytes):
         parts.append(kind + struct.pack("<I", len(data)) + data)
     if not changed:
         return None
+    return _container(dxbc, parts)
+
+
+def _container(dxbc, parts):
+    """The shader with these parts, the header and the checksum in order."""
     places, at = [], 32 + 4 * len(parts)
     for part in parts:
         places.append(at)
         at += len(part)
     out = dxbc[20:24] + struct.pack(f"<{2 + len(parts)}I", at, len(parts), *places) + b"".join(parts)
     return b"DXBC" + checksum(bytes(20) + out) + out
+
+
+# ------------------------------------------------------------------ instructions of ModLab
+CODES = {"add": 0, "and": 1, "div": 14, "dp2": 15, "dp3": 16, "exp": 25, "frc": 26, "lt": 49, "mad": 50, "min": 51, "max": 52, "mov": 54,
+         "movc": 55, "mul": 56, "rsq": 68, "sincos": 77, "sqrt": 75, "deriv_rtx_coarse": 122, "deriv_rty_coarse": 124}
+TEMPS, SAMPLE, SAMPLE_LEVEL, SAMPLE_BIAS, NOTHING = 104, 69, 72, 74, 0xD000
+
+
+def _number(value):
+    return struct.unpack("<I", struct.pack("<f", value))[0]
+
+
+def _split(text):
+    """Operands: split at the commas outside brackets."""
+    return [part.strip() for part in re.split(r",(?![^(]*\))", text)]
+
+
+def target(text):
+    if text == "null":
+        return [NOTHING]
+    register, mask = text.split(".")
+    return [0x00100002 | sum(1 << "xyzw".index(c) for c in mask) << 4, int(register[1:])]
+
+
+def source(text):
+    """r1.xyzx, v2.z, cb0[70].xyzx, l(1,2,3,4) or l(1); with - and | | around a register."""
+    negative, text = text.startswith("-"), text.removeprefix("-")
+    positive, text = text.startswith("|"), text.strip("|")
+    extra = [0x41 | positive << 7] if negative else [0x81] if positive else []
+    if text.startswith("l("):
+        values = [_number(float(v)) for v in text[2:-1].split(",")]
+        if extra or len(values) not in (1, 4):
+            raise ShaderError("onverwachte shader")
+        return [NUMBER if len(values) == 1 else FOUR_NUMBERS, *values]
+    register, parts = text.rsplit(".", 1)
+    if len(parts) == 1:
+        word = 0xA | "xyzw".index(parts) << 4
+    else:
+        word = 6 | sum("xyzw".index(c) << 4 + 2 * i for i, c in enumerate((parts + parts[-1] * 3)[:4]))
+    word |= 0x80000000 if extra else 0
+    if buffer := re.fullmatch(r"cb(\d+)\[(\d+)\]", register):
+        return [0x00208000 | word, *extra, int(buffer[1]), int(buffer[2])]
+    return [(0x00101000 if register[0] == "v" else 0x00100000) | word, *extra, int(register[1:])]
+
+
+def assemble(line: str) -> list:
+    """One instruction of shader model 5 in words, written like the disassembler of DirectX writes it."""
+    name, rest = line.split(None, 1)
+    operands = _split(rest)
+    targets = 2 if name == "sincos" else 1
+    words = [w for o in operands[:targets] for w in target(o)] + [w for o in operands[targets:] for w in source(o)]
+    plain = name.removesuffix("_sat")
+    return [CODES[plain] | (plain != name) << 13 | len(words) + 1 << 24, *words]
+
+
+class Program:
+    """The instructions of one pixel shader, with room for others in between. T0, T1.. in a text are registers of ModLab."""
+
+    def __init__(self, dxbc: bytes):
+        if dxbc[:4] != b"DXBC" or struct.unpack_from("<I", dxbc, 24)[0] != len(dxbc):
+            raise ShaderError("shader niet leesbaar")
+        self.dxbc, self.parts, self.at = dxbc, [], None
+        for at in struct.unpack_from(f"<{struct.unpack_from('<I', dxbc, 28)[0]}I", dxbc, 32):
+            size = struct.unpack_from("<I", dxbc, at + 4)[0]
+            if dxbc[at:at + 4] in (b"SHEX", b"SHDR"):
+                self.at = len(self.parts)
+            self.parts.append(dxbc[at:at + 8 + size])
+        if self.at is None:
+            raise ShaderError("shader niet leesbaar")
+        part = self.parts[self.at]
+        self.words = list(struct.unpack(f"<{len(part) // 4 - 2}I", part[8:]))
+        self.code = _instructions(self.words)
+        self.put = {}
+        self.temps = next((i for i, _n in self.code if self.words[i] & 0x7FF == TEMPS), None)
+        if self.temps is None or self.words[0] >> 16:
+            raise ShaderError("onverwachte shader")
+        self.first = self.words[self.temps + 1]             # the first register that the game does not use
+
+    def reserve(self, count: int):
+        self.words[self.temps + 1] = self.first + count
+
+    def text(self, text: str) -> str:
+        return re.sub(r"\bT(\d+)\b", lambda m: f"r{self.first + int(m[1])}", text)
+
+    def lines(self, text: str) -> list:
+        """The words of several lines; what follows // is a remark."""
+        out = []
+        for line in self.text(text).splitlines():
+            if line := line.split("//")[0].strip():
+                out += assemble(line)
+        return out
+
+    def after(self, instruction: int, words: list):
+        self.put.setdefault(instruction, []).extend(words)
+
+    def instruction(self, index: int) -> list:
+        at, n = self.code[index]
+        return self.words[at:at + n]
+
+    def sample(self, index: int, to: str, where: str, one=None, level=None, bias=None) -> list:
+        """The same picture and sampler as instruction number `index`, read in another place. one: which channel to spread
+        over the target; level: a fixed mip; bias: another choice of mip."""
+        words = self.instruction(index)
+        kind = words[0] & 0x7FF
+        if kind not in (SAMPLE, SAMPLE_LEVEL, SAMPLE_BIAS) or not words[0] >> 31 or not words[1] >> 31:
+            raise ShaderError("onverwachte shader")
+        picture, sampler, rest = words[7:9], words[9:11], words[11:]        # after 3 words of kind, the target and the place
+        if picture[0] & 0xFF000 != 0x7000 or sampler[0] & 0xFF000 != 0x6000:
+            raise ShaderError("onverwachte shader")
+        channels = {None: 0xE40, "x": 0, "y": 0x550}[one]
+        if level is not None:
+            kind, rest = SAMPLE_LEVEL, source(f"l({level})")
+        elif bias is not None:
+            kind, rest = SAMPLE_BIAS, source(f"l({bias})")
+        out = [words[0] & ~0x7FF | kind, *words[1:3], *target(self.text(to)), *source(self.text(where)),
+               picture[0] & ~0xFF0 | channels, picture[1], *sampler, *rest]
+        out[0] = out[0] & ~(0x7F << 24) | len(out) << 24
+        return out
+
+    def change(self, index: int, numbers: dict) -> int:
+        """Other numbers in one instruction; the number of changes."""
+        at, n = self.code[index]
+        swap, done = {_number(k): _number(v) for k, v in numbers.items()}, 0
+        for i in range(at + 1, at + n):
+            if self.words[i] in swap:
+                self.words[i] = swap[self.words[i]]
+                done += 1
+        return done
+
+    def dxbc_of(self) -> bytes:
+        out = self.words[:2]
+        for k, (at, n) in enumerate(self.code):
+            out += self.words[at:at + n] + self.put.get(k, [])
+        out[1] = len(out)
+        parts = list(self.parts)
+        parts[self.at] = parts[self.at][:4] + struct.pack(f"<{len(out) + 1}I", 4 * len(out), *out)
+        return _container(self.dxbc, parts)
 
 
 # ------------------------------------------------------------------ archives in a material
@@ -269,12 +419,21 @@ def _table(d, count, first):
 
 def translucent_material(d: bytes) -> tuple:
     """(data, number of changed shaders) of a material export whose surface lets light through."""
+    return changed_material(d, let_light_through)
+
+
+def changed_material(d: bytes, change, fresh=False) -> tuple:
+    """(data, number of changed shaders): change(dxbc) gives another pixel shader, or None to leave it. fresh: give the
+    changed shaders a name of their own. The game shares shaders with the same name between materials, so without it the
+    change could land in other materials, or not at all."""
     groups = archives(d)
     if not groups:
         raise ShaderError("shaders niet gevonden")
-    edits = []
+    edits, names = [], {}
     for entries in groups:
-        for at, size, full, kind in entries:
+        head = entries[0][0] - 8 - 20 * len(entries)            # <count> <names> <count>, and before it the name of the whole
+        fresh_names = []
+        for number, (at, size, full, kind) in enumerate(entries):
             if kind != PIXEL:
                 continue
             code = _code(d, (at, size, full, kind))
@@ -282,12 +441,16 @@ def translucent_material(d: bytes) -> tuple:
             if start < 0:
                 raise ShaderError("shader niet leesbaar")
             end = start + struct.unpack_from("<I", code, start + 24)[0]
-            new = let_light_through(code[start:end])
+            new = change(code[start:end])
             if new is None:
                 continue
             code = code[:start] + new + code[end:]
             packed = pack(code)
             edits.append((at, at + 9 + size, struct.pack("<i", len(packed)) + packed + struct.pack("<iB", len(code), kind)))
+            fresh_names.append(hashlib.sha1(code, usedforsecurity=False).digest())
+            names[head + 4 + 20 * number] = fresh_names[-1]
+        if fresh_names:
+            names[head - 20] = hashlib.sha1(d[head - 20:head] + b"".join(fresh_names), usedforsecurity=False).digest()
     if not edits:
         raise ShaderError("onverwachte shader")
     count = len(groups)
@@ -303,6 +466,9 @@ def translucent_material(d: bytes) -> tuple:
         start = struct.unpack_from("<I", d, at)[0]
         struct.pack_into("<I", out, at, start + grown(body + start))
     struct.pack_into("<I", out, body - 4, len(d) - body + grown(len(d)))
+    if fresh:
+        for at, name in names.items():
+            out[at:at + 20] = name
     for at, end, new in reversed(edits):
         out[at:end] = new
     return bytes(out), len(edits)

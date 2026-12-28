@@ -1,7 +1,7 @@
 """GTA Trilogy sub-plugin: more mods for San Andreas DE on one page (ui/gta-mods.html).
 
 Build mode, a driving model, police with cameras, fines, a prison, bounty hunters and a corrupt officer, labs, heists, smuggling and a race, fighting styles, cracks in walls, dry under bridges, blood on the ground, a clean
-screen, tyre smoke, water behind the wheels and muzzle flashes. Some are a script for CLEO Redux (addons/gta-mods/cleo), with
+screen, tyre smoke, water behind the wheels, muzzle flashes, and the shore, ground, mirrors and engines (gta_scenery.py, gta_mirrors.py). Some are a script for CLEO Redux (addons/gta-mods/cleo), with
 or without a DLL next to it. Others are a pak, made on the spot from the files of the user's own game: with the pictures in
 assets/gta-mods, which are calculated by addons/gta-mods/pictures.py, or with other numbers in an effect of the game. The cameras get a list of places, worked out from the roads of that game (gta_roads.py).
 ModLab contains no files of the game and changes none: every mod comes with a backup, can be
@@ -13,7 +13,7 @@ import json
 import re
 import struct
 import threading
-from contextlib import closing
+from contextlib import ExitStack, closing
 from pathlib import Path
 
 import numpy as np
@@ -21,7 +21,7 @@ from fastapi import HTTPException
 from PIL import Image
 
 from plugins import fh6_gamefiles as G
-from plugins import gta_people, gta_roads, oodle, ue4asset, ue4de, ue4fx, ue4pak, ue4pkg, ue4tex
+from plugins import gta_mirrors, gta_people, gta_roads, gta_scenery, oodle, ue4asset, ue4car, ue4de, ue4fx, ue4pak, ue4pkg, ue4shader, ue4tex
 from plugins import gta_trilogy as T
 
 ID = "gta_mods"
@@ -57,6 +57,11 @@ MODS = {
     "smoke": {"script": False, "pak": "983-ModLab-TireSmoke_P.pak"},
     "spray": {"script": False, "pak": "983-ModLab-WheelSpray_P.pak"},
     "flash": {"script": False, "pak": "983-ModLab-MuzzleFlash_P.pak"},
+    "shore": {"script": False, "pak": "985-ModLab-Shore_P.pak"},              # after the grass and water of gta_nature.py
+    "ground": {"script": False, "pak": "985-ModLab-Ground_P.pak"},
+    "mirrors": {"script": False, "pak": "951-ModLab-Mirrors_P.pak"},
+    "housings": {"script": False, "pak": "790-ModLab-MirrorHousings_P.pak"},  # before the cars of gta_cars.py: those win
+    "engines": {"script": False, "pak": "972-ModLab-Engines_P.pak"},          # after the HD textures, and made from them
     "hud": {},
 }
 SETTING_MOST = 5            # sliders go from -5 to 5, 0 = as made; the DLL reads them when the game starts
@@ -69,7 +74,7 @@ OWN = "ModLab/Impact/"
 TXD = "SanAndreas/Textures/txd/"
 POOL = EFFECTS + "Materials/MI_bloodpool_64"
 ERRORS = (gta_roads.RoadError, ue4pak.PakError, ue4pkg.PackageError, ue4de.DEError, ue4tex.TexError, ue4asset.AssetError, gta_people.PeopleError,
-          struct.error, KeyError, IndexError)
+          ue4shader.ShaderError, ue4car.CarError, struct.error, KeyError, IndexError)
 
 
 # ------------------------------------------------------------------ paks, from the user's own game
@@ -190,19 +195,42 @@ def retimed(recipe: tuple):
     return make
 
 
-PAKS = {"impact": cracks_pak, "blood": blood_pak, "smoke": retimed(SMOKE), "spray": retimed(SPRAY), "flash": retimed(FLASH)}
+def all_packed(files):
+    """Pak from a function that gives {path: (uasset, uexp, ubulk)}."""
+    def make(read) -> dict:
+        out = {}
+        for path, found in files(read).items():
+            out |= packed(path, found)
+        return out
+    return make
 
 
-def build(mod: str, pak) -> dict:
+PAKS = {"impact": cracks_pak, "blood": blood_pak, "smoke": retimed(SMOKE), "spray": retimed(SPRAY), "flash": retimed(FLASH),
+        "shore": all_packed(gta_scenery.shore_files), "ground": all_packed(gta_scenery.ground_files),
+        "mirrors": all_packed(gta_scenery.mirror_files), "housings": all_packed(gta_mirrors.files),
+        "engines": all_packed(gta_scenery.engine_files)}
+FROM_MODS = {"engines"}                 # made from what other mods in ~mods show, when there is any
+
+
+class Files:
+    """read(path): the files of a package in the game of the user, without extension and without Gameface/Content."""
+
+    def __init__(self, pak, mods=()):
+        self.pak, self.mods = pak, mods          # mods: other paks, the one that wins first
+        start = len(CONTENT)
+        self.paths = {k[start:-5]: e.path[start:-5] for k, e in pak.entries.items() if k.startswith(CONTENT.lower()) and k.endswith(".uexp")}
+
+    def __call__(self, path, texture=False, mods=False) -> tuple:
+        name = f"{CONTENT}{path}"
+        pak = next((p for p in self.mods if f"{name}.uexp".lower() in p.entries), self.pak) if mods else self.pak
+        out = pak.read(f"{name}.uasset"), pak.read(f"{name}.uexp")
+        bulk = f"{name}.ubulk"
+        return (*out, pak.read(bulk) if bulk.lower() in pak.entries else None) if texture else out
+
+
+def build(mod: str, pak, mods=()) -> dict:
     """{path: bytes} of everything in the pak of this mod."""
-    there = {e.path for e in pak.entries.values()}
-
-    def read(path, texture=False):
-        files = (pak.read(f"{CONTENT}{path}.uasset"), pak.read(f"{CONTENT}{path}.uexp"))
-        bulk = f"{CONTENT}{path}.ubulk"
-        return (*files, pak.read(bulk) if bulk in there else None) if texture else files
-
-    return PAKS[mod](read)
+    return PAKS[mod](Files(pak, mods))
 
 
 def data_of(mod: str, pak) -> bytes:
@@ -310,6 +338,17 @@ def register(app, C):
             cleo = menu = False
         return {"cleo": cleo, "menu": menu, "menu_current": menu and same(f, G.join(g["win64"], MENU_NAME), MENU_ADDON)}
 
+    def other_paks(f, g, mod, stack) -> list:
+        """The other paks in ~mods, the one that wins first."""
+        folder, out = f.find(mods_dir(g)), []
+        for e in sorted(f.listdir(folder) if folder else [], key=lambda e: e.name.lower(), reverse=True):
+            if not e.is_dir and e.name.lower().endswith(".pak") and e.name != MODS[mod]["pak"]:
+                try:
+                    out.append(ue4pak.Pak(stack.enter_context(closing(f.open(G.join(folder, e.name)))), e.size))
+                except ue4pak.PakError:         # not a pak this ModLab can read: then the game's own files
+                    continue
+        return out
+
     def chosen(body) -> list:
         ids = body.get("ids")
         if not isinstance(ids, list) or not ids or any(not isinstance(i, str) or i not in MODS for i in ids):
@@ -365,10 +404,11 @@ def register(app, C):
                     if not g["base_pak"]:
                         raise HTTPException(404, "basis-pak niet gevonden")
                     oodle.available()
-                    with closing(f.open(g["base_pak"])) as h:
-                        base = ue4pak.Pak(h, f.size(g["base_pak"]))
+                    with ExitStack() as stack:
+                        base = ue4pak.Pak(stack.enter_context(closing(f.open(g["base_pak"]))), f.size(g["base_pak"]))
                         for m in own:
-                            todo |= {p: ue4pak.write_pak(build(m, base)) if "pak" in MODS[m] else data_of(m, base) for p in made(g, m)}
+                            mods = other_paks(f, g, m, stack) if m in FROM_MODS else ()
+                            todo |= {p: ue4pak.write_pak(build(m, base, mods)) if "pak" in MODS[m] else data_of(m, base) for p in made(g, m)}
                 for m in ids:           # the scripts last: without the rest they would only complain
                     todo |= {p: src.read_bytes() for p, src in sources(g, m).items()}
                 old = [switch(g, m) + ".off" for m in ids]

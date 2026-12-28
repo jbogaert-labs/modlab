@@ -343,9 +343,9 @@ Code: `plugins/ai_*.py`, `ui/ai.html`; test: `tests/test_ai_assistant.py`.
   `.../preview.jpg` (`relief`, `shine`, `after`), `POST .../make` (`relief`, `shine`: 0 to 2), `.../stop`, `.../install`
   (`dry_run`), `.../toggle`, `.../restore`, `.../clear`. Tests: `python tests/test_gta_relief.py`,
   `python tests/test_ui_gta_relief.py`.
-- **More mods for San Andreas** (experimental; `plugins/gta_mods.py`, `ui/gta-mods.html`, `addons/gta-mods`): seventeen mods on one
+- **More mods for San Andreas** (experimental; `plugins/gta_mods.py`, `ui/gta-mods.html`, `addons/gta-mods`): twenty-two mods on one
   page, to install, update, switch off (`.off` behind the name) and remove together or one by one, always after a backup.
-  No file of the game changes. Blood, smoke, spray and flame work without CLEO Redux, the rest needs it;
+  No file of the game changes. Blood, smoke, spray, flame, shore, ground, mirrors and engines work without CLEO Redux, the rest needs it;
   build mode, the five police mods with stars, fines, prison and hunters, and shady business also need the mod menu (F2).
   - *Build mode* (`modlab-gta-build.js`): walls, floors, stairs and roofs on a grid, made of fence panels that the game has.
     Switched on in F2, where the keys can be changed too. Everything is cleared in missions and before a save is loaded.
@@ -383,11 +383,21 @@ Code: `plugins/ai_*.py`, `ui/ai.html`; test: `tests/test_ai_assistant.py`.
   - *New blood* (`993-ModLab-Blood_P.pak`): darker pools and footprints. *Clean screen* (`modlab-gta-hud.js`): Shift+H hides the HUD.
   - *Thicker tyre smoke*, *Shorter spray* and *Visible muzzle flash* (`983-ModLab-TireSmoke_P.pak`, `-WheelSpray_P`, `-MuzzleFlash_P`):
     the effect of the user's own game with a few other numbers (how many particles, how long, how large). Another effect than expected is refused.
+  - *Softer shore* and *Grass and sand without repeats* (`985-ModLab-Shore_P.pak`, `985-ModLab-Ground_P.pak`; `plugins/gta_scenery.py`):
+    extra instructions in the pixel shaders of the water and of six ground materials. The instructions are ModLab's own and stand in the
+    plugin as text; `ue4shader.Program` puts them in. `gta_scenery_shaders.json` lists, by hash, where they go in each shader and which registers
+    hold what. A shader that is not in the list means another version of the game: then nothing is written. The shore wins from the water of `984-ModLab-Nature_P.pak`.
+  - *Sharp car mirrors* (`951-ModLab-Mirrors_P.pak`): pictures of 1024 instead of 512 pixels, sight of 100 m instead of 50 m, and glass that shows the
+    picture without a tint. The live picture needs the highest level of Car Reflections in the game.
+  - *Mirror housings in body colour* (`790-ModLab-MirrorHousings_P.pak`; `plugins/gta_mirrors.py`): the triangles around the glass of an outside mirror move to
+    a section with the paint of the car. The shape stays, and the list of damaged parts moves along. Replaced cars (`800-ModLab-Car-*`) win.
+  - *Better engine blocks* (`972-ModLab-Engines_P.pak`): the engine in the parts picture that most cars share becomes metal with relief. Every other part of
+    that picture is copied. It starts from the picture of the highest pak in `~mods`, so install an HD pack for vehicles first.
   - *Paks*: made on the spot from the materials and textures of the user's own game and the pictures in `assets/gta-mods`, which
     `addons/gta-mods/pictures.py` calculates. ModLab holds no files of the game.
   - *Safety*: scripts and DLLs check the version of the game first and do nothing with another one.
   API: `GET /api/gta/mods/sa`, `POST .../install` (`ids`, `dry_run`), `.../toggle` (`ids`, `enabled`), `.../settings` (`id`,
-  `values`), `.../remove` (`ids`). Tests: `python tests/test_gta_mods.py`, `python tests/test_gta_roads.py`, `python tests/test_ui_gta_mods.py`, `addons/gta-mods/test.sh`.
+  `values`), `.../remove` (`ids`). Tests: `python tests/test_gta_mods.py`, `python tests/test_gta_scenery.py`, `python tests/test_gta_roads.py`, `python tests/test_ui_gta_mods.py`, `addons/gta-mods/test.sh`.
 - **GTA wet roads** (`plugins/gta_wet.py`, `ui/gta-wet.html`, `addons/gta-wet`): makes streets in San Andreas reflect in the
   rain. The page installs the ReShade add-on `modlab_gta_wet.addon64` after a backup, chooses the mode, switches it off and on
   and removes it. Needs ReShade and CLEO Redux, like the weather. No file of the game changes.
