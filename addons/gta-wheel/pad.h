@@ -4,6 +4,7 @@
 #pragma once
 #include <cmath>
 #include <cstdint>
+#include <cstdio>
 #include <cstring>
 #include <string>
 #include "feedback.h"
@@ -166,7 +167,7 @@ public:
             s.absinfo.minimum = trigger ? 0 : hat ? -1 : -32768; s.absinfo.maximum = trigger ? 255 : hat ? 1 : 32767;
             ok = ok && set(UI_SET_ABSBIT, a) && sys::ioctl(f, UI_ABS_SETUP, &s) >= 0;
         }
-        uinput_setup u{}; u.id.bustype = BUS_USB; u.id.vendor = VENDOR; u.id.product = PRODUCT; u.id.version = 0x0110; strcpy(u.name, "Microsoft X-Box 360 pad");
+        uinput_setup u{}; u.id.bustype = BUS_USB; u.id.vendor = VENDOR; u.id.product = PRODUCT; u.id.version = 0x0110; snprintf(u.name, sizeof u.name, "Microsoft X-Box 360 pad");
         ok = ok && sys::ioctl(f, UI_DEV_SETUP, &u) >= 0 && sys::ioctl(f, UI_DEV_CREATE, nullptr) >= 0;
         if (!ok) { sys::close(f); return FAILED; }
         fd_ = f; was_ = {};
