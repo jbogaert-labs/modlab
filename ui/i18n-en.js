@@ -4585,4 +4585,9 @@ I18N.phrases({
 "shader niet leesbaar": "shader cannot be read",
 "shaders niet gevonden": "shaders not found",
 "onverwachte shader": "unexpected shader",
+"dit is geen geldig adres": "this is not a valid address",
+"zet eerst het eigen rijmodel in de game via Meer mods": "first put the driving model in the game through More mods",
+"dit programma bestaat niet": "this program does not exist",
+"het stuurprogramma ontbreekt op de server (addons/gta-wheel)": "the wheel program is missing on the server (addons/gta-wheel)",
+"GTA Stuur": "GTA Steering wheel",
 });

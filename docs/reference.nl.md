@@ -387,6 +387,20 @@ De pagina's zijn NL/EN (`ui/i18n.js`).
   `.../preview.jpg` (`relief`, `shine`, `after`), `POST .../make` (`relief`, `shine`: 0 tot 2), `.../stop`, `.../install`
   (`dry_run`), `.../toggle`, `.../restore`, `.../clear`. Tests: `python tests/test_gta_relief.py`,
   `python tests/test_ui_gta_relief.py`.
+- **Stuur voor San Andreas** (experimenteel; `plugins/gta_wheel.py`, `ui/gta-wheel.html`, `addons/gta-wheel`): rijd met een echt
+  stuur en pedalen. *ModLab Stuur* draait op de pc waar het stuur in zit: de game-pc, of de pc waarop je de game streamt. Het is één
+  programma zonder installatie of driver, voor Windows (een venster, DirectInput) en Linux (een terminal, evdev).
+  - *Instellen*: je draait aan het stuur en drukt gas, rem en handrem in; het programma zoekt welke as wat is, ook met pedalen op een
+    eigen stekker, omgekeerde pedalen of twee pedalen op één as. Een Moza werkt zonder instellen.
+  - *Netwerk*: kleine UDP-pakketjes op poort 47790, 250 per seconde tijdens het rijden (`protocol.h`). Het rijmodel
+    (`addons/gta-mods/handling`) luistert alleen als `CLEO/modlab-wheel.ini` `from = <adres>` bevat, en alleen naar dat adres.
+    Met twee pc's heeft elke kant het adres van de andere nodig. Na 0,25 s zonder pakketjes rijdt het toetsenbord.
+  - *Stuur of toetsenbord*: wat het laatst gebruikt is. Een stuur dat alleen maar ligt, stuurt niets door.
+  - *Force feedback*: gebouwd, met een grens, een bewaker voor een velg die wordt rondgegooid, en duwen die na 0,1 s vanzelf
+    stoppen. Ze zit op slot in de programma's die ModLab uitdeelt (`FORCE_FEEDBACK` in `version.h`) tot ze op echte sturen bewezen is.
+
+  API: `GET /api/gta/wheel/sa`, `POST .../on` (`address`, leeg = de game-pc), `POST .../off`, `GET /api/gta/wheel/program/{windows|linux}`.
+  Tests: `python tests/test_gta_wheel.py`, `python tests/test_ui_gta_wheel.py`, en `test.sh`, `test-linux.sh` en `test-wine.sh` in `addons/gta-wheel`.
 - **Meer mods voor San Andreas** (experimenteel; `plugins/gta_mods.py`, `ui/gta-mods.html`, `addons/gta-mods`): vijfentwintig mods op één
   pagina, samen of apart te installeren, bij te werken, uit te zetten (`.off` achter de naam) en te verwijderen, altijd na een
   back-up. Geen enkel bestand van de game verandert. Bloed, rook, spatwater, vlam, waterrand, grond, spiegels, motorblokken, ogen en haar werken zonder CLEO Redux, de rest heeft het nodig; de bouwmodus, de vijf politiemods met sterren, boetes, gevangenis en jagers, Zaken en geld en de telefoon ook het modmenu (F2).

@@ -12,6 +12,7 @@
 #   gh run download --repo jbogaert-labs/modlab -n modlab-gta-dash -D vendor/gta-dash
 #   gh run download --repo jbogaert-labs/modlab -n modlab-gta-dlss -D vendor/gta-dlss
 #   gh run download --repo jbogaert-labs/modlab -n modlab-gta-camera -D vendor/gta-camera
+#   gh run download --repo jbogaert-labs/modlab -n modlab-gta-wheel -D vendor/gta-wheel
 # then update vendor/SHA256SUMS (cd vendor && sha256sum */*.addon64 */*.dll > SHA256SUMS); the job summary
 # shows the checksum of each build, and tests/test_vendor_sums.py fails when a binary and the list differ.
 name: Add-ons
@@ -201,6 +202,33 @@ jobs:
           path: |
             addons/gta-mods/modlab_gta_*.dll
             addons/gta-mods/modlab_gta_*.addon64
+          if-no-files-found: error
+
+  gta-wheel:
+    if: github.event.action != 'closed'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30  # normally about 4 minutes; a slow package mirror has taken 20
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          persist-credentials: false
+      - name: MinGW-w64, Wine and a screen that does not exist
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends g++-mingw-w64-x86-64 wine wine64 xvfb xauth
+      - name: Finding the axes, the forces and who drives
+        run: addons/gta-wheel/test.sh
+      - name: The program for Linux with a made-up wheel and a made-up game
+        run: addons/gta-wheel/test-linux.sh
+      - name: The program for Windows with a made-up wheel and a made-up game
+        run: addons/gta-wheel/test-wine.sh
+      - name: Build
+        run: addons/gta-wheel/build.sh
+      - name: Checksum (compare with vendor/SHA256SUMS before committing the binary)
+        run: |
+          (cd vendor && sha256sum gta-wheel/*) | tee -a "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: modlab-gta-wheel
+          path: vendor/gta-wheel/
           if-no-files-found: error
 
   gta-night:

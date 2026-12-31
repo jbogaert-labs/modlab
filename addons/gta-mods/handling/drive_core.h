@@ -83,7 +83,7 @@ struct Touch {                  // a wheel
     V at, normal{0, 0, 1}, ground;      // place from the car's origin (world axes), and the speed of the ground there
     float grip = 1;
 };
-struct Input { float steer = 0, gas = 0, brake = 0; bool hand = false, burnout = false, engine = true; float boost = 1; };
+struct Input { float steer = 0, gas = 0, brake = 0; bool hand = false, burnout = false, engine = true; float boost = 1; bool analog = false; };       // analog: steer comes from a real steering wheel
 
 struct Model {
     Car car;
@@ -98,6 +98,7 @@ struct Model {
     int state[4] = {};
     float force[4] = {}, used[4] = {};  // load on the wheel in N, slip (1 = most grip)
     float drift = 0, lateral = 0;
+    float rim = 0;                      // what the front tyres do to a real steering wheel, about -1 to 1, right positive
     float keen = 1;                     // 1 = grips: turns in sharper; 0 = handbrake or a slide: then nothing of that is left
 
     void reset() { *this = Model(); }
@@ -193,12 +194,12 @@ struct Model {
         if (!in.engine) gas = 0;
         const float along0 = dot(vel, F);
         const bool hold = std::fabs(along0) < .7f && std::fabs(gas) < .05f;     // stands still: keep it there
-        float sum_state[4][3] = {}, sum_force[4] = {}, sum_used[4] = {}, sum_lat = 0;
+        float sum_state[4][3] = {}, sum_force[4] = {}, sum_used[4] = {}, sum_lat = 0, sum_rim = 0;
         for (int s = 0; s < n; ++s) {
             const float vf = dot(vel, F), vr = dot(vel, R), speed = std::fabs(vf), yaw = -dot(spin, U);     // yaw: right positive
             const float grips = in.hand ? 0 : 1 - smooth(vf > 1 ? std::fabs(std::atan2(vr, std::max(vf, 3.f))) : 0, .10f, .20f);
             keen = grips < keen ? grips : std::min(grips, keen + h * 1.5f);     // goes at once, comes back slowly
-            steering(in.steer, vf, vr, yaw, a, h);
+            if (in.analog) wheel_steering(in.steer, vf, vr, yaw, a, h); else steering(in.steer, vf, vr, yaw, a, h);
             const float drive = engine(gas, in.boost, vf, m, h, in.burnout);
             const float sd = std::sin(steer), cd = std::cos(steer);
 
@@ -277,6 +278,8 @@ struct Model {
                 tx += dot(tq, R); ty += dot(tq, F); tz += dot(tq, U);
                 if (rear(i)) back_slip += (l - back_slip) * std::min(1.f, h / .03f);
                 sum_force[i] += fz[i]; sum_used[i] += l; sum_lat += across;
+                // the tyre pulls the wheel straight with a lever that shrinks as it slides: the rim goes light before the front lets go
+                if (!rear(i)) sum_rim -= shape * sy * (.35f + .65f * clamp(1.15f - .75f * std::fabs(sy), 0, 1)) * t[i].grip * fz[i] / (w0[FL] + w0[FR]);
                 const bool stands = av < 1.5f && std::fabs(wheel_v) < 1.5f;
                 count(i, sum_state, stands ? ROLLS : std::fabs(wheel_v) < .25f * av && av > 2 ? LOCKED : l > 2.2f && sx > .7f * l ? SPINS : l > 1.7f ? SLIDES : ROLLS);
             }
@@ -304,11 +307,13 @@ struct Model {
             for (int k = 0; k < 3; ++k) if (sum_state[i][k] * 2 > n) state[i] = k + 1;
         }
         lateral = sum_lat / n / m;
+        rim = sum_rim / n;
         const float vf = dot(vel, F), vr = dot(vel, R);
         drift = std::fabs(vf) + std::fabs(vr) > 1 ? std::atan2(vr, std::fabs(vf)) : 0;
         return true;
     }
 
+    float road() const { return ground_grip; }      // grip of the ground under the wheels, 1 = dry asphalt
 private:
     float aero() const                          // drag per kilo: just what the engine can do at the top speed
     {
@@ -342,6 +347,23 @@ private:
         const float to = mix(shaped * car.lock, fast, grown);
         const float turn = mix(5.f, 3.2f, ramp(speed, 10, 50));                         // rad/s, what arms and rack can do
         steer += clamp(to - steer, -turn * h, turn * h);
+    }
+
+    // A real steering wheel: the front wheels stand where the driver puts them. In a real slide they still look a little for the
+    // direction of travel. `key` becomes how much of what the tyres can do is asked for, as a held key means everywhere else.
+    static constexpr float WHEEL_HELP = .5f, WHEEL_TURN = 5;       // rad/s: quicker than hands; more only tips cars over in a verge
+    void wheel_steering(float want, float vf, float vr, float yaw, float a, float h)
+    {
+        want = clamp(want, -1, 1);
+        const float speed = std::max(0.f, vf), grown = ramp(speed, 3, 9);
+        const float path = vf > 1 ? clamp(std::atan2(vr + yaw * a, std::max(vf, 3.f)), -.75f, .75f) : 0;
+        const float side = vf > 1 ? std::fabs(std::atan2(vr, std::max(vf, 3.f))) : 0;
+        const float most = G * car.mu_y * (1 + AIR * fast(speed)) * std::max(.3f, ground_grip);         // m/s2 across
+        bend_in = yaw * (want > 0 ? 1 : -1) * speed / most;
+        const float useful = mix(car.lock, std::min(car.lock, car.ask * car.peak * 1.12f + 2 * a * most / std::max(speed * speed, 9.f)), grown);
+        key = clamp(want * car.lock / useful, -1, 1);
+        const float to = clamp(want * car.lock + path * car.help * WHEEL_HELP * ramp(side, .08f, .25f) * grown, -car.lock - .12f, car.lock + .12f);
+        steer += clamp(to - steer, -WHEEL_TURN * h, WHEEL_TURN * h);
     }
 
     // A slide on a keyboard: past some 30 degrees the car resists turning further, so key and throttle hold a drift instead of

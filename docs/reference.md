@@ -343,6 +343,20 @@ Code: `plugins/ai_*.py`, `ui/ai.html`; test: `tests/test_ai_assistant.py`.
   `.../preview.jpg` (`relief`, `shine`, `after`), `POST .../make` (`relief`, `shine`: 0 to 2), `.../stop`, `.../install`
   (`dry_run`), `.../toggle`, `.../restore`, `.../clear`. Tests: `python tests/test_gta_relief.py`,
   `python tests/test_ui_gta_relief.py`.
+- **Steering wheel for San Andreas** (experimental; `plugins/gta_wheel.py`, `ui/gta-wheel.html`, `addons/gta-wheel`): drive with a
+  real wheel and pedals. *ModLab Wheel* runs on the PC that the wheel is plugged into: the game PC, or the PC on which the game is
+  streamed. It is one program without an installer or a driver, for Windows (a window, DirectInput) and Linux (a terminal, evdev).
+  - *Setting up*: the driver turns the wheel and presses gas, brake and handbrake; the program finds which axis is which, also with
+    pedals on their own plug, backwards pedals or two pedals on one axis. A Moza works without setting up.
+  - *Network*: small UDP packets on port 47790, 250 a second while driving (`protocol.h`). The driving model
+    (`addons/gta-mods/handling`) only listens when `CLEO/modlab-wheel.ini` holds `from = <address>`, and only to that address.
+    With two PCs each side needs the address of the other. After 0.25 s without packets the keyboard drives.
+  - *Wheel or keyboard*: whichever was used last. A wheel that only lies there sends nothing.
+  - *Force feedback*: built, with a limit, a guard for a rim that is thrown round, and pushes that end by themselves after
+    0.1 s. It is locked in the programs that ModLab hands out (`FORCE_FEEDBACK` in `version.h`) until it has been proven on real wheels.
+
+  API: `GET /api/gta/wheel/sa`, `POST .../on` (`address`, empty = the game PC), `POST .../off`, `GET /api/gta/wheel/program/{windows|linux}`.
+  Tests: `python tests/test_gta_wheel.py`, `python tests/test_ui_gta_wheel.py`, and `test.sh`, `test-linux.sh` and `test-wine.sh` in `addons/gta-wheel`.
 - **More mods for San Andreas** (experimental; `plugins/gta_mods.py`, `ui/gta-mods.html`, `addons/gta-mods`): twenty-five mods on one
   page, to install, update, switch off (`.off` behind the name) and remove together or one by one, always after a backup.
   No file of the game changes. Blood, smoke, spray, flame, shore, ground, mirrors, engines, eyes and hair work without CLEO Redux, the rest needs it;

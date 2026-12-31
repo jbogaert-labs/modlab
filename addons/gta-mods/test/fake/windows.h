@@ -17,6 +17,9 @@ extern uint8_t *g_image;
 extern ULONGLONG g_clock;
 extern std::string g_folder;
 inline ULONGLONG GetTickCount64() { return g_clock; }
+struct LARGE_INTEGER { long long QuadPart; };
+inline int QueryPerformanceCounter(LARGE_INTEGER *t) { t->QuadPart = (long long)g_clock; return 1; }
+inline int QueryPerformanceFrequency(LARGE_INTEGER *f) { f->QuadPart = 1000; return 1; }
 inline HMODULE GetModuleHandleW(LPCWSTR) { return g_image; }
 inline int GetModuleHandleExW(DWORD, LPCWSTR, HMODULE *h) { *h = nullptr; return 1; }
 inline DWORD GetModuleFileNameW(HMODULE, wchar_t *to, DWORD n) { return swprintf(to, n, L"%s\\x.dll", g_folder.c_str()); }

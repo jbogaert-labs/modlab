@@ -4,6 +4,7 @@
 #include <cstdlib>
 #include <functional>
 #include <vector>
+#include "../../gta-wheel/feedback.h"
 using namespace physics;
 
 uint8_t *g_image = nullptr;
@@ -140,6 +141,40 @@ static void ends(const Row &r, float dt)
     }
 }
 
+// A real steering wheel: the car follows it both ways, the tyres pull it straight, and a wheel that is let go comes to rest in the middle.
+static Input rimmed(float steer, float gas, float brake = 0) { Input i = keys(steer, gas, brake); i.analog = true; return i; }
+static void steered(const Row &r, float dt)
+{
+    const float top = r.car.top * 3.6f;
+    for (float v : {std::min(50.f, top * .5f), std::min(110.f, top * .8f)}) {
+        float g[2], rim[2]; int k = 0;
+        for (float s : {-.15f, .15f}) { World w(r, dt); w.reach(v); for (float t = 0; t < 1.2f; t += dt) w.step(rimmed(s, .3f)); g[k] = w.g(); rim[k++] = w.m.rim; }
+        NEED(g[0] < -.03f && std::fabs(g[0] + g[1]) < .05f && rim[0] > .02f && rim[1] < -.02f, "wheel at %.0f km/h: %.2f and %.2f g, rim %.2f and %.2f", v, g[0], g[1], rim[0], rim[1]);
+        World w(r, dt); w.reach(v); float most = 0, up = 1; bool fine = true;
+        for (int i = 0; i < 4; ++i) for (float t = 0; t < .8f; t += dt) { fine &= w.step(rimmed(i & 1 ? -.35f : .35f, .5f)); most = std::max(most, w.slide()); up = std::min(up, w.b.up.z); }
+        NEED(fine && up > .88f && most < 50, "swings the wheel at %.0f km/h: %.0f degrees, upright %.2f", v, most, up);
+    }
+}
+static void let_go(int id, float kmh, float strength, float dt)
+{
+    const Row *row = nullptr; for (const Row &r : ROWS) if (r.id == id) row = &r;
+    World w(*row, dt); w.reach(kmh);
+    feedback::Set set; set.strength = strength; set.limit = std::min(.7f, strength); set.damper = 1.2f / strength;
+    feedback::Rim rim; const float h = .004f, FULL = 450 / 57.3f, J = .012f, NM = 3.9f; float at = .12f, v = 0, left = 0, t = 0, next = 0; wheel::Feel f{};
+    for (; t < 9; t += h) {
+        if (t >= next) {
+            next += dt; w.step(rimmed(at, clamp((kmh - w.kmh()) * .2f + .2f, 0, 1)));
+            f.flags = wheel::DRIVING; f.torque = w.m.rim; f.speed = dot(w.b.vel, w.b.fwd); f.front_slip = std::max(w.m.used[FL], w.m.used[FR]); f.rear_slip = std::max(w.m.used[RL], w.m.used[RR]);
+        }
+        const float force = rim.next(set, f, 0, at, h);
+        if (t < 1.5f) continue;                 // held until then
+        v += h * (NM * force - .1f * clamp(v * 20, -1, 1)) / J; at += h * v / FULL;
+        if (std::fabs(at) > 1) { at = clamp(at, -1, 1); v = 0; }
+        if (t > 7) left = std::max(left, std::fabs(at));
+    }
+    OK(left < .03f, "car %d, %.0f km/h, %.0f fps, strength %.1f: wheel let go, at rest within %.0f degrees", id, kmh, 1 / dt, strength, left * 450);
+}
+
 // ---------------------------------------------------------------------- the DLL in the game
 template <class T> static T &g(uint8_t *p, size_t o) { return *(T *)(p + o); }
 static uint8_t car[0x2000], mat[0x100], hand[0x200], ped[0x1000];
@@ -252,6 +287,42 @@ static void in_the_game()
     }
 }
 
+// The wheel in the game: a socket on this PC plays the program ModLab Wheel.
+static void wheel_in_the_game()
+{
+    const std::string ini = g_folder + "/modlab-wheel.ini";
+    const auto write = [&](const char *t) { if (FILE *f = fopen(ini.c_str(), "w")) { fputs(t, f); fclose(f); } modlab_drive(0, 0, 0, 0); modlab_drive(1, 0, 0, 0); };
+    const auto ride = [] { Ride r(411); for (int i = 0; i < 120; ++i) r.step(keys(i > 60 && i < 90, .6f)); return r.w.b; };
+    remove(ini.c_str()); modlab_drive(0, 0, 0, 0); modlab_drive(1, 0, 0, 0); OK(!g_link.is_open(), "wheel: without the file no socket"); const Body none = ride();
+    write("from = \nfrom = 999.1.1.1\n"); OK(!g_link.is_open(), "wheel: a wrong address, no socket");
+    write("[wheel]\r\nfrom = 127.0.0.1\r\n"); OK(g_link.is_open(), "wheel: socket open"); const Body idle = ride();
+    OK(!memcmp(&none.vel, &idle.vel, sizeof none.vel) && !memcmp(&none.spin, &idle.spin, sizeof none.spin), "wheel: nobody steers, the car drives exactly as before");
+    const int s = socket(AF_INET, SOCK_DGRAM | SOCK_NONBLOCK, 0); sockaddr_in to{}; to.sin_family = AF_INET; to.sin_port = htons(wheel::PORT); inet_pton(AF_INET, "127.0.0.1", &to.sin_addr);
+    if (connect(s, (sockaddr *)&to, sizeof to)) abort();
+    uint32_t seq = 0; wheel::Feel feel{}; int answers = 0;
+    Ride r(411);
+    const auto drive = [&](float steer, float gas, float brake, Input in, uint32_t buttons = 0) {
+        const wheel::Controls c{wheel::TO_GAME, ++seq, seq * 1000, steer, gas, brake, buttons}; if (send(s, &c, sizeof c, 0) < 0) abort();
+        r.step(in); wheel::Feel f; while (recv(s, &f, sizeof f, 0) == (ssize_t)sizeof f) { feel = f; ++answers; }
+    };
+    for (int i = 0; i < 80; ++i) drive(0, .8f, 0, {});
+    OK(r.w.kmh() > 40 && answers > 70 && feel.magic == wheel::TO_WHEEL && feel.echo_us == seq * 1000 && feel.flags == wheel::DRIVING, "wheel: drives with its own gas, %.0f km/h, %d answers", r.w.kmh(), answers);
+    for (int i = 0; i < 25; ++i) drive(.25f, .4f, 0, {});
+    OK(r.w.yaw() > .1f && feel.torque < -.05f && r.ours, "wheel to the right: turns right, the tyres pull back (%.2f)", feel.torque);
+    for (int i = 0; i < 30; ++i) drive(-.25f, .4f, 0, {});
+    OK(r.w.yaw() < -.1f && feel.torque > .05f, "wheel to the left: turns left");
+    for (int i = 0; i < 5; ++i) drive(-.25f, 0, 0, keys(1, 0));
+    OK(feel.flags & wheel::KEYBOARD, "a steering key takes over");
+    for (int i = 0; i < 10; ++i) drive(-.25f, 0, 0, {}); OK(feel.flags & wheel::KEYBOARD, "the wheel that is still turned stays out of it");
+    for (int i = 0; i < 160; ++i) drive(0, 0, 1, {}); const float stood = r.w.kmh(); for (int i = 0; i < 40; ++i) drive(0, 0, 1, {});
+    OK(std::fabs(stood) < 1 && std::fabs(r.w.kmh()) < 1, "brakes to a stop and stands still, foot on the brake");
+    for (int i = 0; i < 10; ++i) drive(0, 0, 0, {}); for (int i = 0; i < 40; ++i) drive(0, 0, .8f, {}); OK(r.w.kmh() < -4, "brake again: reverse, %.0f km/h", r.w.kmh());
+    for (int i = 0; i < 100; ++i) drive(0, .8f, 0, {}); OK(r.w.kmh() > 20, "gas: forward again");
+    g<uint16_t>(g_image + g_at.pad, 0x30) = 1; drive(.5f, 1, 0, {}); OK(g<float>(car, 0x710) == 0 && feel.flags & wheel::KEYBOARD, "a film: the wheel does nothing"); g<uint16_t>(g_image + g_at.pad, 0x30) = 0;
+    for (int i = 0; i < 20; ++i) drive(0, .5f, 0, {}); for (int i = 0; i < 6; ++i) r.step({}); OK(!g_driver.wheel && g<float>(car, 0x710) == 0, "wheel gone: keyboard, no gas left behind");
+    close(s); modlab_drive(0, 0, 0, 0); OK(!g_link.is_open(), "off: socket closed"); remove(ini.c_str());
+}
+
 int main(int argc, char **argv)
 {
     if (argc > 1) g_folder = argv[1];
@@ -259,7 +330,11 @@ int main(int argc, char **argv)
     int n = 0; const int was = bad;
     for (const Row &r : ROWS) { behaviour(r, .05f); if (n++ % 4 == 0) behaviour(r, 1 / 60.f); if (n % 8 == 0) ends(r, .05f); }
     OK(bad == was, "%d cars: stand still, reach their speed, brake, turn, drift and jump without tipping over", n);
+    for (const Row &r : ROWS) { steered(r, .05f); steered(r, 1 / 60.f); }
+    OK(bad == was, "%d cars follow a steering wheel", n);
+    for (float dt : {1 / 30.f, 1 / 60.f}) for (float k : {.2f, .5f, 1.f}) for (int id : {565, 401, 411}) let_go(id, 90, k, dt);
     in_the_game();
+    wheel_in_the_game();
     printf(bad ? "%d FAILED\n" : "all passed\n", bad);
     return bad != 0;
 }

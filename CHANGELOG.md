@@ -5,6 +5,10 @@ All notable changes to ModLab are listed here. Versions follow [Semantic Version
 ## [Unreleased]
 
 ### Added
+- **Steering wheel for San Andreas** (experimental): *GTA Trilogy › Steering wheel*. Drive with a real wheel and pedals, on the
+  game PC or on the PC on which you stream the game. ModLab hands out a small program for Windows and for Linux; nothing is
+  installed. It finds your wheel, pedals and handbrake step by step, and the keyboard keeps working. Needs the driving model
+  of *More mods*. Force feedback is not available yet: it is still being tested on real wheels.
 - **More mods for San Andreas** (experimental): eighteen new mods on *GTA Trilogy › More mods*. Paks are made from your own game.
   - *Driving model*: your car gets weight, with tyres that slip, springs that move and an engine with gears, for 133 cars and
     lorries like their real examples. Six sliders on the page set grip, steering, brakes, springs, drifting and engine.

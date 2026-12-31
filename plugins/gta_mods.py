@@ -275,7 +275,8 @@ def leftovers(mod: str) -> list:
     """What a DLL or an add-on writes next to itself."""
     if "addon" in MODS[mod]:
         return [f"{MODS[mod]['addon'].split('.')[0].replace('_gta_', '-')}.log"]
-    return [f"CLEO/modlab-gta-{mod}.{ext}" for ext in ("log", "busy", "skipped", "ini")] if "dll" in MODS[mod] else []
+    wheel = ["CLEO/modlab-wheel.ini"] if mod == "handling" else []       # of gta_wheel.py: without the driving model nobody reads it
+    return [f"CLEO/modlab-gta-{mod}.{ext}" for ext in ("log", "busy", "skipped", "ini")] + wheel if "dll" in MODS[mod] else []
 
 
 def settings_file(mod: str) -> str:
