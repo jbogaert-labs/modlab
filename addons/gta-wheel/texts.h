@@ -19,7 +19,7 @@ inline const char *const TEXT[TEXTS][2] = {
     {"Het spel antwoordt niet. Zit je in een auto, met het rijmodel van ModLab aan?", "The game does not answer. Are you in a car, with ModLab's driving model on?"},
     {"Je rijdt met het stuur.", "You drive with the wheel."},
     {"Het toetsenbord rijdt. Draai aan het stuur om over te nemen.", "The keyboard drives. Turn the wheel to take over."},
-    {"Vul het adres van de game-pc in, zoals 192.168.1.20.", "Fill in the address of the game PC, such as 192.168.1.20."},
+    {"Vul het IP-adres van de game-pc in: vier getallen met punten ertussen.", "Fill in the address of the game PC: four numbers with dots in between."},
     {"1. Stuur en pedalen", "1. Wheel and pedals"},
     {"Instellen...", "Set up..."},
     {"Stuur", "Wheel"}, {"Gas", "Gas"}, {"Rem", "Brake"}, {"Handrem", "Handbrake"},

@@ -17,7 +17,7 @@
 
 struct Settings {
     setup::Setup axes;
-    std::string address = "192.168.1.20";
+    std::string address;            // of the PC with the game, when that is another one
     bool elsewhere = false;
     int wheel_degrees = 900, game_degrees = 540;
     bool force = false;             // only true after the question and the push that finds the direction

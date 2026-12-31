@@ -119,7 +119,7 @@ bool find_axes(Worker &w)
 }
 bool where(Worker &w)
 {
-    const std::string a = ask(L("\nDraait het spel op een andere pc? Typ dan zijn adres, zoals 192.168.1.20. Op deze pc: druk op Enter.", "\nDoes the game run on another PC? Then type its address, such as 192.168.1.20. On this PC: press Enter."));
+    const std::string a = ask(L("\nDraait het spel op een andere pc? Typ dan zijn IP-adres. Op deze pc: druk op Enter.", "\nDoes the game run on another PC? Then type its IP address. On this PC: press Enter."));
     if (g_stop) return false;
     if (!a.empty() && !Net::address(a)) { say("%s", T(T_BAD_ADDRESS)); return where(w); }
     w.apply([&](Settings &s) { s.elsewhere = !a.empty(); if (!a.empty()) s.address = a; });

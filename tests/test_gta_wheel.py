@@ -29,8 +29,8 @@ def test_same_numbers():
 
 
 def test_address():
-    assert L.wanted("") == L.wanted(None) == L.wanted("127.0.0.1") == L.HERE and L.wanted(" 192.168.1.30 ") == "192.168.1.30"
-    for wrong in ("?", "192.168.1", "192.168.1.300", "0.0.0.0", "255.255.255.255", "224.0.0.1", "pc", "::1", 3232235806, ["10.0.0.1"], True, "10.0.0.1\nfrom = 10.0.0.2"):
+    assert L.wanted("") == L.wanted(None) == L.wanted("127.0.0.1") == L.HERE and L.wanted(" 203.0.113.30 ") == "203.0.113.30"
+    for wrong in ("?", "203.0.113", "203.0.113.300", "0.0.0.0", "255.255.255.255", "224.0.0.1", "pc", "::1", 3232235806, ["203.0.113.1"], True, "203.0.113.1\nfrom = 203.0.113.2"):
         try:
             L.wanted(wrong)
         except L.HTTPException as e:
@@ -74,7 +74,7 @@ def test_app():
     assert post("/on", address="1.2.3").status_code == 400 and not ini.exists()
     assert post("/on").json() == {"on": True, "address": None} and ini.read_bytes().endswith(b"from = 127.0.0.1\r\n")
     assert (ov := get())["on"] and ov["address"] is None
-    assert post("/on", address="192.168.1.30").json()["address"] == "192.168.1.30" and get()["address"] == "192.168.1.30"
+    assert post("/on", address="203.0.113.30").json()["address"] == "203.0.113.30" and get()["address"] == "203.0.113.30"
     assert ini.read_text().count("from =") == 1
     real = modlab.C.gta.refuse_if_running
 
@@ -85,7 +85,7 @@ def test_app():
         busy = [post("/on").status_code, post("/off").status_code]
     finally:
         modlab.C.gta.refuse_if_running = real
-    assert busy == [409, 409] and get()["address"] == "192.168.1.30", busy
+    assert busy == [409, 409] and get()["address"] == "203.0.113.30", busy
     c.post("/api/gta/mods/sa/toggle", json={"ids": ["handling"], "enabled": False})
     assert get()["model"] == "off"
     c.post("/api/gta/mods/sa/toggle", json={"ids": ["handling"], "enabled": True})

@@ -46,12 +46,12 @@ const check = (name, ok, extra = '') => { console.log((ok ? 'OK   ' : 'FAIL ') +
   await p.waitForFunction(() => !document.querySelector('#btnOn').disabled);
   check('an empty address is refused, not taken for this PC', (await p.textContent('#msg')).includes('geldig adres'));
   expected.pop();
-  await p.fill('#address', '192.168.1.30');
+  await p.fill('#address', '203.0.113.30');
   await p.click('#btnOn');
   await shows(p, '#msg', 'Bewaard');
   await p.reload();
-  await shows(p, '#state', '192.168.1.30');
-  check('the address is kept', await p.isChecked('#there') && await p.inputValue('#address') === '192.168.1.30');
+  await shows(p, '#state', '203.0.113.30');
+  check('the address is kept', await p.isChecked('#there') && await p.inputValue('#address') === '203.0.113.30');
   await shot(p, 'wheel-desktop-nl');
   await p.click('#btnOff');
   await shows(p, '#state', 'nog niet naar een stuur');
