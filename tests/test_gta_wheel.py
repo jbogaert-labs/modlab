@@ -37,7 +37,7 @@ def test_address():
             assert e.status_code == 400
         else:
             raise AssertionError(f"accepted: {wrong!r}")
-    assert L.address_of("; from = 1.2.3.4\r\n  from=10.0.0.5\r\n") == "10.0.0.5" and L.address_of("") is None
+    assert L.address_of("; from = 1.2.3.4\r\n  from=203.0.113.5\r\n") == "203.0.113.5" and L.address_of("") is None
     print("OK   addresses")
 
 
