@@ -6,6 +6,7 @@ struct Fake {
     volatile LONG level, effects, playing, updates, exclusive, sent, opened;     // what the program did
     volatile LONG rude;                                     // an effect taken away while it was playing
     volatile LONG started;                                  // when the last push began, in ms: each lasts a tenth of a second
+    volatile LONG driver, pads, plugs, stick, gas, brake, keys, reports, taken;      // ViGEmBus: there or not, controllers now and ever, and what it was told; taken: numbers of others
     volatile LONG refuse;                                   // no force any more
 };
 inline Fake *fake()

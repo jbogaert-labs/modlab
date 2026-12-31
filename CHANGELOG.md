@@ -9,6 +9,9 @@ All notable changes to ModLab are listed here. Versions follow [Semantic Version
   game PC or on the PC on which you stream the game. ModLab hands out a small program for Windows and for Linux; nothing is
   installed. It finds your wheel, pedals and handbrake step by step, and the keyboard keeps working. Needs the driving model
   of *More mods*. Force feedback is not available yet: it is still being tested on real wheels.
+- **Steering wheel for every other game** (experimental): ModLab Wheel can also act as an Xbox controller, for Forza Horizon and
+  other games without an add-on of ModLab. Steering, gas and brake have no steps, and Moonlight passes the controller on when you
+  stream. Linux needs no driver; a Windows PC with the wheel needs the free driver ViGEmBus. No force feedback in this mode.
 - **More mods for San Andreas** (experimental): eighteen new mods on *GTA Trilogy › More mods*. Paks are made from your own game.
   - *Driving model*: your car gets weight, with tyres that slip, springs that move and an engine with gears, for 133 cars and
     lorries like their real examples. Six sliders on the page set grip, steering, brakes, springs, drifting and engine.

@@ -9,6 +9,7 @@
 #include "os_linux.h"
 #endif
 #include "in_use.h"
+#include "pad.h"
 #include "version.h"
 #include <atomic>
 #include <functional>
@@ -19,6 +20,8 @@ struct Settings {
     setup::Setup axes;
     std::string address;            // of the PC with the game, when that is another one
     bool elsewhere = false;
+    bool pad = false;               // for every other game: be an Xbox controller, and leave San Andreas alone
+    int dead = 0;                   // percent of the stick that the game ignores around the middle
     int wheel_degrees = 900, game_degrees = 540;
     bool force = false;             // only true after the question and the push that finds the direction
     bool flipped = false;           // the motor's plus side is left
@@ -38,6 +41,7 @@ struct Status {
     bool any = false, set_up = false, plugged = false, address = true, waiting = true, answers = false, keys = false;
     wheel::Controls now{};
     float force_now = 0, trip = 0;
+    pad::State pad = pad::OFF;
     Force force = Force::OFF;
     bool flipped = false;           // what the push found
     setup::Step step = setup::REST; bool found = false;
@@ -66,14 +70,14 @@ class Worker {
     {
         [[maybe_unused]] os::Begin begin;
         {
-            Devices devices(window_); Net net; feedback::Rim rim; InUse use; setup::Finder finder; setup::Push push;
+            Devices devices(window_); Net net; feedback::Rim rim; InUse use; pad::Controller xbox; pad::Touched touched; pad::State xbox_is = pad::OFF; double xbox_look = 0; setup::Finder finder; setup::Push push;
             os::Clock clock; feedback::Guard guard;
             bool finding = false, testing = false; Force force = Force::OFF; bool was_force = false, flipped = false; float test_strength = 0;
             uint32_t seq = 0; double next = seconds(), last = next, look = 0, was_answer = -1e9; std::string wheel_id;
             while (!stop_) {
                 Settings set; bool want_finding, want_next, want_test;
                 { std::lock_guard<std::mutex> l(lock_); set = set_; want_finding = finding_; want_next = next_; want_test = test_; next_ = test_ = false; }
-                if (!FORCE_FEEDBACK) want_test = set.force = false;             // the only way to the motor
+                if (!FORCE_FEEDBACK || set.pad) want_test = set.force = false;  // the only way to the motor; other games do not tell what the tyres do
                 double t = seconds();
                 // ---- the devices
                 bool missing = devices.all.empty();
@@ -84,24 +88,32 @@ class Worker {
                 for (size_t i = 0; i < devices.all.size();) {
                     Device &d = *devices.all[i];
                     const std::string &id = d.state.id;
-                    const bool needed = want_finding || id == set.axes.steer.id || id == set.axes.gas.id || id == set.axes.brake.id || id == set.axes.hand.id;
+                    const bool needed = want_finding || id == set.axes.steer.id || id == set.axes.gas.id || id == set.axes.brake.id || id == set.axes.hand.id || id == set.axes.up.id || id == set.axes.down.id;
                     if (needed && !d.read()) { devices.all.erase(devices.all.begin() + (long)i); look = t + 1; continue; }
                     if (needed) states.push_back(d.state);
                     ++i;
                 }
                 // ---- setting up
-                if (want_finding && !finding) finder = setup::Finder();
+                if (want_finding && !finding) finder = setup::Finder(set.pad);
                 finding = want_finding;
                 if (finding) { finder.look(states); if (want_next) finder.next(states); }
                 // ---- reading, sending, listening
                 wheel::Controls c{};
                 const bool plugged = setup::read(set.axes, states, (float)set.wheel_degrees, (float)set.game_degrees, c), address = !set.elsewhere || Net::address(set.address);
-                net.aim(address ? set.to() : ""); net.read(t);
+                net.aim(address && !set.pad ? set.to() : ""); net.read(t);
                 Device *w = devices.find(set.axes.steer.id);
-                if (!w || set.axes.steer.id != wheel_id) { rim = {}; guard = {}; use = {}; wheel_id = w ? w->state.id : ""; }
+                if (!w || set.axes.steer.id != wheel_id) { rim = {}; guard = {}; use = {}; touched = {}; wheel_id = w ? w->state.id : ""; }
                 const float stand = c.steer;
                 bool out = false;
-                if (plugged && !finding && !testing) {
+                if (set.pad) {
+                    use = {};
+                    if (!xbox.there() && t >= xbox_look) { xbox_is = xbox.open(); xbox_look = seconds() + 3; }
+                    wheel::Controls x = c;
+                    if (plugged && !finding) { touched.step(t, x); out = touched.active; } else { x = {}; touched = {}; }
+                    if (xbox.there() && !xbox.send(pad::report(x, (float)set.dead / 100))) xbox_is = pad::FAILED;
+                } else if (xbox_is != pad::OFF) { xbox.close(); xbox_is = pad::OFF; xbox_look = 0; touched = {}; }
+                if (!set.pad && plugged && !finding && !testing) {
+                    c.buttons &= wheel::HANDBRAKE;
                     c.magic = wheel::TO_GAME; c.sent_us = micros();
                     out = use.step(t, c, net.feel, net.heard);
                     if (out && address) { c.seq = ++seq; net.send(c); }
@@ -144,9 +156,9 @@ class Worker {
                     std::lock_guard<std::mutex> l(lock_);
                     Status &s = status_;
                     s.wheel = w ? w->name : set.axes.steer.id.empty() && !devices.all.empty() ? devices.all[0]->name : ""; s.any = !devices.all.empty(); s.set_up = setup::complete(set.axes); s.plugged = plugged; s.address = address;
-                    s.waiting = !use.active; s.answers = t - was_answer < .7; s.keys = net.feel.flags & wheel::KEYBOARD;
+                    s.waiting = set.pad ? !out : !use.active; s.pad = xbox_is; s.answers = t - was_answer < .7; s.keys = net.feel.flags & wheel::KEYBOARD;
                     c.steer = stand; s.now = c; s.force_now = w ? w->level() * (set.flipped ? -1 : 1) : 0; s.trip = net.trip; s.force = force; s.flipped = flipped;
-                    s.step = finder.step(); s.found = finder.found(); if (finding) result_ = finder.result();
+                    s.step = finder.step(); s.found = finder.found(); if (finding) { result_ = finder.result(); if (!set.pad) { result_.up = set.axes.up; result_.down = set.axes.down; } }
                 }
                 // ---- 250 times a second while there is something to do, otherwise 50
                 next += use.active || out || testing ? .004 : .02;

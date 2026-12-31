@@ -62,7 +62,7 @@ static bool start()
 static bool stop() { PostMessageW(W(), WM_CLOSE, 0, 0); const bool ok = WaitForSingleObject(g_pi.hProcess, 5000) == WAIT_OBJECT_0; DWORD c = 9; GetExitCodeProcess(g_pi.hProcess, &c); CloseHandle(g_pi.hProcess); CloseHandle(g_pi.hThread); return ok && c == 0; }
 // answers the question about force feedback
 static bool answer(int button) { HWND q = nullptr; if (!until(3, [&] { q = FindWindowW(L"#32770", nullptr); return q != nullptr; })) return false; Sleep(200); picture("question"); PostMessageW(q, WM_COMMAND, button, 0); return until(3, [&] { return !IsWindow(q); }); }
-enum { SET_UP = 100, HERE, ELSEWHERE, ADDRESS, WHEEL_DEGREES, GAME_DEGREES, FORCE_ON, STRENGTH, SHAKE, DAMPER, LANGUAGE, STATE = 200, NAME, FORCE_STATE = 213 };
+enum { SET_UP = 100, HERE, ELSEWHERE, ADDRESS, WHEEL_DEGREES, GAME_DEGREES, FORCE_ON, STRENGTH, SHAKE, DAMPER, LANGUAGE, EVERY, DEAD, STATE = 200, NAME, FORCE_STATE = 213 };
 
 int main(int n, char **v)
 {
@@ -72,7 +72,7 @@ int main(int n, char **v)
     Fake &f = *fake();
     if (shipped) {          // the program as users get it: whatever its ini says, it cannot reach the motor
         wchar_t ini[MAX_PATH]; wsprintfW(ini, L"%s\\ModLab", _wgetenv(L"APPDATA")); CreateDirectoryW(ini, nullptr); lstrcatW(ini, L"\\wheel.ini"); WritePrivateProfileStringW(L"force", L"on", L"1", ini); WritePrivateProfileStringW(L"window", L"language", L"en", ini);
-        f.vendor = 0x346e; f.axis[0] = 32768; f.here = 1; OK(start() && says(W(), STATE, "Ready", 5), "as shipped: starts"); picture("shipped");
+        f.vendor = 0x346e; f.axis[0] = 32768; f.here = 1; OK(start() && says(W(), STATE, "Ready", 5), "as shipped: starts"); picture("shipped"); click(W(), EVERY); OK(says(W(), STATE, "ViGEmBus is missing"), "other games without the driver: says so"); picture("other-games"); click(W(), HERE); OK(says(W(), STATE, "Ready"), "and back");
         OK(!IsWindowEnabled(GetDlgItem(W(), FORCE_ON)) && says(W(), FORCE_STATE, "Comes later"), "force feedback cannot be turned on"); PostMessageW(W(), WM_COMMAND, FORCE_ON, 0); if (HWND q = (Sleep(500), FindWindowW(L"#32770", nullptr))) PostMessageW(q, WM_COMMAND, IDYES, 0);
         { Game g; steer(.3f); OK(until(2, [&] { return g.analog && std::fabs(g.steer - .5f) < .02f; }), "drives"); Sleep(1500); }
         OK(!f.effects && !f.updates && !f.sent && !f.exclusive, "nothing was ever sent to the motor"); OK(stop(), "closes");
@@ -122,6 +122,13 @@ int main(int n, char **v)
     click(W(), FORCE_ON); OK(until(2, [&] { return !f.effects; }), "force off again"); click(W(), ELSEWHERE); SetDlgItemTextW(W(), ADDRESS, L"203.0.113.300"); OK(says(W(), STATE, "Fill in the address"), "wrong address: says so");
     { Game g; SetDlgItemTextW(W(), ADDRESS, L"127.0.0.1"); Sleep(300); steer(.3f); OK(until(2, [&] { return g.analog.load(); }), "another address: drives"); FILETIME a, b, k, u, k2, u2; GetProcessTimes(g_pi.hProcess, &a, &b, &k, &u); const double t = seconds(); Sleep(3000); GetProcessTimes(g_pi.hProcess, &a, &b, &k2, &u2);
       printf("     processor: %.1f%% of one core while driving\n", (double)(k2.dwLowDateTime - k.dwLowDateTime + u2.dwLowDateTime - u.dwLowDateTime) / 1e7 / (seconds() - t) * 100); }
+    {   // every other game
+        f.axis[2] = f.axis[5] = 65535; steer(0); const LONG sent = f.updates; Game g; OK(!f.plugs, "for San Andreas there never was a controller"); click(W(), EVERY); OK(says(W(), STATE, "ViGEmBus is missing"), "no driver: says so"); OK(says(W(), FORCE_STATE, "only works in San Andreas") && !IsWindowEnabled(GetDlgItem(W(), FORCE_ON)), "no force there");
+        f.taken = 1; f.driver = 1; OK(says(W(), STATE, "Games see an Xbox controller", 5) && f.pads == 1, "driver there: one controller"); steer(.3f); OK(until(1, [&] { return std::abs(f.stick - 9830) < 60; }) && says(W(), STATE, "as an Xbox controller"), "stick %ld", f.stick);
+        f.axis[2] = 0; f.axis[5] = 32768; f.button[3] = 1; OK(until(1, [&] { return f.gas == 255 && std::abs(f.brake - 187) < 6 && f.keys == 0x1000; }), "gas %ld, brake %ld, A", f.gas, f.brake); picture("xbox"); OK(!g.analog, "San Andreas hears nothing"); f.axis[2] = f.axis[5] = 65535; f.button[3] = 0;
+        slide(DEAD, 20); steer(.05f); OK(until(1, [&] { return std::abs(f.stick - 7864) < 80; }), "the dead zone is skipped: %ld", f.stick); f.driver = 0; steer(.1f); OK(says(W(), STATE, "ViGEmBus is missing", 5), "driver gone: says so"); f.driver = 1; OK(says(W(), STATE, "Xbox controller", 5), "and back");
+        OK(stop() && !f.pads, "closes, and takes the controller away"); OK(start() && until(5, [&] { return f.pads == 1; }), "remembers the choice"); click(W(), HERE); OK(until(2, [&] { return !f.pads; }), "back to San Andreas: controller gone"); steer(.3f); OK(until(3, [&] { return g.analog.load(); }), "drives"); OK(f.updates == sent, "nothing went to the motor"); steer(0);
+    }
     click(W(), LANGUAGE); OK(says(W(), SET_UP, "Instellen"), "Dutch"); picture("dutch"); OK(stop(), "closes");
     DeleteFileW((std::wstring(_wgetenv(L"APPDATA")) + L"\\ModLab\\wheel.ini").c_str());
     // a Moza drives without setting up

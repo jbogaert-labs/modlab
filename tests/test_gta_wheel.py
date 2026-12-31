@@ -61,6 +61,7 @@ def test_app():
         assert z.testzip() is None and sorted(z.namelist()) == ["modlab-wheel/README.txt", f"modlab-wheel/{program}"]
         assert z.read(f"modlab-wheel/{program}").startswith(start) and z.getinfo(f"modlab-wheel/{program}").external_attr >> 16 & 0o111
         text = z.read("modlab-wheel/README.txt")
+        assert (b"--xbox" if system == "linux" else b"ViGEmBus") in text, "the manual must explain the other games"
         assert text.decode("ascii") and str(L.PORT).encode() in text and (b"\r\n" in text) == (system == "windows")
     assert c.get("/api/gta/wheel/program/mac").status_code == 404
     print("OK   the programs as a zip")

@@ -10,6 +10,7 @@
 #include <dirent.h>
 #include <fcntl.h>
 #include <linux/input.h>
+#include <linux/uinput.h>
 #include <memory>
 #include <sys/ioctl.h>
 #include <unistd.h>
@@ -47,6 +48,7 @@ inline std::vector<std::string> list()
             const std::string at = std::string("/sys/class/input/") + e->d_name + "/device/", abs = line(at + "capabilities/abs"), key = line(at + "capabilities/key");
             bool axis = false; for (int i = 0; i < setup::AXES; ++i) axis |= bit(abs, i);
             const bool pen = bit(key, BTN_TOUCH) || bit(key, BTN_TOOL_PEN) || bit(key, BTN_TOOL_FINGER) || bit(key, BTN_LEFT) || bit(abs, ABS_MT_SLOT);
+            if (line(at + "phys") == "modlab-wheel") continue;          // our own controller, see pad.h
             if (axis && !pen && !bit(line(at + "properties"), INPUT_PROP_ACCELEROMETER)) out.push_back(std::string("/dev/input/") + e->d_name);
         }
         closedir(d);
