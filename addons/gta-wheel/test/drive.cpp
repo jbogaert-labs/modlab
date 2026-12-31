@@ -119,7 +119,7 @@ int main(int n, char **v)
     }
     OK(stop() && !f.effects && !f.level && !f.playing && !f.rude, "closes, and the motor is off");
     f.updates = f.sent = 0; steer(0); OK(start() && says(W(), STATE, "Ready", 5) && SendDlgItemMessageW(W(), STRENGTH, TBM_GETPOS, 0, 0) == 30 && says(W(), FORCE_STATE, "On."), "remembers everything");
-    click(W(), FORCE_ON); OK(until(2, [&] { return !f.effects; }), "force off again"); click(W(), ELSEWHERE); SetDlgItemTextW(W(), ADDRESS, L"10.0.0.300"); OK(says(W(), STATE, "Fill in the address"), "wrong address: says so");
+    click(W(), FORCE_ON); OK(until(2, [&] { return !f.effects; }), "force off again"); click(W(), ELSEWHERE); SetDlgItemTextW(W(), ADDRESS, L"203.0.113.300"); OK(says(W(), STATE, "Fill in the address"), "wrong address: says so");
     { Game g; SetDlgItemTextW(W(), ADDRESS, L"127.0.0.1"); Sleep(300); steer(.3f); OK(until(2, [&] { return g.analog.load(); }), "another address: drives"); FILETIME a, b, k, u, k2, u2; GetProcessTimes(g_pi.hProcess, &a, &b, &k, &u); const double t = seconds(); Sleep(3000); GetProcessTimes(g_pi.hProcess, &a, &b, &k2, &u2);
       printf("     processor: %.1f%% of one core while driving\n", (double)(k2.dwLowDateTime - k.dwLowDateTime + u2.dwLowDateTime - u.dwLowDateTime) / 1e7 / (seconds() - t) * 100); }
     click(W(), LANGUAGE); OK(says(W(), SET_UP, "Instellen"), "Dutch"); picture("dutch"); OK(stop(), "closes");
