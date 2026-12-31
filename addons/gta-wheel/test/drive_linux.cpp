@@ -70,7 +70,7 @@ int main(int n, char **v)
     const bool force = atoi(v[2]); const std::string at = v[3];
     setenv("WHEEL_FAKE", (at + "/wheel").c_str(), 1); setenv("XDG_CONFIG_HOME", at.c_str(), 1); setenv("XDG_RUNTIME_DIR", at.c_str(), 1); setenv("LC_ALL", "en_US.UTF-8", 1); setenv("MODLAB_WHEEL_ASK", "1", 1); signal(SIGPIPE, SIG_IGN);
     f = Evdev::map((at + "/wheel").c_str()); f->gone = 1; f->vendor = 0x1234; steer(0); f->value[2] = f->value[9] = 65535;       // pedals that run backwards; the gas on an axis that DirectInput does not have
-    start(v[1]); OK(says("No wheel found"), "no wheel: says so and waits"); f->gone = 0; OK(says("Test wheel"), "wheel plugged in");
+    start(v[1]); OK(says("No wheel found"), "no wheel: says so and waits"); f->gone = 0; OK(says("Test wheel"), "wheel plugged in"); OK(says("which game"), "asks for which game"); type("");
     OK(says("1/5"), "asks for everything loose"); type(""); OK(says("2/5"), "turn right"); type(""); OK(says("Nothing seen"), "does not go on without it"); steer(.3f); OK(says("Got it"), "seen"); type("");
     OK(says("3/5"), "gas"); steer(0); f->value[9] = 2000; OK(says("Got it"), "seen"); usleep(100000); f->value[9] = 65535; type("");
     OK(says("4/5"), "brake"); f->value[2] = 20000; OK(says("Got it"), "seen"); usleep(100000); f->value[2] = 65535; type("");
@@ -86,6 +86,19 @@ int main(int n, char **v)
     }
     { const pid_t first = g_pid; const int in = g_in, out = g_out; const std::string said = g_said; start(v[1]); int c = 0; OK(until(2, [&] { return waitpid(g_pid, &c, WNOHANG) == g_pid; }) && WEXITSTATUS(c) == 1, "a second one does not start"); close(g_in); close(g_out); g_pid = first; g_in = in; g_out = out; g_said = said; }
     OK(stop() && !f->updates && !f->writes, "stops; nothing was ever sent to the motor");
+    {   // every other game
+        OK(!f->plugs, "for San Andreas there never was a controller"); f->no_pad = EACCES; steer(0); start(v[1], {"--xbox"}); OK(says("udev"), "may not make a controller: says how to allow it"); f->no_pad = ENOENT; OK(says("modprobe", 5), "no uinput: says so"); f->no_pad = 0;
+        OK(says("Games see an Xbox controller", 5) && f->pads == 1 && !f->wrong, "one controller"); Game g; steer(.3f); OK(until(1, [&] { return std::abs(f->stick - 16383) < 60; }), "stick %d", f->stick.load()); OK(says("as an Xbox controller"), "and it says so");
+        float slow = 0; for (int i = 0; i < 60; ++i) { const float p = (float)(rand() % 1100 - 550) / 1000; const double t = seconds(); steer(p); until(.3, [&] { return std::abs((float)f->stick - p / .6f * 32767) < 80; }); slow = std::max(slow, (float)(seconds() - t)); usleep((unsigned)(rand() % 20) * 1000); } OK(slow < .03f, "60 stands arrive, the slowest after %.0f ms", (double)slow * 1000);
+        f->value[9] = 0; f->value[2] = 32768; f->down[3] = 1; OK(until(1, [&] { return f->gas == 255 && std::abs(f->brake - 187) < 6 && f->keys == 1; }), "gas %d, brake %d, A", f->gas.load(), f->brake.load()); OK(!g.analog, "San Andreas hears nothing");
+        const int r = f->reports; usleep(300000); OK(f->reports == r, "nothing moves: nothing is sent"); f->gone = 1; OK(says("No wheel", 2) || says("no longer", 1), "wheel pulled out"); OK(until(1, [&] { return !f->stick && !f->gas && !f->brake && !f->keys; }) && f->pads == 1, "the controller stays, at rest");
+        f->gone = 0; f->value[9] = f->value[2] = 65535; f->down[3] = 0; steer(0); OK(says("Games see", 6), "and back"); OK(stop() && !f->pads && f->plugs == 1 && !f->wrong, "stops, and takes the controller away"); OK(!f->updates && !f->writes && !f->writable, "nothing went to the motor");
+        start(v[1], {"--setup"}); OK(says("which game"), "set up again"); type("2"); OK(says("1/7"), "seven steps"); type(""); says("2/7"); steer(.3f); says("Got it"); type(""); says("3/7"); steer(0); f->value[9] = 2000; says("Got it"); usleep(100000); f->value[9] = 65535; type(""); says("4/7"); f->value[2] = 20000; says("Got it"); usleep(100000); f->value[2] = 65535; type("");
+        OK(says("5/7"), "handbrake: skipped"); type(""); OK(says("6/7"), "gear up"); f->down[5] = 1; OK(says("Got it"), "seen"); f->down[5] = 0; type(""); OK(says("7/7"), "gear down"); f->down[4] = 1; OK(says("Got it"), "seen"); f->down[4] = 0; type(""); OK(says("degrees"), "degrees"); type(""); OK(says("Games see"), "no address asked");
+        f->down[5] = 1; OK(until(1, [&] { return f->keys == 2; }), "gear up is B"); f->down[5] = 0; f->down[4] = 1; OK(until(1, [&] { return f->keys == 8; }), "gear down is X, %d", f->keys.load()); f->down[4] = 0; stop();
+        start(v[1], {"--dead", "20"}); OK(says("Games see"), "remembers the choice"); steer(.03f); OK(until(1, [&] { return std::abs(f->stick - 7864) < 80; }), "the dead zone is skipped: %d", f->stick.load()); steer(0); stop();
+        start(v[1], {"--gta"}); OK(says("Ready") && !f->pads, "back to San Andreas: no controller"); steer(.3f); OK(until(2, [&] { return g.analog.load(); }), "drives"); steer(0); OK(stop(), "stops");
+    }
     if (!force) { start(v[1], {"--force"}); OK(says("Comes later") && says("Ready"), "as shipped: force feedback cannot be turned on"); Game g; steer(.3f); until(2, [&] { return g.analog.load(); }); sleep(1); OK(stop() && !f->updates && !f->writes && !f->writable, "nothing was sent to the motor"); }
     else for (int sign : {1, -1}) {
         steer(0); Rim rim(sign); start(v[1], {"--force", "30"}); OK(says("clamped"), "asks whether the wheel is clamped"); type("no"); OK(says("Off.") && !f->updates == (sign > 0), "no: stays off"); stop();

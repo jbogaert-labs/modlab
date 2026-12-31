@@ -2,6 +2,7 @@
 //   modlab-wheel            drives; the first time it asks what it needs to know
 //   modlab-wheel --help     the rest
 // Settings: ~/.config/modlab/wheel.ini (or $XDG_CONFIG_HOME). No driver, no root, nothing is installed.
+// For every game but San Andreas the wheel becomes an Xbox controller (pad.h).
 #include "worker.h"
 #include <csignal>
 #include <cstdarg>
@@ -55,7 +56,9 @@ Settings load(const File &f)
         char id[64]; setup::Axis x; if (sscanf(f.text(key).c_str(), "%63s %d %f %f", id, &x.n, &x.rest, &x.full) == 4) { x.id = id; if (setup::usable(x)) a = x; }
     };
     axis("axes.steer", s.axes.steer); axis("axes.gas", s.axes.gas); axis("axes.brake", s.axes.brake);
-    char id[64]; int b; if (sscanf(f.text("axes.handbrake").c_str(), "%63s %d", id, &b) == 2) s.axes.hand = {id, b};
+    const auto button = [&](const char *key, setup::Button &b) { char id[64]; int k; if (sscanf(f.text(key).c_str(), "%63s %d", id, &k) == 2) b = {id, k}; };
+    button("axes.handbrake", s.axes.hand); button("axes.gear_up", s.axes.up); button("axes.gear_down", s.axes.down);
+    s.pad = f.number("game.xbox", 0, 0, 1); s.dead = f.number("game.dead_zone", n.dead, 0, 40);
     s.elsewhere = f.number("game.elsewhere", 0, 0, 1); if (!f.text("game.address").empty()) s.address = f.text("game.address");
     s.wheel_degrees = f.number("wheel.degrees", n.wheel_degrees, 90, 2880); s.game_degrees = f.number("wheel.full_lock", n.game_degrees, 90, 2880);
     s.force = FORCE_FEEDBACK && f.number("force.on", 0, 0, 1); s.flipped = f.number("force.flipped", 0, 0, 1);
@@ -69,8 +72,9 @@ bool save(const std::string &path, const Settings &s)
     FILE *f = fopen(fresh.c_str(), "w"); if (!f) { say("%s: %s", path.c_str(), strerror(errno)); return false; }
     const auto axis = [&](const char *name, const setup::Axis &a) { if (!a.id.empty()) fprintf(f, "%s=%s %d %.4f %.4f\n", name, a.id.c_str(), a.n, (double)a.rest, (double)a.full); };
     fprintf(f, "; ModLab Wheel. Stop the program before you change this.\n[axes]\n"); axis("steer", s.axes.steer); axis("gas", s.axes.gas); axis("brake", s.axes.brake);
-    if (!s.axes.hand.id.empty()) fprintf(f, "handbrake=%s %d\n", s.axes.hand.id.c_str(), s.axes.hand.n);
-    fprintf(f, "[game]\n; elsewhere=1: the game runs on another PC, with this address\nelsewhere=%d\naddress=%s\n", s.elsewhere, s.address.c_str());
+    const auto button = [&](const char *name, const setup::Button &b) { if (!b.id.empty()) fprintf(f, "%s=%s %d\n", name, b.id.c_str(), b.n); };
+    button("handbrake", s.axes.hand); button("gear_up", s.axes.up); button("gear_down", s.axes.down);
+    fprintf(f, "[game]\n; elsewhere=1: the game runs on another PC, with this address\nelsewhere=%d\naddress=%s\n; xbox=1: every other game; the wheel is an Xbox controller\nxbox=%d\n; percent of the stick that the game ignores around the middle\ndead_zone=%d\n", s.elsewhere, s.address.c_str(), s.pad, s.dead);
     fprintf(f, "[wheel]\n; degrees your wheel turns in total, and for full lock in the game\ndegrees=%d\nfull_lock=%d\n", s.wheel_degrees, s.game_degrees);
     fprintf(f, "[force]\n; turn it on with: modlab-wheel --force   strength, shake and damper are percentages\non=%d\nflipped=%d\nstrength=%d\nshake=%d\ndamper=%d\n[window]\nlanguage=%s\n", s.force, s.flipped, s.strength, s.shake, s.damper, g_lang ? "en" : "nl");
     if (fclose(f) || rename(fresh.c_str(), path.c_str())) { say("%s: %s", path.c_str(), strerror(errno)); return false; }
@@ -100,22 +104,32 @@ bool find_axes(Worker &w)
     w.find(true);
     int told = -1; bool seen = false;
     while (!g_stop) {
-        const Status s = w.status(); const bool button = s.step == setup::HAND && w.result().hand.n >= 0;
+        const Status s = w.status(); const setup::Setup got = w.result(); const bool asks = s.step >= setup::HAND && s.step < setup::DONE, button = asks && (s.step == setup::HAND ? got.hand : s.step == setup::UP ? got.up : got.down).n >= 0;
         if ((int)s.step != told) {
             told = s.step; seen = false;
             if (s.step == setup::DONE) { const setup::Setup r = w.result(); w.apply([&](Settings &x) { if (r.steer.id != x.axes.steer.id || r.steer.n != x.axes.steer.n) x.force = false; x.axes = r; }); w.find(false); say("%s\n", T(T_S_DONE)); return true; }
             const char *const text[][2] = {
                 {"Zet het stuur recht. Trap het gas en de rem een keer in en laat alles weer los. Druk dan op Enter.", "Put the wheel straight. Press the gas and the brake once and let everything go again. Then press Enter."},
                 {TEXT[T_S_STEER][0], TEXT[T_S_STEER][1]}, {TEXT[T_S_GAS][0], TEXT[T_S_GAS][1]}, {TEXT[T_S_BRAKE][0], TEXT[T_S_BRAKE][1]},
-                {"Druk op de knop voor de HANDREM. Geen handrem? Druk op Enter.", "Press the button for the HANDBRAKE. No handbrake? Press Enter."}};
-            say("\n%d/5  %s", told + 1, text[told][g_lang]);
+                {"Druk op de knop voor de HANDREM. Geen handrem? Druk op Enter.", "Press the button for the HANDBRAKE. No handbrake? Press Enter."},
+                {"Druk op de knop of flipper om OP te schakelen. Liever automaat? Druk op Enter.", "Press the button or paddle for a gear UP. Rather automatic? Press Enter."},
+                {"Druk op de knop of flipper om TERUG te schakelen, of druk op Enter.", "Press the button or paddle for a gear DOWN, or press Enter."}};
+            say("\n%d/%d  %s", told + 1, w.settings().pad ? 7 : 5, text[told][g_lang]);
         }
-        if (!seen && (button || (s.found && s.step != setup::REST && s.step != setup::HAND))) { seen = true; say("     %s", L("Gezien. Druk op Enter.", "Got it. Press Enter.")); }
+        if (!seen && (button || (s.found && s.step != setup::REST && !asks))) { seen = true; say("     %s", L("Gezien. Druk op Enter.", "Got it. Press Enter.")); }
         std::string l;
-        if (typed(l, 50) && !g_stop) { if (s.step == setup::REST || s.step == setup::HAND || w.status().found) { w.next(); usleep(60000); } else say("     %s", L("Nog niets gezien.", "Nothing seen yet.")); }
+        if (typed(l, 50) && !g_stop) { if (s.step == setup::REST || asks || w.status().found) { w.next(); usleep(60000); } else say("     %s", L("Nog niets gezien.", "Nothing seen yet.")); }
     }
     w.find(false);
     return false;
+}
+bool which(Worker &w)
+{
+    const std::string a = ask(L("\nVoor welk spel?  Enter = San Andreas   2 = alle andere spellen, als Xbox-controller", "\nFor which game?  Enter = San Andreas   2 = all other games, as an Xbox controller"));
+    if (g_stop) return false;
+    if (!a.empty() && a != "1" && a != "2") return which(w);
+    w.apply([&](Settings &s) { s.pad = a == "2"; });
+    return true;
 }
 bool where(Worker &w)
 {
@@ -146,15 +160,11 @@ bool force(Worker &w)
     const Force f = w.status().force; say("%s", T(of(f)));
     return f == Force::ON;
 }
-Text state(const Status &s)
-{
-    return !s.any && s.wheel.empty() ? T_NO_WHEEL : !s.set_up ? T_SET_UP_FIRST : !s.plugged ? T_LOST : !s.address ? T_BAD_ADDRESS : s.answers ? (s.keys || s.waiting ? T_KEYS : T_WHEEL) : s.waiting ? T_READY : T_WAIT;
-}
 int help()
 {
     printf("ModLab %s %s\n\n", L("Stuur", "Wheel"), VERSION);
-    printf("%s", L("modlab-wheel               rijden; de eerste keer vraagt het wat het moet weten\nmodlab-wheel --setup       stuur, pedalen en het adres van het spel opnieuw instellen\nmodlab-wheel --force [20]  force feedback aan, met deze kracht in procent\nmodlab-wheel --no-force    force feedback uit\nmodlab-wheel --find        welke sturen en pedalen deze pc ziet\n",
-        "modlab-wheel               drive; the first time it asks what it needs to know\nmodlab-wheel --setup       set up the wheel, the pedals and the address of the game again\nmodlab-wheel --force [20]  force feedback on, with this strength in percent\nmodlab-wheel --no-force    force feedback off\nmodlab-wheel --find        which wheels and pedals this PC sees\n"));
+    printf("%s", L("modlab-wheel               rijden; de eerste keer vraagt het wat het moet weten\nmodlab-wheel --setup       stuur, pedalen en het adres van het spel opnieuw instellen\nmodlab-wheel --xbox        voor alle andere spellen: het stuur is een Xbox-controller\nmodlab-wheel --dead [20]   sla de dode zone van zo'n spel over, in procent van de stick\nmodlab-wheel --gta         weer voor San Andreas\nmodlab-wheel --force [20]  force feedback aan, met deze kracht in procent\nmodlab-wheel --no-force    force feedback uit\nmodlab-wheel --find        welke sturen en pedalen deze pc ziet\n",
+        "modlab-wheel               drive; the first time it asks what it needs to know\nmodlab-wheel --setup       set up the wheel, the pedals and the address of the game again\nmodlab-wheel --xbox        for all other games: the wheel is an Xbox controller\nmodlab-wheel --dead [20]   skip the dead zone of such a game, in percent of the stick\nmodlab-wheel --gta         for San Andreas again\nmodlab-wheel --force [20]  force feedback on, with this strength in percent\nmodlab-wheel --no-force    force feedback off\nmodlab-wheel --find        which wheels and pedals this PC sees\n"));
     if (!FORCE_FEEDBACK) say("\nForce feedback: %s", T(T_FORCE_LATER));
     printf("\n%s %s\n", L("Instellingen:", "Settings:"), place().c_str());
     return 0;
@@ -178,12 +188,15 @@ int main(int n, char **v)
     const auto env = [](const char *k) { const char *x = getenv(k); return std::string(x ? x : ""); };
     std::string lang = file.text("window.language"); if (lang.empty()) lang = env("LC_ALL"); if (lang.empty()) lang = env("LC_MESSAGES"); if (lang.empty()) lang = env("LANG");
     g_lang = lang.compare(0, 2, "nl") != 0;
-    bool again = false, want = false, off = false; int strength = 0;
+    bool again = false, want = false, off = false; int strength = 0, pad = -1, dead = -1;
     for (int i = 1; i < n; ++i) {
         const std::string a = v[i];
         if (a == "--find") return find();
         if (a == "--setup") again = true;
         else if (a == "--no-force") off = true;
+        else if (a == "--xbox") pad = 1;
+        else if (a == "--gta") pad = 0;
+        else if (a == "--dead" && i + 1 < n) dead = std::max(0, std::min(40, atoi(v[++i])));
         else if (a == "--force") { want = true; if (i + 1 < n && atoi(v[i + 1]) > 0) strength = std::max(5, std::min(100, atoi(v[++i]))); }
         else { help(); return a == "--help" || a == "-h" ? 0 : 2; }
     }
@@ -195,6 +208,8 @@ int main(int n, char **v)
     if (lock >= 0 && flock(lock, LOCK_EX | LOCK_NB)) { say("%s", L("ModLab Stuur draait al.", "ModLab Wheel is running already.")); return 1; }       // two would fight over the wheel
 
     Settings begin = load(file); if (off) begin.force = false; if (strength) begin.strength = strength;
+    if (pad >= 0) begin.pad = pad;
+    if (dead >= 0) begin.dead = dead;
     Worker w(nullptr, begin);
     const bool person = isatty(0) || !env("MODLAB_WHEEL_ASK").empty();
     say("ModLab %s %s", L("Stuur", "Wheel"), VERSION);
@@ -205,17 +220,20 @@ int main(int n, char **v)
     if (s.any) say("%s", s.wheel.c_str());
     if (!g_stop && person) {
         usleep(100000); s = w.status();
-        const bool ok = (!again && s.set_up) || find_axes(w);
-        if (ok && !g_stop && (again || !file.there)) { if (turn(w)) where(w); }
-        if (ok && !g_stop && want) force(w);
+        const bool fresh = again || !file.there;
+        if (fresh && pad < 0) which(w);
+        const bool xbox = w.settings().pad, ok = !g_stop && ((!fresh && s.set_up) || (fresh && !again && s.set_up && !xbox) || find_axes(w));
+        if (ok && !g_stop && fresh && turn(w) && !xbox) where(w);
+        if (ok && !g_stop && want && !xbox) force(w);
     }
     if (!g_stop || again) save(file.path, w.settings());
     if (!g_stop) say("%s\n", L("\nCtrl+C stopt het programma.", "\nCtrl+C stops the program."));
     int told = -1; Force was = Force::BUSY;
     while (!g_stop) {
-        s = w.status(); const Text now = state(s); const Force f = s.force;
-        if ((int)now != told) { told = now; if (now == T_WHEEL && s.trip > 0) say("%s  (%.1f ms)", T(now), (double)s.trip); else say("%s", now == T_SET_UP_FIRST ? L("Nog niet ingesteld: modlab-wheel --setup", "Not set up yet: modlab-wheel --setup") : T(now)); }
-        if (f != was) { was = f; say("Force feedback: %s", T(of(f))); }
+        s = w.status(); const bool xbox = w.settings().pad; const Text now = state_text(s, xbox); const Force f = s.force;
+        if ((int)now != told) { told = now; if (now == T_WHEEL && s.trip > 0) say("%s  (%.1f ms)", T(now), (double)s.trip); else say("%s", now == T_SET_UP_FIRST ? L("Nog niet ingesteld: modlab-wheel --setup", "Not set up yet: modlab-wheel --setup") : now == T_P_DRIVER ? L("Linux mist de module uinput. Typ: sudo modprobe uinput", "Linux misses the module uinput. Type: sudo modprobe uinput") : T(now));
+            if (now == T_P_DENIED) say("\n  echo 'KERNEL==\"uinput\", TAG+=\"uaccess\", OPTIONS+=\"static_node=uinput\"' | sudo tee /etc/udev/rules.d/60-modlab-wheel.rules\n  sudo udevadm control --reload && sudo udevadm trigger /dev/uinput\n"); }
+        if (f != was && !xbox) { was = f; say("Force feedback: %s", T(of(f))); }
         usleep(100000);
     }
     say("%s", L("Gestopt.", "Stopped."));

@@ -9,7 +9,7 @@ F="-std=c++17 -O1 -static -Wno-cast-function-type"
 x86_64-w64-mingw32-g++-posix $F -shared -o "$T/dinput8.dll" test/fake_dinput8.cpp -ldxguid
 x86_64-w64-mingw32-g++-posix $F -o "$T/drive.exe" test/drive.cpp -lws2_32 -lwinmm
 ./build.sh "$T/ship" >/dev/null
-./build.sh "$T/full" -DFORCE_FEEDBACK=1 >/dev/null
+./build.sh "$T/full" -DFORCE_FEEDBACK=1 -DWHEEL_TEST >/dev/null
 SHOTS=${SHOTS:-}
 [ -z "$SHOTS" ] || SHOTS=$(realpath "$SHOTS")
 cat > "$T/run.sh" <<'R'

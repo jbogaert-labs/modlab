@@ -1,6 +1,7 @@
 // ModLab Wheel: drives a game of ModLab with a real steering wheel, on this PC or on another one over the network.
 // The wheel is read here (device.h) and goes to the game as small packets (protocol.h); the game answers with what the tyres do,
-// and this program turns that into force feedback (feedback.h). Nothing is installed, no driver, no administrator rights.
+// and this program turns that into force feedback (feedback.h). For every other game the wheel becomes an Xbox controller (pad.h).
+// Nothing is installed and no administrator rights are needed; only the Xbox controller needs a driver, ViGEmBus.
 // Settings: %APPDATA%\ModLab\wheel.ini. This file is only the window; the work is done in worker.h.
 #include "worker.h"
 #include <commctrl.h>
@@ -9,10 +10,10 @@
 #include "version.h"
 
 namespace {
-enum Id { SET_UP = 100, HERE, ELSEWHERE, ADDRESS, WHEEL_DEGREES, GAME_DEGREES, FORCE_ON, STRENGTH, SHAKE, DAMPER, LANGUAGE,
+enum Id { SET_UP = 100, HERE, ELSEWHERE, ADDRESS, WHEEL_DEGREES, GAME_DEGREES, FORCE_ON, STRENGTH, SHAKE, DAMPER, LANGUAGE, EVERY, DEAD,
           STATE = 200, NAME, METERS, HINT, L_WHEEL_DEGREES, L_GAME_DEGREES, V_GAME_DEGREES, L_STRENGTH, V_STRENGTH, L_SHAKE, V_SHAKE, L_DAMPER, V_DAMPER, FORCE_STATE,
-          G_WHEEL, G_GAME, G_STEERING, G_FORCE, STEP_TEXT = 300, STEP_SEEN, STEP_NEXT, STEP_CANCEL };
-constexpr int WIDTH = 540, HEIGHT = 612;
+          G_WHEEL, G_GAME, G_STEERING, G_FORCE, L_DEAD, V_DEAD, STEP_TEXT = 300, STEP_SEEN, STEP_NEXT, STEP_CANCEL };
+constexpr int WIDTH = 540, HEIGHT = 664;
 HINSTANCE g_self;
 HWND g_window, g_steps;
 HFONT g_font, g_bold;
@@ -48,7 +49,9 @@ void save(const Settings &s)
 {
     const auto axis = [](const char *name, const setup::Axis &a) { char b[128]; snprintf(b, sizeof b, "%s %d %.4f %.4f", a.id.c_str(), a.n, a.rest, a.full); put("axes", name, a.id.empty() ? "" : b); };
     axis("steer", s.axes.steer); axis("gas", s.axes.gas); axis("brake", s.axes.brake);
-    put("axes", "handbrake", s.axes.hand.id.empty() ? "" : s.axes.hand.id + " " + std::to_string(s.axes.hand.n));
+    const auto button = [](const char *name, const setup::Button &b) { put("axes", name, b.id.empty() ? "" : b.id + " " + std::to_string(b.n)); };
+    button("handbrake", s.axes.hand); button("gear_up", s.axes.up); button("gear_down", s.axes.down);
+    put("game", "xbox", s.pad ? "1" : "0"); put("game", "dead_zone", std::to_string(s.dead));
     put("game", "elsewhere", s.elsewhere ? "1" : "0"); put("game", "address", s.address);
     put("wheel", "degrees", std::to_string(s.wheel_degrees)); put("wheel", "full_lock", std::to_string(s.game_degrees));
     put("force", "on", s.force ? "1" : "0"); put("force", "flipped", s.flipped ? "1" : "0");
@@ -63,8 +66,9 @@ Settings load()
         if (sscanf(get("axes", name).c_str(), "%63s %d %f %f", id, &x.n, &x.rest, &x.full) == 4) { x.id = id; if (setup::usable(x)) a = x; }
     };
     axis("steer", s.axes.steer); axis("gas", s.axes.gas); axis("brake", s.axes.brake);
-    char id[64]; int n;
-    if (sscanf(get("axes", "handbrake").c_str(), "%63s %d", id, &n) == 2) s.axes.hand = {id, n};
+    const auto button = [](const char *name, setup::Button &b) { char id[64]; int n; if (sscanf(get("axes", name).c_str(), "%63s %d", id, &n) == 2) b = {id, n}; };
+    button("handbrake", s.axes.hand); button("gear_up", s.axes.up); button("gear_down", s.axes.down);
+    s.pad = number("game", "xbox", 0, 0, 1); s.dead = number("game", "dead_zone", normal.dead, 0, 40);
     s.elsewhere = number("game", "elsewhere", 0, 0, 1); if (const std::string a = get("game", "address"); !a.empty()) s.address = a;
     s.wheel_degrees = number("wheel", "degrees", normal.wheel_degrees, 90, 2880); s.game_degrees = number("wheel", "full_lock", normal.game_degrees, 90, 2880);
     s.force = FORCE_FEEDBACK && number("force", "on", 0, 0, 1); s.flipped = number("force", "flipped", 0, 0, 1);
@@ -94,28 +98,35 @@ void build()
     make(g_window, L"BUTTON", G_WHEEL, BS_GROUPBOX, 12, 52, 516, 142);
     make(g_window, L"STATIC", NAME, SS_NOPREFIX | SS_ENDELLIPSIS, 28, 80, 350, 18); make(g_window, L"BUTTON", SET_UP, WS_TABSTOP, 392, 74, 120, 28);
     make(g_window, L"ModLabMeters", METERS, 0, 28, 108, 484, 78);
-    make(g_window, L"BUTTON", G_GAME, BS_GROUPBOX, 12, 200, 516, 98);
+    make(g_window, L"BUTTON", G_GAME, BS_GROUPBOX, 12, 200, 516, 122);
     make(g_window, L"BUTTON", HERE, WS_TABSTOP | WS_GROUP | BS_AUTORADIOBUTTON, 28, 220, 300, 22);
-    make(g_window, L"BUTTON", ELSEWHERE, BS_AUTORADIOBUTTON, 28, 244, 268, 22); make(g_window, L"EDIT", ADDRESS, WS_TABSTOP | WS_GROUP | ES_AUTOHSCROLL, 300, 243, 140, 24);
-    make(g_window, L"STATIC", HINT, 0, 28, 272, 484, 18);
-    make(g_window, L"BUTTON", G_STEERING, BS_GROUPBOX, 12, 304, 516, 84);
-    make(g_window, L"STATIC", L_WHEEL_DEGREES, 0, 28, 328, 260, 18); make(g_window, L"EDIT", WHEEL_DEGREES, WS_TABSTOP | ES_NUMBER | ES_RIGHT, 300, 325, 60, 24);
-    slider(GAME_DEGREES, L_GAME_DEGREES, 354, 18, 90, 9);
-    make(g_window, L"BUTTON", G_FORCE, BS_GROUPBOX, 12, 394, 516, 174);
-    make(g_window, L"BUTTON", FORCE_ON, WS_TABSTOP | BS_CHECKBOX, 28, 414, 120, 22);
-    slider(STRENGTH, L_STRENGTH, 440, 5, 100, 5); slider(SHAKE, L_SHAKE, 468, 0, 100, 10); slider(DAMPER, L_DAMPER, 496, 0, 100, 10);
-    make(g_window, L"STATIC", FORCE_STATE, SS_NOPREFIX, 28, 526, 484, 36);
-    make(g_window, L"BUTTON", LANGUAGE, WS_TABSTOP, 408, 576, 120, 26);
+    make(g_window, L"BUTTON", ELSEWHERE, BS_AUTORADIOBUTTON, 28, 244, 268, 22); make(g_window, L"BUTTON", EVERY, BS_AUTORADIOBUTTON, 28, 268, 484, 22);
+    make(g_window, L"EDIT", ADDRESS, WS_TABSTOP | WS_GROUP | ES_AUTOHSCROLL, 300, 243, 140, 24);
+    make(g_window, L"STATIC", HINT, 0, 28, 296, 484, 18);
+    make(g_window, L"BUTTON", G_STEERING, BS_GROUPBOX, 12, 328, 516, 112);
+    make(g_window, L"STATIC", L_WHEEL_DEGREES, 0, 28, 352, 260, 18); make(g_window, L"EDIT", WHEEL_DEGREES, WS_TABSTOP | ES_NUMBER | ES_RIGHT, 300, 349, 60, 24);
+    slider(GAME_DEGREES, L_GAME_DEGREES, 378, 18, 90, 9); slider(DEAD, L_DEAD, 406, 0, 40, 5);
+    make(g_window, L"BUTTON", G_FORCE, BS_GROUPBOX, 12, 446, 516, 174);
+    make(g_window, L"BUTTON", FORCE_ON, WS_TABSTOP | BS_CHECKBOX, 28, 466, 120, 22);
+    slider(STRENGTH, L_STRENGTH, 492, 5, 100, 5); slider(SHAKE, L_SHAKE, 520, 0, 100, 10); slider(DAMPER, L_DAMPER, 548, 0, 100, 10);
+    make(g_window, L"STATIC", FORCE_STATE, SS_NOPREFIX, 28, 578, 484, 36);
+    make(g_window, L"BUTTON", LANGUAGE, WS_TABSTOP, 408, 628, 120, 26);
 }
 void values()                                   // what stands behind the sliders
 {
     const auto at = [](int id) { return (int)SendMessageW(item(id), TBM_GETPOS, 0, 0); };
     say(item(V_GAME_DEGREES), std::to_wstring(at(GAME_DEGREES) * 10) + L"\u00b0");
-    for (int id : {STRENGTH, SHAKE, DAMPER}) say(item(id == STRENGTH ? V_STRENGTH : id == SHAKE ? V_SHAKE : V_DAMPER), std::to_wstring(at(id)) + L"%");
+    for (int id : {STRENGTH, SHAKE, DAMPER, DEAD}) say(item(id == DEAD ? V_DEAD : id == STRENGTH ? V_STRENGTH : id == SHAKE ? V_SHAKE : V_DAMPER), std::to_wstring(at(id)) + L"%");
+}
+void usable()                                   // only what does something in the chosen game
+{
+    const bool pad = IsDlgButtonChecked(g_window, EVERY);
+    EnableWindow(item(ADDRESS), IsDlgButtonChecked(g_window, ELSEWHERE)); EnableWindow(item(DEAD), pad);
+    for (int id : {STRENGTH, SHAKE, DAMPER}) EnableWindow(item(id), FORCE_FEEDBACK && !pad);
 }
 void words()
 {
-    const struct { int id; Text t; } all[] = {{G_WHEEL, T_G_WHEEL}, {SET_UP, T_SET_UP}, {G_GAME, T_G_GAME}, {HERE, T_HERE}, {ELSEWHERE, T_ELSEWHERE}, {HINT, T_ADDRESS_HINT},
+    const struct { int id; Text t; } all[] = {{G_WHEEL, T_G_WHEEL}, {SET_UP, T_SET_UP}, {G_GAME, T_G_GAME}, {HERE, T_HERE}, {ELSEWHERE, T_ELSEWHERE}, {HINT, IsDlgButtonChecked(g_window, EVERY) ? T_EVERY_HINT : T_ADDRESS_HINT}, {EVERY, T_EVERY}, {L_DEAD, T_DEAD},
         {G_STEERING, T_G_STEERING}, {L_WHEEL_DEGREES, T_WHEEL_DEGREES}, {L_GAME_DEGREES, T_GAME_DEGREES}, {G_FORCE, T_G_FORCE}, {FORCE_ON, T_FORCE_ON},
         {L_STRENGTH, T_STRENGTH}, {L_SHAKE, T_SHAKE}, {L_DAMPER, T_DAMPER}, {LANGUAGE, T_LANGUAGE}};
     for (auto &a : all) say(item(a.id), T(a.t));
@@ -125,54 +136,53 @@ void words()
 void fill(const Settings &s)
 {
     g_filling = true;
-    CheckRadioButton(g_window, HERE, ELSEWHERE, s.elsewhere ? ELSEWHERE : HERE);
-    say(item(ADDRESS), wide(s.address)); EnableWindow(item(ADDRESS), s.elsewhere); say(item(WHEEL_DEGREES), std::to_wstring(s.wheel_degrees));
+    for (int id : {HERE, ELSEWHERE, EVERY}) CheckDlgButton(g_window, id, id == (s.pad ? EVERY : s.elsewhere ? ELSEWHERE : HERE) ? BST_CHECKED : BST_UNCHECKED);
+    say(item(ADDRESS), wide(s.address));  say(item(WHEEL_DEGREES), std::to_wstring(s.wheel_degrees));
     SendMessageW(item(GAME_DEGREES), TBM_SETPOS, TRUE, s.game_degrees / 10);
     SendMessageW(item(STRENGTH), TBM_SETPOS, TRUE, s.strength); SendMessageW(item(SHAKE), TBM_SETPOS, TRUE, s.shake); SendMessageW(item(DAMPER), TBM_SETPOS, TRUE, s.damper);
-    values();
-    for (int id : {STRENGTH, SHAKE, DAMPER}) EnableWindow(item(id), FORCE_FEEDBACK);
+    SendMessageW(item(DEAD), TBM_SETPOS, TRUE, s.dead);
+    values(); usable();
     g_filling = false;
 }
 void taken()                                    // the window changed: tell the worker
 {
     if (g_filling || !g_work) return;
-    const bool elsewhere = IsDlgButtonChecked(g_window, ELSEWHERE);
+    const bool pad = IsDlgButtonChecked(g_window, EVERY), elsewhere = pad ? g_work->settings().elsewhere : (bool)IsDlgButtonChecked(g_window, ELSEWHERE);     // comes back after another game
     wchar_t a[64]; GetWindowTextW(item(ADDRESS), a, 64);
     std::string address = utf8(a); address.erase(std::remove_if(address.begin(), address.end(), [](char c) { return c == ' ' || c == '\t'; }), address.end());
     const int degrees = (int)GetDlgItemInt(g_window, WHEEL_DEGREES, nullptr, FALSE);
     const auto at = [](int id) { return (int)SendMessageW(item(id), TBM_GETPOS, 0, 0); };
-    const int lock = at(GAME_DEGREES) * 10, strength = at(STRENGTH), shake = at(SHAKE), damper = at(DAMPER);
-    EnableWindow(item(ADDRESS), elsewhere);
-    values();
+    const int lock = at(GAME_DEGREES) * 10, strength = at(STRENGTH), shake = at(SHAKE), damper = at(DAMPER), dead = at(DEAD);
+    values(); usable(); say(item(HINT), T(pad ? T_EVERY_HINT : T_ADDRESS_HINT));
     g_work->apply([&](Settings &s) {
-        s.elsewhere = elsewhere; s.address = address; if (degrees >= 90 && degrees <= 2880) s.wheel_degrees = degrees;
+        s.pad = pad; s.dead = dead; s.elsewhere = elsewhere; s.address = address; if (degrees >= 90 && degrees <= 2880) s.wheel_degrees = degrees;
         s.game_degrees = lock; s.strength = strength; s.shake = shake; s.damper = damper;
     });
 }
 void show()                                     // 20 times a second: how it is going
 {
     const Status s = g_work->status();
-    const Text t = !s.any && s.wheel.empty() ? T_NO_WHEEL : !s.set_up ? T_SET_UP_FIRST : !s.plugged ? T_LOST : !s.address ? T_BAD_ADDRESS
-                 : s.answers ? (s.keys || s.waiting ? T_KEYS : T_WHEEL) : s.waiting ? T_READY : T_WAIT;
+    const bool pad = g_work->settings().pad;
+    const Text t = state_text(s, pad);
     std::wstring line = T(t);
     if (t == T_WHEEL && s.trip > 0) { wchar_t b[32]; swprintf(b, 32, L"  (%.1f ms)", s.trip); line += b; }
     say(item(STATE), line);
     say(item(NAME), s.wheel.empty() ? T(T_NOTHING_FOUND) : wide(s.wheel));
     EnableWindow(item(SET_UP), s.any);
-    const bool can = s.set_up && s.plugged, on = s.force == Force::ON && g_work->settings().force;
-    EnableWindow(item(FORCE_ON), FORCE_FEEDBACK && can && s.force != Force::BUSY);
+    const bool can = s.set_up && s.plugged, on = !pad && s.force == Force::ON && g_work->settings().force;
+    EnableWindow(item(FORCE_ON), FORCE_FEEDBACK && !pad && can && s.force != Force::BUSY);
     CheckDlgButton(g_window, FORCE_ON, on || s.force == Force::BUSY ? BST_CHECKED : BST_UNCHECKED);
-    say(item(FORCE_STATE), T(!FORCE_FEEDBACK ? T_FORCE_LATER : s.force == Force::BUSY ? T_FORCE_BUSY : on ? T_FORCE_GOOD : s.force == Force::STILL ? T_FORCE_STILL : s.force == Force::ROLLS ? T_FORCE_ROLLS : s.force == Force::NONE ? T_FORCE_NONE : s.force == Force::FAILED ? T_FORCE_FAILED : T_FORCE_OFF));
+    say(item(FORCE_STATE), T(!FORCE_FEEDBACK ? T_FORCE_LATER : pad ? T_FORCE_GAME : s.force == Force::BUSY ? T_FORCE_BUSY : on ? T_FORCE_GOOD : s.force == Force::STILL ? T_FORCE_STILL : s.force == Force::ROLLS ? T_FORCE_ROLLS : s.force == Force::NONE ? T_FORCE_NONE : s.force == Force::FAILED ? T_FORCE_FAILED : T_FORCE_OFF));
     if (g_testing && s.force != Force::BUSY) { g_testing = false; save(g_work->settings()); }
     g_now = s;
     InvalidateRect(item(METERS), nullptr, FALSE);
     if (g_steps) {
-        const Text step = s.step == setup::REST ? T_S_REST : s.step == setup::STEER ? T_S_STEER : s.step == setup::GAS ? T_S_GAS : s.step == setup::BRAKE ? T_S_BRAKE : s.step == setup::HAND ? T_S_HAND : T_S_DONE;
+        const Text step = s.step == setup::REST ? T_S_REST : s.step == setup::STEER ? T_S_STEER : s.step == setup::GAS ? T_S_GAS : s.step == setup::BRAKE ? T_S_BRAKE : s.step == setup::HAND ? T_S_HAND : s.step == setup::UP ? T_S_UP : s.step == setup::DOWN ? T_S_DOWN : T_S_DONE;
         const setup::Setup r = g_work->result();
-        const bool button = s.step == setup::HAND && r.hand.n >= 0;
+        const bool asks = s.step == setup::HAND || s.step == setup::UP || s.step == setup::DOWN, button = asks && (s.step == setup::HAND ? r.hand : s.step == setup::UP ? r.up : r.down).n >= 0;
         say(GetDlgItem(g_steps, STEP_TEXT), T(step));
-        say(GetDlgItem(g_steps, STEP_SEEN), button || (s.found && s.step != setup::REST && s.step != setup::HAND && s.step != setup::DONE) ? T(T_S_SEEN) : L"");
-        say(GetDlgItem(g_steps, STEP_NEXT), T(s.step == setup::DONE ? T_FINISH : s.step == setup::HAND && !button ? T_SKIP : T_NEXT));
+        say(GetDlgItem(g_steps, STEP_SEEN), button || (s.found && s.step != setup::REST && !asks && s.step != setup::DONE) ? T(T_S_SEEN) : L"");
+        say(GetDlgItem(g_steps, STEP_NEXT), T(s.step == setup::DONE ? T_FINISH : asks && !button ? T_SKIP : T_NEXT));
         EnableWindow(GetDlgItem(g_steps, STEP_NEXT), s.found || s.step == setup::DONE);
     }
 }
@@ -243,7 +253,7 @@ LRESULT CALLBACK on_window(HWND h, UINT m, WPARAM w, LPARAM l)
     case WM_COMMAND:
         switch (LOWORD(w)) {
         case SET_UP: if (!g_steps) begin_steps(); break;
-        case HERE: case ELSEWHERE: if (HIWORD(w) == BN_CLICKED) taken(); break;
+        case HERE: case ELSEWHERE: case EVERY: if (HIWORD(w) == BN_CLICKED) taken(); break;
         case ADDRESS: case WHEEL_DEGREES: if (HIWORD(w) == EN_CHANGE) taken(); break;
         case FORCE_ON: force_clicked(); break;
         case LANGUAGE: g_lang = !g_lang; words(); show(); break;

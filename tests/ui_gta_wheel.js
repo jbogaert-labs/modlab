@@ -52,6 +52,7 @@ const check = (name, ok, extra = '') => { console.log((ok ? 'OK   ' : 'FAIL ') +
   await p.reload();
   await shows(p, '#state', '203.0.113.30');
   check('the address is kept', await p.isChecked('#there') && await p.inputValue('#address') === '203.0.113.30');
+  check('other games: driver and Moonlight', (await p.getAttribute('#driver', 'href')).startsWith('https://github.com/nefarius/ViGEmBus/') && (await p.textContent('#every')).includes('Moonlight'));
   await shot(p, 'wheel-desktop-nl');
   await p.click('#btnOff');
   await shows(p, '#state', 'nog niet naar een stuur');

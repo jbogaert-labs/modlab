@@ -1,6 +1,8 @@
 // The parts of ModLab Wheel without Windows: finding the axes, reading them, the push that finds the direction, who drives, and the forces.
 #include <cstdio>
 #include "../in_use.h"
+#include "../device_linux.h"      // only for the names that pad.h needs: nothing is opened
+#include "../pad.h"
 #include "../setup.h"
 using namespace setup;
 static int bad = 0;
@@ -79,6 +81,22 @@ int main()
         InUse u; wheel::Controls o{}; wheel::Feel g{}; bool any = false; double t = 1;
         for (int i = 0; i < 200; ++i, t += .004) { o.steer = .9f + (i & 1) * .01f; any |= u.step(t, o, g, -1e9); }
         OK(!any, "a wheel that lies there turned sends nothing"); o.steer = .8f; OK(u.step(t, o, g, -1e9), "a wheel that turns does");
+    }
+    {   // gears are asked for the Xbox controller only; the same button does not count twice
+        States a{device("w", {{0, .5f}, {1, 0}, {2, 0}})}; Finder f(true); f.next(a); a[0].axis[0] = .7f; f.look(a); f.next(a); a[0].axis[1] = 1; f.look(a); a[0].axis[1] = 0; f.next(a); a[0].axis[2] = 1; f.look(a); a[0].axis[2] = 0; f.next(a);
+        a[0].down[4] = true; f.look(a); f.next(a); f.look(a); const bool twice = f.result().up.n >= 0; a[0].down[5] = true; f.look(a); f.next(a); const bool on = f.step() == DOWN && f.found(); f.next(a);
+        OK(!twice && on && f.step() == DONE && f.result().hand.n == 4 && f.result().up.n == 5 && f.result().down.n < 0, "gear buttons: found, or skipped");
+        now = a; a[0].down[4] = false; OK(read(f.result(), a, 900, 900, c) && c.buttons == wheel::GEAR_UP, "gear up is read");
+    }
+    {   // the Xbox controller
+        wheel::Controls o{}; o.steer = 1; o.gas = 1; o.brake = .5f; o.buttons = wheel::HANDBRAKE | wheel::GEAR_DOWN; pad::Report r = pad::report(o, 0);
+        OK(r.stick == 32767 && r.gas == 255 && r.brake == 128 && r.buttons == (pad::A | pad::X), "full right, full gas, half brake");
+        o.steer = -1; OK(pad::report(o, .2f).stick == -32767, "full left is full left with a dead zone too"); o.steer = .01f; OK(std::abs(pad::report(o, .2f).stick - 6816) < 3, "a little right starts past the dead zone"); o.steer = 0; OK(pad::report(o, .2f).stick == 0, "straight is straight");
+        int last = -40000; bool up = true; for (int i = -1000; i <= 1000; ++i) { o.steer = (float)i / 1000; const int v = pad::report(o, .2f).stick; up &= v >= last; last = v; } OK(up, "never jumps back");
+        pad::Touched u; double t = 1; bool any = false; for (int i = 0; i < 500; ++i, t += .004) { o = {}; o.steer = .9f + (i & 1) * .01f; u.step(t, o); any |= o.steer != 0; } OK(!any, "a wheel that lies there turned: stick at rest");
+        o.steer = .8f; u.step(t, o); OK(o.steer == .8f, "turned: steers"); for (int i = 0; i < 2000; ++i, t += .004) { o.steer = .8f; u.step(t, o); } OK(o.steer == .8f, "held for 8 s: still steers");
+        for (int i = 0; i < 800; ++i, t += .004) { o.steer = .8f; u.step(t, o); } OK(o.steer == 0, "left alone for longer: at rest"); o.steer = .8f; o.gas = .5f; u.step(t, o); OK(o.steer == .8f && o.gas == .5f, "gas: steers again");
+        for (int i = 0; i < 5000; ++i, t += .004) { o.steer = .8f; o.gas = .5f; u.step(t, o); } OK(o.steer == .8f, "a long bend with the foot on the gas goes on");
     }
     printf(bad ? "%d FAILED\n" : "all passed\n", bad);
     return bad != 0;

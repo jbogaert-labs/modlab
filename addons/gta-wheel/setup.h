@@ -22,7 +22,7 @@ inline const State *find(const States &all, const std::string &id)
 
 struct Axis { std::string id; int n = -1; float rest = 0, full = 1; };        // for the wheel: rest = all the way left, full = right
 struct Button { std::string id; int n = -1; };
-struct Setup { Axis steer, gas, brake; Button hand; };
+struct Setup { Axis steer, gas, brake; Button hand, up, down; };        // up and down: gears, not for San Andreas
 
 constexpr float DEAD = .03f;                        // a bit dead at both ends: full is full, and a foot that rests is nothing
 inline bool usable(const Axis &a) { return !a.id.empty() && a.n >= 0 && a.n < AXES && std::fabs(a.full - a.rest) > .05f; }
@@ -36,17 +36,19 @@ inline bool read(const Setup &s, const States &all, float wheel_degrees, float g
     const auto pedal = [](float v) { return feedback::clamp((v - DEAD) / (1 - 2 * DEAD), 0, 1); };
     c.steer = feedback::clamp((steer * 2 - 1) * wheel_degrees / game_degrees, -1, 1);
     c.gas = pedal(gas); c.brake = pedal(brake);
-    const State *h = find(all, s.hand.id);
-    c.buttons = h && s.hand.n >= 0 && s.hand.n < BUTTONS && h->down[s.hand.n] ? (uint32_t)wheel::HANDBRAKE : 0;
+    const auto held = [&](const Button &b, uint32_t is) { const State *d = find(all, b.id); return d && b.n >= 0 && b.n < BUTTONS && d->down[b.n] ? is : 0u; };
+    c.buttons = held(s.hand, wheel::HANDBRAKE) | held(s.up, wheel::GEAR_UP) | held(s.down, wheel::GEAR_DOWN);
     return true;
 }
 
-enum Step { REST, STEER, GAS, BRAKE, HAND, DONE };
+enum Step { REST, STEER, GAS, BRAKE, HAND, UP, DOWN, DONE };
 class Finder {
     States rest_;
     Step step_ = REST;
     Setup out_;
-    bool found_ = false;
+    bool found_ = false, gears_;
+    Button *button() { return step_ == HAND ? &out_.hand : step_ == UP ? &out_.up : step_ == DOWN ? &out_.down : nullptr; }
+    bool taken(const std::string &id, int n) const { for (const Button *b : {&out_.hand, &out_.up, &out_.down}) if (b->id == id && b->n == n) return true; return false; }
     static bool same(const Axis &a, const std::string &id, int n) { return a.id == id && a.n == n; }
     // The axis that went furthest from where it lay. Two pedals may share an axis: then each has its own side of the middle.
     void axis(const States &now, float least, Axis &to, bool pedal)
@@ -68,8 +70,9 @@ class Finder {
         found_ = most > least || found_;
     }
 public:
+    explicit Finder(bool gears = false) : gears_(gears) {}
     Step step() const { return step_; }
-    bool found() const { return found_ || step_ == REST || step_ == HAND; }      // the next step may come
+    bool found() const { return found_ || step_ == REST || step_ >= HAND; }      // the next step may come
     const Setup &result() const { return out_; }
     void look(const States &now)
     {
@@ -79,8 +82,8 @@ public:
         }
         if (step_ == GAS) axis(now, .25f, out_.gas, true);
         if (step_ == BRAKE) axis(now, .25f, out_.brake, true);
-        if (step_ == HAND && !found_) for (const State &s : now) if (const State *was = find(rest_, s.id))
-            for (int i = 0; i < BUTTONS && !found_; ++i) if (s.down[i] && !was->down[i]) { out_.hand = {s.id, i}; found_ = true; }
+        if (Button *b = button(); b && !found_) for (const State &s : now) if (const State *was = find(rest_, s.id))
+            for (int i = 0; i < BUTTONS && !found_; ++i) if (s.down[i] && !was->down[i] && !taken(s.id, i)) { *b = {s.id, i}; found_ = true; }
     }
     void next(const States &now)
     {
@@ -89,7 +92,7 @@ public:
             if (step_ == REST) rest_ = now;
             else for (State &r : rest_) if (const State *s = find(now, r.id)) std::copy(s->down, s->down + BUTTONS, r.down);
         }
-        step_ = (Step)(step_ + 1); found_ = false;
+        step_ = step_ == HAND && !gears_ ? DONE : (Step)(step_ + 1); found_ = false;
     }
 };
 

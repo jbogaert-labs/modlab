@@ -345,13 +345,18 @@ Code: `plugins/ai_*.py`, `ui/ai.html`; test: `tests/test_ai_assistant.py`.
   `python tests/test_ui_gta_relief.py`.
 - **Steering wheel for San Andreas** (experimental; `plugins/gta_wheel.py`, `ui/gta-wheel.html`, `addons/gta-wheel`): drive with a
   real wheel and pedals. *ModLab Wheel* runs on the PC that the wheel is plugged into: the game PC, or the PC on which the game is
-  streamed. It is one program without an installer or a driver, for Windows (a window, DirectInput) and Linux (a terminal, evdev).
+  streamed. It is one program without an installer, for Windows (a window, DirectInput) and Linux (a terminal, evdev).
   - *Setting up*: the driver turns the wheel and presses gas, brake and handbrake; the program finds which axis is which, also with
     pedals on their own plug, backwards pedals or two pedals on one axis. A Moza works without setting up.
   - *Network*: small UDP packets on port 47790, 250 a second while driving (`protocol.h`). The driving model
     (`addons/gta-mods/handling`) only listens when `CLEO/modlab-wheel.ini` holds `from = <address>`, and only to that address.
     With two PCs each side needs the address of the other. After 0.25 s without packets the keyboard drives.
   - *Wheel or keyboard*: whichever was used last. A wheel that only lies there sends nothing.
+  - *Every other game* (`pad.h`): the program makes a virtual Xbox 360 controller: the left stick steers without steps, the triggers
+    are gas and brake, A is the handbrake, B and X change gear. Linux uses uinput, Windows the driver ViGEmBus, which the user
+    installs. Moonlight passes the controller on, so the PC that runs the game needs nothing new. Nothing goes to San Andreas
+    meanwhile. A wheel left alone for 10 s counts as a stick at rest. A slider skips the dead zone of a game. No force feedback.
+    Tested against made-up drivers, not yet against the real ones.
   - *Force feedback*: built, with a limit, a guard for a rim that is thrown round, and pushes that end by themselves after
     0.1 s. It is locked in the programs that ModLab hands out (`FORCE_FEEDBACK` in `version.h`) until it has been proven on real wheels.
 

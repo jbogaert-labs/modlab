@@ -148,6 +148,7 @@ public:
         std::vector<DIDEVICEINSTANCEW> found;
         di_->EnumDevices(DI8DEVCLASS_GAMECTRL, [](const DIDEVICEINSTANCEW *i, void *to) -> BOOL { ((std::vector<DIDEVICEINSTANCEW> *)to)->push_back(*i); return DIENUM_CONTINUE; }, &found, DIEDFL_ATTACHEDONLY);
         for (const auto &i : found) {
+            if (i.guidProduct.Data1 == MAKELONG(0x045e, 0x028e)) continue;      // an Xbox 360 controller: most likely our own, see pad.h
             const std::string id = text_of(i.guidInstance);
             if (std::any_of(all.begin(), all.end(), [&](auto &d) { return d->state.id == id; }) || all.size() >= 16) continue;
             auto d = std::make_unique<Device>(di_, window_, i);

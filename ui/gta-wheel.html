@@ -43,11 +43,16 @@ ol{margin:0;padding-left:20px}label{display:flex;gap:8px;align-items:center;marg
  <ol><li data-i18n="s1"></li><li data-i18n="s2"></li><li data-i18n="s3"></li></ol>
  <div class="note" data-i18n="ff"></div>
 </div>
+<div class="section" id="every"><h2 data-i18n="h5"></h2>
+ <p data-i18n="p5"></p>
+ <ol style="margin-top:8px"><li data-i18n="e1"></li><li data-i18n="e2"></li><li><span data-i18n="e3"></span> <a id="driver" href="https://github.com/nefarius/ViGEmBus/releases/tag/v1.22.0" target="_blank" rel="noopener" data-i18n="driver"></a></li><li data-i18n="e4"></li><li data-i18n="e5"></li></ol>
+ <div class="note" data-i18n="cheat"></div>
+</div>
 </main>
 <script>
 I18N.add({
- title:{nl:'Stuur voor San Andreas',en:'Steering wheel for San Andreas'},back:{nl:'← GTA Trilogy',en:'← GTA Trilogy'},mods:{nl:'Meer mods',en:'More mods'},
- sub:{nl:'Rijd met een echt stuur en pedalen',en:'Drive with a real wheel and pedals'},
+ title:{nl:'Stuur',en:'Steering wheel'},back:{nl:'← GTA Trilogy',en:'← GTA Trilogy'},mods:{nl:'Meer mods',en:'More mods'},
+ sub:{nl:'Rijd met een echt stuur en pedalen in San Andreas, en in andere spellen als Xbox-controller',en:'Drive with a real wheel and pedals in San Andreas, and in other games as an Xbox controller'},
  h1:{nl:'1. Het rijmodel in de game',en:'1. The driving model in the game'},
  p1:{nl:'Het eigen rijmodel van ModLab leest je stuur traploos. Dat moet dus eerst in de game staan.',en:'The driving model of ModLab reads your wheel without steps. So it has to be in the game first.'},
  m_none:{nl:'Het rijmodel staat nog niet in de game. Zet het erin via',en:'The driving model is not in the game yet. Put it in through'},
@@ -74,6 +79,21 @@ I18N.add({
  s3:{nl:'Draai aan het stuur: dat neemt over. Het toetsenbord blijft gewoon werken.',en:'Turn the wheel: it takes over. The keyboard keeps working as usual.'},
  ff:{nl:'Force feedback komt later. Die wordt eerst nog op echte sturen getest, dus nu gaat er niets naar de motor van je stuur. Deze functie is nieuw en experimenteel.',
   en:'Force feedback comes later. It is still being tested on real wheels, so for now nothing is sent to the motor of your wheel. This feature is new and experimental.'},
+ h5:{nl:'Andere spellen, zoals Forza Horizon',en:'Other games, such as Forza Horizon'},
+ p5:{nl:'Hetzelfde stuurprogramma kan zich voordoen als een Xbox-controller. Stap 1 en 2 hierboven zijn dan niet nodig. Sturen, gas en rem gaan traploos.',
+  en:'The same wheel program can pretend to be an Xbox controller. Steps 1 and 2 above are not needed then. Steering, gas and brake have no steps.'},
+ e1:{nl:'Kies in het stuurprogramma Alle andere spellen. Op Linux start je ./modlab-wheel --xbox.',en:'In the wheel program, choose All other games. On Linux you start ./modlab-wheel --xbox.'},
+ e2:{nl:'Stream je het spel met Moonlight? Start eerst het stuurprogramma op de pc met het stuur en daarna de stream. Moonlight geeft de controller door.',
+  en:'Do you stream the game with Moonlight? First start the wheel program on the PC with the wheel, then the stream. Moonlight passes the controller on.'},
+ e3:{nl:'Zit je stuur in een Windows-pc, dan heeft die pc de gratis driver ViGEmBus nodig. Hij is ondertekend, maar wordt niet meer verder ontwikkeld. Linux heeft geen driver nodig.',
+  en:'If your wheel is plugged into a Windows PC, that PC needs the free driver ViGEmBus. It is signed, but no longer developed. Linux needs no driver.'},
+ driver:{nl:'ViGEmBus 1.22.0 downloaden',en:'Download ViGEmBus 1.22.0'},
+ e4:{nl:'Doet het stuur niets rond het midden? Zet in het spel de dode zone van de stick op 0, of schuif in het stuurprogramma Dode zone van het spel omhoog.',
+  en:'Does the wheel do nothing around the middle? Set the dead zone of the stick to 0 in the game, or raise Dead zone of the game in the wheel program.'},
+ e5:{nl:'Zit het stuur in de game-pc en kent het spel je stuur al? Gebruik dan het stuur zelf: dat geeft ook force feedback.',
+  en:'Is the wheel plugged into the game PC, and does the game know your wheel already? Then use the wheel itself: that gives force feedback too.'},
+ cheat:{nl:'Als Xbox-controller is er geen force feedback. Een spel met anticheat mag een virtuele controller weigeren: kijk bij online spellen eerst naar hun regels.',
+  en:'As an Xbox controller there is no force feedback. A game with anti-cheat may refuse a virtual controller: check the rules of online games first.'},
  saved:{nl:'Bewaard. Start de game.',en:'Saved. Start the game.'},gone:{nl:'Uit. De game luistert niet meer naar een stuur.',en:'Off. The game no longer listens to a wheel.'},
 });
 const T=(k,v)=>I18N.t(k,v),$=id=>document.getElementById(id),BASE='/api/gta/wheel/sa';

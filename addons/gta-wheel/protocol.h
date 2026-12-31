@@ -4,7 +4,7 @@
 namespace wheel {
 constexpr uint32_t TO_GAME = 0x31575a4d, TO_WHEEL = 0x31465a4d;     // "MZW1", "MZF1"
 constexpr uint16_t PORT = 47790;
-enum : uint32_t { HANDBRAKE = 1 };                          // buttons
+enum : uint32_t { HANDBRAKE = 1, GEAR_UP = 2, GEAR_DOWN = 4 };   // buttons; San Andreas only gets the first
 enum : uint32_t { DRIVING = 1, AIRBORNE = 2, KEYBOARD = 4 };  // flags
 struct Controls { uint32_t magic, seq, sent_us; float steer, gas, brake; uint32_t buttons; };   // steer -1..1, right is +
 struct Feel {
