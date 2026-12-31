@@ -8,10 +8,16 @@
 //                                          load (1/1000), slip angle (1/1000 rad), slip of the wheels that pull (1/100, 100 = most grip)
 // The sliders of ModLab's page are in modlab-gta-handling.ini next to this DLL, -5 to 5, read when the game starts.
 //
+// A real steering wheel: modlab-wheel.ini next to this DLL names the PC that may steer (from = 127.0.0.1 for this one). The program
+// ModLab Wheel on that PC sends the wheel and the pedals, and gets back what the tyres do (addons/gta-wheel). Without the file no socket is opened.
+//
 // Two places of the game are changed in memory while it is on, and put back when it goes off:
 //   - the pointer to the car's suspension routine: works out springs, tyres, engine and steering here
 //   - three calls of the routine for a pair of wheels: gets the results instead of adding forces of its own
 // Anything that is not a car of the list, not driven by the player or not as expected goes to the game's own routines.
+#ifdef _WIN32
+#include <winsock2.h>
+#endif
 #include <windows.h>
 #include <atomic>
 #include <cstdio>
@@ -19,6 +25,7 @@
 #include <string>
 #include "drive_core.h"
 #include "cars.h"
+#include "../../gta-wheel/link.h"
 
 namespace {
 constexpr uint32_t IMAGE = 0x5ca4400;
@@ -47,6 +54,10 @@ ULONGLONG g_last = 0;
 std::atomic<int> g_live[5];
 std::atomic<ULONGLONG> g_seen{0};
 int g_knob[physics::KNOBS];             // -5 to 5
+std::wstring g_dir;                     // where this DLL is
+wheel::Link g_link; wheel::Driver g_driver;
+bool g_put = false; float g_put_gas = 0, g_put_brake = 0;       // the pedals of the wheel, as left in the car
+physics::V g_left; float g_lean = 0;    // speed and lean at the end of the last picture: what changed since was a crash or a bump
 const char *const KNOB_NAME[physics::KNOBS] = {"grip", "steering", "brakes", "springs", "drift", "power"};
 
 template <class T> T &at(uint8_t *p, size_t o) { return *(T *)(p + o); }
@@ -75,7 +86,8 @@ void begin()
     HMODULE self = nullptr;
     GetModuleHandleExW(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_PIN, (LPCWSTR)&begin, &self);
     std::wstring p(path, GetModuleFileNameW(self, path, MAX_PATH * 2));
-    FILE *f = _wfopen((p.substr(0, p.find_last_of(L'\\') + 1) + L"modlab-gta-handling.ini").c_str(), L"rb");
+    g_dir = p.substr(0, p.find_last_of(L'\\') + 1);
+    FILE *f = _wfopen((g_dir + L"modlab-gta-handling.ini").c_str(), L"rb");
     if (!f) return;
     char line[128], name[32]; int v;
     while (fgets(line, sizeof line, f))
@@ -83,6 +95,51 @@ void begin()
             for (int i = 0; i < physics::KNOBS; ++i)
                 if (!strcmp(name, KNOB_NAME[i])) g_knob[i] = std::max(-physics::KNOB_MOST, std::min(physics::KNOB_MOST, v));
     fclose(f);
+}
+
+double seconds()
+{
+    LARGE_INTEGER t, f; QueryPerformanceCounter(&t); QueryPerformanceFrequency(&f);
+    return (double)t.QuadPart / (double)f.QuadPart;
+}
+void open_wheel()
+{
+    if (g_link.is_open()) return;
+    FILE *f = _wfopen((g_dir + L"modlab-wheel.ini").c_str(), L"rb");
+    if (!f) return;
+    char line[128], from[64] = "";
+    while (fgets(line, sizeof line, f)) if (sscanf(line, " from = %63[0-9.]", from) == 1) break;
+    fclose(f);
+    if (from[0]) g_link.open(from, wheel::PORT);
+}
+void close_wheel() { g_link.close(); g_driver = wheel::Driver(); g_put = false; }
+
+// No wheel while the game itself does not listen to the player: films, scripts that take over, getting out, arrested, car held by a script.
+// The first marks are those that the game's own steering and pedals look at.
+bool may_steer(uint8_t *car, uint8_t *ped)
+{
+    uint8_t *pad = g_game + g_at.pad;
+    if (at<uint16_t>(pad, 0x30) || pad[0x14c] || pad[0x16f]) return false;
+    const uint32_t doing = at<uint32_t>(ped, 0x5fc);
+    return doing != 0x3a && doing != 0x3d && doing != 0x3f && !(car[0x672] & 8);
+}
+// The answer to the wheel: what its driver should feel.
+void tell_wheel(const physics::Body &b, double clock, float jump, bool fresh)
+{
+    using namespace physics;
+    const Model &m = g_model;
+    const float speed = dot(b.vel, b.fwd), lean = (m.force[FL] - m.force[FR]) / (b.mass * G);
+    if (g_link.alive(clock)) {
+        wheel::Feel f{};
+        f.flags = wheel::DRIVING | (m.force[FL] + m.force[FR] == 0 ? wheel::AIRBORNE : 0) | (g_driver.wheel ? 0 : wheel::KEYBOARD);
+        f.torque = m.rim; f.speed = speed; f.rpm = m.rev;
+        f.front_slip = std::max(m.used[FL], m.used[FR]); f.rear_slip = std::max(m.used[RL], m.used[RR]);
+        f.rough = clamp((1 - m.road()) * 1.5f, 0, 1) * clamp(std::fabs(speed) / 15, 0, 1);
+        f.hit = fresh ? 0 : clamp((jump - .8f) / 8, 0, 1);
+        f.kick = fresh ? 0 : clamp((lean - g_lean) * 1.5f, -1, 1);
+        g_link.send(f, clock);
+    }
+    g_left = b.vel; g_lean = lean;
 }
 
 // The whole picture for the player's car. False: the game does it.
@@ -148,17 +205,34 @@ bool drive(uint8_t *car)
     in.hand = car[0x670] & 0x20; in.engine = car[0x670] & 0x10; in.burnout = at<uint16_t>(car, 0xbd2) != 0;
     if ((car[0x5c2] & 8) && at<float>(car, 0xc0c) < 0) in.boost = 1.6f;        // nitro
 
+    const ULONGLONG now = GetTickCount64();
+    const bool fresh = g_car != car || g_handling != hand || g_id != model || now - g_last > 500;
+    double clock = 0;
+    if (g_link.is_open()) {
+        clock = seconds();
+        if (now - g_last > 500) { close_wheel(); open_wheel(); }       // after a menu or a film old packets are waiting: throw them all away
+        g_link.poll(clock);
+        // While the player gets out or is arrested the game leaves the pedals as they were: what the wheel put there must not stay.
+        if (g_put && !fresh && in.gas == g_put_gas && in.brake == g_put_brake) at<float>(car, 0x710) = at<float>(car, 0x714) = in.gas = in.brake = 0;
+        const wheel::Driver::Out o = g_driver.take(g_link.now, g_link.alive(clock) && may_steer(car, ped), in.steer, in.gas, in.brake, dot(b.vel, b.fwd));
+        g_put = o.analog && (o.gas != in.gas || o.brake != in.brake);
+        if (o.analog) {
+            in.analog = true; in.steer = o.steer; in.gas = g_put_gas = o.gas; in.brake = g_put_brake = o.brake; in.hand |= o.handbrake;
+            at<float>(car, 0x710) = o.gas; at<float>(car, 0x714) = o.brake;        // engine sound and brake lights
+        }
+    }
+
     physics::Car now_car = physics::tuned(*data, g_knob);
     const float lock = g_lock > 0 ? g_lock : at<float>(hand, 0xa0);         // degrees
     if (!(lock > 1) || !(lock < 90)) return false;
     now_car.lock = physics::clamp(lock * physics::PI / 180, .5f, .62f);
-    const ULONGLONG now = GetTickCount64();
-    if (g_car != car || g_handling != hand || g_id != model || now - g_last > 500) {
+    if (fresh) {
         g_model.begin(now_car, dot(b.vel, b.fwd), b.radius);
         g_car = car; g_handling = hand; g_id = model;
     }
     g_model.car = now_car;
     g_last = now;
+    const float jump = len(b.vel - g_left);
     if (!g_model.step(b, t, in, dt) || len(b.vel) > 300 || len(b.spin) > 60) {
         g_car = nullptr;
         if (++g_strange > 20) g_on = false;             // keeps going wrong: leave it to the game from now on
@@ -171,6 +245,7 @@ bool drive(uint8_t *car)
     for (int i = 0; i < 4; ++i) if (data->drive == '4' || physics::rear(i) == (data->drive == 'R')) slip = std::max(slip, g_model.used[i]);
     g_live[0] = (int)(g_model.rev * 10000); g_live[1] = g_model.gear; g_live[2] = (int)(g_model.load * 1000);
     g_live[3] = (int)(g_model.drift * 1000); g_live[4] = (int)(slip * 100); g_seen = now;
+    if (g_link.is_open()) tell_wheel(b, clock, jump, fresh);
     return true;
 }
 
@@ -228,11 +303,13 @@ bool attach()
     g_active = false; g_car = nullptr; g_strange = 0;
     if (!poke(g_game + g_at.slot, &own, 8)) return false;
     for (uint32_t c : g_at.calls) aim(c, (uint8_t *)g_jump);
+    open_wheel();
     g_on = true;
     return true;
 }
 void detach()
 {
+    close_wheel();
     g_on = false; g_active = false; g_car = nullptr;
     if (!g_game) return;
     void *back = g_game + g_at.suspension;

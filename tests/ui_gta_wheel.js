@@ -1,0 +1,71 @@
+// UI test of the steering wheel page. Run through: python tests/test_ui_gta_wheel.py
+const { chromium } = require('playwright');
+const path = require('path');
+const BASE = process.env.MODLAB_URL, SHOTS = process.env.MODLAB_SHOTS;
+const fails = [];
+const check = (name, ok, extra = '') => { console.log((ok ? 'OK   ' : 'FAIL ') + name + (!ok && extra ? '  (' + extra + ')' : '')); if (!ok) fails.push(name); };
+
+(async () => {
+  const browser = await chromium.launch();
+  const expected = [];
+  const open = async (viewport, lang) => {
+    const ctx = await browser.newContext({ viewport, deviceScaleFactor: SHOTS ? 2 : 1 });
+    await ctx.addInitScript(l => localStorage.getItem('modlab-lang') || localStorage.setItem('modlab-lang', l), lang);
+    const p = await ctx.newPage();
+    p.on('pageerror', e => fails.push('page error: ' + e));
+    p.on('console', m => { if (m.type() === 'error' && !(expected.length && m.text().includes(expected[0]))) fails.push('console: ' + m.text()); });
+    return p;
+  };
+  const shot = (p, name) => SHOTS && p.screenshot({ path: path.join(SHOTS, name + '.png'), fullPage: true });
+  const shows = (p, sel, words) => p.waitForFunction(([s, w]) => document.querySelector(s)?.textContent.includes(w), [sel, words], { timeout: 30000 });
+
+  const p = await open({ width: 1100, height: 900 }, 'nl');
+  await p.goto(BASE + '/gta.html');
+  check('card on the GTA page', (await p.textContent('a.card[href="/gta-wheel.html"]')).includes('Stuur'));
+  await p.goto(BASE + '/gta-wheel.html');
+  await shows(p, '#state', 'nog niet in de game');
+  check('without the driving model: points to More mods', await p.isDisabled('#btnOn') && await p.locator('#state a[href="/gta-mods.html"]').count() === 1 && await p.isHidden('#more') && await p.isHidden('#btnOff'));
+  const [file] = await Promise.all([p.waitForEvent('download'), p.click('#dlWindows')]);
+  check('download for Windows', file.suggestedFilename() === 'modlab-wheel-windows.zip');
+  const [file2] = await Promise.all([p.waitForEvent('download'), p.click('#dlLinux')]);
+  check('download for Linux', file2.suggestedFilename() === 'modlab-wheel-linux.zip');
+  const r = await p.request.post(BASE + '/api/gta/mods/sa/install', { data: { ids: ['handling'], dry_run: false } });
+  check('driving model installed', r.ok(), await r.text());
+  await p.reload();
+  await shows(p, '#state', 'Het rijmodel staat klaar');
+  await p.click('#btnOn');
+  await shows(p, '#msg', 'Bewaard');
+  check('wheel on the game PC', (await p.textContent('#state')).includes('dezelfde pc') && await p.isVisible('#btnOff'));
+  await p.check('#there');
+  expected.push('400');
+  await p.fill('#address', '192.168.1');
+  await p.click('#btnOn');
+  await shows(p, '#msg', 'geldig adres');
+  await p.fill('#address', '');
+  await p.click('#btnOn');
+  await p.waitForFunction(() => !document.querySelector('#btnOn').disabled);
+  check('an empty address is refused, not taken for this PC', (await p.textContent('#msg')).includes('geldig adres'));
+  expected.pop();
+  await p.fill('#address', '203.0.113.30');
+  await p.click('#btnOn');
+  await shows(p, '#msg', 'Bewaard');
+  await p.reload();
+  await shows(p, '#state', '203.0.113.30');
+  check('the address is kept', await p.isChecked('#there') && await p.inputValue('#address') === '203.0.113.30');
+  await shot(p, 'wheel-desktop-nl');
+  await p.click('#btnOff');
+  await shows(p, '#state', 'nog niet naar een stuur');
+
+  const m = await open({ width: 390, height: 844 }, 'en');
+  await m.goto(BASE + '/gta-wheel.html');
+  await shows(m, '#state', 'The driving model is ready');
+  await m.check('#there');
+  const wide = await m.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+  check('phone: no sideways scrolling', wide <= 0, wide + ' px');
+  const body = await m.evaluate(() => document.body.innerText);
+  check('English page has no Dutch', !/\b(het|een|niet|stuur|jouw)\b/i.test(body), (body.match(/\b(het|een|niet|stuur|jouw)\b/i) || [''])[0]);
+  await shot(m, 'wheel-phone-en');
+  await browser.close();
+  console.log(fails.length ? 'FAILED: ' + fails.join(' | ') : 'ALL OK');
+  process.exit(fails.length ? 1 : 0);
+})().catch(e => { console.error(e); process.exit(1); });

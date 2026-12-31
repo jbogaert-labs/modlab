@@ -36,6 +36,9 @@ COPY addons/gta-wet/cleo/ /app/addons/gta-wet/cleo/
 # More mods for San Andreas: CLEO Redux scripts and their DLLs (built by addons/gta-mods/build.sh)
 COPY vendor/gta-mods/ /app/vendor/gta-mods/
 COPY addons/gta-mods/cleo/ /app/addons/gta-mods/cleo/
+# Steering wheel for San Andreas: the program for the PC with the wheel, Windows and Linux (built by addons/gta-wheel/build.sh)
+COPY vendor/gta-wheel/ /app/vendor/gta-wheel/
+COPY assets/gta-wheel/ /app/assets/gta-wheel/
 # Nights for San Andreas: ReShade add-on (built by addons/gta-night/build.sh) and CLEO Redux script
 COPY vendor/gta-night/ /app/vendor/gta-night/
 COPY addons/gta-night/cleo/ /app/addons/gta-night/cleo/
